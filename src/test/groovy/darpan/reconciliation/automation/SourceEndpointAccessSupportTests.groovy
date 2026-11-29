@@ -14,6 +14,7 @@ import java.sql.Timestamp
 
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertFalse
+import static org.junit.jupiter.api.Assertions.assertNull
 import static org.junit.jupiter.api.Assertions.assertTrue
 import darpan.reconciliation.support.SharedMoqui
 
@@ -381,39 +382,53 @@ class SourceEndpointAccessSupportTests {
         }
     }
 
+    /**
+     * Task 13 under DAR-BE-420 (OC-420): SourceConfigEndpointAccess.configId is polymorphic, so nothing cascades. A delete now
+     * bins the config and KEEPS its access rows, so Restore brings its endpoint settings back intact; retention's
+     * CONNECTION_BIN purge removes them with the row, so a later config with the same id never inherits them.
+     * companyUserGroupId is KREWE: the delete and restore services authorize against the caller's active tenant, which is
+     * KREWE here (set at the end of setup() and restored after every other test).
+     */
     @Test
-    void deletingAConfigRemovesItsAccessRows() {
-        // Task 13: SourceConfigEndpointAccess.configId is polymorphic, so nothing cascades on
-        // delete. companyUserGroupId is KREWE (not the file's TENANT constant) because the real
-        // delete service authorizes by comparing the config row's companyUserGroupId against the
-        // CALLER's currently active tenant (TenantAccessSupport.canAccessTenantRecord) — KREWE is
-        // the tenant this fixture is logged in as at the end of setup() and after every other test
-        // restores it, so the doomed config must be owned by KREWE to be deletable here at all.
+    void aBinnedConfigKeepsItsAccessRowsUntilThePurgeRemovesThem() {
         String doomedId = "endpoint-access-doomed"
         ec.entity.makeValue("darpan.hotwax.HotWaxOmsRestSourceConfig")
                 .setAll([omsRestSourceConfigId: doomedId, description: "Doomed",
                          companyUserGroupId   : KREWE, baseUrl: "https://doomed.example.com",
-                         isActive             : "Y", canReadOrders: "Y"]).createOrUpdate()
+                         isActive             : "Y", canReadOrders: "Y", isArchived: null, archivedDate: null]).createOrUpdate()
         ec.entity.makeValue(SourceEndpointAccessSupport.ENTITY_NAME)
                 .setAll([configTypeEnumId  : SharedConfigAccessSupport.CONFIG_TYPE_HOTWAX_OMS,
                          configId          : doomedId, systemEnumId: "OMS_RETURNS",
                          companyUserGroupId: KREWE, isEnabled: "N"]).createOrUpdate()
+        Closure<Long> accessRows = { ->
+            ec.entity.find(SourceEndpointAccessSupport.ENTITY_NAME).condition("configId", doomedId).useCache(false).count()
+        }
+        Closure<Map> call = { String verb ->
+            ec.message.clearErrors()
+            ec.service.sync().name("facade.HotWaxOmsFacadeServices.${verb}#HotWaxOmsRestSourceConfig".toString())
+                    .parameters([omsRestSourceConfigId: doomedId]).disableAuthz().call() as Map
+        }
 
-        // Real service name (verified against HotWaxOmsFacadeServices.xml and the sibling
-        // HotWaxOmsRestSourceConfigFacadeSmokeTests.deleteFacade helper): verb="delete"
-        // noun="HotWaxOmsRestSourceConfig" -> delete#HotWaxOmsRestSourceConfig, not the brief's
-        // guessed delete#OmsRestSourceConfig.
-        Map<String, Object> result = ec.service.sync()
-                .name("facade.HotWaxOmsFacadeServices.delete#HotWaxOmsRestSourceConfig")
-                .parameters([omsRestSourceConfigId: doomedId])
-                .disableAuthz().call() as Map<String, Object>
+        // (a) Binning keeps them. Not hollow: the delete itself must have succeeded.
+        Map binned = call("delete")
+        assertTrue((binned.ok as boolean), "Delete must succeed for a KREWE-owned config with no active grants: ${binned.errors}")
+        assertEquals(1L, accessRows(), "binned, not deleted: its endpoint settings stay for a restore")
 
-        // Not hollow: prove the delete itself actually succeeded, so a passing access-row count
-        // below can't be explained by the delete having been silently rejected instead.
-        assertTrue((result.ok as boolean),
-                "Delete must succeed for a KREWE-owned config with no active grants: ${result.errors}")
-        assertEquals(0L, ec.entity.find(SourceEndpointAccessSupport.ENTITY_NAME)
-                .condition("configId", doomedId).useCache(false).count(),
-                "A deleted config must not leave access rows for a future config with the same id")
+        // (c) Restore keeps them: the config comes back with its endpoint settings intact.
+        Map restored = call("restore")
+        assertTrue((restored.ok as boolean), "${restored.errors}")
+        assertEquals(1L, accessRows())
+        assertEquals("N", ec.entity.find("darpan.hotwax.HotWaxOmsRestSourceConfig").condition("omsRestSourceConfigId", doomedId)
+                .useCache(false).one().isArchived)
+
+        // (b) The purge removes them with the row, so a future config with the same id finds none.
+        assertTrue((call("delete").ok as boolean))
+        ec.entity.find("darpan.hotwax.HotWaxOmsRestSourceConfig").condition("omsRestSourceConfigId", doomedId)
+                .updateAll([archivedDate: new Timestamp(System.currentTimeMillis() - 20L * 86_400_000L)])
+        Map purged = darpan.retention.ConnectionBinPurge.sweep(ec, KREWE, new Timestamp(System.currentTimeMillis() - 14L * 86_400_000L), false, 50)
+        assertEquals(1L, purged["darpan.hotwax.HotWaxOmsRestSourceConfig"], "the binned config was purged: ${purged}")
+        assertNull(ec.entity.find("darpan.hotwax.HotWaxOmsRestSourceConfig").condition("omsRestSourceConfigId", doomedId)
+                .useCache(false).one())
+        assertEquals(0L, accessRows(), "A purged config must not leave access rows for a future config with the same id")
     }
 }

@@ -391,7 +391,7 @@ class AutomationExecutionSupport {
      * extractor (whose service call relaxes authz at its one audited seam). Null, so the caller reads side 2 after side 1,
      * when switched off (as the test tasks do).
      */
-    static boolean parallelSourceExtractsOn() {
+    private static boolean parallelSourceExtractsOn() {
         return DarpanSettings.booleanValue(PARALLEL_SOURCE_EXTRACTS_PROPERTY)
     }
 
@@ -432,7 +432,7 @@ class AutomationExecutionSupport {
     }
 
     /** Side 2's result, or the very exception its extract threw, so the run fails and classifies exactly as before. */
-    protected static Map<String, Object> joinParallelSourceExtract(Future<Map<String, Object>> side) {
+    private static Map<String, Object> joinParallelSourceExtract(Future<Map<String, Object>> side) {
         try {
             return side.get()
         } catch (java.util.concurrent.ExecutionException e) {
@@ -1049,7 +1049,7 @@ class AutomationExecutionSupport {
      * and stamp FAILED on the row they are watching. Requirement: a cancelled run ends terminal
      * CANCELLED on BOTH rows and is never reported as a failure.</p>
      */
-    protected static Map<String, Object> cancelledExecutionResult(def ec, def automation, def execution,
+    private static Map<String, Object> cancelledExecutionResult(def ec, def automation, def execution,
             String runResultId, String automationExecutionId, Map<String, Object> window) {
         return cancelAutomationExecution(ec, automation, execution, runResultId, [
                 mode            : "API_DATE_RANGE",
@@ -1246,7 +1246,7 @@ class AutomationExecutionSupport {
      * The run's reporting-window start or end ("Start"/"End") as epoch millis: the child window's, else the whole window's. Null
      * means this run has no window, which degrades the passes to grace-only behaviour, as for a saved run with no window.
      */
-    protected static Long windowEdgeMillis(Map<String, Object> window, String edge) {
+    private static Long windowEdgeMillis(Map<String, Object> window, String edge) {
         Object at = window?.get("childWindow${edge}Date".toString()) ?: window?.get("window${edge}Date".toString())
         if (at instanceof java.util.Date) return ((java.util.Date) at).time
         if (at instanceof Number) return ((Number) at).longValue()
@@ -1272,7 +1272,7 @@ class AutomationExecutionSupport {
      * including resolving the diff file: a conclusion is never allowed to fail a run whose compare
      * succeeded, so anything that goes wrong here is a skipped stage, not a failed run.
      */
-    protected static void concludeIfConfigured(def ec, def automation, def file1Source, def file2Source,
+    private static void concludeIfConfigured(def ec, def automation, def file1Source, def file2Source,
                                                Map file1Result, Map file2Result, Map<String, Object> reconcileResult,
                                                String runResultId, Map stepCtx) {
         try {
@@ -1303,7 +1303,7 @@ class AutomationExecutionSupport {
         return null
     }
 
-    protected static Map<String, Object> normalizeSftpExecutionParams(Map<String, Object> input) {
+    private static Map<String, Object> normalizeSftpExecutionParams(Map<String, Object> input) {
         Map<String, Object> sftpParams = [:]
         sftpParams.putAll(input)
         if (sftpParams.scheduledFireTime && !sftpParams.scheduledDate) sftpParams.scheduledDate = sftpParams.scheduledFireTime
@@ -1515,7 +1515,7 @@ class AutomationExecutionSupport {
      * stored automation is rewritten, so no migration. The connector is the source endpoint's own row when it names that
      * extract, else the row registered for the extract.
      */
-    protected static Map<String, Object> extractTarget(def ec, def source, Map params) {
+    private static Map<String, Object> extractTarget(def ec, def source, Map params) {
         Map<String, Object> metadata = resolveSourceExtractorMetadata(ec, source,
                 params?.sourceExtractorConfigDefaults instanceof Map ? (Map<String, Object>) params.sourceExtractorConfigDefaults : [:])
         String serviceName = normalize(metadata.extractServiceName ?: metadata.serviceName)
@@ -1609,7 +1609,7 @@ class AutomationExecutionSupport {
      * row, whether the extract it dispatches to declares changedSince, and its first compare key as a record field (what the
      * re-check reads open findings by). A key that cannot be resolved is no candidate: the side reads the whole window.
      */
-    static boolean sourceReadsByChange(def ec, def automation, def source, Map params) {
+    private static boolean sourceReadsByChange(def ec, def automation, def source, Map params) {
         String systemEnumId = normalize(readField(source, "systemEnumId"))
         try {
             boolean declares = declaresParameter(ec, normalize(extractTarget(ec, source, params)?.serviceName), "changedSince")
@@ -1628,12 +1628,12 @@ class AutomationExecutionSupport {
      * DAR-BE-320. A source's fields that steer what its extract reads (an automation source names its query in
      * safeMetadataJson, a run's compare source in sourceConfigId): two checks share a read only when all of them agree.
      */
-    static final List<String> SHARED_READ_SOURCE_FIELDS = ["systemEnumId", "sourceConfigId", "safeMetadataJson",
+    private static final List<String> SHARED_READ_SOURCE_FIELDS = ["systemEnumId", "sourceConfigId", "safeMetadataJson",
             "extractParametersJson", "systemMessageRemoteId", "databaseSourceQueryId",
             "apiRequestTemplateJson", "extractStatusIds"].asImmutable()
 
     /** A field of a source row or map, null when its entity does not declare it (EntityValue.get throws then). */
-    static Object declaredField(def source, String name) {
+    private static Object declaredField(def source, String name) {
         if (source == null) return null
         // an EntityValue is a Map too: ask it first
         if (source instanceof org.moqui.entity.EntityValue) return ((org.moqui.entity.EntityValue) source).isField(name) ? source.get(name) : null
@@ -1641,7 +1641,7 @@ class AutomationExecutionSupport {
     }
 
     /** Whether serviceName's definition declares the in-parameter (ServiceDefinition.inParameterNameList). */
-    protected static boolean declaresParameter(def ec, String serviceName, String parameterName) {
+    private static boolean declaresParameter(def ec, String serviceName, String parameterName) {
         if (!serviceName || !parameterName) return false
         return ec.service.getServiceDefinition(serviceName)?.inParameterNameList?.contains(parameterName) ? true : false
     }
@@ -1762,7 +1762,7 @@ class AutomationExecutionSupport {
      * DAR-BE-093: an EVALUATE scope's stage, with runSavedRunDiff's parameters. Every FILE_1 row is a finding row, so
      * the examined keys are FILE_1's alone.
      */
-    protected static Map<String, Object> callRuleSetEvaluateScope(def ec, def automation, def file1Source,
+    private static Map<String, Object> callRuleSetEvaluateScope(def ec, def automation, def file1Source,
             Map<String, Object> file1Result, Map<String, Object> window, Map<String, Object> params) {
         Map<String, Object> serviceParams = [
                 ruleSetId           : normalize(readField(automation, "ruleSetId")) ?: normalize(readField(automation, "savedRunId")),
@@ -1817,7 +1817,7 @@ class AutomationExecutionSupport {
     }
 
     /** An EVALUATE scope takes one source; a FILE_2 source beside it is a configuration error, as the engine says. */
-    protected static def requireNoSecondSource(def automation, def source) {
+    private static def requireNoSecondSource(def automation, def source) {
         if (source) {
             throw new IllegalArgumentException("Automation ${normalize(readField(automation, 'automationId'))} runs an " +
                     "${RuleSetCompareScopeAdapter.SCOPE_MODE_EVALUATE} scope, which takes one source, but has a ${FILE_SIDE_2} source.")
@@ -1825,7 +1825,7 @@ class AutomationExecutionSupport {
         return null
     }
 
-    protected static def requireApiSource(def automation, def source, String fileSide) {
+    private static def requireApiSource(def automation, def source, String fileSide) {
         String automationId = normalize(readField(automation, "automationId"))
         AutomationRuntimeSupport.requireAutomationSource(automation, source, fileSide)
 
@@ -1855,7 +1855,7 @@ class AutomationExecutionSupport {
         return result
     }
 
-    protected static Map<String, Object> normalizeReconcileResult(Object rawResult) {
+    private static Map<String, Object> normalizeReconcileResult(Object rawResult) {
         return rawResult instanceof Map ? new LinkedHashMap<String, Object>((Map) rawResult) : [:]
     }
 
@@ -1880,7 +1880,7 @@ class AutomationExecutionSupport {
     }
 
     /** Accumulated ec.message error text, cleared as it is read; null when there are none (or the ec has no message facade). */
-    protected static String consumeMessageFacadeErrors(def ec) {
+    private static String consumeMessageFacadeErrors(def ec) {
         try {
             def message = ec?.message
             if (message == null || message.hasError() != true) return null
@@ -1974,7 +1974,7 @@ class AutomationExecutionSupport {
      * (KeepStepSupport.keptValues over the side's first key field, writing the Keep artifact beside the extract). Null when the
      * side has no Spark Keep (a read that filtered already counted what it kept), no file or no plain key field, or Keep fails.
      */
-    static Integer keptCountOf(def ec, def automation, def source, Map result, String side, Map windowParams) {
+    private static Integer keptCountOf(def ec, def automation, def source, Map result, String side, Map windowParams) {
         try {
             Map sideKeep = result?.get(SIDE_KEEP) instanceof Map ? (Map) result.get(SIDE_KEEP) :
                     sideKeepOfResult(ec, automation, source, result, windowParams, windowParams?.get(KEEP_IN_SPARK) == true)
@@ -1994,7 +1994,7 @@ class AutomationExecutionSupport {
      * DAR-BE-393. The kept counts of this automation's last finished run before this execution ([file1, file2]), or null when
      * there is none: the first kept-nothing day after a run that kept records on that side is a quiet day.
      */
-    static Map<String, Integer> priorKeptCounts(def ec, def automation, Object automationExecutionId) {
+    private static Map<String, Integer> priorKeptCounts(def ec, def automation, Object automationExecutionId) {
         try {
             // the run's own automation, its tenant named explicitly (a scheduled run has no active tenant to scope by)
             def prior = TenantScopedFinder.findGlobalUnscoped(ec, DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION,
@@ -2022,7 +2022,7 @@ class AutomationExecutionSupport {
         }
     }
 
-    protected static boolean toBoolean(Object rawValue) {
+    private static boolean toBoolean(Object rawValue) {
         if (rawValue == Boolean.TRUE) return true
         if (rawValue == Boolean.FALSE || rawValue == null) return false
         return ["Y", "true", "TRUE", "yes", "YES", "1"].contains(normalize(rawValue))

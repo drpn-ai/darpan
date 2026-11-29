@@ -11,6 +11,7 @@
     <service verb="start" noun="CliLogin" allow-remote="true" authenticate="anonymous-all">
         <description>Start a CLI sign-in. Returns the device code the CLI polls with and the user code the person
             approves in the Darpan app. Expires in 10 minutes. At most 10 starts a minute from one address.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="hostLabel" required="true">
                 <description>The computer the CLI runs on (its hostname), shown to the person before they approve.</description>
@@ -72,6 +73,7 @@
     <service verb="poll" noun="CliLogin" allow-remote="true" authenticate="anonymous-all">
         <description>Ask whether a CLI sign-in was approved. The first poll after approval returns the login key and
             claims the request; any later poll, and a poll after the 10 minutes, answers EXPIRED.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="deviceCode" required="true"><description>The device code start#CliLogin returned.</description></parameter>
         </in-parameters>
@@ -148,6 +150,7 @@
 
     <service verb="get" noun="CliLoginRequest" allow-remote="true">
         <description>What a CLI sign-in asks for, so the person can check the computer before approving.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="userCode" required="true"><description>The user code the person typed from their terminal.</description></parameter>
         </in-parameters>
@@ -192,6 +195,7 @@
     <service verb="approve" noun="CliLogin" allow-remote="true">
         <description>Approve a waiting CLI sign-in as the signed-in person: the CLI's next poll gets a login key for
             them. Refused from a CLI session, so a CLI cannot sign in another CLI.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="userCode" required="true"><description>The user code shown by the CLI.</description></parameter>
             <parameter name="code"><description>DAR-BE-264. A current code from the approver's authenticator app; required
@@ -241,6 +245,7 @@
     <service verb="deny" noun="CliLogin" allow-remote="true">
         <description>Deny a waiting CLI sign-in: the CLI's next poll answers DENIED and no key is issued. Refused from a
             CLI session.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="userCode" required="true"><description>The user code shown by the CLI.</description></parameter>
         </in-parameters>
@@ -268,6 +273,7 @@
 
     <service verb="list" noun="CliSessions" allow-remote="true">
         <description>The signed-in person's own CLI sessions that still work (not revoked, not expired).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
             <parameter name="ok" type="Boolean"><description>True when the call completed without facade errors.</description></parameter>
             <parameter name="messages" type="List"><description>Informational messages.</description><parameter name="message"/></parameter>
@@ -297,6 +303,7 @@
 
     <service verb="revoke" noun="CliSession" allow-remote="true">
         <description>End one of the signed-in person's own CLI sessions: its key stops working at once.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="cliSessionId" required="true"><description>From list#CliSessions.</description></parameter>
         </in-parameters>
@@ -335,6 +342,7 @@
 
     <service verb="logout" noun="CliSession" allow-remote="true">
         <description>Sign the calling CLI out: revokes the CLI session whose key this request carries.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
             <parameter name="ok" type="Boolean"><description>True when the CLI session was revoked.</description></parameter>
             <parameter name="messages" type="List"><description>Informational messages.</description><parameter name="message"/></parameter>

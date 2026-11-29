@@ -4,13 +4,11 @@
 
     <service verb="list" noun="EnumOptions" authz-action="view" allow-remote="true" authenticate="true">
         <description>List enum options for frontend dropdowns using fallback-friendly labels.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="enumTypeId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="options" type="List">
                 <parameter name="enumId"/>
                 <parameter name="enumCode"/>
@@ -76,10 +74,8 @@
         <description>List active-tenant chat spaces (Google Chat or Slack). The webhook URL comes in clear text only to those who
             may edit a space (edit access, as save#TenantChatSpace, or a super admin); everyone else gets it null, and
             webhookConfigured says whether one is set (OC122).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="chatSpaces" type="List">
                 <parameter name="chatSpaceId"/><parameter name="spaceName"/>
                 <parameter name="chatProviderEnumId"/><parameter name="chatProviderLabel"/>
@@ -108,6 +104,7 @@
 
     <service verb="save" noun="TenantChatSpace" allow-remote="true" authenticate="true">
         <description>Create or update one named chat space (Google Chat or Slack) for the active tenant.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="chatSpaceId"/>
             <parameter name="spaceName" required="true"/>
@@ -119,9 +116,6 @@
             <parameter name="isActive" type="Boolean" default-value="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="chatSpace" type="Map"/>
         </out-parameters>
         <actions>
@@ -229,12 +223,8 @@
 
     <service verb="delete" noun="TenantChatSpace" allow-remote="true" authenticate="true">
         <description>Hard-delete an unreferenced chat space; referenced spaces must be deactivated instead.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="chatSpaceId" required="true"/></in-parameters>
-        <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
-        </out-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <if condition="!tenantId"><message error="true">Active tenant is required for chat spaces.</message></if>
@@ -267,10 +257,8 @@
 
     <service verb="get" noun="UserNotificationDefault" authz-action="view" allow-remote="true" authenticate="true">
         <description>Get the caller's default chat space for the active tenant; stale or inactive pointers read as not configured.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="userNotificationDefault" type="Map">
                 <parameter name="chatSpaceId"/><parameter name="spaceName"/><parameter name="isActive"/>
             </parameter>
@@ -288,11 +276,9 @@
 
     <service verb="save" noun="UserNotificationDefault" allow-remote="true" authenticate="true">
         <description>Set or clear the caller's default chat space for the active tenant. Personal preference — no tenant write access required.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="chatSpaceId"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="userNotificationDefault" type="Map">
                 <parameter name="chatSpaceId"/><parameter name="spaceName"/><parameter name="isActive"/>
             </parameter>
@@ -323,10 +309,8 @@
         <description>DAR-UI-123. The active tenant's chat spaces and, for each thing that posts to chat, the one space it
             posts to: the streaks messages, each audit's run update, each automation (paused ones too, archived ones not)
             and each deployed script. Notify-me subscriptions and each user's default space are personal and not listed.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="spaces" type="List">
                 <description>The tenant's chat spaces by name, switched off ones too, as list#TenantChatSpaces shapes them but
                     without the webhook URL.</description>
@@ -413,6 +397,7 @@
             tenant admin rights as well (as save#AuditSettings asks for its runEmail), and for a query schedule too
             (as save#TenantQuerySchedule does). A query schedule always posts somewhere: to stop it, switch it off on the
             Queries page.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="sourceType" required="true"><description>STREAKS, AUDIT_UPDATE, AUTOMATION or SCRIPT.</description></parameter>
             <parameter name="sourceId"><description>Blank for STREAKS; the audit's code for AUDIT_UPDATE; the automationId for
@@ -420,9 +405,6 @@
             <parameter name="chatSpaceId"><description>The space to post to; blank posts nowhere (refused for SCRIPT).</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="route" type="Map">
                 <description>The route as saved, as get#NotificationRoutes lists it; absent when refused.</description>
                 <parameter name="sourceType"/><parameter name="sourceId"/><parameter name="label"/><parameter name="when"/>
@@ -532,14 +514,10 @@
         <description>DAR-UI-123. Posts one short test message to one of the active tenant's chat spaces, the way run
             notifications are delivered (Google Chat or Slack webhook, or the Slack bot). Answers ok, or why the space did
             not take it in plain words. Needs edit access to the tenant, as editing a space does.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="chatSpaceId" required="true"><description>The tenant's chat space, switched on.</description></parameter>
         </in-parameters>
-        <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
-        </out-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <set field="ignoreWriteAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access for chat spaces.', 'Choose a tenant first.')"/>
@@ -572,6 +550,7 @@
 
     <service verb="list" noun="SftpServers" authz-action="view" allow-remote="true" authenticate="true">
         <description>List SFTP server configs with secret redaction indicators.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="includeArchived" type="Boolean" default="false"><description>DAR-BE-420: also list the binned
                 servers (Show archived).</description></parameter>
@@ -580,9 +559,6 @@
             <parameter name="pageSize" type="Integer" default-value="20"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="pagination" type="Map">
                 <parameter name="pageIndex" type="Integer"/>
                 <parameter name="pageSize" type="Integer"/>
@@ -624,6 +600,7 @@
 
     <service verb="save" noun="SftpServer" allow-remote="true" authenticate="true">
         <description>Create or update an SFTP server configuration.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="sftpServerId"><description>DAR-BE-135: names a server this tenant owns, to update it. Leave it out to
                 create one; the server mints the id, so a tenant never learns another tenant's ids.</description></parameter>
@@ -637,9 +614,6 @@
             <parameter name="resetHostKey" type="Boolean" default-value="false"><description>DAR-BE-082: forget the saved server key, so the next connection saves the one it sees (after a planned server change).</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedServer" type="Map">
                 <parameter name="sftpServerId"/>
                 <parameter name="description"/>
@@ -738,13 +712,11 @@
         <description>DAR-BE-420: move one tenant-owned SFTP server to the bin (restore#SftpServer brings it back;
             retention's CONNECTION_BIN window purges it). Owner only; refused while another tenant still has access to it
             (SftpServerTenantAccess) and while it feeds an audit. The automations that read it are paused.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="sftpServerId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="deleted" type="Boolean"/>
             <parameter name="deletedSftpServerId"/>
             <parameter name="binned" type="Boolean"/>
@@ -789,13 +761,11 @@
     <service verb="restore" noun="SftpServer" allow-remote="true" authenticate="true">
         <description>DAR-BE-420: bring a binned SFTP server back from the bin. Owner only. The automations its delete
             paused stay paused, so a restore never fires a run.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="sftpServerId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="restored" type="Boolean"/>
         </out-parameters>
         <actions>
@@ -826,6 +796,7 @@
 
     <service verb="list" noun="NsAuthConfigs" authz-action="view" allow-remote="true" authenticate="true">
         <description>List NetSuite auth configurations with secret indicators.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="includeArchived" type="Boolean" default="false"><description>DAR-BE-420: also list the binned
                 profiles (Show archived).</description></parameter>
@@ -834,9 +805,6 @@
             <parameter name="pageSize" type="Integer" default-value="20"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="pagination" type="Map">
                 <parameter name="pageIndex" type="Integer"/>
                 <parameter name="pageSize" type="Integer"/>
@@ -883,6 +851,7 @@
 
     <service verb="save" noun="NsAuthConfig" allow-remote="true" authenticate="true">
         <description>Create or update a NetSuite auth configuration.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="nsAuthConfigId"><description>DAR-BE-135: names an auth profile this tenant owns or was granted, to
                 update it. Leave it out to create one; the server mints the id.</description></parameter>
@@ -899,9 +868,6 @@
             <parameter name="isActive" type="Boolean" default-value="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedAuthConfig" type="Map">
                 <parameter name="nsAuthConfigId"/>
                 <parameter name="description"/>
@@ -1020,13 +986,11 @@
             the way, while anything still signs in with it: NetSuite checks, saved runs; and while it feeds an audit.
             Owner-only, and never while shared with another tenant — the same rules as the Shopify and HotWax deletes.
             The automations that read it are paused.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="nsAuthConfigId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="deleted" type="Boolean"/>
             <parameter name="deletedNsAuthConfigId"/>
             <parameter name="binned" type="Boolean"/>
@@ -1086,13 +1050,11 @@
     <service verb="restore" noun="NsAuthConfig" allow-remote="true" authenticate="true">
         <description>DAR-BE-420: bring a binned NetSuite auth profile back from the bin, with its kept data and endpoint
             settings. Owner only. The automations its delete paused stay paused, so a restore never fires a run.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="nsAuthConfigId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="restored" type="Boolean"/>
         </out-parameters>
         <actions>
@@ -1125,10 +1087,8 @@
         <description>DAR-BE-420: the active tenant's connections in the bin, across every connector, newest first, so a
             CLI user can find one and restore it (P3), and the tenant's bin window (the app's delete confirmation says it). Masked: each entry is only its type, id, name, archivedDate and the
             restore method; never a credential or a credential field's name (ConnectionBin.LISTED_FIELDS).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="connections" type="List">
                 <parameter name="connectionType"/>
                 <parameter name="connectionId"/>
@@ -1154,6 +1114,7 @@
         <description>Run connection diagnostics against a saved connector config, using only the stored
             credentials. Dispatched off the SourceSystemConnector registry, so core names no connector.
             `ok` reports that the diagnostic ran; `connectionOk` reports the verdict.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="systemEnumId" required="true"/>
             <parameter name="configId" required="true"/>
@@ -1167,9 +1128,6 @@
             </parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="available" type="Boolean"/>
             <parameter name="connectionOk" type="Boolean"/>
             <parameter name="nextStage">

@@ -3369,6 +3369,32 @@ class AutomationExecutionSupportTests {
         assertTrue(refused.message.contains("its records are not top-level"), refused.message)
     }
 
+    /** DAR-BE-404: the run result stores the whole counts record as the compare left it, rule and duplicate counts included. */
+    @Test
+    void theRunResultStoresTheWholeCountsRecord() {
+        FakeEc ec = fakeEc()
+        seedApiAutomation(ec)
+        ec.service.responder = { FakeServiceCall call ->
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+                return [dataAvailable: true, fileName: "${call.params.fileSide}.json".toString(), recordCount: 5,
+                        fileLocation: "runtime://tmp/${call.params.fileSide}.json".toString()]
+            }
+            if (call.serviceName == "reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope") {
+                return [reconciliationType: "ORDER", diffLocation: "reconciliation-runs/AUTO_API/20260501/result.json", diffFileName: "result.json",
+                        // onlyIn* (not missingIn*), so no verification pass runs against a diff file this fake never wrote
+                        differenceCount: 10, onlyInFile2Count: 3, onlyInFile1Count: 4, ruleDifferenceCount: 2, duplicateDifferenceCount: 1,
+                        validationErrors: [], processingWarnings: []]
+            }
+            return [:]
+        }
+        AutomationExecutionSupport.executeAutomation(ec, [automationId: "AUTO_API", scheduledFireTime: NOW])
+        FakeValue runResult = ec.entity.rows["darpan.reconciliation.ReconciliationRunResult"][0]
+        assertEquals([10, 4, 3, 2, 1, 0, 0, 0, 0],
+                ["differenceCount", "onlyInFile1Count", "onlyInFile2Count", "ruleDifferenceCount", "duplicateDifferenceCount",
+                 "hiddenMissingInFile1Count", "hiddenMissingInFile2Count", "hiddenRuleCount", "hiddenDuplicateCount"].collect { runResult.get(it) as Integer },
+                "run ${runResult}; execution ${ec.entity.rows["darpan.reconciliation.ReconciliationAutomationExecution"]*.subMap(["statusEnumId", "errorMessage"])}")
+    }
+
     /** DAR-BE-409: an extract that lands under the data manager is stamped by its data-manager relative path, on both rows. */
     @Test
     void aLandedExtractIsStampedByItsRelativePathOnTheExecutionAndTheRunResult() {

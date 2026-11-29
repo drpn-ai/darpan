@@ -671,6 +671,11 @@ class SavedRunsFacadeSmokeTests {
         def row = ec.entity.find("darpan.reconciliation.ReconciliationRunResult").condition("reconciliationRunResultId",
                 runResult.runResult.reconciliationRunResultId).disableAuthz().useCache(false).one()
         assertEquals(row.differenceCount as Long, counts.total as Long, counts.toString())
+        // the run stored its whole record: rule and duplicate counts, buckets that add up to the stored total
+        assertNotNull(row.ruleDifferenceCount)
+        assertNotNull(row.duplicateDifferenceCount)
+        assertEquals(row.differenceCount as Long, ["onlyInFile1Count", "onlyInFile2Count", "ruleDifferenceCount", "duplicateDifferenceCount"]
+                .sum { (row.get(it) ?: 0) as long })
         assertEquals(counts.total as Long, [counts.missingInFile1, counts.missingInFile2, counts.rule, counts.duplicate].sum { (it ?: 0) as long })
         assertEquals(true, counts.twoSided)
         assertEquals(row.onlyInFile2Count as Long, counts.missingInFile1 as Long)

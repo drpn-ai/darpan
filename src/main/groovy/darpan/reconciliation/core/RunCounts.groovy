@@ -69,7 +69,7 @@ final class RunCounts {
      * duplicateDifferenceCount. A result with neither side's count is single-sided (an evaluate): all of its findings are
      * rule findings. Its differenceCount is checked against the buckets (a break is logged, the buckets win).
      */
-    static RunCounts ofCompareResult(Map result, String runId = null) {
+    static RunCounts ofCompareResult(Map result, String runId = null, String step = "COMPARE") {
         Long m1 = longOrNull(first(result, "missingInFile1Count", "onlyInFile2Count"))
         Long m2 = longOrNull(first(result, "missingInFile2Count", "onlyInFile1Count"))
         Long total = longOrNull(result?.get("differenceCount"))
@@ -81,7 +81,12 @@ final class RunCounts {
         } else {
             counts = of(true, m1 ?: 0L, m2 ?: 0L, longOrNull(result?.get("ruleDifferenceCount")) ?: 0L, duplicate)
         }
-        if (total != null) counts.checkTotal(total, runId, "COMPARE")
+        // the hidden counts a conclude step recorded on the result (its buckets are already lowered by them)
+        if (result?.get("hiddenByBucket") instanceof Map) {
+            counts = of(counts.twoSided, counts.missingInFile1, counts.missingInFile2, counts.rule, counts.duplicate,
+                    fromConclusionBuckets((Map) result.get("hiddenByBucket")))
+        }
+        if (total != null) counts.checkTotal(total, runId, step)
         return counts
     }
 

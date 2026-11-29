@@ -84,6 +84,13 @@ class ReconciliationOutputSupport {
                     differenceCount        : fields.differenceCount,
                     onlyInFile1Count       : fields.onlyInFile1Count,
                     onlyInFile2Count       : fields.onlyInFile2Count,
+                    // DAR-BE-404: the rest of the counts record (RunCounts.toRunRowFields)
+                    ruleDifferenceCount      : fields.ruleDifferenceCount,
+                    duplicateDifferenceCount : fields.duplicateDifferenceCount,
+                    hiddenMissingInFile1Count: fields.hiddenMissingInFile1Count,
+                    hiddenMissingInFile2Count: fields.hiddenMissingInFile2Count,
+                    hiddenRuleCount          : fields.hiddenRuleCount,
+                    hiddenDuplicateCount     : fields.hiddenDuplicateCount,
                     startedDate            : fields.startedDate,
                     completedDate          : fields.completedDate,
             ].each { entry -> if (entry.value != null) runResultValue.set(entry.key as String, entry.value) }

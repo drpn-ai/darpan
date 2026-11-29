@@ -25,6 +25,15 @@ class RunCountsTests {
                                                      duplicateDifferenceCount: 2, differenceCount: 99]).total)
     }
 
+    /** A result a conclude step already lowered carries its hidden counts beside the buckets: recorded, never taken off again. */
+    @Test
+    void aConcludedResultRecordsItsHiddenCountsWithoutLoweringTheBucketsAgain() {
+        RunCounts c = RunCounts.ofCompareResult([missingInFile1Count: 3, missingInFile2Count: 5, ruleDifferenceCount: 7, duplicateDifferenceCount: 2,
+                                                 differenceCount: 17, hiddenByBucket: [MISSING_FROM_FILE_1: 4, RULE: 1]], "R1", "WRITE_OUTPUT")
+        assertEquals([3L, 5L, 7L, 2L, 17L, 5L], [c.missingInFile1, c.missingInFile2, c.rule, c.duplicate, c.total, c.hidden])
+        assertEquals(hidden([MISSING_IN_FILE_1: 4L, RULE: 1L]), c.hiddenByBucket)
+    }
+
     /** OC-1: an evaluate's findings are rule findings, never duplicates, and it has no sides. */
     @Test
     void anEvaluateIsSingleSidedAndItsFindingsAreRuleFindings() {

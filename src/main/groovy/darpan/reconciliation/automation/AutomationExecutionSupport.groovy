@@ -1084,6 +1084,8 @@ class AutomationExecutionSupport {
                     file1Result: file1Result, file2Result: file2Result, runResultId: runResultId, stepCtx: stepCtx])
             // DAR-BE-157: rows a HIDE rule dropped are not differences this run reports.
             darpan.reconciliation.conclusion.RunConclusionSupport.applyHidden(reconcileResult, (Map) concluded?.hiddenByBucket, "differenceCount", (Collection) concluded?.repeatSidesCleared)
+            // DAR-BE-404: kept for the run's counts record (AutomationRunRecords stores it)
+            reconcileResult.put("hiddenByBucket", concluded?.hiddenByBucket)
         } catch (Throwable concludeError) {
             // DAR-OPS-029 F-C3: a conclusion never fails a run whose compare succeeded, but its failure is logged, not swallowed
             logger.warn("Conclusions skipped for automation {} run {}: {}", readField(automation, "automationId"), runResultId,

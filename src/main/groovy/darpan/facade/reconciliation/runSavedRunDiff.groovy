@@ -619,6 +619,9 @@ try {
                                             file1Result: file1Result, file2Result: null, runResultId: obsRunId, stepCtx: obsCtx])
                                     // DAR-BE-157: rows a HIDE rule dropped are not differences this run reports.
                                     darpan.reconciliation.conclusion.RunConclusionSupport.applyHidden(serviceResult, (Map) concluded?.hiddenByBucket, "differenceCount", (Collection) concluded?.repeatSidesCleared)
+                                    // DAR-BE-404: the run's counts record, as the steps left it (stored and told as-is)
+                                    serviceResult.hiddenByBucket = concluded?.hiddenByBucket
+                                    darpan.reconciliation.core.RunCounts runCounts = darpan.reconciliation.core.RunCounts.ofCompareResult(serviceResult, obsRunId, "WRITE_OUTPUT")
                                     obsStep = obsRunId ? RunObservability.beginStep(ec, obsRunId, obsCtx, RunObservability.STAGE_WRITE_OUTPUT) : null
                                     obsStage = RunObservability.STAGE_WRITE_OUTPUT
                                     String resultDataManagerPath = serviceResult.diffLocation ?
@@ -639,8 +642,7 @@ try {
                                         resultDataManagerPath    : resultDataManagerPath,
                                         completedDate            : ec.user.nowTimestamp,
                                         reconciliationType       : serviceResult.objectType,
-                                        differenceCount          : serviceResult.differenceCount,
-                                    ])
+                                    ] + runCounts.toRunRowFields())
                                     RunObservability.endStep(ec, obsStep, RunObservability.STATUS_SUCCESS,
                                             [recordCount: serviceResult.differenceCount])
                                     obsStep = null
@@ -820,6 +822,9 @@ try {
                                             file1Result: file1Result, file2Result: file2Result, runResultId: obsRunId, stepCtx: obsCtx])
                                     // DAR-BE-157: rows a HIDE rule dropped are not differences this run reports.
                                     darpan.reconciliation.conclusion.RunConclusionSupport.applyHidden(serviceResult, (Map) concluded?.hiddenByBucket, "differenceCount", (Collection) concluded?.repeatSidesCleared)
+                                    // DAR-BE-404: the run's counts record, as the steps left it (stored and told as-is)
+                                    serviceResult.hiddenByBucket = concluded?.hiddenByBucket
+                                    darpan.reconciliation.core.RunCounts runCounts = darpan.reconciliation.core.RunCounts.ofCompareResult(serviceResult, obsRunId, "WRITE_OUTPUT")
                                     obsStep = obsRunId ? RunObservability.beginStep(ec, obsRunId, obsCtx, RunObservability.STAGE_WRITE_OUTPUT) : null
                                     obsStage = RunObservability.STAGE_WRITE_OUTPUT
                                     String resultDataManagerPath = serviceResult.diffLocation ?
@@ -839,10 +844,7 @@ try {
                                         resultDataManagerPath    : resultDataManagerPath,
                                         completedDate            : ec.user.nowTimestamp,
                                         reconciliationType       : serviceResult.reconciliationType ?: serviceResult.objectType,
-                                        differenceCount          : serviceResult.differenceCount,
-                                        onlyInFile1Count         : serviceResult.missingInFile2Count,
-                                        onlyInFile2Count         : serviceResult.missingInFile1Count,
-                                    ])
+                                    ] + runCounts.toRunRowFields())
                                     RunObservability.endStep(ec, obsStep, RunObservability.STATUS_SUCCESS,
                                             [recordCount: serviceResult.differenceCount])
                                     obsStep = null
@@ -874,7 +876,7 @@ try {
                                         processingWarnings       : (serviceResult.processingWarnings ?: []) as List,
                                         statusEnumId             : (serviceResult.ruleExecutionFailed == true) ? ReconciliationOutputSupport.STATUS_FAILED : ReconciliationOutputSupport.STATUS_SUCCEEDED,
                                         generatedOutput          : buildGeneratedOutputDescriptor(serviceResult),
-                                    ]
+                                    ] + runCounts.toNotificationCounts()
                                 }
                             } else if (!ec.message.hasError()) {
                                 // OC19: nothing to compare. The run closes NO_DATA with its sides recorded and no diff document.

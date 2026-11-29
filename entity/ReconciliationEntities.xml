@@ -163,6 +163,16 @@
         <field name="differenceCount" type="number-integer"/>
         <field name="onlyInFile1Count" type="number-integer"/>
         <field name="onlyInFile2Count" type="number-integer"/>
+        <!-- DAR-BE-404: the rest of the run's counts record (darpan.reconciliation.core.RunCounts). differenceCount is the
+             shown findings, onlyInFile1Count + onlyInFile2Count + ruleDifferenceCount + duplicateDifferenceCount; the hidden
+             counts are the findings conclusions hid, outside it. Null on a run stored before the record: readers go through
+             RunCounts.ofStored, which computes them (no backfill, Aditi 2026-11-29). Added by Moqui's add-missing, nullable. -->
+        <field name="ruleDifferenceCount" type="number-integer"/>
+        <field name="duplicateDifferenceCount" type="number-integer"/>
+        <field name="hiddenMissingInFile1Count" type="number-integer"/>
+        <field name="hiddenMissingInFile2Count" type="number-integer"/>
+        <field name="hiddenRuleCount" type="number-integer"/>
+        <field name="hiddenDuplicateCount" type="number-integer"/>
         <field name="createdDate" type="date-time"/>
         <field name="startedDate" type="date-time"/>
         <field name="completedDate" type="date-time"/>

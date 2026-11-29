@@ -2,6 +2,7 @@ package darpan.reconciliation.automation
 
 import darpan.common.DarpanEntityConstants
 import darpan.facade.common.DataManagerSupport
+import darpan.reconciliation.core.RunCounts
 import darpan.facade.common.TenantScopedFinder
 import darpan.facade.reconciliation.RunObservability
 import darpan.reconciliation.notification.TenantNotificationSupport
@@ -410,6 +411,9 @@ class AutomationRunRecords {
             if (creating) runResultValue = ec.entity.makeValue(DarpanEntityConstants.RECONCILIATION_RUN_RESULT)
 
             Timestamp completedTimestamp = nowTimestamp(ec)
+            // DAR-BE-404: the run's counts record as the steps left it, stored as-is (a result with no counts writes none)
+            Map<String, Object> countFields = reconcileResult?.differenceCount != null ?
+                    RunCounts.ofCompareResult(reconcileResult, normalize(existingRunResultId), "WRITE_OUTPUT").toRunRowFields() : [:]
             [
                     *: runResultIdentity(ec, automation, assertedTenantId),
                     file1Name              : normalize(file1Result.fileName),
@@ -418,9 +422,7 @@ class AutomationRunRecords {
                     file2DataManagerPath   : landedStamp(ec, file2Result),
                     resultDataManagerPath  : normalize(resultDataManagerPath),
                     reconciliationType     : normalize(reconcileResult.reconciliationType ?: reconcileResult.objectType),
-                    differenceCount        : normalizeInt(reconcileResult.differenceCount),
-                    onlyInFile1Count       : normalizeInt(onlyInCount(reconcileResult, AutomationExecutionSupport.FILE_SIDE_1)),
-                    onlyInFile2Count       : normalizeInt(onlyInCount(reconcileResult, AutomationExecutionSupport.FILE_SIDE_2)),
+                    *: countFields,
             ].each { key, value -> if (value != null) runResultValue.set(key as String, value) }
             // Explicit terminal status (the row was minted RUNNING). DAR-OPS-029 F-E4 (Aditi 2026-11-28): a run whose rules did not
             // fully evaluate ends FAILED here too, as its execution row and the interactive path do, so run history never shows a

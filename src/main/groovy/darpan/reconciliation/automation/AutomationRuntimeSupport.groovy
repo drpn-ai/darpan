@@ -205,6 +205,8 @@ class AutomationRuntimeSupport {
                 onlyInFile1Count         : counts?.onlyInFile1Count,
                 onlyInFile2Count         : counts?.onlyInFile2Count,
                 ruleDifferenceCount      : compareResult?.ruleDifferenceCount,
+                // DAR-BE-404 OC-2: the duplicate count as the steps left it, so the notice tells it as-is (no subtraction)
+                duplicateDifferenceCount : compareResult?.duplicateDifferenceCount,
                 ruleDifferenceFields     : compareResult?.ruleDifferenceFields,
                 statusEnumId             : counts?.statusEnumId,
                 processingWarnings       : (compareResult?.processingWarnings ?: []) as List,

@@ -270,10 +270,7 @@ if (ruleSetIdValue) {
                 statusEnumId             : ruleExecutionFailed ? ReconciliationOutputSupport.STATUS_FAILED : ReconciliationOutputSupport.STATUS_SUCCEEDED,
                 completedDate            : ec.user.nowTimestamp,
                 reconciliationType       : reconciliationType,
-                differenceCount          : differenceCount,
-                onlyInFile1Count         : onlyInFile1Count,
-                onlyInFile2Count         : onlyInFile2Count,
-        ])
+        ] + darpan.reconciliation.core.RunCounts.ofCompareResult(reconcileResult, activeRunResultId as String, "WRITE_OUTPUT").toRunRowFields())
         if (ruleExecutionFailed) {
             logger.error("Generic reconciliation via RuleSet path recorded FAILED — ruleset did not fully evaluate: ruleSet={} compareScope={} errors={}",
                     ruleSetIdValue, compareScopeConfig.compareScopeId, (reconcileResult.ruleErrors ?: []))

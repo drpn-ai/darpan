@@ -1134,10 +1134,8 @@ class AutomationExecutionSupport {
                 file1SchemaFileName : file1Result.schemaFileName ?: readField(file1Source, "schemaFileName"),
                 file2SchemaFileName : file2Result.schemaFileName ?: readField(file2Source, "schemaFileName"),
                 hasHeader           : params.containsKey("hasHeader") ? params.hasHeader : Boolean.TRUE,
-                // Security (HIGH gaps 3,5): IGNORE any caller-supplied sparkMaster. Resolve server-side
-                // only so an authenticated API caller cannot redirect the tenant's Spark job to an
-                // attacker cluster. PWA never sends this; operators set spark.master via server property.
-                sparkMaster         : (ec.resource.properties["spark.master"] ?: "local[*]"),
+                // No sparkMaster (DAR-BE-400): the one embedded SparkSession reads the server's spark.master
+                // (ReconciliationServices.embeddedSparkSession, security HIGH gaps 3,5); the compare ignores a passed one.
                 sparkAppName        : normalize(params.sparkAppName) ?: "AutomationRuleSetCompareScope",
                 // DAR-BE-092 / DAR-BE-091: an audit window's examined records, both sides.
                 file1KeysOutLocation: window?.auditFile1KeysOut,
@@ -1170,8 +1168,6 @@ class AutomationExecutionSupport {
                 file1FileTypeEnumId : file1Result.fileTypeEnumId ?: readField(file1Source, "fileTypeEnumId"),
                 file1SchemaFileName : file1Result.schemaFileName ?: readField(file1Source, "schemaFileName"),
                 hasHeader           : params.containsKey("hasHeader") ? params.hasHeader : Boolean.TRUE,
-                // Server-side only, as callRuleSetCompareScope.
-                sparkMaster         : (ec.resource.properties["spark.master"] ?: "local[*]"),
                 sparkAppName        : normalize(params.sparkAppName) ?: "AutomationRuleSetEvaluateScope",
                 file1KeysOutLocation: window?.auditFile1KeysOut,
         ].findAll { it.value != null } as Map<String, Object>

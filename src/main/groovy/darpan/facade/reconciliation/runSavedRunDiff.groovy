@@ -601,7 +601,6 @@ try {
                                     hasHeader          : hasHeaderValue,
                                     // DAR-BE-318 (Task 16b): the side's Keep, run at ingest as the compare runs it
                                     keepBySide         : keepBySideOf(),
-                                    sparkMaster        : sparkMaster,
                                     sparkAppName       : sparkAppName ?: "SavedRunEvaluate"
                                 ])
                                 evaluatePersistedSources = (serviceResult.persistedSources ?: []) as List
@@ -784,7 +783,6 @@ try {
                                     hasHeader          : hasHeaderValue,
                                     // DAR-BE-318 (plan 3b-2b): each API side's Keep, run at ingest (Spark sets aside; READ/NONE pass through)
                                     keepBySide         : keepBySideOf(),
-                                    sparkMaster        : sparkMaster,
                                     sparkAppName       : sparkAppName ?: "SavedRunDiff"
                                 ])
                                 ruleSetPersistedSources = (serviceResult.persistedSources ?: []) as List

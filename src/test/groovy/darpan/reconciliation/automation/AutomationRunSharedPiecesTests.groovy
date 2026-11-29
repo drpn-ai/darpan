@@ -46,4 +46,19 @@ class AutomationRunSharedPiecesTests {
         assertTrue(AutomationRuntimeSupport.requireAutomationSource(AUTOMATION, unstamped, "FILE_1").is(unstamped),
                 "a source row with no tenant passes, as both checks let it")
     }
+
+    /**
+     * S99-234 (S06 CL2 + DUP4): the eight fields that say whose run a result row is come from one place, so the begin,
+     * complete, failure and SFTP writers cannot drift. A blank saved-run type reads as "ruleset"; a missing creator reads
+     * as the current user.
+     */
+    @Test
+    void aRunResultsIdentityIsTheAutomationsWithTheAssertedTenant() {
+        Map automation = [savedRunId: " SR1 ", savedRunType: "", reconciliationRunId: "RR1", reconciliationMappingId: null,
+                          ruleSetId: "RS1", compareScopeId: "CS1", companyUserGroupId: "SPOOFED", createdByUserId: "U7"]
+        assertEquals([savedRunId: "SR1", savedRunType: "ruleset", reconciliationRunId: "RR1", reconciliationMappingId: null,
+                      ruleSetId: "RS1", compareScopeId: "CS1", companyUserGroupId: "T1", createdByUserId: "U7"],
+                AutomationRunRecords.runResultIdentity([user: [userId: "ME"]], automation, "T1"))
+        assertEquals("ME", AutomationRunRecords.runResultIdentity([user: [userId: "ME"]], [savedRunType: "mapping"], "T1").createdByUserId)
+    }
 }

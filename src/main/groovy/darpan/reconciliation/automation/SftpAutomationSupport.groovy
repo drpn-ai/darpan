@@ -684,14 +684,7 @@ class SftpAutomationSupport {
 
             Timestamp completedTimestamp = nowTimestamp(ec)
             [
-                    savedRunId             : normalize(readField(automation, "savedRunId")),
-                    savedRunType           : normalize(readField(automation, "savedRunType")) ?: "ruleset",
-                    reconciliationRunId    : normalize(readField(automation, "reconciliationRunId")),
-                    reconciliationMappingId: normalize(readField(automation, "reconciliationMappingId")),
-                    ruleSetId              : normalize(readField(automation, "ruleSetId")),
-                    compareScopeId         : normalize(readField(automation, "compareScopeId")),
-                    companyUserGroupId     : assertedTenantId,
-                    createdByUserId        : normalize(readField(automation, "createdByUserId")) ?: currentUserId(ec),
+                    *: AutomationRunRecords.runResultIdentity(ec, automation, assertedTenantId),
                     file1Name              : normalize(pollResult.file1SelectedName),
                     file2Name              : normalize(pollResult.file2SelectedName),
                     resultDataManagerPath  : normalize(resultDataManagerPath),

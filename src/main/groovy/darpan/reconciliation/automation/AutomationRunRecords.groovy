@@ -232,19 +232,28 @@ class AutomationRunRecords {
      * {@code updateAutomationExecution} drops the null id, and the terminal paths fall back to creating
      * the row themselves — the pre-Task-2b behaviour.</p>
      */
+    /**
+     * S99-234 (S06 CL2 + DUP4): the eight fields that say whose run a result row is (the saved run, its rule set or
+     * mapping, the scope, the tenant the write was asserted for, the creator), written the same by every writer: begin,
+     * complete, failure and SFTP. A blank saved-run type reads as "ruleset"; a missing creator as the current user.
+     */
+    static Map<String, Object> runResultIdentity(def ec, def automation, String assertedTenantId) {
+        return [savedRunId             : normalize(readField(automation, "savedRunId")),
+                savedRunType           : normalize(readField(automation, "savedRunType")) ?: "ruleset",
+                reconciliationRunId    : normalize(readField(automation, "reconciliationRunId")),
+                reconciliationMappingId: normalize(readField(automation, "reconciliationMappingId")),
+                ruleSetId              : normalize(readField(automation, "ruleSetId")),
+                compareScopeId         : normalize(readField(automation, "compareScopeId")),
+                companyUserGroupId     : assertedTenantId,
+                createdByUserId        : normalize(readField(automation, "createdByUserId")) ?: currentUserId(ec)] as Map<String, Object>
+    }
+
     protected static String beginAutomationRunResult(def ec, def automation, Timestamp startedAt) {
         try {
             String assertedTenantId = assertSystemWriteTenant(ec, automation)
             return runInTransaction(ec, "Error starting reconciliation automation run result", {
                 def runResultValue = ec.entity.makeValue(DarpanEntityConstants.RECONCILIATION_RUN_RESULT)
-                runResultValue.set("savedRunId", normalize(readField(automation, "savedRunId")))
-                runResultValue.set("savedRunType", normalize(readField(automation, "savedRunType")) ?: "ruleset")
-                runResultValue.set("reconciliationRunId", normalize(readField(automation, "reconciliationRunId")))
-                runResultValue.set("reconciliationMappingId", normalize(readField(automation, "reconciliationMappingId")))
-                runResultValue.set("ruleSetId", normalize(readField(automation, "ruleSetId")))
-                runResultValue.set("compareScopeId", normalize(readField(automation, "compareScopeId")))
-                runResultValue.set("companyUserGroupId", assertedTenantId)
-                runResultValue.set("createdByUserId", normalize(readField(automation, "createdByUserId")) ?: currentUserId(ec))
+                runResultIdentity(ec, automation, assertedTenantId).each { String k, Object v -> runResultValue.set(k, v) }
                 // The entity default is AUT_STAT_SUCCESS, so RUNNING must be explicit here — and every
                 // terminal path must be explicit too, because the default no longer covers them.
                 runResultValue.set("statusEnumId", AutomationExecutionSupport.STATUS_RUNNING)
@@ -393,14 +402,7 @@ class AutomationRunRecords {
 
             Timestamp completedTimestamp = nowTimestamp(ec)
             [
-                    savedRunId             : normalize(readField(automation, "savedRunId")),
-                    savedRunType           : normalize(readField(automation, "savedRunType")) ?: "ruleset",
-                    reconciliationRunId    : normalize(readField(automation, "reconciliationRunId")),
-                    reconciliationMappingId: normalize(readField(automation, "reconciliationMappingId")),
-                    ruleSetId              : normalize(readField(automation, "ruleSetId")),
-                    compareScopeId         : normalize(readField(automation, "compareScopeId")),
-                    companyUserGroupId     : assertedTenantId,
-                    createdByUserId        : normalize(readField(automation, "createdByUserId")) ?: currentUserId(ec),
+                    *: runResultIdentity(ec, automation, assertedTenantId),
                     file1Name              : normalize(file1Result.fileName),
                     file1DataManagerPath   : normalize(file1Result.dataManagerPath),
                     file2Name              : normalize(file2Result?.fileName),
@@ -452,14 +454,7 @@ class AutomationRunRecords {
             String assertedTenantId = assertSystemWriteTenant(ec, automation)
             return runInTransaction(ec, "Error saving reconciliation automation failure result", {
                 def runResultValue = ec.entity.makeValue(DarpanEntityConstants.RECONCILIATION_RUN_RESULT)
-                runResultValue.set("savedRunId", normalize(readField(automation, "savedRunId")))
-                runResultValue.set("savedRunType", normalize(readField(automation, "savedRunType")) ?: "ruleset")
-                runResultValue.set("reconciliationRunId", normalize(readField(automation, "reconciliationRunId")))
-                runResultValue.set("reconciliationMappingId", normalize(readField(automation, "reconciliationMappingId")))
-                runResultValue.set("ruleSetId", normalize(readField(automation, "ruleSetId")))
-                runResultValue.set("compareScopeId", normalize(readField(automation, "compareScopeId")))
-                runResultValue.set("companyUserGroupId", assertedTenantId)
-                runResultValue.set("createdByUserId", normalize(readField(automation, "createdByUserId")) ?: currentUserId(ec))
+                runResultIdentity(ec, automation, assertedTenantId).each { String k, Object v -> runResultValue.set(k, v) }
                 runResultValue.set("statusEnumId", AutomationExecutionSupport.STATUS_FAILED)
                 runResultValue.set("errorMessage", truncate(sanitizeErrorMessage(t), 3900))
                 runResultValue.set("errorDetail", truncate(sanitizeErrorDetail(t), 12000))

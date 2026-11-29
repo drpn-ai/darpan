@@ -206,13 +206,35 @@ class AppContentRulesTests {
         assertFalse(AppContentRules.matchWildcard("a*b*c", "abc"))
     }
 
+    /**
+     * Linear in the text, proved with no wall-clock bound (DAR-OPS-026): the matcher only calls String methods, so there is no
+     * step to count. The same match is timed on 500 and 8,000 characters in this test and the two are compared: a linear
+     * matcher grows about 16x, a quadratic one (a backtracking regex such as .+a.+b) about 256x, and the bound sits between,
+     * at 64x. Each size keeps its fastest of 7 runs after a warm-up, so a busy machine slows both sides and drops out.
+     */
     @Test
     void wildcardIsLinear() {
-        String text = "a" * 100000
-        long t0 = System.nanoTime()
-        boolean hit = AppContentRules.matchWildcard("*a*", text)
-        long ms = (System.nanoTime() - t0) / 1_000_000L
-        assertTrue(hit)
-        assertTrue(ms < 50, "took ${ms} ms")
+        // A failing match is the worst case for a backtracking matcher; the hit keeps the found-it path covered.
+        [["*a*b", false], ["*a*", true]].each { List c ->
+            String pattern = c[0]
+            String small = "a" * 500
+            String large = "a" * 8_000
+            assertEquals(c[1], AppContentRules.matchWildcard(pattern, large), pattern)
+            100.times { AppContentRules.matchWildcard(pattern, small) }
+            2.times { AppContentRules.matchWildcard(pattern, large) }
+            long smallNs = Math.max(1L, fastestNs { AppContentRules.matchWildcard(pattern, small) })
+            long largeNs = fastestNs { AppContentRules.matchWildcard(pattern, large) }
+            assertTrue(largeNs < 64L * smallNs, "${pattern}: 16x the text took ${largeNs / smallNs}x the time (${smallNs} ns -> ${largeNs} ns)")
+        }
+    }
+
+    private static long fastestNs(Closure call) {
+        long best = Long.MAX_VALUE
+        7.times {
+            long t0 = System.nanoTime()
+            2.times { call() }
+            best = Math.min(best, System.nanoTime() - t0)
+        }
+        return best
     }
 }

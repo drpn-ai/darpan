@@ -67,6 +67,16 @@ class RunCountsTests {
                 c.toRunRowFields())
     }
 
+    /** The tile contract (design doc): the page reads these as-is; a single-sided run has no missing tiles. */
+    @Test
+    void theTileContractCarriesTheRecordAsIs() {
+        assertEquals([total: 15L, twoSided: true, missingInFile1: 3L, missingInFile2: 4L, rule: 6L, duplicate: 2L, hidden: 1L,
+                      hiddenByBucket: [MISSING_IN_FILE_1: 0L, MISSING_IN_FILE_2: 1L, RULE: 0L, DUPLICATE: 0L]],
+                RunCounts.of(true, 3, 5, 6, 2).hide([MISSING_FROM_FILE_2: 1]).toContract())
+        Map single = RunCounts.of(false, 0, 0, 12, 0).toContract()
+        assertEquals([false, null, null, 12L, 12L], [single.twoSided, single.missingInFile1, single.missingInFile2, single.rule, single.total])
+    }
+
     /** Decided 2026-11-29 (Aditi): a run stored before the record reads a computed fallback, no backfill. */
     @Test
     void anOldRowReadsAComputedFallback() {

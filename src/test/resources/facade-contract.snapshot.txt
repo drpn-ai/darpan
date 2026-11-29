@@ -2630,6 +2630,15 @@ SERVICE get GeneratedOutputDifferences
     search : String
   OUT:
     bucketCounts : Map
+    counts : Map
+    counts.duplicate : Long
+    counts.hidden : Long
+    counts.hiddenByBucket : Map
+    counts.missingInFile1 : Long
+    counts.missingInFile2 : Long
+    counts.rule : Long
+    counts.total : Long
+    counts.twoSided : Boolean
     differences : List
     errors : List
     errors.error : String

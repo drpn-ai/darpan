@@ -3946,6 +3946,22 @@
             <parameter name="pageCount" type="Integer"/>
             <parameter name="totalDifferences" type="Integer"/>
             <parameter name="totalFiltered" type="Integer"/>
+            <parameter name="counts" type="Map">
+                <description>DAR-BE-404: the run's counts record, read as-is by the result page's tiles. total is the shown findings (missingInFile1 + missingInFile2 + rule + duplicate); a single-sided run (twoSided false) has no missing counts; a run stored before the record reads a computed fallback.</description>
+                <parameter name="total" type="Long"/>
+                <parameter name="twoSided" type="Boolean"/>
+                <parameter name="missingInFile1" type="Long"><description>Present in file 2, missing in file 1; null when twoSided is false.</description></parameter>
+                <parameter name="missingInFile2" type="Long"><description>Present in file 1, missing in file 2; null when twoSided is false.</description></parameter>
+                <parameter name="rule" type="Long"/>
+                <parameter name="duplicate" type="Long"/>
+                <parameter name="hidden" type="Long"><description>Findings conclusions hid, outside total.</description></parameter>
+                <parameter name="hiddenByBucket" type="Map">
+                    <parameter name="MISSING_IN_FILE_1" type="Long"/>
+                    <parameter name="MISSING_IN_FILE_2" type="Long"/>
+                    <parameter name="RULE" type="Long"/>
+                    <parameter name="DUPLICATE" type="Long"/>
+                </parameter>
+            </parameter>
             <parameter name="outputFile" type="Map"/>
         </out-parameters>
         <actions>
@@ -3963,6 +3979,7 @@
             <set field="pageCount" from="differencesResult.pageCount"/>
             <set field="totalDifferences" from="differencesResult.totalDifferences"/>
             <set field="totalFiltered" from="differencesResult.totalFiltered"/>
+            <set field="counts" from="differencesResult.counts"/>
             <set field="outputFile" from="differencesResult.outputFile"/>
         </actions>
     </service>

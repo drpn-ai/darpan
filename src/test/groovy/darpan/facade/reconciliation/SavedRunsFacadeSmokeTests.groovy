@@ -665,6 +665,19 @@ class SavedRunsFacadeSmokeTests {
         assertEquals("json", found.outputFile.sourceFormat)
         assertTrue(found.differences instanceof List)
         assertNotNull(found.summary)
+        // DAR-BE-404: the run's counts record beside the summary (the result page's tiles read it as-is): the run row's
+        // total, split into buckets that add up to it, and the same through the facade's declared out-parameter
+        Map counts = (Map) found.counts
+        def row = ec.entity.find("darpan.reconciliation.ReconciliationRunResult").condition("reconciliationRunResultId",
+                runResult.runResult.reconciliationRunResultId).disableAuthz().useCache(false).one()
+        assertEquals(row.differenceCount as Long, counts.total as Long, counts.toString())
+        assertEquals(counts.total as Long, [counts.missingInFile1, counts.missingInFile2, counts.rule, counts.duplicate].sum { (it ?: 0) as long })
+        assertEquals(true, counts.twoSided)
+        assertEquals(row.onlyInFile2Count as Long, counts.missingInFile1 as Long)
+        ec.message.clearErrors()
+        Map viaFacade = ec.service.sync().name("facade.ReconciliationFacadeServices.get#GeneratedOutputDifferences")
+                .parameters([fileName: outputFileName]).disableAuthz().call()
+        assertEquals(counts, viaFacade.counts)
 
         // DAR-BE-413: a cut-off result is refused by the page and by both downloads, never served as a smaller result.
         File resultFile = OutputPathSupport.resolveGeneratedOutputArtifactFile(ec, outputFileName)

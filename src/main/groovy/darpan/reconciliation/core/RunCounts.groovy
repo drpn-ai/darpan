@@ -176,6 +176,17 @@ final class RunCounts {
         return out
     }
 
+    /**
+     * The tile contract (design doc, "Tile contract"): get#GeneratedOutputDifferences' {@code counts} and every descriptor's.
+     * A single-sided run has no missing tiles: its missing counts are null.
+     */
+    Map<String, Object> toContract() {
+        return [total         : total, twoSided: twoSided,
+                missingInFile1: twoSided ? missingInFile1 : null, missingInFile2: twoSided ? missingInFile2 : null,
+                rule          : rule, duplicate: duplicate, hidden: hidden,
+                hiddenByBucket: new LinkedHashMap<String, Long>(hiddenByBucket)] as Map<String, Object>
+    }
+
     /** The counts RunNotificationVoice classifies, as the record holds them. */
     Map<String, Object> toNotificationCounts() {
         Map<String, Object> out = [differenceCount: total, ruleDifferenceCount: rule, duplicateDifferenceCount: duplicate] as Map<String, Object>

@@ -48,7 +48,7 @@ class OutputDescriptorSupport {
      * metadata object is absent or unclosed within the scan window.
      */
     protected static Map<String, Object> readArtifactMetadataHeader(def ec, Object rawPath) {
-        String safePath = OutputPathSupport.normalizeDataManagerRelativePath(ec, rawPath)
+        String safePath = DataManagerSupport.relativeStamp(ec, rawPath)
         if (!safePath || OutputPathSupport.sourceFormatForFile(safePath) != "json") return [:]
 
         File artifactFile = DataManagerSupport.resolveDataManagerFile(ec, safePath, false)
@@ -135,7 +135,7 @@ class OutputDescriptorSupport {
 
     /** Normalized result-file path for a run row, empty until WRITE_OUTPUT sets resultDataManagerPath. */
     static String resolveRunResultFileName(def ec, def runResult) {
-        return OutputPathSupport.normalizeDataManagerRelativePath(ec, runResult?.resultDataManagerPath)
+        return DataManagerSupport.relativeStamp(ec, runResult?.resultDataManagerPath)
     }
 
     /**
@@ -180,7 +180,7 @@ class OutputDescriptorSupport {
 
     protected static Map<String, Object> buildGeneratedOutputSourceDetailsFromArtifactFolder(def ec, Object rawFileName,
             Map<String, Object> outputDocument) {
-        String resultPath = OutputPathSupport.normalizeDataManagerRelativePath(ec, rawFileName)
+        String resultPath = DataManagerSupport.relativeStamp(ec, rawFileName)
         if (!resultPath?.contains("/") || !OutputPathSupport.isGeneratedResultFile(resultPath)) return null
 
         String runFolderPath = OutputPathSupport.parentPath(resultPath)
@@ -248,7 +248,7 @@ class OutputDescriptorSupport {
 
     protected static Map<String, Object> sourceFileDescriptor(def ec, def runResult, String side, String label) {
         boolean file1 = side == "file1"
-        String filePath = OutputPathSupport.normalizeDataManagerRelativePath(ec, file1 ? runResult?.file1DataManagerPath : runResult?.file2DataManagerPath)
+        String filePath = DataManagerSupport.relativeStamp(ec, file1 ? runResult?.file1DataManagerPath : runResult?.file2DataManagerPath)
         String fileName = normalize(file1 ? runResult?.file1Name : runResult?.file2Name) ?: fileNameFromPath(filePath)
         if (!filePath && !fileName) return null
 
@@ -420,7 +420,7 @@ class OutputDescriptorSupport {
 
     static Map<String, Object> buildRunResultDescriptor(def ec, def runResult, File resultFile,
             Map<String, Object> outputDocument) {
-        String fileName = OutputPathSupport.normalizeDataManagerRelativePath(ec, runResult?.resultDataManagerPath)
+        String fileName = DataManagerSupport.relativeStamp(ec, runResult?.resultDataManagerPath)
         boolean resultAvailable = fileName && resultFile?.exists() && resultFile.isFile()
         Map<String, Object> descriptor = resultAvailable ?
                 buildGeneratedOutputDescriptor(fileName, outputDocument ?: [:], resultFile.length(), new Timestamp(resultFile.lastModified())) :

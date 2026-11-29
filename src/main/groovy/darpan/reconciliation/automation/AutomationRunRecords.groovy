@@ -1,6 +1,7 @@
 package darpan.reconciliation.automation
 
 import darpan.common.DarpanEntityConstants
+import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.facade.reconciliation.RunObservability
 import darpan.reconciliation.notification.TenantNotificationSupport
@@ -181,7 +182,7 @@ class AutomationRunRecords {
         if (!AutomationNoDataJudge.hasData(result)) return
         try {
             updateAutomationExecution(ec, execution, [("${field}Name".toString())          : normalize(result.fileName),
-                                                      ("${field}DataManagerPath".toString()): normalize(result.dataManagerPath),
+                                                      ("${field}DataManagerPath".toString()): landedStamp(ec, result),
                                                       ("${field}RecordCount".toString())    : normalizeInt(result.recordCount)])
         } catch (Throwable t) {
             logger.warn("Could not stamp the {} extract on execution {}: {}", field, readField(execution, "automationExecutionId"), t.message)
@@ -200,13 +201,21 @@ class AutomationRunRecords {
         return missingFromOther != null ? missingFromOther : reconcileResult?.get(side == AutomationExecutionSupport.FILE_SIDE_1 ? "onlyInFile1Count" : "onlyInFile2Count")
     }
 
-    protected static Map<String, Object> executionUpdateFields(Map<String, Object> file1Result, Map<String, Object> file2Result,
+    /**
+     * DAR-BE-409. A side's landed-path stamp: data-manager relative (DataManagerSupport.relativeStamp), whichever shape the
+     * extract handed back (its fileLocation is a Moqui location, runtime://datamanager/...), null outside the data manager.
+     */
+    static String landedStamp(def ec, Map<String, Object> result) {
+        return DataManagerSupport.relativeStamp(ec, result?.dataManagerPath ?: result?.fileLocation)
+    }
+
+    protected static Map<String, Object> executionUpdateFields(def ec, Map<String, Object> file1Result, Map<String, Object> file2Result,
             Map<String, Object> reconcileResult) {
         return [
                 file1Name        : normalize(file1Result.fileName),
-                file1DataManagerPath: normalize(file1Result.dataManagerPath),
+                file1DataManagerPath: landedStamp(ec, file1Result),
                 file2Name        : normalize(file2Result?.fileName),
-                file2DataManagerPath: normalize(file2Result?.dataManagerPath),
+                file2DataManagerPath: landedStamp(ec, file2Result),
                 file1RecordCount : normalizeInt(file1Result.recordCount),
                 file2RecordCount : normalizeInt(file2Result?.recordCount),
                 file1ReadCount   : normalizeInt(file1Result.readCount),
@@ -404,9 +413,9 @@ class AutomationRunRecords {
             [
                     *: runResultIdentity(ec, automation, assertedTenantId),
                     file1Name              : normalize(file1Result.fileName),
-                    file1DataManagerPath   : normalize(file1Result.dataManagerPath),
+                    file1DataManagerPath   : landedStamp(ec, file1Result),
                     file2Name              : normalize(file2Result?.fileName),
-                    file2DataManagerPath   : normalize(file2Result?.dataManagerPath),
+                    file2DataManagerPath   : landedStamp(ec, file2Result),
                     resultDataManagerPath  : normalize(resultDataManagerPath),
                     reconciliationType     : normalize(reconcileResult.reconciliationType ?: reconcileResult.objectType),
                     differenceCount        : normalizeInt(reconcileResult.differenceCount),

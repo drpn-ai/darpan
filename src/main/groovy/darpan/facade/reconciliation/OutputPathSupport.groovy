@@ -44,7 +44,7 @@ class OutputPathSupport {
     }
 
     static boolean isSafeReadableArtifactPath(def ec, Object rawFileName) {
-        String safePath = normalizeDataManagerRelativePath(ec, rawFileName)
+        String safePath = DataManagerSupport.relativeStamp(ec, rawFileName)
         if (safePath == null || !isSupportedOutputFile(safePath)) return false
         if (!safePath.contains("/")) return isSafeOutputPath(safePath)
         if (isSafeOutputPath(safePath)) return true
@@ -53,7 +53,7 @@ class OutputPathSupport {
     }
 
     static File resolveGeneratedOutputFile(def ec, Object rawFileName) {
-        String safePath = normalizeDataManagerRelativePath(ec, rawFileName)
+        String safePath = DataManagerSupport.relativeStamp(ec, rawFileName)
         if (!safePath) return null
 
         // DAR-BE-280: a bare name looks in the tenant's own output folder before the shared data-manager root,
@@ -76,7 +76,7 @@ class OutputPathSupport {
         File resultFile = resolveGeneratedOutputFile(ec, rawFileName)
         if (resultFile != null) return resultFile
 
-        String safePath = normalizeDataManagerRelativePath(ec, rawFileName)
+        String safePath = DataManagerSupport.relativeStamp(ec, rawFileName)
         if (!safePath?.contains("/") || !isSupportedOutputFile(safePath)) return null
         if (ReconciliationOutputSupport.resolveRunResultForArtifactPath(ec, safePath) == null &&
                 resolveSourceArtifactResultFile(ec, safePath) == null) return null
@@ -86,11 +86,11 @@ class OutputPathSupport {
     }
 
     protected static List<String> dataManagerPathCandidates(def ec, Object rawPath) {
-        String relativePath = normalizeDataManagerRelativePath(ec, rawPath)
+        String relativePath = DataManagerSupport.relativeStamp(ec, rawPath)
         if (!relativePath?.contains("/")) return []
 
         Set<String> candidates = [relativePath] as LinkedHashSet
-        dataManagerLocationPrefixes(ec).each { String location ->
+        DataManagerSupport.dataManagerLocations(DataManagerSupport.resolveDataManagerLocation(ec)).each { String location ->
             candidates.add(DataManagerSupport.childLocation(location, relativePath))
         }
         candidates.add("/datamanager/${relativePath}".toString())
@@ -99,7 +99,7 @@ class OutputPathSupport {
     }
 
     protected static File resolveSourceArtifactResultFile(def ec, Object rawFileName) {
-        String safePath = normalizeDataManagerRelativePath(ec, rawFileName)
+        String safePath = DataManagerSupport.relativeStamp(ec, rawFileName)
         if (!safePath?.contains("/") || !isSupportedOutputFile(safePath) || isGeneratedResultFile(safePath)) return null
 
         File sourceFile = DataManagerSupport.resolveDataManagerFile(ec, safePath, false)
@@ -120,7 +120,7 @@ class OutputPathSupport {
                     OutputDescriptorSupport.buildGeneratedOutputSourceDetailsFromArtifactFolder(ec, resultPath, OutputDescriptorSupport.parseOutputDocument(resultFile))
             List<Map<String, Object>> files = sourceDetails?.files instanceof List ?
                     (List<Map<String, Object>>) sourceDetails.files : []
-            if (files.any { Map<String, Object> fileDescriptor -> normalizeDataManagerRelativePath(ec, fileDescriptor.filePath) == safePath }) {
+            if (files.any { Map<String, Object> fileDescriptor -> DataManagerSupport.relativeStamp(ec, fileDescriptor.filePath) == safePath }) {
                 return resultFile
             }
         }
@@ -136,59 +136,12 @@ class OutputPathSupport {
         return parent
     }
 
+    /**
+     * DAR-BE-409: kept only for ReconciliationOutputSupport until lane B repoints it; the one resolver is
+     * DataManagerSupport.relativeStamp.
+     */
     protected static String normalizeDataManagerRelativePath(def ec, Object rawPath) {
-        String normalized = normalize(rawPath)?.replace("\\", "/")
-        if (!normalized) return null
-
-        String relativePath = DataManagerSupport.normalizeRelativePath(normalized)
-        if (relativePath) return relativePath
-
-        for (String location : dataManagerLocationPrefixes(ec)) {
-            if (normalized.startsWith(location + "/")) {
-                return DataManagerSupport.normalizeRelativePath(normalized.substring(location.length() + 1))
-            }
-        }
-
-        for (String location : ["/datamanager", "/data-manager"]) {
-            if (normalized.startsWith(location + "/")) {
-                return DataManagerSupport.normalizeRelativePath(normalized.substring(location.length() + 1))
-            }
-        }
-
-        if (normalized.contains("://")) return null
-
-        File root = DataManagerSupport.resolveDirectoryFile(ec, DataManagerSupport.resolveDataManagerLocation(ec), false)
-        if (root == null) return null
-
-        try {
-            def rootPath = root.canonicalFile.toPath()
-            def candidatePath = new File(normalized).canonicalFile.toPath()
-            if (!candidatePath.startsWith(rootPath)) return null
-            return rootPath.relativize(candidatePath).toString().replace(File.separator, "/")
-        } catch (Exception ignored) {
-            return null
-        }
-    }
-
-    protected static List<String> dataManagerLocationPrefixes(def ec) {
-        Set<String> locations = [] as LinkedHashSet
-        [
-                DataManagerSupport.resolveDataManagerLocation(ec),
-                DataManagerSupport.DEFAULT_DATA_MANAGER_LOCATION,
-                "runtime://data-manager",
-        ].each { Object rawLocation ->
-            String location = trimTrailingSlashes(normalize(rawLocation))
-            if (location) locations.add(location)
-        }
-        return locations as List<String>
-    }
-
-    protected static String trimTrailingSlashes(String rawValue) {
-        String value = normalize(rawValue)
-        while (value?.endsWith("/") && value.length() > 1) {
-            value = value.substring(0, value.length() - 1)
-        }
-        return value
+        return DataManagerSupport.relativeStamp(ec, rawPath)
     }
 
     // The path segment immediately under reconciliation-runs/ is the run-id token used to name the run
@@ -235,19 +188,19 @@ class OutputPathSupport {
     }
 
     protected static String parentPath(Object rawPath) {
-        String safePath = normalizeDataManagerRelativePath(null, rawPath)
+        String safePath = DataManagerSupport.relativeStamp(null, rawPath)
         if (!safePath?.contains("/")) return ""
         return safePath.substring(0, safePath.lastIndexOf("/"))
     }
 
     protected static String sourceArtifactDisplayName(def ec, Object rawPath) {
-        String safePath = normalizeDataManagerRelativePath(ec, rawPath)
+        String safePath = DataManagerSupport.relativeStamp(ec, rawPath)
         def runResult = ReconciliationOutputSupport.resolveRunResultForArtifactPath(ec, safePath)
         if (runResult == null) return ""
-        if (safePath == normalizeDataManagerRelativePath(ec, runResult.file1DataManagerPath)) {
+        if (safePath == DataManagerSupport.relativeStamp(ec, runResult.file1DataManagerPath)) {
             return normalize(runResult.file1Name)
         }
-        if (safePath == normalizeDataManagerRelativePath(ec, runResult.file2DataManagerPath)) {
+        if (safePath == DataManagerSupport.relativeStamp(ec, runResult.file2DataManagerPath)) {
             return normalize(runResult.file2Name)
         }
         return ""

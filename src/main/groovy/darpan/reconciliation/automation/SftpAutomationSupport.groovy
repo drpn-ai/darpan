@@ -19,7 +19,6 @@ import static darpan.common.ValueSupport.readField
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.currentUserId
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.loadAutomation
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.loadAutomationSources
-import static darpan.reconciliation.automation.AutomationRuntimeSupport.normalizeDataManagerPath
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.nowTimestamp
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.requireNormalized
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.runInTransaction
@@ -217,7 +216,7 @@ class SftpAutomationSupport {
                     (dataAvailable ? (ruleExecutionFailed ? AUTOMATION_STATUS_FAILED : AUTOMATION_STATUS_COMPLETED) : AUTOMATION_STATUS_NO_DATA)
 
             String resultDataManagerPath = outputProduced ?
-                    normalizeDataManagerPath(ec, pollResult.diffLocation ?: pollResult.diffFileName) : null
+                    DataManagerSupport.relativeStamp(ec, pollResult.diffLocation ?: pollResult.diffFileName) : null
             // OC117: a run the poll service failed is told by the service's own error; statusMessage is the poll's whole log
             // (it stays in safeMetadataJson), whose first line ("10:00:00 Starting SFTP poll ...") says nothing.
             List<String> serviceErrors = serviceReportedError ? messageErrors(ec).drop(errorsBefore) : []

@@ -1,7 +1,6 @@
 package darpan.reconciliation.automation
 
 import darpan.common.SecretRedactor
-import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.FacadeSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
@@ -115,34 +114,6 @@ class AutomationRuntimeSupport {
      */
     static Object runInNewTransaction(def ec, String message, Closure work) {
         return ec.transaction.runRequireNew(30, message, work)
-    }
-
-    static String normalizeDataManagerPath(def ec, Object rawPath) {
-        String normalized = normalize(rawPath)
-        if (!normalized) return null
-
-        String dataManagerLocation = DataManagerSupport.resolveDataManagerLocation(ec)
-        if (normalized.startsWith(dataManagerLocation + "/")) {
-            return DataManagerSupport.normalizeRelativePath(normalized.substring(dataManagerLocation.length() + 1))
-        }
-
-        String relativePath = DataManagerSupport.normalizeRelativePath(normalized)
-        if (relativePath) return relativePath
-
-        if (normalized.contains("://")) return null
-
-        File root = DataManagerSupport.resolveDirectoryFile(ec, dataManagerLocation, false)
-        if (root == null) return null
-
-        File candidate = new File(normalized)
-        try {
-            def rootPath = root.canonicalFile.toPath()
-            def candidatePath = candidate.canonicalFile.toPath()
-            if (!candidatePath.startsWith(rootPath)) return null
-            return rootPath.relativize(candidatePath).toString().replace(File.separator, "/")
-        } catch (Exception ignored) {
-            return null
-        }
     }
 
     static String safeMetadataJson(Map<String, Object> metadata) {

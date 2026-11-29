@@ -372,7 +372,8 @@ class AutomationExecutionSupportTests {
 
         FakeValue runResult = ec.entity.createdValues("darpan.reconciliation.ReconciliationRunResult")[0]
         assertEquals("RS_ORDER", runResult.savedRunId)
-        assertEquals("runtime://tmp/FILE_1.json", runResult.file1DataManagerPath)
+        // DAR-BE-409: an extract outside the data manager has no landed-path stamp (its location used to be stamped raw)
+        assertNull(runResult.file1DataManagerPath)
         assertEquals("reconciliation-runs/AUTO_API/20260501/result.json", runResult.resultDataManagerPath)
 
         Map duplicateResult = AutomationExecutionSupport.executeAutomation(ec, [
@@ -3368,6 +3369,71 @@ class AutomationExecutionSupportTests {
         assertTrue(refused.message.contains("its records are not top-level"), refused.message)
     }
 
+    /** DAR-BE-409: an extract that lands under the data manager is stamped by its data-manager relative path, on both rows. */
+    @Test
+    void aLandedExtractIsStampedByItsRelativePathOnTheExecutionAndTheRunResult() {
+        FakeEc ec = fakeEc()
+        seedApiAutomation(ec)
+        ec.service.responder = { FakeServiceCall call ->
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+                return [dataAvailable: true, fileName: "${call.params.fileSide}.json".toString(), recordCount: 5,
+                        fileLocation: "runtime://datamanager/reconciliation-runs/AUTO_API/20260501/${call.params.fileSide}.json".toString()]
+            }
+            if (call.serviceName == "reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope") {
+                return [reconciliationType: "ORDER", diffLocation: "reconciliation-runs/AUTO_API/20260501/result.json",
+                        diffFileName: "result.json", differenceCount: 0, validationErrors: [], processingWarnings: []]
+            }
+            return [:]
+        }
+        AutomationExecutionSupport.executeAutomation(ec, [automationId: "AUTO_API", scheduledFireTime: NOW])
+
+        FakeServiceCall reconcile = ec.service.calls.find { it.serviceName == "reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope" }
+        assertEquals("runtime://datamanager/reconciliation-runs/AUTO_API/20260501/FILE_1.json", reconcile.params.file1Location,
+                "the compare still opens the location the extract handed back")
+        String dir = "reconciliation-runs/AUTO_API/20260501/"
+        FakeValue execution = ec.entity.createdValues("darpan.reconciliation.ReconciliationAutomationExecution")[0]
+        FakeValue runResult = ec.entity.createdValues("darpan.reconciliation.ReconciliationRunResult")[0]
+        assertEquals([dir + "FILE_1.json", dir + "FILE_2.json"], [execution.file1DataManagerPath, execution.file2DataManagerPath])
+        assertEquals([dir + "FILE_1.json", dir + "FILE_2.json"], [runResult.file1DataManagerPath, runResult.file2DataManagerPath])
+    }
+
+    /**
+     * DAR-BE-409: a replayed side finds its landed file through the one resolver, whichever shape its row was stamped in
+     * (an old row may hold an absolute path or the other data-manager spelling).
+     */
+    @Test
+    void aReplayedSideFindsItsLandedFileWhicheverShapeItWasStampedIn() {
+        File root = java.nio.file.Files.createTempDirectory("aes-landed").toFile()
+        String rel = "reconciliation-runs/AUTO_API/20260501/FILE_1.json"
+        File onDisk = new File(root, rel)
+        onDisk.parentFile.mkdirs()
+        onDisk.text = "[]"
+        FakeEc ec = fakeEc()
+        ec.resource = new Expando(properties: [:],
+                getLocationReference: { String location -> new Expando(getFile: { -> location == "runtime://datamanager" ? root : null }) })
+        seedAcmeSides(ec)
+        def automation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find { it.automationId == "AUTO_API" }
+        def source = ec.entity.rows["darpan.reconciliation.ReconciliationAutomationSource"].find { it.automationId == "AUTO_API" && it.fileSide == "FILE_1" }
+        List<File> seen = []
+        AutomationExecutionSupport.metaClass.static.sideKeepOf = { def e, def a, def s, Map c, String n, Map o, boolean k, File landed ->
+            seen << landed
+            return [placement: "TEST"]
+        }
+        try {
+            [rel, "runtime://datamanager/${rel}", "runtime://data-manager/${rel}", onDisk.absolutePath].collect { it.toString() }.each { String stamped ->
+                AutomationExecutionSupport.sideKeepOfResult(ec, automation, source,
+                        [dataAvailable: true, replayedFromExecutionId: "EX_OLD", fileLocation: stamped, dataManagerPath: stamped], [:])
+            }
+            assertEquals([onDisk.canonicalFile] * 4, seen.collect { it?.canonicalFile })
+            // a fresh read's result is no replay: no landed file
+            AutomationExecutionSupport.sideKeepOfResult(ec, automation, source, [dataAvailable: true, fileLocation: rel], [:])
+            assertNull(seen.last())
+        } finally {
+            GroovySystem.metaClassRegistry.removeMetaClass(AutomationExecutionSupport)
+            root.deleteDir()
+        }
+    }
+
     @Test
     void aRetryWithNoCarriedKeepPlanReadsTheAutomationsOwnFilters() {
         // DAR-BE-338: a retry replaying an earlier attempt's file asks for the plan again; it is still the automation's copy
@@ -4400,7 +4466,7 @@ class AutomationExecutionSupportTests {
     void aZeroSideStoresZeroAndTheSummaryAndRowsAgree() {
         Map<String, Object> compared = [differenceCount: 4L, missingInFile1Count: 0L, missingInFile2Count: 4L, onlyInFile1Count: 9L]
         Map<String, Object> summary = AutomationExecutionSupport.automationDiffSummary(compared)
-        Map<String, Object> row = AutomationRunRecords.executionUpdateFields([:], [:], compared)
+        Map<String, Object> row = AutomationRunRecords.executionUpdateFields(null, [:], [:], compared)
         assertEquals(0L, summary.onlyInFile2Count, "a two-sided run with nothing only in side 2 says 0, not nothing")
         assertEquals(0, row.onlyInFile2Count)
         assertEquals([4, 0], [summary.onlyInFile1Count as Integer, summary.onlyInFile2Count as Integer])
@@ -4409,7 +4475,7 @@ class AutomationExecutionSupportTests {
         Map<String, Object> evaluated = [differenceCount: 3L]
         assertFalse(AutomationExecutionSupport.automationDiffSummary(evaluated).containsKey("onlyInFile1Count"),
                 "an evaluate never checked a second side: no only-in count at all")
-        assertFalse(AutomationRunRecords.executionUpdateFields([:], [:], evaluated).containsKey("onlyInFile2Count"))
+        assertFalse(AutomationRunRecords.executionUpdateFields(null, [:], [:], evaluated).containsKey("onlyInFile2Count"))
     }
 
     // DAR-OPS-029 OC18 (DAR-BE-362): a verify check's raw error reaches Darpan's alerts room; the run's warnings, which a client's

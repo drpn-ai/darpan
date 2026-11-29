@@ -105,6 +105,23 @@ class ExtractReplaySupportTests {
         assertNull(ExtractReplaySupport.resolveStamped(" ", dm, runDir))
     }
 
+    /**
+     * DAR-BE-409: a row stamped before the one-shape rule may hold an absolute path under the data manager, or the other
+     * location spelling. The replay and the extract purge read it as "no longer on disk"; it resolves now.
+     */
+    @Test
+    void anOldAbsoluteOrDataManagerSpelledStampResolvesForReplayAndPurge() {
+        String dm = "runtime://datamanager"
+        String rel = "reconciliation-runs/101793/20261027-152223914/oms.json"
+        write("reconciliation-runs/101793/20261027-152223914", "oms.json")
+        File onDisk = new File(runDir, rel)
+        [onDisk.absolutePath, "runtime://data-manager/${rel}".toString(), "/datamanager/${rel}".toString()].each { String stamped ->
+            Map landed = ExtractReplaySupport.resolveStamped(stamped, dm, runDir)
+            assertEquals(rel, landed?.dataManagerPath, stamped)
+            assertEquals(onDisk.canonicalFile, (landed?.file as File)?.canonicalFile, stamped)
+        }
+    }
+
     @Test
     void aSideReadTwiceCountsItsLatestReadWhateverOrderTheRowsCameIn() {
         // DAR-OPS-029 S07a: beginStep mints a step per attempt, and the read had no order, so the count was the last row returned.

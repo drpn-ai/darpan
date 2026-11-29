@@ -89,7 +89,6 @@ import static darpan.reconciliation.automation.AutomationRuntimeSupport.currentU
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.loadAutomation
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.loadAutomationSourceFilters
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.loadAutomationSources
-import static darpan.reconciliation.automation.AutomationRuntimeSupport.normalizeDataManagerPath
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.nowTimestamp
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.requireNormalized
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.runInTransaction
@@ -759,7 +758,7 @@ class AutomationExecutionSupport {
                     if (finding == null && !verifying) AuditAutomationSupport.forgetExaminedKeys(window)
                     String sideReason = finding?.reason
                     Timestamp completedTimestamp = nowTimestamp(ec)
-                    Map<String, Object> noDataFields = executionUpdateFields(file1Result, file2Result, [:]) + [
+                    Map<String, Object> noDataFields = executionUpdateFields(ec, file1Result, file2Result, [:]) + [
                             statusEnumId    : STATUS_NO_DATA,
                             noDataKind      : finding?.kind,
                             errorMessage    : sideReason,
@@ -888,7 +887,7 @@ class AutomationExecutionSupport {
                 // DAR-UI-044: the same conclude seam the interactive path calls.
                 concludeIfConfigured(ec, automation, file1Source, file2Source, file1Result, file2Result,
                         reconcileResult, mintedRunResultId, stepCtx)
-                String resultDataManagerPath = normalizeDataManagerPath(ec,
+                String resultDataManagerPath = DataManagerSupport.relativeStamp(ec,
                         reconcileResult.resultDataManagerPath ?: reconcileResult.diffLocation ?: reconcileResult.diffFileName)
                 openStep = RunObservability.beginStep(ec, mintedRunResultId, stepCtx, RunObservability.STAGE_WRITE_OUTPUT)
                 String reconciliationRunResultId = persistAutomationRunResult(ec, automation, mintedRunResultId,
@@ -915,7 +914,7 @@ class AutomationExecutionSupport {
                             automationExecutionId, window)
                     return
                 }
-                Map<String, Object> successFields = executionUpdateFields(file1Result, file2Result, reconcileResult) + [
+                Map<String, Object> successFields = executionUpdateFields(ec, file1Result, file2Result, reconcileResult) + [
                         statusEnumId              : ruleExecutionFailed ? STATUS_FAILED : STATUS_SUCCEEDED,
                         completedDate             : completedTimestamp,
                         resultFileName            : normalize(reconcileResult.resultFileName) ?: fileNameFromPath(reconcileResult.diffFileName) ?: fileNameFromPath(resultDataManagerPath),
@@ -1600,11 +1599,11 @@ class AutomationExecutionSupport {
         Map<String, Object> target = extractTarget(ec, source, params)
         Map<String, Object> options = ((Map) target.metadata)?.parameters instanceof Map ?
                 new LinkedHashMap<String, Object>((Map) ((Map) target.metadata).parameters) : [:]
-        // a replay's landed file, resolved as ExtractReplaySupport.replayResults resolved it when it checked the file is on disk
-        // (review 16e M2: resolveLocationFile lacks its runtime:// fallback); null for any other result
+        // a replay's landed file, through the one resolver ExtractReplaySupport.replayResults used when it checked the file is on
+        // disk (DAR-BE-409: any stamped shape); null for any other result
         String landedAt = normalize(result?.get("replayedFromExecutionId")) == null ? null :
                 normalize(result.get("fileLocation") ?: result.get("dataManagerPath"))
-        File landed = landedAt ? DataManagerSupport.resolveDirectoryFile(ec, landedAt, false) : null
+        File landed = landedAt ? DataManagerSupport.landedFile(ec, landedAt)?.file as File : null
         return sideKeepOf(ec, automation, source, (Map) target.connector, (String) target.serviceName, options, keepInSpark, landed)
     }
 

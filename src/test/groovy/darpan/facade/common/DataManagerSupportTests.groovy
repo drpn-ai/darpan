@@ -133,4 +133,74 @@ class DataManagerSupportTests {
         assertNull(DataManagerSupport.normalizeRelativePath("/tmp/OrderId_result.json"))
         assertNull(DataManagerSupport.normalizeRelativePath("runtime://datamanager/reconciliation-runs/OrderId_result.json"))
     }
+
+    /**
+     * DAR-BE-409: every shape a landed-path stamp may hold in an existing row (relative, a location under the data manager by
+     * either spelling, the legacy /datamanager/ prefix, an absolute path under the root) reads as the one stamp, the
+     * data-manager relative path, and resolves to its file. Anything outside the data manager reads as no stamp.
+     */
+    @Test
+    void everyOldStampShapeReadsAsOneRelativePathAndItsFile() {
+        File root = Files.createTempDirectory("dm-stamp").toFile()
+        try {
+            String dm = "runtime://datamanager"
+            String rel = "reconciliation-runs/101793/20261027-152223914/oms.json"
+            File file = new File(root, rel)
+            file.parentFile.mkdirs()
+            file.text = "[]"
+            [rel, "runtime://datamanager/${rel}", "runtime://data-manager/${rel}", "/datamanager/${rel}", "/data-manager/${rel}",
+             file.absolutePath, file.canonicalPath].collect { it.toString() }.each { String stamped ->
+                assertEquals(rel, DataManagerSupport.relativeStamp(stamped, dm, { root }), stamped)
+                Map landed = DataManagerSupport.landedFile(stamped, dm, root)
+                assertEquals([rel, "${dm}/${rel}".toString(), file.canonicalFile],
+                        [landed?.dataManagerPath, landed?.fileLocation, (landed?.file as File)?.canonicalFile], stamped)
+            }
+            // a configured data manager location reads too
+            assertEquals(rel, DataManagerSupport.relativeStamp("dbresource://dm/${rel}".toString(), "dbresource://dm", { root }))
+            ["../outside.json", "runtime://elsewhere/x.json", "component://darpan/x.json", "/etc/passwd", " ", null,
+             new File(root.parentFile, "beside-the-root.json").absolutePath, "${rel}/../../../../escape.json".toString()].each { Object stamped ->
+                assertNull(DataManagerSupport.relativeStamp(stamped, dm, { root }), String.valueOf(stamped))
+                assertNull(DataManagerSupport.landedFile(stamped, dm, root), String.valueOf(stamped))
+            }
+        } finally {
+            root.deleteDir()
+        }
+    }
+
+    /** DAR-BE-409: only an absolute path needs the data manager's root on disk; the other shapes read without it. */
+    @Test
+    void aStampReadsTheRootOnlyForAnAbsolutePath() {
+        assertEquals("a/b.json", DataManagerSupport.relativeStamp("runtime://datamanager/a/b.json", "runtime://datamanager",
+                { throw new AssertionError("the root was read") }))
+        assertEquals("a/b.json", DataManagerSupport.relativeStamp("a/b.json", "runtime://datamanager", { throw new AssertionError("the root was read") }))
+        assertNull(DataManagerSupport.relativeStamp("/srv/a/b.json", "runtime://datamanager", { null }))
+        assertNull(DataManagerSupport.landedFile("a/b.json", "runtime://datamanager", null))
+    }
+
+    /**
+     * DAR-BE-409: a file outside the data-manager root has no relative path. Its bare name used to be stamped, and a reader
+     * then opened datamanager/<name>, another file.
+     */
+    @Test
+    void aFileOutsideTheDataManagerRootHasNoRelativePath() {
+        File base = Files.createTempDirectory("dm-outside").toFile()
+        try {
+            File root = new File(base, "datamanager")
+            File inside = new File(root, "reconciliation-runs/r1/a.json")
+            inside.parentFile.mkdirs()
+            inside.text = "{}"
+            File outside = new File(base, "elsewhere/a.json")
+            outside.parentFile.mkdirs()
+            outside.text = "{}"
+            def ec = new Expando(resource: new Expando(properties: [:],
+                    getLocationReference: { String location -> new Expando(getFile: { -> location == "runtime://datamanager" ? root : null }) }))
+            assertEquals("reconciliation-runs/r1/a.json", DataManagerSupport.relativeDataManagerPath(ec, inside))
+            assertNull(DataManagerSupport.relativeDataManagerPath(ec, outside))
+            assertEquals("reconciliation-runs/r1/a.json", DataManagerSupport.relativeStamp(ec, inside.absolutePath))
+            assertNull(DataManagerSupport.relativeStamp(ec, outside.absolutePath))
+            assertEquals(inside.canonicalFile, (DataManagerSupport.landedFile(ec, inside.absolutePath).file as File).canonicalFile)
+        } finally {
+            base.deleteDir()
+        }
+    }
 }

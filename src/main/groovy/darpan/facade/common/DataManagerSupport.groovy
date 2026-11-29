@@ -134,11 +134,82 @@ class DataManagerSupport {
         return candidate
     }
 
+    /**
+     * A file's data-manager relative path, or null when it is outside the data-manager root (DAR-BE-409: its bare name used to
+     * come back, and a reader then opened datamanager/<name>, another file).
+     */
     static String relativeDataManagerPath(def ec, File file) {
         if (file == null) return null
         File root = resolveDirectoryFile(ec, resolveDataManagerLocation(ec), false)
-        if (root == null || !isUnderDirectory(root, file)) return file.name
+        if (root == null || !isUnderDirectory(root, file)) {
+            logger.warn("File {} is outside the data manager root {}, so it has no data-manager path", file.absolutePath, root?.absolutePath)
+            return null
+        }
         return root.canonicalFile.toPath().relativize(file.canonicalFile.toPath()).toString().replace(File.separator, "/")
+    }
+
+    /**
+     * DAR-BE-409. The one shape a landed file's path is stamped in (ReconciliationAutomationExecution and ReconciliationRunResult
+     * file1/file2/resultDataManagerPath): data-manager relative ("reconciliation-runs/..."). Every writer stamps this and every
+     * reader reads through it, so it also reads each shape an existing row may hold: relative; a location under the data
+     * manager (the configured one, runtime://datamanager or runtime://data-manager); the legacy /datamanager/ or /data-manager/
+     * prefix; an absolute path under the root. Null when blank, unsafe or anywhere outside the data manager.
+     */
+    static String relativeStamp(def ec, Object rawPath) {
+        String location = resolveDataManagerLocation(ec)
+        return relativeStamp(rawPath, location, { resolveDirectoryFile(ec, location, false) })
+    }
+
+    /** Pure core of {@link #relativeStamp(Object, Object)}: {@code root} is read only for an absolute path. */
+    static String relativeStamp(Object rawPath, String dataManagerLocation, Closure<File> root) {
+        String normalized = normalize(rawPath)?.replace("\\", "/")
+        if (!normalized) return null
+        String relativePath = normalizeRelativePath(normalized)
+        if (relativePath) return relativePath
+        List<String> prefixes = dataManagerLocations(dataManagerLocation) + ["/datamanager", "/data-manager"]
+        String prefix = prefixes.find { normalized.startsWith(it + "/") }
+        if (prefix) return normalizeRelativePath(normalized.substring(prefix.length() + 1))
+        if (normalized.contains("://")) return null
+        File rootDir = root?.call()
+        if (rootDir == null) return null
+        try {
+            def rootPath = rootDir.canonicalFile.toPath()
+            def candidatePath = new File(normalized).canonicalFile.toPath()
+            if (!candidatePath.startsWith(rootPath) || candidatePath == rootPath) return null
+            return rootPath.relativize(candidatePath).toString().replace(File.separator, "/")
+        } catch (Exception ignored) {
+            return null
+        }
+    }
+
+    /** The data manager's location spellings: the configured one, then the default's two spellings. */
+    static List<String> dataManagerLocations(String dataManagerLocation) {
+        Set<String> locations = [] as LinkedHashSet
+        [dataManagerLocation, DEFAULT_DATA_MANAGER_LOCATION, "runtime://data-manager"].each { String raw ->
+            String location = normalize(raw)?.replaceAll('/+$', '')
+            if (location) locations.add(location)
+        }
+        return locations as List<String>
+    }
+
+    /**
+     * DAR-BE-409. A stamped landed path (any shape {@link #relativeStamp} reads) as [dataManagerPath, fileLocation (under the
+     * configured data manager location), file], or null when it reads as no stamp or resolves outside the root. The file may
+     * be gone; the caller checks.
+     */
+    static Map<String, Object> landedFile(def ec, Object stamped) {
+        String location = resolveDataManagerLocation(ec)
+        return landedFile(stamped, location, resolveDirectoryFile(ec, location, false))
+    }
+
+    /** Pure core of {@link #landedFile(Object, Object)}. */
+    static Map<String, Object> landedFile(Object stamped, String dataManagerLocation, File root) {
+        if (root == null) return null
+        String relative = relativeStamp(stamped, dataManagerLocation, { root })
+        if (!relative) return null
+        File file = new File(root, relative)
+        if (!isUnderDirectory(root, file)) return null
+        return [dataManagerPath: relative, fileLocation: childLocation(dataManagerLocation, relative), file: file] as Map<String, Object>
     }
 
     static String writeText(def ec, String location, Object payload) {

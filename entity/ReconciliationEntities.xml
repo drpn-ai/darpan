@@ -141,10 +141,22 @@
                 answers "not recorded" for those instead.</description>
         </field>
         <field name="file1Name" type="text-medium"/>
-        <field name="file1DataManagerPath" type="text-long"/>
+        <field name="file1DataManagerPath" type="text-long">
+            <description>DAR-BE-409: data-manager relative ("reconciliation-runs/..."), stamped through
+                DataManagerSupport.relativeStamp; null when the file is outside the data manager. Rows written before hold a
+                runtime:// location or an absolute path too: read through DataManagerSupport.landedFile, which reads every shape.</description>
+        </field>
         <field name="file2Name" type="text-medium"/>
-        <field name="file2DataManagerPath" type="text-long"/>
-        <field name="resultDataManagerPath" type="text-long"/>
+        <field name="file2DataManagerPath" type="text-long">
+            <description>DAR-BE-409: data-manager relative ("reconciliation-runs/..."), stamped through
+                DataManagerSupport.relativeStamp; null when the file is outside the data manager. Rows written before hold a
+                runtime:// location or an absolute path too: read through DataManagerSupport.landedFile, which reads every shape.</description>
+        </field>
+        <field name="resultDataManagerPath" type="text-long">
+            <description>DAR-BE-409: data-manager relative ("reconciliation-runs/..."), stamped through
+                DataManagerSupport.relativeStamp; null when the file is outside the data manager. Rows written before hold a
+                runtime:// location or an absolute path too: read through DataManagerSupport.landedFile, which reads every shape.</description>
+        </field>
         <!-- DAR-OPS-029 S99-022: no default; every creator states the status (a SUCCESS default was a latent hollow green). -->
         <field name="statusEnumId" type="id"/>
         <field name="reconciliationType" type="text-short"/>
@@ -680,11 +692,23 @@
         <field name="childWindowStartDate" type="date-time"/>
         <field name="childWindowEndDate" type="date-time"/>
         <field name="file1Name" type="text-medium"/>
-        <field name="file1DataManagerPath" type="text-long"/>
+        <field name="file1DataManagerPath" type="text-long">
+            <description>DAR-BE-409: data-manager relative ("reconciliation-runs/..."), stamped through
+                DataManagerSupport.relativeStamp; null when the file is outside the data manager. Rows written before hold a
+                runtime:// location or an absolute path too: read through DataManagerSupport.landedFile, which reads every shape.</description>
+        </field>
         <field name="file2Name" type="text-medium"/>
-        <field name="file2DataManagerPath" type="text-long"/>
+        <field name="file2DataManagerPath" type="text-long">
+            <description>DAR-BE-409: data-manager relative ("reconciliation-runs/..."), stamped through
+                DataManagerSupport.relativeStamp; null when the file is outside the data manager. Rows written before hold a
+                runtime:// location or an absolute path too: read through DataManagerSupport.landedFile, which reads every shape.</description>
+        </field>
         <field name="resultFileName" type="text-medium"/>
-        <field name="resultDataManagerPath" type="text-long"/>
+        <field name="resultDataManagerPath" type="text-long">
+            <description>DAR-BE-409: data-manager relative ("reconciliation-runs/..."), stamped through
+                DataManagerSupport.relativeStamp; null when the file is outside the data manager. Rows written before hold a
+                runtime:// location or an absolute path too: read through DataManagerSupport.landedFile, which reads every shape.</description>
+        </field>
         <field name="reconciliationRunResultId" type="id"/>
         <field name="file1RecordCount" type="number-integer"/>
         <field name="file2RecordCount" type="number-integer"/>

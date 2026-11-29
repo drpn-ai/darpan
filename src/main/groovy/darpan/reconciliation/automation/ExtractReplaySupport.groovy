@@ -67,13 +67,13 @@ class ExtractReplaySupport {
         String dataManagerLocation = DataManagerSupport.resolveDataManagerLocation(ec)
         File root = DataManagerSupport.resolveDirectoryFile(ec, dataManagerLocation, false)
         files.each { String side, Map<String, Object> file ->
-            Map<String, Object> landed = resolveStamped(file.fileLocation as String, dataManagerLocation, root)
+            Map<String, Object> landed = DataManagerSupport.landedFile(file.fileLocation, dataManagerLocation, root)
             File onDisk = landed?.file as File
             if (onDisk == null || !onDisk.isFile() || onDisk.length() == 0) {
                 throw new IllegalStateException("Execution ${executionId}: the ${side} extract ${file.fileName} is no longer on disk.")
             }
-            // a location the compare can open, whichever shape was stamped (DAR-OPS-029 S07a). Only fileLocation: the runner stamps
-            // dataManagerPath ?: fileLocation, so a retry stamps the same location form a fresh read does (one shape: DAR-BE-409)
+            // a location the compare can open, whichever shape was stamped (DAR-OPS-029 S07a). Only fileLocation, as a fresh read
+            // hands back: the runner stamps it relative (AutomationRunRecords.landedStamp, DAR-BE-409), a retry the same
             file.fileLocation = landed.fileLocation
             file.recordCount = counts[side]
             file.dataAvailable = true
@@ -168,33 +168,21 @@ class ExtractReplaySupport {
 
     /**
      * A row's landed file: [dataManagerPath, fileName, file], or null when the path is blank, outside the data manager root,
-     * gone or empty. The path is data-manager relative and resolved under its root only.
+     * gone or empty. Any stamped shape reads (DataManagerSupport.landedFile, DAR-BE-409), resolved under the root only.
      */
     private static Map<String, Object> landedFile(def ec, def row, String pathField, String nameField) {
-        String dataManagerLocation = DataManagerSupport.resolveDataManagerLocation(ec)
-        Map<String, Object> landed = resolveStamped(normalize(readField(row, pathField)), dataManagerLocation,
-                DataManagerSupport.resolveDirectoryFile(ec, dataManagerLocation, false))
+        Map<String, Object> landed = DataManagerSupport.landedFile(ec, readField(row, pathField))
         File onDisk = landed?.file as File
         if (onDisk == null || !onDisk.isFile() || onDisk.length() == 0) return null
         return [dataManagerPath: landed.dataManagerPath, fileName: normalize(readField(row, nameField)) ?: onDisk.name, file: onDisk] as Map<String, Object>
     }
 
     /**
-     * Pure (DAR-OPS-029 S07a): a stamped path, data-manager relative ("reconciliation-runs/...", what the runner stamps) or a
-     * location under the data manager ("runtime://datamanager/reconciliation-runs/..."), as [dataManagerPath, fileLocation,
-     * file]; null when blank or anywhere outside the data manager root. Every reader here goes through it: replayResults used to
-     * open a relative stamp as a Moqui location (under the runtime, not the data manager), so a stamped replay never found it.
+     * DAR-BE-409: kept only for ReconciliationOutputSupport.purgeExtractFiles until lane B repoints it; every reader here uses
+     * DataManagerSupport.landedFile, the one resolver.
      */
     static Map<String, Object> resolveStamped(String stamped, String dataManagerLocation, File root) {
-        String path = normalize(stamped)
-        String location = normalize(dataManagerLocation)
-        if (!path || root == null) return null
-        if (location && path.startsWith(location + "/")) path = path.substring(location.length() + 1)
-        String relative = DataManagerSupport.normalizeRelativePath(path)
-        if (!relative) return null
-        File file = new File(root, relative)
-        if (!file.canonicalPath.startsWith(root.canonicalPath + File.separator)) return null
-        return [dataManagerPath: relative, fileLocation: DataManagerSupport.childLocation(location, relative), file: file] as Map<String, Object>
+        return DataManagerSupport.landedFile(stamped, dataManagerLocation, root)
     }
 
     /** Record counts of the read steps that finished; a side missing here was not read in full. */

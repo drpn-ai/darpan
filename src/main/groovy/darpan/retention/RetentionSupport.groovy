@@ -19,7 +19,8 @@ import java.sql.Timestamp
  * <p><strong>Off until configured.</strong> Each table's instance period is an optional setting
  * ({@code darpan.retention.<table>.days}, edited in production through admin.RetentionAdminServices). Unset means keep
  * forever, so a deploy deletes nothing until a period is set (DAR-OPS-017 decision 7). Sync pulse samples
- * (SYNC_PULSE_SAMPLE, DAR-BE-328) are the one exception: their setting defaults to 30 days, so they never pile up.</p>
+ * (SYNC_PULSE_SAMPLE, DAR-BE-328) and binned connections (CONNECTION_BIN, DAR-BE-420: 14 days, the bin's undo window) are
+ * the exceptions: their settings carry a default, so neither piles up.</p>
  *
  * <p><strong>Per tenant.</strong> A tenant may carry its own period for a table (TenantRetentionPeriod): its days, or
  * "forever" (an empty periodDays), and it wins over the instance period for that tenant's rows only. No row follows the
@@ -44,6 +45,8 @@ class RetentionSupport {
     static final String AGENT_MESSAGE = "AGENT_MESSAGE"
     static final String AGENT_QUERY_LOG = "AGENT_QUERY_LOG"
     static final String SYNC_PULSE_SAMPLE = "SYNC_PULSE_SAMPLE"
+    /** DAR-BE-420: connections deleted into the bin longer ago than the window; ConnectionBinPurge purges them and their kept data. */
+    static final String CONNECTION_BIN = "CONNECTION_BIN"
 
     /**
      * Table key to the setting that holds its instance period in days (optional: unset = keep forever). SYNC_PULSE_SAMPLE's
@@ -55,6 +58,7 @@ class RetentionSupport {
             (AGENT_MESSAGE)  : "darpan.retention.agentMessage.days",
             (AGENT_QUERY_LOG): "darpan.retention.agentQueryLog.days",
             (SYNC_PULSE_SAMPLE): "darpan.retention.syncPulseSample.days",
+            (CONNECTION_BIN) : "darpan.retention.connectionBin.days",
     ].asImmutable()
     static final String BATCH_SIZE_SETTING = "darpan.retention.batchSize"
     static final String TENANT_PERIOD_ENTITY = "darpan.retention.TenantRetentionPeriod"
@@ -236,6 +240,8 @@ class RetentionSupport {
                 counts["darpan.pulse.SyncPulseOrder"] = closedOrders._rows
                 counts["darpan.pulse.SyncPulsePresentKey"] = sweepPresentKeys(ec, tenantId, dryRun, batch)
                 return counts
+            case CONNECTION_BIN:
+                return ConnectionBinPurge.sweep(ec, tenantId, cutoff, dryRun, batch)
             default:
                 throw new IllegalArgumentException("Unknown retention table ${table}")
         }

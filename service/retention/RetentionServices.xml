@@ -17,7 +17,7 @@
         <in-parameters>
             <parameter name="tenantUserGroupId"><description>One tenant; blank sweeps every tenant.</description></parameter>
             <parameter name="periodDays" type="Map"><description>Optional preview of the instance periods by table key (AUDIT_FINDING,
-                RUN_RESULT, AGENT_MESSAGE, AGENT_QUERY_LOG, SYNC_PULSE_SAMPLE), in days (or forever), used instead of the stored ones. A tenant's own
+                RUN_RESULT, AGENT_MESSAGE, AGENT_QUERY_LOG, SYNC_PULSE_SAMPLE, CONNECTION_BIN), in days (or forever), used instead of the stored ones. A tenant's own
                 period still wins for that tenant.</description></parameter>
             <parameter name="tenantPeriodDays" type="Map"><description>Optional preview of one tenant's own periods by table key,
                 in days, forever, or inherit (follow the instance period); needs tenantUserGroupId and covers that tenant only.</description></parameter>

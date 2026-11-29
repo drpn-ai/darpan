@@ -14,7 +14,7 @@
         <in-parameters>
             <parameter name="tenantUserGroupId"><description>One tenant; blank covers every tenant.</description></parameter>
             <parameter name="periodDays" type="Map"><description>Optional preview of the instance periods in days (or forever) by table key
-                (AUDIT_FINDING, RUN_RESULT, AGENT_MESSAGE, AGENT_QUERY_LOG, SYNC_PULSE_SAMPLE), used instead of the stored ones.</description></parameter>
+                (AUDIT_FINDING, RUN_RESULT, AGENT_MESSAGE, AGENT_QUERY_LOG, SYNC_PULSE_SAMPLE, CONNECTION_BIN), used instead of the stored ones.</description></parameter>
             <parameter name="tenantPeriodDays" type="Map"><description>Optional preview of one tenant's own periods by table key (days,
                 forever or inherit); needs tenantUserGroupId and covers that tenant only.</description></parameter>
         </in-parameters>
@@ -73,12 +73,12 @@
 
     <service verb="update" noun="RetentionPeriods" allow-remote="true" authenticate="true">
         <description>Sets, for the instance or for one tenant, how long each table keeps its rows. periods maps a table key
-            (AUDIT_FINDING, RUN_RESULT, AGENT_MESSAGE, AGENT_QUERY_LOG, SYNC_PULSE_SAMPLE) to a whole number of days from 1 to 3650, to forever, or (a
+            (AUDIT_FINDING, RUN_RESULT, AGENT_MESSAGE, AGENT_QUERY_LOG, SYNC_PULSE_SAMPLE, CONNECTION_BIN) to a whole number of days from 1 to 3650, to forever, or (a
             tenant only) to inherit (drop the tenant's own period and follow the instance's). A tenant's own period, including forever,
             wins over the instance period for that tenant's rows only. Refused as a whole, with the reason and nothing saved: an
             unknown table, a value that is not one of those, inherit at instance level, an unknown tenant, forever at instance level
             while a JVM property pins the period, forever at instance level for a table whose period has a default
-            (SYNC_PULSE_SAMPLE: removing the setting brings back its 30 days; a tenant's own period may still be forever). A table whose period does not change is skipped. While the retention job is running
+            (SYNC_PULSE_SAMPLE: removing the setting brings back its 30 days; CONNECTION_BIN its 14; a tenant's own period may still be forever). A table whose period does not change is skipped. While the retention job is running
             (not paused), a change that keeps rows for less time (a shorter period, or forever to days) needs previewedRows, the total
             dryRun#Retention showed for the same change: the preview is run again and the change is refused when today's count is more
             than 100 rows or 5% above it. Lengthening, and any change while the job is paused, needs no preview. Instance periods go

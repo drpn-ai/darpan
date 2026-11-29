@@ -33,16 +33,24 @@ class ConnectionBin {
     private static final String WHY = "connection bin (DAR-BE-420): the owner tenant's rows, explicit companyUserGroupId condition"
 
     /**
-     * The connectors whose entity has the bin columns, for {@link #listBinned}: type, entity, primary key, the field
-     * that names a connection, and the service that restores one. Each connector's commit adds its own entry.
+     * The connectors whose entity has the bin columns: type, entity, primary key, the field that names a connection, the
+     * service that restores one ({@link #listBinned}); and for retention's purge (darpan.retention.ConnectionBinPurge) its
+     * shared-config type (its endpoint settings, grants and kept data), the systems its kept data is recorded under beyond
+     * its connector rows, its own child rows, and a service its connector runs before it goes. Each connector adds its own.
      */
-    static final List<Map<String, String>> CONNECTIONS = [
+    static final List<Map<String, Object>> CONNECTIONS = [
             [type: "NETSUITE_AUTH", entity: "darpan.reconciliation.NsAuthConfig", pk: "nsAuthConfigId", name: "description",
-             restoreMethod: "facade.SettingsFacadeServices.restore#NsAuthConfig"],
+             restoreMethod: "facade.SettingsFacadeServices.restore#NsAuthConfig",
+             configType: "SCFG_NS_AUTH", extraSystems: ["NETSUITE"]],
+            // No kept copies (extract files only) and no shared-config grants; its tenant-group access rows go with it.
             [type: "SFTP_SERVER", entity: "darpan.reconciliation.SftpServer", pk: "sftpServerId", name: "description",
-             restoreMethod: "facade.SettingsFacadeServices.restore#SftpServer"],
+             restoreMethod: "facade.SettingsFacadeServices.restore#SftpServer",
+             children: [[entity: "darpan.reconciliation.SftpServerTenantAccess", fk: "sftpServerId"]]],
+            // OC245: the tombstone is written at purge, so a later shop/redact still finds the evidence.
             [type: "SHOPIFY_STORE", entity: "darpan.shopify.ShopifyAuthConfig", pk: "shopifyAuthConfigId", name: "description",
-             restoreMethod: "facade.ShopifyFacadeServices.restore#ShopifyAuthConfig"],
+             restoreMethod: "facade.ShopifyFacadeServices.restore#ShopifyAuthConfig",
+             configType: "SCFG_SHOPIFY_AUTH", extraSystems: ["SHOPIFY", "SHOPIFY_ORDER_LINE_UNITS", "SHOPIFY_RETURN_REFS"],
+             beforePurgeService: "privacy.ShopifyPrivacyRequestServices.record#DeletedConnection"],
     ].collect { it.asImmutable() }.asImmutable()
 
     /** Every field a {@link #listBinned} entry carries: ids, name, date, type. Never a credential or a credential's name. */
@@ -73,7 +81,7 @@ class ConnectionBin {
         String tenant = normalize(tenantId)
         if (!tenant) return []
         List<Map<String, Object>> entries = []
-        CONNECTIONS.each { Map<String, String> c ->
+        CONNECTIONS.each { Map<String, Object> c ->
             if (!ec.entity.isEntityDefined(c.entity)) return   // a connector repo this deployment does not carry
             TenantScopedFinder.findGlobalUnscoped(ec, c.entity, WHY)
                     .condition("companyUserGroupId", tenant).condition(ARCHIVED_FIELD, "Y")

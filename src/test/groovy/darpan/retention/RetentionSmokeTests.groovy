@@ -86,13 +86,15 @@ class RetentionSmokeTests {
     // ------------------------------------------------------------------ tests
 
     @Test
-    void "with no period set a run deletes nothing and only sync pulse samples carry a default"() {
+    void "with no period set a run deletes nothing and only sync pulse samples and the connection bin carry a default"() {
         Map before = snapshot()
         Map out = run("run#Retention", [:])
-        List<Map> others = (out.tables as List<Map>).findAll { it.table != RetentionSupport.SYNC_PULSE_SAMPLE }
+        List<Map> others = (out.tables as List<Map>).findAll { !(it.table in [RetentionSupport.SYNC_PULSE_SAMPLE, RetentionSupport.CONNECTION_BIN]) }
         assertTrue(others.every { it.status == RetentionSupport.KEEP_FOREVER && it.rows == 0L }, "${out.tables}")
         Map pulse = table(out, RetentionSupport.SYNC_PULSE_SAMPLE)
         assertEquals([RetentionSupport.DELETED, 30, 0L], [pulse.status, pulse.periodDays, pulse.rows], "DAR-BE-328: 30 days unless set")
+        Map bin = table(out, RetentionSupport.CONNECTION_BIN)
+        assertEquals([RetentionSupport.DELETED, 14, 0L], [bin.status, bin.periodDays, bin.rows], "DAR-BE-420: the bin's 14-day window unless set")
         assertEquals(before, snapshot(), "every row is still there")
         assertEquals(1L, auditRowCount(), "a table always has a period now, so every real run writes its audit row")
     }

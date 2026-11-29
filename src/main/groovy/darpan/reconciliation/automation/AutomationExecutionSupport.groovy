@@ -10,6 +10,7 @@ import darpan.ops.RunErrorKinds
 import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
+import darpan.facade.reconciliation.RunCompareStep
 import darpan.facade.reconciliation.ReconciliationSavedRunSupport
 import darpan.facade.reconciliation.RunConclusionStep
 import darpan.facade.reconciliation.RunObservability
@@ -1119,28 +1120,10 @@ class AutomationExecutionSupport {
         return sftpParams
     }
 
+    /** The compare stage, its parameters RunCompareStep's (DAR-BE-400), shared with runSavedRunDiff. */
     protected static Map<String, Object> callRuleSetCompareScope(def ec, def automation, def file1Source, def file2Source,
             Map<String, Object> file1Result, Map<String, Object> file2Result, Map<String, Object> window,
             Map<String, Object> params) {
-        Map<String, Object> serviceParams = [
-                ruleSetId           : normalize(readField(automation, "ruleSetId")) ?: normalize(readField(automation, "savedRunId")),
-                compareScopeId      : normalize(readField(automation, "compareScopeId")),
-                file1Location       : file1Result.fileLocation ?: file1Result.dataManagerPath,
-                file2Location       : file2Result.fileLocation ?: file2Result.dataManagerPath,
-                file1Name           : file1Result.fileName,
-                file2Name           : file2Result.fileName,
-                file1FileTypeEnumId : file1Result.fileTypeEnumId ?: readField(file1Source, "fileTypeEnumId"),
-                file2FileTypeEnumId : file2Result.fileTypeEnumId ?: readField(file2Source, "fileTypeEnumId"),
-                file1SchemaFileName : file1Result.schemaFileName ?: readField(file1Source, "schemaFileName"),
-                file2SchemaFileName : file2Result.schemaFileName ?: readField(file2Source, "schemaFileName"),
-                hasHeader           : params.containsKey("hasHeader") ? params.hasHeader : Boolean.TRUE,
-                // No sparkMaster (DAR-BE-400): the one embedded SparkSession reads the server's spark.master
-                // (ReconciliationServices.embeddedSparkSession, security HIGH gaps 3,5); the compare ignores a passed one.
-                sparkAppName        : normalize(params.sparkAppName) ?: "AutomationRuleSetCompareScope",
-                // DAR-BE-092 / DAR-BE-091: an audit window's examined records, both sides.
-                file1KeysOutLocation: window?.auditFile1KeysOut,
-                file2KeysOutLocation: window?.auditFile2KeysOut,
-        ].findAll { it.value != null } as Map<String, Object>
         // DAR-BE-318 (plan 3b-2b, Task 14): each side whose Keep runs in Spark, keyed FILE_1/FILE_2; sent only when one does,
         // so a compare with no Spark Keep is called exactly as before.
         Map<String, Map> keepBySide = [:]
@@ -1148,36 +1131,38 @@ class AutomationExecutionSupport {
         Map sideKeep2 = AutomationExtractStep.sideKeepOfResult(ec, automation, file2Source, file2Result, params)
         if (KeepStepSupport.applies(sideKeep1)) keepBySide.put(FILE_SIDE_1, sideKeep1)
         if (KeepStepSupport.applies(sideKeep2)) keepBySide.put(FILE_SIDE_2, sideKeep2)
-        if (keepBySide) serviceParams.keepBySide = keepBySide
-
-        return dispatchInternalService(ec,
-                "reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope", serviceParams)
+        return dispatchInternalService(ec, RunCompareStep.COMPARE_SERVICE, RunCompareStep.params(automationRuleSetId(automation),
+                readField(automation, "compareScopeId"), file1Result, file1Source, file2Result, file2Source, [
+                hasHeader           : params.containsKey("hasHeader") ? params.hasHeader : Boolean.TRUE,
+                sparkAppName        : normalize(params.sparkAppName) ?: "AutomationRuleSetCompareScope",
+                // DAR-BE-092 / DAR-BE-091: an audit window's examined records, both sides.
+                file1KeysOutLocation: window?.auditFile1KeysOut,
+                file2KeysOutLocation: window?.auditFile2KeysOut,
+                keepBySide          : keepBySide ?: null,
+        ]))
     }
 
     /**
-     * DAR-BE-093: an EVALUATE scope's stage, with runSavedRunDiff's parameters. Every FILE_1 row is a finding row, so
-     * the examined keys are FILE_1's alone.
+     * DAR-BE-093: an EVALUATE scope's stage, with runSavedRunDiff's parameters (RunCompareStep's). Every FILE_1 row is a finding
+     * row, so the examined keys are FILE_1's alone.
      */
     private static Map<String, Object> callRuleSetEvaluateScope(def ec, def automation, def file1Source,
             Map<String, Object> file1Result, Map<String, Object> window, Map<String, Object> params) {
-        Map<String, Object> serviceParams = [
-                ruleSetId           : normalize(readField(automation, "ruleSetId")) ?: normalize(readField(automation, "savedRunId")),
-                compareScopeId      : normalize(readField(automation, "compareScopeId")),
-                file1Location       : file1Result.fileLocation ?: file1Result.dataManagerPath,
-                file1Name           : file1Result.fileName,
-                file1FileTypeEnumId : file1Result.fileTypeEnumId ?: readField(file1Source, "fileTypeEnumId"),
-                file1SchemaFileName : file1Result.schemaFileName ?: readField(file1Source, "schemaFileName"),
-                hasHeader           : params.containsKey("hasHeader") ? params.hasHeader : Boolean.TRUE,
-                sparkAppName        : normalize(params.sparkAppName) ?: "AutomationRuleSetEvaluateScope",
-                file1KeysOutLocation: window?.auditFile1KeysOut,
-        ].findAll { it.value != null } as Map<String, Object>
         // DAR-BE-318 (Task 16b): the side's Keep when it runs in Spark, as callRuleSetCompareScope sends it; sent only then, so an
         // evaluate run with no Spark Keep is called exactly as before.
         Map sideKeep1 = AutomationExtractStep.sideKeepOfResult(ec, automation, file1Source, file1Result, params)
-        if (KeepStepSupport.applies(sideKeep1)) serviceParams.keepBySide = [(FILE_SIDE_1): sideKeep1]
+        return dispatchInternalService(ec, RunCompareStep.EVALUATE_SERVICE, RunCompareStep.params(automationRuleSetId(automation),
+                readField(automation, "compareScopeId"), file1Result, file1Source, null, null, [
+                hasHeader           : params.containsKey("hasHeader") ? params.hasHeader : Boolean.TRUE,
+                sparkAppName        : normalize(params.sparkAppName) ?: "AutomationRuleSetEvaluateScope",
+                file1KeysOutLocation: window?.auditFile1KeysOut,
+                keepBySide          : KeepStepSupport.applies(sideKeep1) ? [(FILE_SIDE_1): sideKeep1] : null,
+        ]))
+    }
 
-        return dispatchInternalService(ec,
-                "reconciliation.ReconciliationCoreServices.evaluate#RuleSetCompareScope", serviceParams)
+    /** An automation's rule set: its own, else its saved run's (a rule-set saved run's id is its rule set's). */
+    private static String automationRuleSetId(def automation) {
+        return normalize(readField(automation, "ruleSetId")) ?: normalize(readField(automation, "savedRunId"))
     }
 
     /**

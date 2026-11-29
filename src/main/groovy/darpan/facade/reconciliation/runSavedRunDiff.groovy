@@ -8,6 +8,7 @@ import darpan.facade.reconciliation.OutputPathSupport
 import darpan.facade.reconciliation.OutputDescriptorSupport
 import darpan.facade.reconciliation.ReconciliationOutputSupport
 import darpan.facade.reconciliation.ReconciliationSavedRunSupport
+import darpan.facade.reconciliation.RunCompareStep
 import darpan.facade.reconciliation.RunConclusionStep
 import darpan.facade.reconciliation.RunExtractSupport
 import darpan.facade.reconciliation.RunRetrySupport
@@ -588,21 +589,17 @@ try {
                                 RunObservability.checkpointCancel(ec, obsRunId)
                                 obsStep = obsRunId ? RunObservability.beginStep(ec, obsRunId, obsCtx, RunObservability.STAGE_COMPARE) : null
                                 obsStage = RunObservability.STAGE_COMPARE
-                                Map serviceResult = runInternalService("reconciliation.ReconciliationCoreServices.evaluate#RuleSetCompareScope", [
-                                    ruleSetId          : savedRun.ruleSetId,
-                                    compareScopeId     : savedRun.compareScopeId,
+                                // DAR-BE-400: the compare stage's parameters are RunCompareStep's, shared with the scheduled path
+                                Map serviceResult = runInternalService(RunCompareStep.EVALUATE_SERVICE, RunCompareStep.params(
+                                        savedRun.ruleSetId, savedRun.compareScopeId, file1Result, file1Source, null, null, [
                                     file1IncludeIdsLocation: file1IncludeIdsLocationValue,
                                     file1KeysOutLocation   : file1KeysOutLocationValue,
-                                    file1Location      : file1Result.fileLocation,
-                                    file1Name          : file1Result.fileName,
-                                    file1FileTypeEnumId: file1Result.fileTypeEnumId,
-                                    file1SchemaFileName: file1Result.schemaFileName,
                                     file1Label         : file1Label,
                                     hasHeader          : hasHeaderValue,
                                     // DAR-BE-318 (Task 16b): the side's Keep, run at ingest as the compare runs it
                                     keepBySide         : keepBySideOf(),
                                     sparkAppName       : sparkAppName ?: "SavedRunEvaluate"
-                                ])
+                                ]))
                                 evaluatePersistedSources = (serviceResult.persistedSources ?: []) as List
                                 // DAR-BE-318: with Spark Keep the extract holds set-aside records too; no data means nothing was kept.
                                 if (serviceResult.keepSummaryBySide) {
@@ -765,26 +762,18 @@ try {
                                 RunObservability.checkpointCancel(ec, obsRunId)
                                 obsStep = obsRunId ? RunObservability.beginStep(ec, obsRunId, obsCtx, RunObservability.STAGE_COMPARE) : null
                                 obsStage = RunObservability.STAGE_COMPARE
-                                Map serviceResult = runInternalService("reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope", [
-                                    ruleSetId          : savedRun.ruleSetId,
-                                    compareScopeId     : savedRun.compareScopeId,
+                                // DAR-BE-400: the compare stage's parameters are RunCompareStep's, shared with the scheduled path
+                                Map serviceResult = runInternalService(RunCompareStep.COMPARE_SERVICE, RunCompareStep.params(
+                                        savedRun.ruleSetId, savedRun.compareScopeId, file1Result, file1Source, file2Result, file2Source, [
                                     file1IncludeIdsLocation: file1IncludeIdsLocationValue,
                                     file1KeysOutLocation   : file1KeysOutLocationValue,
-                                    file1Location      : file1Result.fileLocation,
-                                    file2Location      : file2Result.fileLocation,
-                                    file1Name          : file1Result.fileName,
-                                    file2Name          : file2Result.fileName,
-                                    file1FileTypeEnumId: file1Result.fileTypeEnumId,
-                                    file2FileTypeEnumId: file2Result.fileTypeEnumId,
-                                    file1SchemaFileName: file1Result.schemaFileName,
-                                    file2SchemaFileName: file2Result.schemaFileName,
                                     file1Label         : file1Label,
                                     file2Label         : file2Label,
                                     hasHeader          : hasHeaderValue,
                                     // DAR-BE-318 (plan 3b-2b): each API side's Keep, run at ingest (Spark sets aside; READ/NONE pass through)
                                     keepBySide         : keepBySideOf(),
                                     sparkAppName       : sparkAppName ?: "SavedRunDiff"
-                                ])
+                                ]))
                                 ruleSetPersistedSources = (serviceResult.persistedSources ?: []) as List
                                 // DAR-BE-318: with Spark Keep the extracts hold set-aside records too; no data means nothing was kept.
                                 if (serviceResult.keepSummaryBySide) {

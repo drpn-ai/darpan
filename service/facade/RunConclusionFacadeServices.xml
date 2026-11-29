@@ -8,11 +8,9 @@
     <service verb="get" noun="RunConclusions" authz-action="view" allow-remote="true" authenticate="true">
         <description>A run's conclusion tree in order, the conclusion catalog, and the condition vocabulary (buckets,
             operators, presence, key scopes, quantifiers).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="savedRunId" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="conclusions" type="Map"/>
         </out-parameters>
         <actions>
@@ -28,6 +26,7 @@
             suggestedFilterJson, conditions: [{subject, presence, keyScope, quantifier, field, operator, values, checkLabel}]}].
             All or nothing; an empty list clears it, absent keeps it (DAR-BE-198: lookups can be set alone). A node that does not
             name outcome (HIDE, EXPECTED), engine (BRAIN) or suggestedFilterJson keeps its rule's: same key, same conclusion.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="savedRunId" required="true"/>
             <parameter name="conclusions" type="List"><description>The tree; absent keeps it.</description></parameter>
@@ -40,9 +39,6 @@
                 id.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedConclusions" type="Map"/>
         </out-parameters>
         <actions>
@@ -57,11 +53,9 @@
     <service verb="create" noun="RunConclusionCode" allow-remote="true" authenticate="true">
         <description>Makes a conclusion code of the active tenant's own, named by label; only that tenant's catalog lists
             it. Refused when the catalog already has the label.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="label" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="conclusionCode" type="Map"/>
         </out-parameters>
         <actions>

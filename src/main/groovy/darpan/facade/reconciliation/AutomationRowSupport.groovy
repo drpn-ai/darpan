@@ -4,7 +4,7 @@ import darpan.audit.AuditSchedule
 import darpan.common.DarpanEntityConstants
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationPeakGate
 import darpan.reconciliation.source.SourceFilterSupport
 
 import static darpan.common.ValueSupport.fileNameFromPath
@@ -84,8 +84,8 @@ class AutomationRowSupport {
         Map<String, Object> chatSpaceSummary = resolveChatSpaceSummary(ec, automation)
         // DAR-BE-199: an audit's automation runs on the audit's schedule, never paused or resumed by itself.
         Map audit = AuditSchedule.auditOfAutomation(ec, readString(automation, "companyUserGroupId"), automationId)
-        Map<String, Object> peak = AutomationExecutionSupport.peakNextRun(ec,
-                peakTick ?: AutomationExecutionSupport.newPeakTick(ec.user.nowTimestamp), automation)
+        Map<String, Object> peak = AutomationPeakGate.peakNextRun(ec,
+                peakTick ?: AutomationPeakGate.newPeakTick(ec.user.nowTimestamp), automation)
         Map<String, Object> row = [
                 automationId          : automationId,
                 automationName        : readString(automation, "automationName"),

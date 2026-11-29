@@ -7,7 +7,7 @@ import darpan.facade.reconciliation.RunObservability
 import darpan.peak.PeakReadPolicy
 import darpan.peak.ReadLimits
 import darpan.reconciliation.core.ReconciliationServices
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationPeakGate
 import darpan.reconciliation.automation.AutomationRuntimeSupport
 import darpan.reconciliation.automation.SourceExtractOptionsSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
@@ -65,7 +65,7 @@ class AuditSettingsSupport {
         return [audit     : [id: audit.auditCode, name: audit.auditName, period: periods[audit.periodEnumId as String]],
                 playableFrom: AuditPlay.playableFrom(ec, tenantId, audit, LocalDate.now(zone), zone),
                 // DAR-BE-328: the instant today's peak hours end, only while now is inside them; play notes it.
-                peakHoursUntil: AutomationExecutionSupport.peakHoursEndNow(ec, tenantId, ec.user.nowTimestamp)?.toString(),
+                peakHoursUntil: AutomationPeakGate.peakHoursEndNow(ec, tenantId, ec.user.nowTimestamp)?.toString(),
                 schedule  : [active          : schedule.active,
                              time            : schedule.time,
                              timeZone        : schedule.timeZone,

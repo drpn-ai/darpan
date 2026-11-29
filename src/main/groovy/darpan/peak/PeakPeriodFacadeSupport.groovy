@@ -2,8 +2,7 @@ package darpan.peak
 
 import darpan.audit.AuditSettingsSupport
 import darpan.facade.common.TenantScopedFinder
-import darpan.reconciliation.automation.AutomationExecutionSupport
-
+import darpan.reconciliation.automation.AutomationPeakGate
 import darpan.reconciliation.automation.AutomationWindows
 import java.sql.Timestamp
 import java.time.Duration
@@ -161,10 +160,10 @@ class PeakPeriodFacadeSupport {
                     firstOfDay = false
                     Instant allowed = moved
                     if (allowance != null) {
-                        Instant bound = AutomationExecutionSupport.readWindowEnd(automation, fire)
+                        Instant bound = AutomationPeakGate.readWindowEnd(automation, fire)
                                 .plus(Duration.ofMinutes(PeakPeriodSupport.effectiveAllowance(allowance, withHours,
-                                        AutomationExecutionSupport.lastReadDay(
-                                                AutomationExecutionSupport.readWindowEnd(automation, fire), tenantZone))))
+                                        AutomationPeakGate.lastReadDay(
+                                                AutomationPeakGate.readWindowEnd(automation, fire), tenantZone))))
                         if (allowed.isBefore(bound)) allowed = bound
                     }
                     Instant start = PeakPeriodSupport.effectiveStart(allowed, automationId, withHours, tenantZone, false)

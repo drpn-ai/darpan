@@ -158,15 +158,6 @@ class AutomationExecutionSupport {
 
     @Deprecated static boolean isStateWindowMode(def automation) { return AutomationWindows.isStateWindowMode(automation) }
     @Deprecated static List<Map<String, Object>> resolveWindows(def automation, Map params = [:]) { return AutomationWindows.resolveWindows(automation, params) }
-    @Deprecated static Map<String, Object> newPeakTick(Timestamp now) { return AutomationPeakGate.newPeakTick(now) }
-    @Deprecated static Instant peakStart(def ec, Map<String, Object> tick, Instant fire, String automationId, String tenantId,
-                                         boolean applyMoves, Timestamp lastFire = null, def automation = null) {
-        return AutomationPeakGate.peakStart(ec, tick, fire, automationId, tenantId, applyMoves, lastFire, automation)
-    }
-    @Deprecated static Map<String, Object> peakNextRun(def ec, Map<String, Object> tick, def automation) { return AutomationPeakGate.peakNextRun(ec, tick, automation) }
-    @Deprecated static Instant peakHoursEndNow(def ec, String tenantId, Timestamp now) { return AutomationPeakGate.peakHoursEndNow(ec, tenantId, now) }
-    @Deprecated static Instant readWindowEnd(def automation, Instant fire) { return AutomationPeakGate.readWindowEnd(automation, fire) }
-    @Deprecated static LocalDate lastReadDay(Instant windowEnd, ZoneId tenantZone) { return AutomationPeakGate.lastReadDay(windowEnd, tenantZone) }
     // the peak loader seams other slices' tests assign (AutomationExecutionSupport.peakWindowsLoader = { ... })
     @Deprecated static Closure<List<PeakWindow>> getPeakWindowsLoader() { return AutomationPeakGate.peakWindowsLoader }
     @Deprecated static void setPeakWindowsLoader(Closure<List<PeakWindow>> loader) { AutomationPeakGate.setPeakWindowsLoader(loader) }

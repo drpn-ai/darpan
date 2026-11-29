@@ -4,6 +4,7 @@ import darpan.common.DarpanEntityConstants
 import darpan.facade.reconciliation.RunHealth
 import darpan.facade.reconciliation.RunObservability
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationPeakGate
 import groovy.transform.CompileDynamic
 import org.moqui.entity.EntityCondition
 
@@ -186,13 +187,13 @@ class AdminLiveOperationsSupport {
     private static List<Map<String, Object>> overdueAutomations(def ec, Map<String, Map> automations, List<Map> runningExecutions,
                                                                 Map<String, String> tenantLabels, Timestamp now) {
         Set<String> busy = runningExecutions*.automationId.toSet()
-        Map<String, Object> peakTick = AutomationExecutionSupport.newPeakTick(now)
+        Map<String, Object> peakTick = AutomationPeakGate.newPeakTick(now)
         return automations.values().findAll { Map automation ->
             Timestamp fire = automation.nextScheduledFireTime as Timestamp
             automation.isActive != "N" && fire != null && now.time - fire.time > OVERDUE_LIST_MS && !busy.contains(automation.automationId)
         }.collect { Map automation ->
             Timestamp fire = automation.nextScheduledFireTime as Timestamp
-            Timestamp due = Timestamp.from(AutomationExecutionSupport.peakStart(ec, peakTick, fire.toInstant(),
+            Timestamp due = Timestamp.from(AutomationPeakGate.peakStart(ec, peakTick, fire.toInstant(),
                     automation.automationId as String, automation.companyUserGroupId as String, true,
                     automation.lastScheduledFireTime as Timestamp, automation))
             [automationId     : automation.automationId,

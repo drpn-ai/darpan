@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue
 
 /**
  * DAR-BE-114. delete#NsAuthConfig removes a profile only when nothing would be left pointing at it: the owner
- * may delete an unused, unshared profile; anything that still signs in with it is named instead; a peer or a
+ * may delete an unused, unshared profile (DAR-BE-420: into the bin, restorable); anything that still signs in with it is named instead; a peer or a
  * stranger is refused exactly as the Shopify delete refuses them.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -65,7 +65,7 @@ class NsAuthConfigDeleteSmokeTests {
     }
 
     @Test
-    void ownerDeletesAnUnusedProfileAndItsEndpointDecisions() {
+    void ownerBinsAnUnusedProfileKeepingItsEndpointDecisionsAndRestoreBringsItBack() {
         seedAuth("DEL_UNUSED")
         upsert("darpan.reconciliation.SourceConfigEndpointAccess",
                 [configTypeEnumId: "SCFG_NS_AUTH", configId: "DEL_UNUSED", systemEnumId: "NETSUITE"],
@@ -75,10 +75,62 @@ class NsAuthConfigDeleteSmokeTests {
 
         assertTrue(result.ok as boolean, "${result.errors}")
         assertTrue(result.deleted as boolean)
+        assertTrue(result.binned as boolean)
         assertEquals("DEL_UNUSED", result.deletedNsAuthConfigId)
-        assertNull(find("darpan.reconciliation.NsAuthConfig", [nsAuthConfigId: "DEL_UNUSED"]))
-        assertNull(find("darpan.reconciliation.SourceConfigEndpointAccess",
-                [configTypeEnumId: "SCFG_NS_AUTH", configId: "DEL_UNUSED", systemEnumId: "NETSUITE"]))
+        def binned = find("darpan.reconciliation.NsAuthConfig", [nsAuthConfigId: "DEL_UNUSED"])
+        assertEquals("Y", binned.isArchived, "DAR-BE-420: binned, not deleted")
+        assertNotNull(binned.archivedDate)
+        assertNotNull(find("darpan.reconciliation.SourceConfigEndpointAccess",
+                [configTypeEnumId: "SCFG_NS_AUTH", configId: "DEL_UNUSED", systemEnumId: "NETSUITE"]), "kept for a restore")
+
+        Map<String, Object> restored = restore("DEL_UNUSED")
+
+        assertTrue(restored.ok as boolean, "${restored.errors}")
+        assertTrue(restored.restored as boolean)
+        def back = find("darpan.reconciliation.NsAuthConfig", [nsAuthConfigId: "DEL_UNUSED"])
+        assertEquals("N", back.isArchived)
+        assertNull(back.archivedDate, "retention can never take a restored profile")
+    }
+
+    @Test
+    void aBinnedProfileIsGoneFromEveryViewButShowArchived() {
+        seedAuth("DEL_GONE")
+        assertTrue(delete("DEL_GONE").ok as boolean)
+
+        Map<String, Object> again = delete("DEL_GONE")
+        assertEquals(["NS Auth config 'DEL_GONE' was not found."], again.errors, "binning again would push its window out")
+        ec.message.clearErrors()
+
+        assertFalse(list(false).authConfigs*.nsAuthConfigId.contains("DEL_GONE"))
+        Map shown = list(true).authConfigs.find { it.nsAuthConfigId == "DEL_GONE" } as Map
+        assertEquals("Y", shown?.isArchived, "Show archived lists it")
+
+        // Run gate (saved runs, automations, datasets): answered as for a missing profile.
+        darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveApiSourceConfig(ec, "File 1", "NETSUITE", "DEL_GONE", null)
+        assertEquals(["File 1 NetSuite auth config 'DEL_GONE' was not found."], ec.message.errors)
+        ec.message.clearErrors()
+        // Picker and sharing.
+        assertFalse(darpan.facade.common.SharedConfigAccessSupport.listAccessibleConfigRows(ec, "SCFG_NS_AUTH")*.nsAuthConfigId.contains("DEL_GONE"))
+        Map<String, Object> shared = (Map<String, Object>) ec.service.sync().name("facade.ConfigSharingFacadeServices.grant#ConfigTenantAccess")
+                .parameters([configTypeEnumId: "SCFG_NS_AUTH", configId: "DEL_GONE", targetTenantUserGroupId: MEMBER]).disableAuthz().call()
+        assertFalse(shared.ok as boolean, "a binned profile cannot be shared")
+        assertEquals(0L, ec.entity.find("darpan.auth.ConfigTenantAccess").condition([configTypeEnumId: "SCFG_NS_AUTH",
+                configId: "DEL_GONE"]).disableAuthz().useCache(false).count())
+    }
+
+    @Test
+    void onlyItsOwnerCanRestoreABinnedProfile() {
+        seedAuth("DEL_RESTORE_FOREIGN")
+        assertTrue(delete("DEL_RESTORE_FOREIGN").ok as boolean)
+        ec.user.setPreference(TenantAccessSupport.ACTIVE_TENANT_PREFERENCE_KEY, STRANGER)
+
+        Map<String, Object> foreign = restore("DEL_RESTORE_FOREIGN")
+        ec.message.clearErrors()   // Moqui runs no service while an error is pending
+        Map<String, Object> missing = restore("DEL_RESTORE_NEVER")
+
+        assertEquals(["NS Auth config 'DEL_RESTORE_FOREIGN' was not found in the bin."], foreign.errors)
+        assertEquals(["NS Auth config 'DEL_RESTORE_NEVER' was not found in the bin."], missing.errors)
+        assertEquals("Y", find("darpan.reconciliation.NsAuthConfig", [nsAuthConfigId: "DEL_RESTORE_FOREIGN"]).isArchived)
     }
 
     @Test
@@ -143,6 +195,16 @@ class NsAuthConfigDeleteSmokeTests {
         assertEquals(["NS Auth config 'DEL_FOREIGN' was not found."], foreign.errors)
         assertEquals(["NS Auth config 'DEL_NEVER_EXISTED' was not found."], missing.errors)
         assertNotNull(find("darpan.reconciliation.NsAuthConfig", [nsAuthConfigId: "DEL_FOREIGN"]))
+    }
+
+    private Map<String, Object> restore(String nsAuthConfigId) {
+        return (Map<String, Object>) ec.service.sync().name("facade.SettingsFacadeServices.restore#NsAuthConfig")
+                .parameters([nsAuthConfigId: nsAuthConfigId]).disableAuthz().call()
+    }
+
+    private Map<String, Object> list(boolean includeArchived) {
+        return (Map<String, Object>) ec.service.sync().name("facade.SettingsFacadeServices.list#NsAuthConfigs")
+                .parameters([includeArchived: includeArchived, pageSize: 200]).disableAuthz().call()
     }
 
     private Map<String, Object> delete(String nsAuthConfigId) {

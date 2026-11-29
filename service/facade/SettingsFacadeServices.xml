@@ -732,6 +732,8 @@
     <service verb="list" noun="NsAuthConfigs" authz-action="view" allow-remote="true" authenticate="true">
         <description>List NetSuite auth configurations with secret indicators.</description>
         <in-parameters>
+            <parameter name="includeArchived" type="Boolean" default="false"><description>DAR-BE-420: also list the binned
+                profiles (Show archived).</description></parameter>
             <parameter name="query"/>
             <parameter name="pageIndex" type="Integer" default-value="0"/>
             <parameter name="pageSize" type="Integer" default-value="20"/>
@@ -762,6 +764,8 @@
                 <parameter name="hasApiToken" type="Boolean"/>
                 <parameter name="hasPrivateKeyPem" type="Boolean"/>
                 <parameter name="isShared" type="Boolean"/>
+                <parameter name="isArchived"/>
+                <parameter name="archivedDate" type="Timestamp"/>
             </parameter>
         </out-parameters>
         <actions>
@@ -771,8 +775,8 @@
             <set field="activeTenantUserGroupId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <!-- DAR-BE-005: owned rows plus rows shared to this tenant via ConfigTenantAccess.
                  With zero grants this is identical to the previous tenant-only finder. -->
-            <set field="accessibleRows" from="darpan.facade.common.SharedConfigAccessSupport.listAccessibleConfigRows(ec, 'SCFG_NS_AUTH')"/>
-            <set field="rows" from="accessibleRows.collect { item -> [nsAuthConfigId: item.nsAuthConfigId, description: item.description, companyUserGroupId: item.companyUserGroupId, companyLabel: darpan.facade.common.TenantAccessSupport.resolveTenantLabelForUserGroupId(ec, item.companyUserGroupId), authType: item.authType ?: 'NONE', username: item.username, tokenUrl: item.tokenUrl, clientId: item.clientId, certId: item.certId, scope: item.scope ?: 'restlets rest_webservices', isActive: item.isActive ?: 'Y', hasPassword: item.password ? true : false, hasApiToken: item.apiToken ? true : false, hasPrivateKeyPem: item.privateKeyPem ? true : false, isShared: item.companyUserGroupId != activeTenantUserGroupId] }"/>
+            <set field="accessibleRows" from="darpan.facade.common.SharedConfigAccessSupport.listAccessibleConfigRows(ec, 'SCFG_NS_AUTH', includeArchived == true)"/>
+            <set field="rows" from="accessibleRows.collect { item -> [nsAuthConfigId: item.nsAuthConfigId, description: item.description, companyUserGroupId: item.companyUserGroupId, companyLabel: darpan.facade.common.TenantAccessSupport.resolveTenantLabelForUserGroupId(ec, item.companyUserGroupId), authType: item.authType ?: 'NONE', username: item.username, tokenUrl: item.tokenUrl, clientId: item.clientId, certId: item.certId, scope: item.scope ?: 'restlets rest_webservices', isActive: item.isActive ?: 'Y', hasPassword: item.password ? true : false, hasApiToken: item.apiToken ? true : false, hasPrivateKeyPem: item.privateKeyPem ? true : false, isShared: item.companyUserGroupId != activeTenantUserGroupId, isArchived: item.isArchived ?: 'N', archivedDate: item.archivedDate] }"/>
             <set field="filteredRows" from="searchLower ? rows.findAll { row -> [row.nsAuthConfigId, row.description, row.authType, row.username].any { it?.toString()?.toLowerCase()?.contains(searchLower) } } : rows"/>
             <set field="authConfigs" from="darpan.facade.common.PaginationSupport.pageRows(filteredRows, pageIndexSafe, pageSizeSafe)"/>
             <set field="pagination" from="darpan.facade.common.PaginationSupport.pagination(pageIndexSafe, pageSizeSafe, filteredRows.size())"/>
@@ -916,11 +920,11 @@
     </service>
 
     <service verb="delete" noun="NsAuthConfig" allow-remote="true" authenticate="true">
-        <description>Delete one tenant-owned NetSuite auth profile (DAR-BE-114). Refused, naming what is in the way,
-            while anything still signs in with it: NetSuite checks, saved runs. nsAuthConfigId is
-            referenced without a cascading FK, so deleting under them would surface later as a confusing "not found"
-            at run time. Owner-only, and never while shared with another tenant — the same rules as the Shopify and
-            HotWax deletes.</description>
+        <description>Delete one tenant-owned NetSuite auth profile (DAR-BE-114): since DAR-BE-420 it moves to the bin
+            (restore#NsAuthConfig brings it back; retention's CONNECTION_BIN window purges it). Refused, naming what is in
+            the way, while anything still signs in with it: NetSuite checks, saved runs; and while it feeds an audit.
+            Owner-only, and never while shared with another tenant — the same rules as the Shopify and HotWax deletes.
+            The automations that read it are paused.</description>
         <in-parameters>
             <parameter name="nsAuthConfigId" required="true"/>
         </in-parameters>
@@ -930,6 +934,8 @@
             <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="deleted" type="Boolean"/>
             <parameter name="deletedNsAuthConfigId"/>
+            <parameter name="binned" type="Boolean"/>
+            <parameter name="pausedAutomationIds" type="List"/>
         </out-parameters>
         <actions>
             <set field="deleted" from="false"/>
@@ -942,8 +948,9 @@
                 <set field="isOwner" from="existingAuth != null &amp;&amp; darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, existingAuth)"/>
                 <if condition="existingAuth != null &amp;&amp; !isOwner &amp;&amp; darpan.facade.common.SharedConfigAccessSupport.canActiveTenantUseConfig(ec, darpan.facade.common.SharedConfigAccessSupport.CONFIG_TYPE_NS_AUTH, existingAuth)">
                     <message error="true">NS Auth config '${nsAuthConfigIdValue}' is shared from another tenant. Stop sharing it instead of deleting it.</message>
-                    <else-if condition="!isOwner">
-                        <!-- One message for missing and foreign, as save#NsAuthConfig: no cross-tenant existence oracle. -->
+                    <else-if condition="!isOwner || darpan.facade.common.ConnectionBin.isBinned(existingAuth)">
+                        <!-- One message for missing and foreign, as save#NsAuthConfig: no cross-tenant existence oracle.
+                             DAR-BE-420: a binned one is gone from view too, and binning it again would push its window out. -->
                         <message error="true">NS Auth config '${nsAuthConfigIdValue}' was not found.</message>
                     </else-if>
                     <else-if condition="darpan.facade.common.SharedConfigGrantSupport.hasActiveGrants(ec, darpan.facade.common.SharedConfigAccessSupport.CONFIG_TYPE_NS_AUTH, nsAuthConfigIdValue)">
@@ -965,16 +972,53 @@
                 </if>
             </if>
             <if condition="!ec.message.hasError()">
-                <!-- SourceConfigEndpointAccess.configId is polymorphic, so nothing cascades: a later profile reusing
-                     this id would otherwise inherit this one's endpoint decisions. -->
-                <entity-delete-by-condition entity-name="darpan.reconciliation.SourceConfigEndpointAccess">
-                    <econdition field-name="configTypeEnumId" from="darpan.facade.common.SharedConfigAccessSupport.CONFIG_TYPE_NS_AUTH"/>
-                    <econdition field-name="configId" from="nsAuthConfigIdValue"/>
-                </entity-delete-by-condition>
-                <service-call name="delete#darpan.reconciliation.NsAuthConfig" in-map="[nsAuthConfigId: nsAuthConfigIdValue]"/>
+                <!-- DAR-BE-420: the bin, not a delete. Endpoint settings and kept data stay for a restore; retention's
+                     CONNECTION_BIN purge removes them with the row. -->
+                <set field="pausedAutomationIds" from="darpan.facade.common.ConnectionBin.binConnection(ec, 'darpan.reconciliation.NsAuthConfig', 'nsAuthConfigId', nsAuthConfigIdValue, existingAuth.companyUserGroupId, darpan.facade.common.ConnectionBin.systemsOf(ec, 'darpan.reconciliation.NsAuthConfig', ['NETSUITE']))"/>
+            </if>
+            <if condition="!ec.message.hasError()">
                 <set field="deleted" from="true"/>
+                <set field="binned" from="true"/>
                 <set field="deletedNsAuthConfigId" from="nsAuthConfigIdValue"/>
-                <message>Deleted NS Auth config ${nsAuthConfigIdValue}.</message>
+                <message>Moved NS Auth config ${nsAuthConfigIdValue} to the bin. Restore it from Show archived.</message>
+            </if>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
+            <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
+        </actions>
+    </service>
+
+    <service verb="restore" noun="NsAuthConfig" allow-remote="true" authenticate="true">
+        <description>DAR-BE-420: bring a binned NetSuite auth profile back from the bin, with its kept data and endpoint
+            settings. Owner only. The automations its delete paused stay paused, so a restore never fires a run.</description>
+        <in-parameters>
+            <parameter name="nsAuthConfigId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+            <parameter name="restored" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <set field="restored" from="false"/>
+            <set field="nsAuthConfigIdValue" from="((nsAuthConfigId)?.toString()?.trim())"/>
+            <if condition="!nsAuthConfigIdValue">
+                <message error="true">Auth Config ID is required.</message>
+            </if>
+            <if condition="!ec.message.hasError()">
+                <set field="existingAuth" from="darpan.facade.common.TenantScopedFinder.findGlobalUnscoped(ec, 'darpan.reconciliation.NsAuthConfig', 'restore#NsAuthConfig existence check; TenantAccessSupport.canAccessTenantRecord gates owner-only access on the next line (DAR-BE-420)').condition('nsAuthConfigId', nsAuthConfigIdValue).useCache(false).one()"/>
+                <!-- One message for missing, foreign and not binned: no cross-tenant existence oracle. -->
+                <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, existingAuth) || !darpan.facade.common.ConnectionBin.isBinned(existingAuth)">
+                    <message error="true">NS Auth config '${nsAuthConfigIdValue}' was not found in the bin.</message>
+                </if>
+            </if>
+            <if condition="!ec.message.hasError()">
+                <set field="ignoreWriteAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantRunAccess(ec, 'Your active tenant only has view access for NetSuite auth settings.')"/>
+            </if>
+            <if condition="!ec.message.hasError()">
+                <set field="restored" from="darpan.facade.common.ConnectionBin.binRow(ec, 'darpan.reconciliation.NsAuthConfig', 'nsAuthConfigId', nsAuthConfigIdValue, existingAuth.companyUserGroupId, false)"/>
+                <message>Restored NS Auth config ${nsAuthConfigIdValue}. Its automations stay paused until you resume them.</message>
             </if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>

@@ -1,5 +1,6 @@
 package darpan.facade.search
 
+import darpan.facade.common.ConnectionBin
 import darpan.common.DarpanEntityConstants
 import darpan.facade.common.FacadeSupport
 import darpan.facade.common.PaginationSupport
@@ -146,6 +147,7 @@ class NavigationSearchSupport {
                 .orderBy("description,nsAuthConfigId")
                 .useCache(false)
                 .list() ?: []
+        rows = ConnectionBin.withoutBinned(rows)  // DAR-BE-420: a binned profile is not a search target
 
         return rows.collect { item ->
             String id = normalize(item.nsAuthConfigId)

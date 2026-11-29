@@ -102,6 +102,9 @@ class CliMethodAllowlistTests {
     private static final Set<String> MASKED_GETTERS = ["facade.ShopifyFacadeServices.get#ShopifyAuthConfig",
                                                        "facade.ShopifyFacadeServices.list#ShopifyAuthConfigs",
                                                        "facade.SlackFacadeServices.get#SlackInstall"] as Set
+    /** DAR-BE-420 P3 (Aditi 17:33): a restore from the bin takes an id and returns only ok, messages and restored; it
+     *  never reads or returns a secret. Each connector's restore is added here by hand. */
+    private static final Set<String> SECRET_FREE_RESTORES = ["facade.SettingsFacadeServices.restore#NsAuthConfig"] as Set
 
     private static List<String> contractMethods() {
         Path methodsFile = ReconciliationSmokeTestSupport.resolveBackendRoot()
@@ -162,7 +165,7 @@ class CliMethodAllowlistTests {
     @Test
     void noCredentialNamedMethodIsAllowedBeyondTheMaskedGetters() {
         List<String> credential = CliMethodAllowlist.ALLOWED.findAll { String method ->
-            !MASKED_GETTERS.contains(method) && CREDENTIAL_NOUN.matcher(method.substring(method.indexOf('#') + 1)).find()
+            !MASKED_GETTERS.contains(method) && !SECRET_FREE_RESTORES.contains(method) && CREDENTIAL_NOUN.matcher(method.substring(method.indexOf('#') + 1)).find()
         }.sort()
         assertTrue(credential.isEmpty(), "connection credentials and sign-in stay in the app; a masked getter is named in MASKED_GETTERS: ${credential}")
     }

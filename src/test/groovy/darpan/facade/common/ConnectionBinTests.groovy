@@ -1,0 +1,144 @@
+package darpan.facade.common
+
+import darpan.reconciliation.support.FakeEntityFacade
+import darpan.reconciliation.support.FakeTenantEc
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+
+import static org.junit.jupiter.api.Assertions.assertEquals
+import static org.junit.jupiter.api.Assertions.assertFalse
+import static org.junit.jupiter.api.Assertions.assertNull
+import static org.junit.jupiter.api.Assertions.assertTrue
+
+/** DAR-BE-420 (OC-420): the connection bin's one rule set, on the NetSuite account entity (the others share it). */
+class ConnectionBinTests {
+    private static final String NS = "darpan.reconciliation.NsAuthConfig"
+    private static final String AUTOMATION = "darpan.reconciliation.ReconciliationAutomation"
+    private static final List<String> NS_SYSTEMS = ["NETSUITE"]
+
+    @AfterEach
+    void forgetTenantOverrides() { TenantAccessSupport.resetForTests() }
+
+    @Test
+    void onlyAYFlagIsBinned() {
+        assertTrue(ConnectionBin.isBinned([isArchived: "Y"]))
+        assertFalse(ConnectionBin.isBinned([isArchived: "N"]))
+        assertFalse(ConnectionBin.isBinned([isArchived: null]))
+        assertFalse(ConnectionBin.isBinned([nsAuthConfigId: "NS1"]), "a row without the field (an entity not yet migrated) is not binned")
+        assertFalse(ConnectionBin.isBinned(null))
+    }
+
+    @Test
+    void aBinnedConnectionIsUsableByNobodyAndListsOnlyOnRequest() {
+        FakeEntityFacade entity = new FakeEntityFacade()
+        entity.table(NS, [[nsAuthConfigId: "NS1", companyUserGroupId: "KREWE", description: "Live"] as Map,
+                          [nsAuthConfigId: "NS2", companyUserGroupId: "KREWE", description: "Binned", isArchived: "Y"] as Map])
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+        String type = SharedConfigAccessSupport.CONFIG_TYPE_NS_AUTH
+
+        assertTrue(SharedConfigAccessSupport.canActiveTenantUseConfig(ec, type, entity.rows(NS)[0]))
+        assertFalse(SharedConfigAccessSupport.canActiveTenantUseConfig(ec, type, entity.rows(NS)[1]), "not even its owner may use it")
+        assertEquals(["NS1"], SharedConfigAccessSupport.listAccessibleConfigRows(ec, type)*.nsAuthConfigId)
+        assertEquals(["NS2", "NS1"], SharedConfigAccessSupport.listAccessibleConfigRows(ec, type, true)*.nsAuthConfigId)
+    }
+
+    @Test
+    void binAndRestoreArePinnedToTheOwnerTenant() {
+        FakeEntityFacade entity = new FakeEntityFacade()
+        entity.table(NS, [[nsAuthConfigId: "NS9", companyUserGroupId: "GORJANA"] as Map])
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+
+        assertFalse(ConnectionBin.binRow(ec, NS, "nsAuthConfigId", "NS9", "KREWE"), "another tenant's row is never binned")
+        assertNull(entity.rows(NS)[0].isArchived)
+
+        assertTrue(ConnectionBin.binRow(ec, NS, "nsAuthConfigId", "NS9", "GORJANA"))
+        assertEquals("Y", entity.rows(NS)[0].isArchived)
+        assertTrue(entity.rows(NS)[0].archivedDate != null)
+
+        assertTrue(ConnectionBin.binRow(ec, NS, "nsAuthConfigId", "NS9", "GORJANA", false))
+        assertEquals("N", entity.rows(NS)[0].isArchived)
+        assertNull(entity.rows(NS)[0].archivedDate, "a restore clears the date, so retention can never take it")
+    }
+
+    @Test
+    void binningPausesTheTenantsLiveAutomationsThatReadItAndRestoreLeavesThemPaused() {
+        FakeEntityFacade entity = automationsOn(new FakeEntityFacade())
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+
+        List<String> paused = ConnectionBin.binConnection(ec, NS, "nsAuthConfigId", "NS1", "KREWE", NS_SYSTEMS, "sftpServerId")
+
+        assertEquals(["A_RULESET", "A_SOURCE"], paused, "through a compare source and through an automation source")
+        Map<String, Object> active = entity.rows(AUTOMATION).collectEntries { [(it.automationId): it.isActive] }
+        assertEquals([A_RULESET: "N", A_SOURCE: "N", A_ARCHIVED: "Y", A_OTHER_SYSTEM: "Y", B_SAME_ID: "Y"], active,
+                "an archived automation, one on another system's same id and another tenant's are untouched")
+        assertEquals("Y", entity.rows(NS)[0].isArchived)
+        assertEquals([], ec.message.errors)
+
+        ConnectionBin.binRow(ec, NS, "nsAuthConfigId", "NS1", "KREWE", false)
+        assertEquals("N", entity.rows(AUTOMATION).find { it.automationId == "A_RULESET" }.isActive, "a restore never resumes")
+    }
+
+    @Test
+    void aConnectionThatFeedsAnAuditIsNeverBinned() {
+        FakeEntityFacade entity = automationsOn(new FakeEntityFacade())
+        auditOver(entity, "AUD1", "Month close", "A_RULESET")
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+
+        assertNull(ConnectionBin.binConnection(ec, NS, "nsAuthConfigId", "NS1", "KREWE", NS_SYSTEMS, "sftpServerId"))
+
+        assertEquals(["This connection feeds audit Month close; take it out of the audit first."], ec.message.errors)
+        assertNull(entity.rows(NS)[0].isArchived, "refused: not binned")
+        assertEquals("Y", entity.rows(AUTOMATION).find { it.automationId == "A_SOURCE" }.isActive, "refused: nothing paused")
+    }
+
+    @Test
+    void aConnectionThatFeedsTwoAuditsNamesBoth() {
+        FakeEntityFacade entity = automationsOn(new FakeEntityFacade())
+        auditOver(entity, "AUD1", "Month close", "A_RULESET")
+        auditOver(entity, "AUD2", "Daily orders", "A_SOURCE")
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+
+        assertNull(ConnectionBin.binConnection(ec, NS, "nsAuthConfigId", "NS1", "KREWE", NS_SYSTEMS, "sftpServerId"))
+        assertEquals(["This connection feeds audits Daily orders and Month close; take it out of those audits first."], ec.message.errors)
+    }
+
+    /** NS1 (KREWE), read by: A_RULESET via a rule-set run's compare source, A_SOURCE via an automation source, plus three
+     *  automations the bin must not touch. */
+    private static FakeEntityFacade automationsOn(FakeEntityFacade entity) {
+        entity.table(NS, [[nsAuthConfigId: "NS1", companyUserGroupId: "KREWE"] as Map])
+        entity.table("darpan.rule.RuleSetCompareSource", [
+                [compareScopeId: "CS1", fileSide: "FILE_1", systemEnumId: "NETSUITE", sourceConfigId: "NS1", companyUserGroupId: "KREWE"] as Map,
+                [compareScopeId: "CS2", fileSide: "FILE_1", systemEnumId: "SHOPIFY", sourceConfigId: "NS1", companyUserGroupId: "KREWE"] as Map,
+                [compareScopeId: "CSB", fileSide: "FILE_1", systemEnumId: "NETSUITE", sourceConfigId: "NS1", companyUserGroupId: "GORJANA"] as Map,
+        ])
+        entity.table("darpan.rule.RuleSetCompareScope", [
+                [compareScopeId: "CS1", ruleSetId: "RS1", companyUserGroupId: "KREWE"] as Map,
+                [compareScopeId: "CS2", ruleSetId: "RS2", companyUserGroupId: "KREWE"] as Map,
+                [compareScopeId: "CSB", ruleSetId: "RSB", companyUserGroupId: "GORJANA"] as Map,
+        ])
+        entity.table("darpan.reconciliation.ReconciliationAutomationSource", [
+                [automationId: "A_SOURCE", fileSide: "FILE_2", sftpServerId: "NS1", companyUserGroupId: "KREWE"] as Map,
+        ])
+        entity.table(AUTOMATION, [
+                [automationId: "A_RULESET", savedRunId: "RS1", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "N"] as Map,
+                [automationId: "A_SOURCE", savedRunId: "RSX", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "N"] as Map,
+                [automationId: "A_ARCHIVED", savedRunId: "RS1", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "Y"] as Map,
+                [automationId: "A_OTHER_SYSTEM", savedRunId: "RS2", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "N"] as Map,
+                [automationId: "B_SAME_ID", savedRunId: "RSB", companyUserGroupId: "GORJANA", isActive: "Y", isArchived: "N"] as Map,
+        ])
+        return entity
+    }
+
+    private static void auditOver(FakeEntityFacade entity, String auditId, String auditName, String automationId) {
+        String checkId = "${auditId}_C".toString()
+        String statementId = "${auditId}_S".toString()
+        (entity.rows("darpan.audit.AuditCheck") ?: entity.table("darpan.audit.AuditCheck").rows("darpan.audit.AuditCheck"))
+                << ([checkId: checkId, automationId: automationId, companyUserGroupId: "KREWE"] as Map)
+        (entity.rows("darpan.audit.AuditStatementCheck") ?: entity.table("darpan.audit.AuditStatementCheck").rows("darpan.audit.AuditStatementCheck"))
+                << ([statementId: statementId, checkId: checkId, companyUserGroupId: "KREWE"] as Map)
+        (entity.rows("darpan.audit.AuditStatement") ?: entity.table("darpan.audit.AuditStatement").rows("darpan.audit.AuditStatement"))
+                << ([statementId: statementId, auditId: auditId, companyUserGroupId: "KREWE"] as Map)
+        (entity.rows("darpan.audit.Audit") ?: entity.table("darpan.audit.Audit").rows("darpan.audit.Audit"))
+                << ([auditId: auditId, auditCode: auditId, auditName: auditName, companyUserGroupId: "KREWE"] as Map)
+    }
+}

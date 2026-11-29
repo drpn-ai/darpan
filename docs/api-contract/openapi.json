@@ -909,6 +909,9 @@
                                         "$ref": "#/components/schemas/ListTenantChatSpacesRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/RestoreNsAuthConfigRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/SaveNsAuthConfigRequest"
                                     },
                                     {
@@ -1336,6 +1339,7 @@
                                         "facade.SettingsFacadeServices.list#NsAuthConfigs": "#/components/schemas/ListNsAuthConfigsRequest",
                                         "facade.SettingsFacadeServices.list#SftpServers": "#/components/schemas/ListSftpServersRequest",
                                         "facade.SettingsFacadeServices.list#TenantChatSpaces": "#/components/schemas/ListTenantChatSpacesRequest",
+                                        "facade.SettingsFacadeServices.restore#NsAuthConfig": "#/components/schemas/RestoreNsAuthConfigRequest",
                                         "facade.SettingsFacadeServices.save#NsAuthConfig": "#/components/schemas/SaveNsAuthConfigRequest",
                                         "facade.SettingsFacadeServices.save#SftpServer": "#/components/schemas/SaveSftpServerRequest",
                                         "facade.SettingsFacadeServices.save#TenantChatSpace": "#/components/schemas/SaveTenantChatSpaceRequest",
@@ -2279,6 +2283,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/ListTenantChatSpacesResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RestoreNsAuthConfigResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/SaveNsAuthConfigResponse"
@@ -37173,7 +37180,7 @@
                 "required": [
                     "nsAuthConfigId"
                 ],
-                "description": "Delete one tenant-owned NetSuite auth profile (DAR-BE-114). Refused, naming what is in the way,\n            while anything still signs in with it: NetSuite checks, saved runs. nsAuthConfigId is\n            referenced without a cascading FK, so deleting under them would surface later as a confusing \"not found\"\n            at run time. Owner-only, and never while shared with another tenant \u2014 the same rules as the Shopify and\n            HotWax deletes."
+                "description": "Delete one tenant-owned NetSuite auth profile (DAR-BE-114): since DAR-BE-420 it moves to the bin\n            (restore#NsAuthConfig brings it back; retention's CONNECTION_BIN window purges it). Refused, naming what is in\n            the way, while anything still signs in with it: NetSuite checks, saved runs; and while it feeds an audit.\n            Owner-only, and never while shared with another tenant \u2014 the same rules as the Shopify and HotWax deletes.\n            The automations that read it are paused."
             },
             "DeleteNsAuthConfigResult": {
                 "type": "object",
@@ -37198,6 +37205,15 @@
                     },
                     "deletedNsAuthConfigId": {
                         "type": "string"
+                    },
+                    "binned": {
+                        "type": "boolean"
+                    },
+                    "pausedAutomationIds": {
+                        "type": "array",
+                        "items": {
+                            
+                        }
                     }
                 }
             },
@@ -37856,6 +37872,10 @@
             "ListNsAuthConfigsParams": {
                 "type": "object",
                 "properties": {
+                    "includeArchived": {
+                        "type": "boolean",
+                        "description": "DAR-BE-420: also list the binned\n                profiles (Show archived)."
+                    },
                     "query": {
                         "type": "string"
                     },
@@ -37952,6 +37972,20 @@
                                 },
                                 "isShared": {
                                     "type": "boolean"
+                                },
+                                "isArchived": {
+                                    "type": "string"
+                                },
+                                "archivedDate": {
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "number"
+                                        }
+                                    ],
+                                    "description": "Timestamp \u2014 ISO-8601 string or epoch milliseconds"
                                 }
                             }
                         }
@@ -38332,6 +38366,101 @@
                     },
                     "result": {
                         "$ref": "#/components/schemas/ListTenantChatSpacesResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
+            "RestoreNsAuthConfigParams": {
+                "type": "object",
+                "properties": {
+                    "nsAuthConfigId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nsAuthConfigId"
+                ],
+                "description": "DAR-BE-420: bring a binned NetSuite auth profile back from the bin, with its kept data and endpoint\n            settings. Owner only. The automations its delete paused stay paused, so a restore never fires a run."
+            },
+            "RestoreNsAuthConfigResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "restored": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "RestoreNsAuthConfigRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.SettingsFacadeServices.restore#NsAuthConfig",
+                "x-darpan-method": "facade.SettingsFacadeServices.restore#NsAuthConfig",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.SettingsFacadeServices.restore#NsAuthConfig"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/RestoreNsAuthConfigParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "RestoreNsAuthConfigResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.SettingsFacadeServices.restore#NsAuthConfig. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/RestoreNsAuthConfigResult"
                     }
                 },
                 "required": [
@@ -43565,6 +43694,7 @@
         "facade.SettingsFacadeServices.list#NsAuthConfigs": "ListNsAuthConfigs",
         "facade.SettingsFacadeServices.list#SftpServers": "ListSftpServers",
         "facade.SettingsFacadeServices.list#TenantChatSpaces": "ListTenantChatSpaces",
+        "facade.SettingsFacadeServices.restore#NsAuthConfig": "RestoreNsAuthConfig",
         "facade.SettingsFacadeServices.save#NsAuthConfig": "SaveNsAuthConfig",
         "facade.SettingsFacadeServices.save#SftpServer": "SaveSftpServer",
         "facade.SettingsFacadeServices.save#TenantChatSpace": "SaveTenantChatSpace",

@@ -214,6 +214,7 @@ class CliMethodAllowlist {
             "facade.ReconciliationFacadeServices.save#SavedRunName",
             "facade.ReconciliationFacadeServices.subscribe#RunNotification",
             "facade.ReconciliationFacadeServices.unsubscribe#RunNotification",
+            "facade.SettingsFacadeServices.restore#NsAuthConfig", // DAR-BE-420 P3: the CLI restores from the bin; binning stays app-only
             "facade.SettingsFacadeServices.save#TenantSettings",
             "facade.SettingsFacadeServices.save#UserNotificationDefault",
             "facade.SettingsFacadeServices.send#ChatSpaceTest",

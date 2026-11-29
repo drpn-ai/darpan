@@ -140,7 +140,8 @@ class SharedConfigAccessSupport {
      * are identical — which is what makes sharing backward compatible.</p>
      */
     static boolean canTenantUseConfig(def ec, String configTypeEnumId, def configRecord, String tenantUserGroupId) {
-        if (configRecord == null) return false
+        // DAR-BE-420: a binned connection is usable by nobody, owner included; its callers answer as for a missing one.
+        if (configRecord == null || ConnectionBin.isBinned(configRecord)) return false
         String normalizedTenant = normalize(tenantUserGroupId)
         if (!normalizedTenant) return false
 
@@ -174,9 +175,10 @@ class SharedConfigAccessSupport {
      * handing a caller an unbounded unscoped finder.</p>
      *
      * <p>With zero grant rows this returns exactly what the tenant-only finder returns, which is what
-     * makes the settings lists backward compatible.</p>
+     * makes the settings lists backward compatible. Binned connections (DAR-BE-420) are left out unless
+     * {@code includeArchived}.</p>
      */
-    static List listAccessibleConfigRows(def ec, String configTypeEnumId) {
+    static List listAccessibleConfigRows(def ec, String configTypeEnumId, boolean includeArchived = false) {
         Map<String, String> type = configType(configTypeEnumId)
         if (type == null) return []
         String activeTenantUserGroupId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
@@ -199,7 +201,8 @@ class SharedConfigAccessSupport {
                     .one()
         }.findAll { it != null }
 
-        return (ownedRows + sharedRows).sort { left, right ->
+        // DAR-BE-420: binned connections only on request (Show archived); a grant to a binned one is refused at bin time.
+        return ConnectionBin.withoutBinned(ownedRows + sharedRows, includeArchived).sort { left, right ->
             String leftKey = normalize(readField(left, "description")) ?: normalize(readField(left, type.pkField)) ?: ""
             String rightKey = normalize(readField(right, "description")) ?: normalize(readField(right, type.pkField)) ?: ""
             int byDescription = leftKey <=> rightKey

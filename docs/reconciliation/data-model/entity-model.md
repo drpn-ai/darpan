@@ -664,7 +664,6 @@ Summary of entities not covered in detail above. Read the entity XML for fields.
 | `darpan.auth.TenantUserPermissionGroupMember` | A user's permission group within one tenant. |
 | `darpan.reconciliation.SlackWorkspaceInstall` | One tenant's authorised Slack workspace and its bot token. |
 | `darpan.reconciliation.SlackOAuthState` | Single-use CSRF state for one in-flight Slack install. |
-| `darpan.reconciliation.SlackPostedMessage` | The Slack message `ts` a run posted to one destination. |
 | `darpan.migration.DarpanMigration` / `DarpanMigrationPrereq` / `DarpanMigrationRun` | Registry of one-time data migrations, their prerequisites, and one row per attempt. |
 | `darpan.admin.AdminAuditLog` | Immutable trail of `admin.*` mutations, written in the same transaction as the change. |
 | `darpan.reconciliation.JsonSchema` | Saved JSON Schemas, tenant-owned. |
@@ -679,8 +678,7 @@ Summary of entities not covered in detail above. Read the entity XML for fields.
   artifact, not per-rule history records)
 - Per-event notification delivery history (notification config is stored in `TenantChatSpace` and
   `ReconciliationRunNotifySubscription`; deliveries are fire-and-forget to each resolved
-  destination; `SlackPostedMessage` keeps only the Slack message `ts` a run posted, so later
-  updates can thread or edit it)
+  destination)
 
 The automation execution record stores only the operational manifest. Detailed payload storage should
 stay in generated data-manager artifacts.

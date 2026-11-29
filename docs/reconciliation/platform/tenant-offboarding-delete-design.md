@@ -33,7 +33,7 @@ Driven by entity metadata, not a hand list, so a new tenant-owned entity is cove
    `JsonSchemaEntities`, `KnowledgeEntities`, `AuthEntities`), plus the same in installed system components
    (`netsuite-darpan`, `shopify-darpan`, `darpan-hotwax`, `database-darpan`, `darpan-agent`).
 2. Children without a tenant stamp, found through their `type="one"` relationship to a stamped parent
-   (e.g. `ReconciliationRunStep` rows whose stamp is null, `SlackPostedMessage`).
+   (e.g. `ReconciliationRunStep` rows whose stamp is null).
 3. Order: children before parents, by walking foreign keys (the retention sweep's batching and own-transaction-per-batch
    pattern, `darpan.retention.RetentionSupport`, is the base).
 4. Tenant membership: `UserGroupMember` rows for the tenant group, `TenantUserPermissionGroupMember`, the tenant's

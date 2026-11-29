@@ -59,6 +59,11 @@ class FakeEntityFacade {
         return f
     }
 
+    /** As Moqui's: an entity some entity XML defines, or a table the test declared. */
+    boolean isEntityDefined(String entityName) {
+        return pkByEntity.containsKey(entityName) || EntityPrimaryKeys.of(entityName) != null
+    }
+
     /** The finders issued for one entity, in call order (empty when none). */
     List<FakeEntityFind> issuedFor(String entityName) { issued.get(entityName) ?: [] }
 

@@ -113,6 +113,7 @@ class CliMethodAllowlist {
             "facade.SettingsFacadeServices.get#NotificationRoutes",
             "facade.SettingsFacadeServices.get#TenantSettings",
             "facade.SettingsFacadeServices.get#UserNotificationDefault",
+            "facade.SettingsFacadeServices.list#BinnedConnections", // DAR-BE-420 P3: masked (type, id, name, date); finds what to restore
             "facade.SettingsFacadeServices.list#EnumOptions",
             "facade.SettingsFacadeServices.test#SourceConnection",
 

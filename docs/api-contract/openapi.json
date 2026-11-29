@@ -897,6 +897,9 @@
                                         "$ref": "#/components/schemas/GetUserNotificationDefaultRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/ListBinnedConnectionsRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/ListEnumOptionsRequest"
                                     },
                                     {
@@ -1335,6 +1338,7 @@
                                         "facade.SettingsFacadeServices.get#NotificationRoutes": "#/components/schemas/GetNotificationRoutesRequest",
                                         "facade.SettingsFacadeServices.get#TenantSettings": "#/components/schemas/GetTenantSettingsRequest",
                                         "facade.SettingsFacadeServices.get#UserNotificationDefault": "#/components/schemas/GetUserNotificationDefaultRequest",
+                                        "facade.SettingsFacadeServices.list#BinnedConnections": "#/components/schemas/ListBinnedConnectionsRequest",
                                         "facade.SettingsFacadeServices.list#EnumOptions": "#/components/schemas/ListEnumOptionsRequest",
                                         "facade.SettingsFacadeServices.list#NsAuthConfigs": "#/components/schemas/ListNsAuthConfigsRequest",
                                         "facade.SettingsFacadeServices.list#SftpServers": "#/components/schemas/ListSftpServersRequest",
@@ -2271,6 +2275,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/GetUserNotificationDefaultResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/ListBinnedConnectionsResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/ListEnumOptionsResponse"
@@ -37754,6 +37761,124 @@
                     "result"
                 ]
             },
+            "ListBinnedConnectionsParams": {
+                "type": "object",
+                "properties": {
+                    
+                },
+                "description": "DAR-BE-420: the active tenant's connections in the bin, across every connector, newest first, so a\n            CLI user can find one and restore it (P3). Masked: each entry is only its type, id, name, archivedDate and the\n            restore method; never a credential or a credential field's name (ConnectionBin.LISTED_FIELDS)."
+            },
+            "ListBinnedConnectionsResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "connections": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "connectionType": {
+                                    "type": "string"
+                                },
+                                "connectionId": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "archivedDate": {
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "number"
+                                        }
+                                    ],
+                                    "description": "Timestamp \u2014 ISO-8601 string or epoch milliseconds"
+                                },
+                                "restoreMethod": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "ListBinnedConnectionsRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.SettingsFacadeServices.list#BinnedConnections",
+                "x-darpan-method": "facade.SettingsFacadeServices.list#BinnedConnections",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.SettingsFacadeServices.list#BinnedConnections"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/ListBinnedConnectionsParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "ListBinnedConnectionsResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.SettingsFacadeServices.list#BinnedConnections. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/ListBinnedConnectionsResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
             "ListEnumOptionsParams": {
                 "type": "object",
                 "properties": {
@@ -43690,6 +43815,7 @@
         "facade.SettingsFacadeServices.get#NotificationRoutes": "GetNotificationRoutes",
         "facade.SettingsFacadeServices.get#TenantSettings": "GetTenantSettings",
         "facade.SettingsFacadeServices.get#UserNotificationDefault": "GetUserNotificationDefault",
+        "facade.SettingsFacadeServices.list#BinnedConnections": "ListBinnedConnections",
         "facade.SettingsFacadeServices.list#EnumOptions": "ListEnumOptions",
         "facade.SettingsFacadeServices.list#NsAuthConfigs": "ListNsAuthConfigs",
         "facade.SettingsFacadeServices.list#SftpServers": "ListSftpServers",

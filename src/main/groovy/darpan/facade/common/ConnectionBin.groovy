@@ -32,6 +32,18 @@ class ConnectionBin {
     private static final String AUTOMATION_SOURCE = "darpan.reconciliation.ReconciliationAutomationSource"
     private static final String WHY = "connection bin (DAR-BE-420): the owner tenant's rows, explicit companyUserGroupId condition"
 
+    /**
+     * The connectors whose entity has the bin columns, for {@link #listBinned}: type, entity, primary key, the field
+     * that names a connection, and the service that restores one. Each connector's commit adds its own entry.
+     */
+    static final List<Map<String, String>> CONNECTIONS = [
+            [type: "NETSUITE_AUTH", entity: "darpan.reconciliation.NsAuthConfig", pk: "nsAuthConfigId", name: "description",
+             restoreMethod: "facade.SettingsFacadeServices.restore#NsAuthConfig"],
+    ].collect { it.asImmutable() }.asImmutable()
+
+    /** Every field a {@link #listBinned} entry carries: ids, name, date, type. Never a credential or a credential's name. */
+    static final List<String> LISTED_FIELDS = ["connectionType", "connectionId", "name", "archivedDate", "restoreMethod"].asImmutable()
+
     /** True when the row is in the bin. A row whose entity has no isArchived field, or a map without it, is not. */
     static boolean isBinned(def row) {
         return "Y" == normalize(read(row, ARCHIVED_FIELD))
@@ -46,6 +58,28 @@ class ConnectionBin {
         ec.entity.find("darpan.reconciliation.SourceSystemConnector").condition("configEntityName", entityName)
                 .useCache(true).list().each { String id = normalize(it.systemEnumId); if (id) systems.add(id) }
         return systems as List<String>
+    }
+
+    /**
+     * The tenant's binned connections across every connector installed here, newest first: what a CLI user needs to
+     * find one and restore it (P3, Coordinator 19:48). Each entry is built field by field from {@link #LISTED_FIELDS},
+     * and the query selects only the key, name and date, so no credential is read, let alone returned.
+     */
+    static List<Map<String, Object>> listBinned(def ec, String tenantId) {
+        String tenant = normalize(tenantId)
+        if (!tenant) return []
+        List<Map<String, Object>> entries = []
+        CONNECTIONS.each { Map<String, String> c ->
+            if (!ec.entity.isEntityDefined(c.entity)) return   // a connector repo this deployment does not carry
+            TenantScopedFinder.findGlobalUnscoped(ec, c.entity, WHY)
+                    .condition("companyUserGroupId", tenant).condition(ARCHIVED_FIELD, "Y")
+                    .selectField(c.pk).selectField(c.name).selectField(ARCHIVED_DATE_FIELD)
+                    .useCache(false).list().each { row ->
+                entries << ([connectionType: c.type, connectionId: normalize(row.get(c.pk)), name: row.get(c.name) as String,
+                             archivedDate: row.get(ARCHIVED_DATE_FIELD), restoreMethod: c.restoreMethod] as Map<String, Object>)
+            }
+        }
+        return entries.sort { a, b -> (b.archivedDate <=> a.archivedDate) ?: (a.connectionId <=> b.connectionId) }
     }
 
     /** {@code rows} without the binned ones, unless {@code includeArchived}. */

@@ -102,6 +102,45 @@ class ConnectionBinTests {
         assertEquals(["This connection feeds audits Daily orders and Month close; take it out of those audits first."], ec.message.errors)
     }
 
+    @Test
+    void theBinnedListShowsOnlyTheTenantsBinnedConnectionsAndNoCredential() {
+        FakeEntityFacade entity = new FakeEntityFacade()
+        java.sql.Timestamp older = java.sql.Timestamp.valueOf("2026-11-20 10:00:00")
+        java.sql.Timestamp newer = java.sql.Timestamp.valueOf("2026-11-28 10:00:00")
+        Map<String, Object> secrets = [username: "svc-user", password: "pw-" + "x1", apiToken: "tok-" + "x2",
+                                       privateKeyPem: "pem-" + "x3", clientId: "cid-x4", certId: "cert-x5", tokenUrl: "https://t.example/x6"]
+        entity.table(NS, [
+                ([nsAuthConfigId: "NS_LIVE", companyUserGroupId: "KREWE", description: "Live"] + secrets) as Map,
+                ([nsAuthConfigId: "NS_OLD", companyUserGroupId: "KREWE", description: "Old", isArchived: "Y", archivedDate: older] + secrets) as Map,
+                ([nsAuthConfigId: "NS_NEW", companyUserGroupId: "KREWE", description: "New", isArchived: "Y", archivedDate: newer] + secrets) as Map,
+                ([nsAuthConfigId: "NS_THEIRS", companyUserGroupId: "GORJANA", description: "Theirs", isArchived: "Y", archivedDate: newer] + secrets) as Map,
+        ])
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+
+        List<Map<String, Object>> binned = ConnectionBin.listBinned(ec, "KREWE")
+
+        assertEquals(["NS_NEW", "NS_OLD"], binned*.connectionId, "own binned only, newest first")
+        assertEquals([connectionType: "NETSUITE_AUTH", connectionId: "NS_NEW", name: "New", archivedDate: newer,
+                      restoreMethod: "facade.SettingsFacadeServices.restore#NsAuthConfig"], binned[0])
+        binned.each { Map<String, Object> e ->
+            assertEquals(ConnectionBin.LISTED_FIELDS as Set, e.keySet(), "exactly the masked fields")
+            assertFalse(e.values().any { v -> secrets.values().contains(v) }, "no credential value: ${e}")
+        }
+        assertEquals([], ConnectionBin.listBinned(ec, null))
+    }
+
+    @Test
+    void theBinnedListNamesNoCredentialAndEveryRestoreIsOnTheCli() {
+        ConnectionBin.LISTED_FIELDS.each { String f ->
+            assertFalse((f =~ /(?i)password|token|secret|key|pem|cert|client|user/).find(), "a credential-like field: ${f}")
+        }
+        ConnectionBin.CONNECTIONS.each { Map<String, String> c ->
+            assertTrue(CliMethodAllowlist.ALLOWED.contains(c.restoreMethod), "the CLI can restore what it lists: ${c.restoreMethod}")
+            assertFalse((c.name =~ /(?i)password|token|secret|key|pem|cert|client|user/).find(), "${c.type} names a connection by ${c.name}")
+        }
+        assertTrue(CliMethodAllowlist.ALLOWED.contains("facade.SettingsFacadeServices.list#BinnedConnections"))
+    }
+
     /** NS1 (KREWE), read by: A_RULESET via a rule-set run's compare source, A_SOURCE via an automation source, plus three
      *  automations the bin must not touch. */
     private static FakeEntityFacade automationsOn(FakeEntityFacade entity) {

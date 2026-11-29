@@ -289,6 +289,7 @@ facade.SettingsFacadeServices.delete#TenantChatSpace
 facade.SettingsFacadeServices.get#NotificationRoutes
 facade.SettingsFacadeServices.get#TenantSettings
 facade.SettingsFacadeServices.get#UserNotificationDefault
+facade.SettingsFacadeServices.list#BinnedConnections
 facade.SettingsFacadeServices.list#EnumOptions
 facade.SettingsFacadeServices.list#NsAuthConfigs
 facade.SettingsFacadeServices.list#SftpServers

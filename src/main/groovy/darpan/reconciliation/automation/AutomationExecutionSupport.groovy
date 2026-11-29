@@ -1954,7 +1954,8 @@ class AutomationExecutionSupport {
             String errorsText = normalize(message.getErrorsString())
             message.clearErrors()
             return errorsText ?: "unspecified error"
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            logger.warn("The message facade's errors could not be read; any error it holds is not carried into this result", e)
             return null
         }
     }

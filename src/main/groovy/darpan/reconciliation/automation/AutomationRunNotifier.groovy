@@ -292,7 +292,11 @@ class AutomationRunNotifier {
      */
     protected static Map<String, Map<String, Object>> runErrorCounts(def ec, def automation, Map execution) {
         Map<String, Object> sources = [:]
-        try { sources = loadAutomationSources(ec, normalize(readField(automation, "automationId"))) ?: [:] } catch (Throwable ignored) { }
+        try {
+            sources = loadAutomationSources(ec, normalize(readField(automation, "automationId"))) ?: [:]
+        } catch (Throwable e) {
+            logger.warn("Run error card for automation {}: its sources could not be read, so the card names no systems", readField(automation, "automationId"), e)
+        }
         List<String> labels = [AutomationExecutionSupport.FILE_SIDE_1, AutomationExecutionSupport.FILE_SIDE_2].collect { String side ->
             String system = AuditAutomationSupport.rootSystem(normalize(readField(sources[side], "systemEnumId")))
             system ? AuditRecordFacts.systemKey(system) : (side == AutomationExecutionSupport.FILE_SIDE_1 ? "Side 1" : "Side 2")
@@ -319,7 +323,8 @@ class AutomationRunNotifier {
             return TenantNotificationSupport.buildRunResultUrl(ec, [savedRunId: normalize(readField(automation, "savedRunId")),
                     reconciliationRunResultId: runResultId, resultDataManagerPath: execution?.resultDataManagerPath,
                     runName: readField(automation, "automationName"), companyUserGroupId: readField(automation, "companyUserGroupId")])
-        } catch (Throwable ignored) {
+        } catch (Throwable e) {
+            logger.warn("Run error card for automation {}: the run link could not be built", readField(automation, "automationId"), e)
             return null
         }
     }
@@ -331,7 +336,8 @@ class AutomationRunNotifier {
                     "DAR-BE-015 run error card: the tenant's display name for Darpan's own error space").condition("userGroupId", tenantId)
                     .useCache(true).one()
             return normalize(readField(group, "description")) ?: tenantId
-        } catch (Throwable ignored) {
+        } catch (Throwable e) {
+            logger.warn("Run error card: tenant {}'s display name could not be read, so the card shows its id", tenantId, e)
             return tenantId
         }
     }

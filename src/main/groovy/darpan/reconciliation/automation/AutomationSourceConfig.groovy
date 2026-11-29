@@ -198,7 +198,8 @@ class AutomationSourceConfig {
                     .useCache(true)
                     .one()
             return normalize(readField(enumeration, "description")) ?: normalize(readField(enumeration, "enumCode")) ?: enumId
-        } catch (Throwable ignored) {
+        } catch (Throwable e) {
+            logger.warn("Enumeration {}'s label could not be read, so its id is shown", enumId, e)
             return enumId
         }
     }

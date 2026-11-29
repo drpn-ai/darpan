@@ -161,11 +161,7 @@ class AutomationRuntimeSupport {
     }
 
     static String currentUserId(def ec) {
-        try {
-            return TenantAccessSupport.currentUserId(ec)
-        } catch (Exception ignored) {
-            return normalize(ec?.user?.userId)
-        }
+        return TenantAccessSupport.currentUserId(ec)
     }
 
     static Timestamp nowTimestamp(def ec) {

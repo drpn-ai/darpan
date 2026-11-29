@@ -169,7 +169,8 @@ class FeedbackSupport {
         try {
             Map user = facts.user as Map
             if (!user.email) {
-                logger.info("Feedback {} on {}: the sender {} has no email address, so no thank-you", facts.findingId, facts.tenantId, user.id)
+                logger.info("Feedback {} on {}: the sender {} {}, so no thank-you", facts.findingId, facts.tenantId, user.id,
+                        user.disabled ? "is disabled" : "has no email address")
                 return
             }
             Map row = facts.row as Map
@@ -194,7 +195,8 @@ class FeedbackSupport {
         try {
             Map user = userInfo(ec, feedback.sentByUserId as String)
             if (!user.email) {
-                logger.error("Feedback answer {} for {}: the sender {} has no email address", feedback.feedbackId, feedback.companyUserGroupId, user.id)
+                logger.error("Feedback answer {} for {}: the sender {} {}", feedback.feedbackId, feedback.companyUserGroupId, user.id,
+                        user.disabled ? "is disabled" : "has no email address")
                 return null
             }
             Map statement = statementOf(ec, feedback.companyUserGroupId as String, feedback.statementId as String)
@@ -282,7 +284,7 @@ class FeedbackSupport {
         def account = userId ? TenantScopedFinder.findGlobalUnscoped(ec, "moqui.security.UserAccount", "feedback on a finding: the sender")
                 .condition("userId", userId).useCache(false).one() : null
         String label = (account?.userFullName ?: account?.username ?: userId) as String
-        return [id: userId, label: label, firstName: label?.trim()?.split(/\s+/)?.getAt(0) ?: "there",
+        return [id: userId, label: label, firstName: label?.trim()?.split(/\s+/)?.getAt(0) ?: "there", disabled: account?.disabled == "Y",
                 email: account?.disabled == "Y" ? null : ((account?.emailAddress as String)?.trim() ?: null)]
     }
 

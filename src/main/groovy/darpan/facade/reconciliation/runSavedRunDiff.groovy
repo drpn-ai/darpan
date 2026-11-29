@@ -432,8 +432,8 @@ def writeRuleSetOutput = { Map serviceResult, Map savedRun, String file1Label, S
 
 // Exchange pair verify stage (spec 2026-07-30): the OMS-side extract may have written an
 // exchange-manifest sidecar (excluded exchange orders). When one side's connector declares
-// pairLookupServiceName and the other declares exchangeStateLookupServiceName, each manifest
-// pair is point-checked against both sources of record. Best-effort like the missing-diff pass.
+// pairLookupServiceName, each manifest pair is point-checked against both sources of record
+// (RunVerificationSupport.runExchangePairPass). Best-effort like the missing-diff pass.
 
 
 def runExchangeVerificationPass = { Map serviceResult, Object file1Source, Object file2Source,

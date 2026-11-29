@@ -109,8 +109,8 @@
     <moqui.security.ArtifactAuthz artifactAuthzId="DARPAN_APP_ADMIN" userGroupId="ADMIN"
             artifactGroupId="DARPAN_APP" authzTypeEnumId="AUTHZT_ALWAYS" authzActionEnumId="AUTHZA_ALL"/>
 
-    <!-- MACH P0 #3: the legacy server-rendered screen UI (component://darpan/screen/**) drives transitions
-         that call domain services DIRECTLY, bypassing the facade where tenant scoping + input validation
+    <!-- MACH P0 #3: the server-rendered screen UI is gone; component://darpan/screen/** now holds only the darpan.xml
+         root and the email/* templates. A screen there could drive transitions that call domain services DIRECTLY, bypassing the facade where tenant scoping + input validation
          live, so it must stay super-admin-only. DARPAN_APP (above) already grants the framework ADMIN
          group (which satisfies isSuperAdmin()); this screen-scoped group additionally grants DARPAN_SUPER_ADMIN.
          DARPAN_ADMIN is NOT granted here — it would pass URL-authz but fail the isSuperAdmin() pre-actions
@@ -118,7 +118,7 @@
          (DARPAN_USER / DARPAN_TENANT_USER / DARPAN_COMPANY_EDITOR / DARPAN_COMPANY_VIEW_ONLY) get no grant
          here and remain denied. The /rpc/json facade path (DARPAN_FACADE_APP, below) is unaffected. -->
     <moqui.security.ArtifactGroup artifactGroupId="DARPAN_SCREEN_UI"
-            description="Legacy server-rendered Darpan screen UI — super-admin only (facade-bypassing)."/>
+            description="Darpan screens (the darpan.xml root and email templates) — super-admin only (facade-bypassing)."/>
     <moqui.security.ArtifactGroupMember artifactGroupId="DARPAN_SCREEN_UI"
             artifactName="component://darpan/screen/.*" artifactTypeEnumId="AT_XML_SCREEN" nameIsPattern="Y" inheritAuthz="Y"/>
     <!-- DARPAN_SCREEN_UI_ADMIN removed: /apps/darpan screens are super-admin-only.

@@ -8,10 +8,8 @@
     <service verb="get" noun="AppContent" authz-action="view" allow-remote="true" authenticate="true">
         <description>The mascot entries an admin has edited, hidden or created: every SEED row with a title, body, alias or
             hidden edit, and every ADMIN row. Fields that are not set are omitted. version is a stable hash of the entries returned, so it changes on every create, edit, reset, delete or seed retirement that changes what is served (null when nothing is served).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="entries" type="List">
                 <parameter name="kind"/>
                 <parameter name="key"/>

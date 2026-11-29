@@ -152,22 +152,26 @@ class ScheduleJobDefaultsSmokeTests {
     @Test
     void seedRowsNeverStateLiveColumns() {
         // allow-list over every loaded type (seed, seed-initial, install, ext*, darpan-seed...); only fixtures are skipped
-        int checked = 0
-        int checkedParameters = 0
+        // Counted by distinct key: a release's data/upgrade-data.xml repeats rows that also live in their source seed
+        // file (3.6.0 carries sweep_RuleChildTenantStamps_hourly), and its copy is still checked for live columns.
+        Set<String> jobs = [] as Set
+        Set<String> parameters = [] as Set
         dataFiles().each { File f ->
             def doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(f)
             if (doc.documentElement.getAttribute("type").endsWith("fixture")) return
-            checked += checkAttributes(f, doc, "moqui.service.job.ServiceJob") { String a ->
+            jobs += checkAttributes(f, doc, "moqui.service.job.ServiceJob", ["jobName"]) { String a ->
                 // DAR-BE-340: expireLockTime is a shipped value (no Darpan surface edits it), so a seed states it.
                 a in ["jobName", "description", "serviceName", "minIntervalMinutes", "resumePreviewService", "expireLockTime"] || a.startsWith("default") }
-            checkedParameters += checkAttributes(f, doc, "moqui.service.job.ServiceJobParameter") { String a ->
+            parameters += checkAttributes(f, doc, "moqui.service.job.ServiceJobParameter", ["jobName", "parameterName"]) { String a ->
                 a in ["jobName", "parameterName", "defaultValue"] }
         }
-        assertEquals(JOB_COUNT, checked, "every seeded job is scanned, and JOB_SEEDS names every file that seeds one")
-        assertEquals(1, checkedParameters, "the scan limit is the one seeded job parameter")
+        assertEquals(JOB_COUNT, jobs.size(), "every seeded job is scanned, and JOB_SEEDS names every file that seeds one")
+        assertEquals(1, parameters.size(), "the scan limit is the one seeded job parameter")
     }
 
-    private static int checkAttributes(File f, def doc, String element, Closure<Boolean> allowed) {
+    /** Checks every attribute of each element against the allow-list; returns each element's key (its keyAttrs joined). */
+    private static Set<String> checkAttributes(File f, def doc, String element, List<String> keyAttrs, Closure<Boolean> allowed) {
+        Set<String> keys = [] as Set
         def nodes = doc.getElementsByTagName(element)
         for (int i = 0; i < nodes.length; i++) {
             def attrs = nodes.item(i).attributes
@@ -175,8 +179,9 @@ class ScheduleJobDefaultsSmokeTests {
                 String a = attrs.item(j).nodeName
                 assertTrue(allowed.call(a), "${f.name}: ${element} states ${a}; seeds state defaults only")
             }
+            keys << keyAttrs.collect { attrs.getNamedItem(it)?.nodeValue }.join("/")
         }
-        return nodes.length
+        return keys
     }
 
     @Test

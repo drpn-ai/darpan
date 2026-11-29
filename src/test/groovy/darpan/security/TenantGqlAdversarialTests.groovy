@@ -182,4 +182,41 @@ class TenantGqlAdversarialTests {
         assertEquals(15L, inlined.extensions.cost.requestedQueryCost as long, "2 x (1 + 2) + 3 x (1 + 2)")
         assertEquals(inlined.extensions.cost.requestedQueryCost as long, spread.extensions.cost.requestedQueryCost as long)
     }
+
+    /**
+     * OC243: a connection's page is costed from every edges/node the query reaches, not only a first, directly nested one.
+     * Each shape below runs the same two fields on the same two rows, so it costs what the plain shape costs: 2 x (1 + 2).
+     * Before, a fragment hid the page (cost 2: under COST, DEPTH and the throttle debit) and a split edges/node costed only
+     * its first half. Repeated selections add up, as everywhere else in the walk: the same-name copies merge into one
+     * selection at execution and differently aliased copies each run, so neither can cost less than its sum.
+     */
+    @Test
+    void aConnectionsPageIsCostedThroughFragmentsAndRepeatedEdges() {
+        String plain = "{ reconciliationResults(first: 2) { edges { node { reconciliationRunResultId statusEnumId } } } }"
+        Map control = gql(plain)
+        assertEquals([], control?.errors, "plain control errored: ${control}")
+        assertEquals(6L, control.extensions.cost.requestedQueryCost as long, "2 x (1 + 2)")
+        Map<String, String> shapes = [
+                "edges in an inline fragment on the connection":
+                        "{ reconciliationResults(first: 2) { ... on ReconciliationResultConnection { edges { node { reconciliationRunResultId statusEnumId } } } } }",
+                "edges in a named fragment on the connection":
+                        "{ reconciliationResults(first: 2) { ...C } } fragment C on ReconciliationResultConnection { edges { node { reconciliationRunResultId statusEnumId } } }",
+                "node in an inline fragment on the edge":
+                        "{ reconciliationResults(first: 2) { edges { ... on ReconciliationResultEdge { node { reconciliationRunResultId statusEnumId } } } } }",
+                "node in a named fragment on the edge":
+                        "{ reconciliationResults(first: 2) { edges { ...E } } } fragment E on ReconciliationResultEdge { node { reconciliationRunResultId statusEnumId } }",
+                "the fields split over two same-name edges":
+                        "{ reconciliationResults(first: 2) { edges { node { reconciliationRunResultId } } edges { node { statusEnumId } } } }",
+                "the fields split over two aliased edges":
+                        "{ reconciliationResults(first: 2) { x: edges { node { reconciliationRunResultId } } y: edges { node { statusEnumId } } } }",
+                "the fields split over two nodes":
+                        "{ reconciliationResults(first: 2) { edges { node { reconciliationRunResultId } node { statusEnumId } } } }",
+        ]
+        shapes.each { String shape, String query ->
+            Map out = gql(query)
+            assertEquals([], out?.errors, "${shape}: errored: ${out}")
+            assertEquals(6L, out.extensions.cost.requestedQueryCost as long, "${shape}: costed ${out.extensions.cost.requestedQueryCost}")
+            assertTrue(out.data?.reconciliationResults instanceof Map, "${shape}: positive control, the page did not run: ${out}")
+        }
+    }
 }

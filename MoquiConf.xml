@@ -65,6 +65,12 @@
                     ]]></script>
                 </actions>
             </after-login>
+            <!-- DAR-OPS-029 OC240: the framework's /fop/* servlet renders any webroot screen from its pathInfo (transitions
+                 included) as XSL-FO/PDF. Darpan renders no PDF, so it is not registered (MoquiContextListener skips an
+                 enabled="false" servlet; merged by name). The fences read the screen path past any servlet path besides. -->
+            <servlet name="MoquiFopServlet" class="org.moqui.impl.webapp.MoquiFopServlet" enabled="false">
+                <url-pattern>/fop/*</url-pattern>
+            </servlet>
             <!-- DAR-BE-261: pinned here so a framework default change cannot lengthen it; matches
                  AuthSessionSupport.IDLE_TIMEOUT_MINUTES. -->
             <session-config timeout="60"/>

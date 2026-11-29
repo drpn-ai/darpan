@@ -49,6 +49,17 @@ class PasswordOnlyRouteFenceTests {
     }
 
     @Test
+    @DisplayName("DAR-OPS-029 OC240: the closed screens stay closed under another servlet mount (/fop/*), matched on Moqui's screen path")
+    void closedScreensUnderASecondServletMount() {
+        ["/fop/Login/login", "/fop/Login/resetPassword", "/fop/SecondFactor", "/fop/ChangePassword/changePassword",
+         "/fop/Login.html/login"].each { String uri ->
+            def ec = new Expando(web: new Expando(request: new RequestStub(uri: uri, servletPath: "/fop", info: uri.substring(4)),
+                    requestParameters: [username: "x"], secureRequestParameters: [:]), user: new WebSignInLifetimeTests.UserStub())
+            assertThrows(ScreenResourceNotFoundException, { PasswordOnlyRouteFence.enforce(ec) }, uri)
+        }
+    }
+
+    @Test
     @DisplayName("a Basic sign-in is signed out again and refused with 401, right password or not")
     void basicIsRefusedAndSignedOut() {
         def session = new WebSignInLifetimeTests.SessionStub()
@@ -109,10 +120,12 @@ class PasswordOnlyRouteFenceTests {
         WebSignInLifetimeTests.SessionStub session
         String uri = "/"
         String servletPath = ""
+        /** The container's pathInfo when a servlet path is mounted in front (default: the whole uri). */
+        String info = null
         String getHeader(String name) { headers[name] }
         String getRequestURI() { uri }
         String getContextPath() { "" }
-        String getPathInfo() { uri }
+        String getPathInfo() { info ?: uri }
         Enumeration<String> getParameterNames() { Collections.emptyEnumeration() }
         WebSignInLifetimeTests.SessionStub getSession(boolean create) { session?.invalidated ? null : session }
     }

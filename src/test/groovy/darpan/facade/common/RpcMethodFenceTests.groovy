@@ -113,6 +113,34 @@ class RpcMethodFenceTests {
         assertNotNull(RpcMethodFence.rejection(["apps", "system"], ["apps", "~x", "system"], [:]))
     }
 
+    /**
+     * DAR-OPS-029 OC240: a second servlet mount (the framework's MoquiFopServlet at /fop/*) renders webroot screens from
+     * its pathInfo, so the fence reads Moqui's screen path (the request URI past the context and servlet path), never
+     * the servlet path in front of it: /fop/apps/system/... is the System app, /fop/rest/login is /rest/login.
+     */
+    @Test
+    void aSecondServletMountIsFencedOnTheScreenPathMoquiRendersFromIt() {
+        ["/fop/apps/system/Security/UserAccount/UserAccountDetail/updatePassword", "/fop/apps/tools/Entity/DataEdit",
+         "/fop/vapps/system", "/fop/rest/s1/moqui/users/U1/password/update", "/fop/rest/login"].each { String uri ->
+            HttpServletRequest onFop = request(uri, uri.substring("/fop".length()), [(CliAuthSupport.CLI_SESSION_ATTRIBUTE): false], "/fop")
+            assertEquals(uri.substring("/fop/".length()).split("/") as List, RpcMethodFence.routedSegments(onFop), uri)
+            WebFacade web = [getRequest: { -> onFop }, getRequestParameters: { -> [:] }] as WebFacade
+            ExecutionContext ec = [getWeb: { -> web }, getContext: { -> null }] as ExecutionContext
+            assertThrows(ArtifactAuthorizationException, { RpcMethodFence.enforce(ec) }, uri)
+        }
+        HttpServletRequest rpcOnFop = request("/fop/rpc/json", "/rpc/json", [(CliAuthSupport.CLI_SESSION_ATTRIBUTE): false], "/fop")
+        WebFacade rpcWeb = [getRequest: { -> rpcOnFop }, getRequestParameters: { -> [method: "org.moqui.impl.UserServices.update#Password"] }] as WebFacade
+        assertThrows(ArtifactAuthorizationException, { RpcMethodFence.enforce([getWeb: { -> rpcWeb }, getContext: { -> null }] as ExecutionContext) })
+    }
+
+    /** DAR-OPS-029 OC240: Darpan renders no XSL-FO/PDF, so the framework's /fop/* servlet is not registered at all. */
+    @Test
+    void theFrameworkFopServletIsOff() {
+        def conf = new groovy.xml.XmlSlurper().parse(new File(System.getProperty("user.dir"), "MoquiConf.xml"))
+        def fop = conf.'webapp-list'.webapp.findAll { it.@name == "webroot" }.servlet.findAll { it.@name == "MoquiFopServlet" }
+        assertEquals(["false"], fop.collect { it.@enabled.toString() })
+    }
+
     /** DAR-OPS-029 OC214 (GAP-12): /notws and /groovysh sign in from the HTTP session with no ended-sign-in check, so both are off. */
     @Test
     void theFrameworkWebSocketEndpointsAreOff() {
@@ -370,9 +398,9 @@ class RpcMethodFenceTests {
         return [getWeb: { -> web }, getContext: { -> null }] as ExecutionContext
     }
 
-    private static HttpServletRequest request(String rawUri, String pathInfo, Map<String, Object> attributes) {
+    private static HttpServletRequest request(String rawUri, String pathInfo, Map<String, Object> attributes, String servletPath = "") {
         return [
-                getServletPath: { -> "" },
+                getServletPath: { -> servletPath },
                 getPathInfo   : { -> pathInfo },
                 getContextPath: { -> "" },
                 getRequestURI : { -> rawUri },

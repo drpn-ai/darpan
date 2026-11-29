@@ -49,6 +49,10 @@ import org.moqui.util.StringUtilities
  * resolves .. and drops every segment starting with ~ (an inline parameter), which the container keeps. So
  * /rpc/~a/json is /rpc/~a/json to the container but rpc/json to Moqui, and a transition takes any trailing segments.
  * Every fence decision is made on both views, and a path on which they disagree about a decision is refused.
+ *
+ * <p>DAR-OPS-029 OC240: both views are the SCREEN path, the part past the servlet path. A servlet mounted under a prefix
+ * (the framework's MoquiFopServlet at /fop/*) renders webroot screens from its pathInfo, so /fop/apps/system is the System
+ * app; reading the servlet path in front of it hid every webroot-anchored fence behind the prefix.
  */
 class RpcMethodFence {
 
@@ -113,18 +117,19 @@ class RpcMethodFence {
     }
 
     /**
-     * The path as Moqui routes it: the servlet path's segments, then the request URI as WebFacadeImpl.getPathInfoList
-     * splits and URL-decodes it, cleaned by the framework's own ScreenUrlInfo.cleanupPathNameList (drops empty, . and
-     * ~ segments; .. pops the one before), then each name cut at ;params like segmentsOf.
+     * The screen path as Moqui routes it: the request URI past the context and servlet path, as
+     * WebFacadeImpl.getPathInfoList splits and URL-decodes it, cleaned by the framework's own
+     * ScreenUrlInfo.cleanupPathNameList (drops empty, . and ~ segments; .. pops the one before), then each name cut at
+     * ;params like segmentsOf. No servlet path in front (OC240): the screens render from what follows it.
      */
     static List<String> routedSegments(def request) {
         ArrayList<String> cleaned = ScreenUrlInfo.cleanupPathNameList(new ArrayList<String>(moquiPathList(request)), null)
-        return segmentsOf((request.servletPath ?: "") as String) + cleanSegments(cleaned)
+        return cleanSegments(cleaned)
     }
 
     /** The same split with nothing cleaned (each name still cut at ;params): what the CLI's plain-path rule reads. */
     static List<String> rawSegments(def request) {
-        return segmentsOf((request.servletPath ?: "") as String) + cleanSegments(moquiPathList(request))
+        return cleanSegments(moquiPathList(request))
     }
 
     /** WebFacadeImpl.getPathInfoList(request), computed here because WebFacadeImpl's class init loads a signing key:
@@ -137,9 +142,12 @@ class RpcMethodFence {
         return StringUtilities.pathStringToList(request.requestURI as String, skip) as List<String>
     }
 
-    /** The path inside the webapp, as the container decoded it (no context path, no ;params). */
+    /**
+     * The screen path as the container decoded it: its pathInfo (no context path, servlet path or ;params). A servlet
+     * with no pathInfo (an exact or default mapping) falls back to its servlet path, then to the raw URI.
+     */
     static String requestPath(def request) {
-        String path = ((request.servletPath ?: "") as String) + ((request.pathInfo ?: "") as String)
+        String path = (request.pathInfo ?: request.servletPath ?: "") as String
         return path ?: (request.requestURI as String)
     }
 

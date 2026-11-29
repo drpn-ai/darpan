@@ -406,6 +406,9 @@ if (ruleSetIdValue) {
     ruleSetPersistedSources = (reconcileResult.persistedSources ?: []) as List
     // Self-review #4: surface a rule build/eval failure so the SFTP automation records FAILED.
     ruleExecutionFailed = reconcileResult.ruleExecutionFailed == true
+    // DAR-OPS-029 S99-231: the rule differences reach the completion notice, as on the API path.
+    ruleDifferenceCount = reconcileResult.ruleDifferenceCount
+    ruleDifferenceFields = reconcileResult.ruleDifferenceFields
 
     file1Type = reconcileResult.file1Type
     file2Type = reconcileResult.file2Type

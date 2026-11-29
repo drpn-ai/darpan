@@ -26,8 +26,8 @@ class AutomationRunSharedPiecesTests {
                       companyUserGroupId: "KREWE", chatSpaceId: "spaces/X", resultDataManagerPath: "runs/r.json",
                       file1SystemEnumId: "OMS_GQL", file2SystemEnumId: "SHOPIFY", file1SystemLabel: "HotWax", file2SystemLabel: "Shopify",
                       differenceCount: 7, onlyInFile1Count: 2, onlyInFile2Count: 1, ruleDifferenceCount: 4, statusEnumId: "AUT_STAT_SUCCESS",
-                      processingWarnings: ["w"]], payload)
-        assertFalse(payload.containsKey("ruleDifferenceFields"), "the field list is the API path's addition, never the SFTP notice's")
+                      processingWarnings: ["w"], ruleDifferenceFields: ["sku"]], payload,
+                "S99-231: both paths' notices name the fields the rules found differing")
         assertEquals([], AutomationRuntimeSupport.runCompletedPayload(AUTOMATION, null, null, "RR_1", null, [:], [:]).processingWarnings,
                 "an evaluate run (one side) and no warnings")
     }

@@ -97,6 +97,9 @@
             <parameter name="processingWarnings" type="List"/>
             <!-- Self-review #4: surface rule build/eval failure so the SFTP automation records FAILED. -->
             <parameter name="ruleExecutionFailed" type="Boolean"/>
+            <!-- DAR-OPS-029 S99-231: the rule differences, so the completion notice says what differs, as on the API path. -->
+            <parameter name="ruleDifferenceCount" type="Long"/>
+            <parameter name="ruleDifferenceFields" type="List"/>
         </out-parameters>
     </service>
 

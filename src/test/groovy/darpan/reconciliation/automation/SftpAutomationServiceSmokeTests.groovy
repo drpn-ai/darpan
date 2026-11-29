@@ -89,6 +89,10 @@ class SftpAutomationServiceSmokeTests {
         assertEquals(4L, result.differenceCount)
         assertEquals(1L, result.onlyInFile1Count)
         assertEquals(1L, result.onlyInFile2Count)
+        // DAR-OPS-029 S99-231: the rule differences reach the automation (and so its completion notice) as on the API path.
+        assertEquals(2L, result.ruleDifferenceCount as Long, "the poll result carries the rule difference count")
+        assertEquals(["price = price", "sku = sku"], ((List<Map>) result.ruleDifferenceFields)*.field.sort(),
+                "and the fields the rules found differing")
         assertTrue(((List) result.validationErrors).isEmpty())
         assertTrue(((List) result.processingWarnings).isEmpty())
         assertNotNull(result.file1StagedLocation)

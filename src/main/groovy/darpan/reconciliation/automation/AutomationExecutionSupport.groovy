@@ -1037,10 +1037,10 @@ class AutomationExecutionSupport {
                 if (ruleExecutionFailed) {
                     notifyRunError(ec, automation, executionMap(execution) + successFields, mintedRunResultId, ruleError)
                 // DAR-BE-123: a verify answers the person who asked, on the finding; the run's space is not told.
-                // S99-047: the payload is AutomationRuntimeSupport's, shared with the SFTP poller; the rule fields are this path's.
+                // S99-047: the payload is AutomationRuntimeSupport's, shared with the SFTP poller.
                 } else if (!window?.auditVerifyKeys) notifyRunCompletedWithStage(ec, mintedRunResultId, stepCtx,
                         AutomationRuntimeSupport.runCompletedPayload(automation, file1Source, file2Source, reconciliationRunResultId,
-                                resultDataManagerPath, reconcileResult, successFields) + [ruleDifferenceFields: reconcileResult.ruleDifferenceFields])
+                                resultDataManagerPath, reconcileResult, successFields))
                 executionResults << successFields + [
                         automationExecutionId: automationExecutionId,
                         childWindowStartDate : window.childWindowStartDate,

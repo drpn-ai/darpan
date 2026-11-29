@@ -215,8 +215,8 @@ class AutomationRuntimeSupport {
     /**
      * DAR-OPS-029 S99-047: the completed-run notice's payload (TenantNotificationSupport.notifyRunCompleted) both automation paths
      * send: the API range runner and the SFTP poller each built it. {@code compareResult} gives the side labels, the rule
-     * difference count and the warnings; {@code counts} the run's differenceCount, onlyInFile1Count, onlyInFile2Count and
-     * statusEnumId. The API runner adds ruleDifferenceFields itself; the SFTP notice has never carried it.
+     * difference count, the fields the rules found differing and the warnings; {@code counts} the run's differenceCount,
+     * onlyInFile1Count, onlyInFile2Count and statusEnumId. S99-231: both paths' notices name the differing fields.
      */
     static Map<String, Object> runCompletedPayload(def automation, def file1Source, def file2Source, String runResultId,
                                                    String resultDataManagerPath, Map compareResult, Map counts) {
@@ -236,6 +236,7 @@ class AutomationRuntimeSupport {
                 onlyInFile1Count         : counts?.onlyInFile1Count,
                 onlyInFile2Count         : counts?.onlyInFile2Count,
                 ruleDifferenceCount      : compareResult?.ruleDifferenceCount,
+                ruleDifferenceFields     : compareResult?.ruleDifferenceFields,
                 statusEnumId             : counts?.statusEnumId,
                 processingWarnings       : (compareResult?.processingWarnings ?: []) as List,
         ] as Map<String, Object>

@@ -409,6 +409,32 @@
         </actions>
     </service>
 
+    <!-- DAR-BE-402: registered migration EXACT_RECORD_KEYS (data/MigrationRegistrySeedData.xml). -->
+    <service verb="migrate" noun="ExactRecordKeys" authenticate="false" allow-remote="false">
+        <description>One-time, re-runnable (DAR-BE-402): on MySQL, converts AUDIT_FINDING.RECORD_KEY and
+            SYNC_PULSE_PRESENT_KEY.RECORD_KEY to utf8mb4_0900_bin, so case and trailing space count, as text-medium-exact gives a
+            new table (the list in darpan.migration.ExactRecordKeys). Nothing to do on H2 or Postgres, or for a column already
+            exact. The dry run gives each table's rows and size, the groups one key today and two exactly, the keys ending in
+            a space, and the statement with its lock (ALGORITHM=COPY, LOCK=SHARED: writes wait for the copy). Schema only.
+            Idempotent. Not remote.</description>
+        <in-parameters>
+            <parameter name="dryRun" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+            <parameter name="rowsUpdated" type="Integer"/>
+        </out-parameters>
+        <actions>
+            <set field="result" from="darpan.migration.ExactRecordKeys.run(ec, dryRun as boolean)"/>
+            <set field="rowsUpdated" from="result.converted" type="Integer"/>
+            <set field="messages" from="result.messages"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="errors" from="ec.message.errors ?: []"/>
+        </actions>
+    </service>
+
     <!-- DAR-UI-167: registered migration REKEY_MASCOT_ACTIONS (data/MigrationRegistrySeedData.xml). -->
     <service verb="migrate" noun="RekeyMascotActions" authenticate="false" allow-remote="false">
         <description>One-time, re-runnable (DAR-UI-167): mascot control entries are keyed by a stable id now, not the control's

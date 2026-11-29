@@ -31,8 +31,10 @@ class OrderLookup {
         Closure<List> idOrLine = { String field -> [ecf.makeCondition(field, org.moqui.entity.EntityCondition.IN, keys)] +
                 keys.collect { String k -> ecf.makeCondition(field, org.moqui.entity.EntityCondition.LIKE, k.replace("%", "").replace("_", "\\_") + "/%") } }
         Set<String> findingIds = new LinkedHashSet<>()
+        // recordKey compares exactly (DAR-BE-402), a typed id does not: UPPER on both sides keeps "so1" finding "SO1"
+        List recordKeyMatch = idOrLine("recordKey").collect { it.ignoreCase() }
         ec.entity.find("darpan.audit.AuditFinding").condition("companyUserGroupId", tenantId)
-                .condition(ecf.makeCondition(idOrLine("recordKey"), org.moqui.entity.EntityCondition.OR)).condition("stateEnumId", "AUDFS_OPEN")
+                .condition(ecf.makeCondition(recordKeyMatch, org.moqui.entity.EntityCondition.OR)).condition("stateEnumId", "AUDFS_OPEN")
                 .selectField("findingId").limit(50).useCache(false).list().each { findingIds << (it.findingId as String) }
         ec.entity.find("darpan.audit.AuditFindingRecord").condition("companyUserGroupId", tenantId)
                 .condition(ecf.makeCondition(idOrLine("recordId") + [ecf.makeCondition("internalId", org.moqui.entity.EntityCondition.IN, keys)], org.moqui.entity.EntityCondition.OR))

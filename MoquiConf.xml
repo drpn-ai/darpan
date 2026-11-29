@@ -113,4 +113,16 @@
                     pool-minsize="0" pool-maxsize="3"/>
         </datasource>
     </entity-facade>
+    <!-- DAR-BE-402: text-medium-exact, a text-medium that compares exactly. Darpan's MySQL tables default to utf8_general_ci,
+         which ignores case and trailing spaces, so a key held in a unique index could merge two external ids that differ
+         only that way while the Java sets keep them apart. utf8mb4_0900_bin is NO PAD: case and trailing space count.
+         H2 and Postgres already compare exactly, so they keep plain VARCHAR(255). Moqui adds the database's own charset and
+         collate to a String column only when the type names neither (the fork's EntityDbMeta.columnCharsetClause). Tables
+         made before this type are converted by the registered migration EXACT_RECORD_KEYS. -->
+    <database-list>
+        <dictionary-type type="text-medium-exact" java-type="java.lang.String" default-sql-type="VARCHAR(255)"/>
+        <database name="mysql8">
+            <database-type type="text-medium-exact" sql-type="VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin"/>
+        </database>
+    </database-list>
 </moqui-conf>

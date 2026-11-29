@@ -82,6 +82,14 @@ class LookupFacadeSmokeTests {
     }
 
     @Test
+    void "a typed id finds a finding the index never read whatever its case, though the key itself compares exactly"() {
+        // DAR-BE-402: AuditFinding.recordKey is exact on every database; the lookup alone ignores case
+        assertEquals(["F-LKP-2"], ((call([value: "rma77"]).lookup as Map).findings as List<Map>)*.findingId)
+        assertEquals(["F-LKP-2"], ((call([value: "Rma77"]).lookup as Map).findings as List<Map>)*.findingId)
+        assertEquals(0L, asSystem(ec) { ec.entity.find("darpan.audit.AuditFinding").condition("recordKey", "rma77").count() })
+    }
+
+    @Test
     void "an id no Darpan read has seen is notSeen"() {
         Map lookup = call([value: "NEVER-SEEN-1"]).lookup as Map
         assertEquals([[], [], true], [lookup.records, lookup.findings, lookup.notSeen])

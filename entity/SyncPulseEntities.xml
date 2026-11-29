@@ -113,7 +113,10 @@
     <entity entity-name="SyncPulsePresentKey" package="darpan.pulse" use="transactional">
         <description>A record key the target system has confirmed it holds, so the next pulse need not ask again; survives a restart.</description>
         <field name="syncPairId" type="id" is-pk="true"/>
-        <field name="recordKey" type="text-medium" is-pk="true"/>
+        <field name="recordKey" type="text-medium-exact" is-pk="true">
+            <description>Compared exactly on every database (DAR-BE-402): "abc", "ABC" and "abc " are three keys, as in the
+                pulse's Java sets.</description>
+        </field>
         <field name="companyUserGroupId" type="id" not-null="true"/>
         <field name="sourceCreatedStamp" type="date-time" not-null="true"/>
         <relationship type="one" related="darpan.pulse.SyncPair" fk-name="SPPRESENT_PAIR">

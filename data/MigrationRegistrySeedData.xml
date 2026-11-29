@@ -148,4 +148,16 @@
                 counts. Idempotent. No schema change. Ships disabled (a seed load keeps it so): load the seed, dry-run it, then
                 enable and run it."/>
 
+    <darpan.migration.DarpanMigration migrationId="EXACT_RECORD_KEYS" componentName="darpan"
+            serviceName="migration.MigrationServices.migrate#ExactRecordKeys"
+            sequenceNum="250" supportsDryRun="Y" enabled="N"
+            description="Make two external-id keys compare exactly on MySQL (DAR-BE-402): AUDIT_FINDING.RECORD_KEY and
+                SYNC_PULSE_PRESENT_KEY.RECORD_KEY go from utf8_general_ci to utf8mb4_0900_bin, so keys differing only by case or
+                trailing space stop merging into one finding, and stop rolling back a pulse's 500-key chunk on a duplicate key.
+                ALTER ... ALGORITHM=COPY, LOCK=SHARED rebuilds each table: reads go on, writes wait for the copy, so run it with
+                no audit or pulse writing (darpan-admin live empty). The dry run gives rows, size, the groups merged today, keys
+                ending in a space and each statement: read it on UAT, prod and SM first. Nothing to do on H2 or Postgres, or on
+                a column already exact. Schema only. Idempotent. Not in the release that carries DAR-BE-401's migration. Ships
+                disabled (a seed load keeps it so): enable it to run it."/>
+
 </entity-facade-xml>

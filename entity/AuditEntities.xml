@@ -285,8 +285,10 @@
         <field name="companyUserGroupId" type="id" not-null="true"/>
         <field name="statementId" type="id" not-null="true"/>
         <field name="checkId" type="id" not-null="true"/>
-        <field name="recordKey" type="text-medium" not-null="true">
-            <description>The check's key for the record, e.g. the OMS return id; stable across mornings.</description>
+        <field name="recordKey" type="text-medium-exact" not-null="true">
+            <description>The check's key for the record, e.g. the OMS return id; stable across mornings. Compared exactly on
+                every database (DAR-BE-402): "SO1", "so1" and "SO1 " are three findings. A typed lookup matches it ignoring
+                case (OrderLookup).</description>
         </field>
         <field name="period" type="text-short" not-null="true">
             <description>DAR-BE-091. The period whose run found it, e.g. 2026-10: each period of an audit is its own run and

@@ -70,17 +70,17 @@ final class SecretRedactor {
     /** The text with every secret it carries masked; null and empty come back as given. */
     static String redact(String text) {
         if (text == null || text.isEmpty()) return text
-        String out = redactLocations(text, MASK)
+        String out = redactCookies(redactLocations(text, MASK), MASK)
         out = maskKeyed(AUTHORIZATION_VALUE, out, MASK)
         out = maskKeyed(SECRET_VALUE, out, MASK)
         return BEARER_VALUE.matcher(out).replaceAll('$1 ***')
     }
 
     /**
-     * DAR-OPS-029 S99-075. The secrets that sit where a value does not end at a word: a PEM block, a URL's password and
-     * secret query values, and a Cookie header, each replaced by {@code mask}. Run again over its own output it changes
-     * nothing. The agent's paste scrubber (darpan-agent PasteScrubber) runs this before its own rules, with its marker;
-     * redact adds the keyed values, Authorization and Bearer.
+     * DAR-OPS-029 S99-075. The secrets that sit where a value does not end at a word: a PEM block, and a URL's password and
+     * secret query values, each replaced by {@code mask}. Run again over its own output it changes nothing. The agent's
+     * paste scrubber (darpan-agent PasteScrubber) runs this before its own rules, with its marker; redact adds the Cookie
+     * header ({@link #redactCookies}), the keyed values, Authorization and Bearer.
      */
     static String redactLocations(String text, String mask) {
         if (text == null || text.isEmpty()) return text
@@ -88,8 +88,17 @@ final class SecretRedactor {
         List<Pattern> url = URL_PATTERNS.computeIfAbsent(mask, { String k -> urlPatterns(k) })
         String out = PEM_BLOCK.matcher(text).replaceAll('-----BEGIN $1-----' + m + '-----END $1-----')
         out = url[0].matcher(out).replaceAll('$1' + m + '@')
-        out = url[1].matcher(out).replaceAll('$1' + m)
-        return maskKeyed(COOKIE_VALUE, out, mask)
+        return url[1].matcher(out).replaceAll('$1' + m)
+    }
+
+    /**
+     * DAR-OPS-029 OC244. A Cookie or Set-Cookie header's value, replaced by {@code mask} (idempotent on it). Kept apart from
+     * {@link #redactLocations} because an unquoted value runs to the line end: the agent's paste scrubber runs it after its
+     * keyed scan, or it would cut a quoted secret on the same line that runs onto the next and leave that tail unmasked.
+     */
+    static String redactCookies(String text, String mask) {
+        if (text == null || text.isEmpty()) return text
+        return maskKeyed(COOKIE_VALUE, text, mask)
     }
 
     private static List<Pattern> urlPatterns(String mask) {

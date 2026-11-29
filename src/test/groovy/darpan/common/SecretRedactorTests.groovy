@@ -17,7 +17,8 @@ class SecretRedactorTests {
 
     /**
      * DAR-OPS-029 S99-075: the location rules alone, with a caller's own mask (the agent's paste scrubber runs them with its
-     * marker): PEM, URL password and secret params, Cookie; never keyed values, Authorization or Bearer. Idempotent on the mask.
+     * marker): PEM, URL password and secret params; never Cookie (redactCookies, OC244), keyed values, Authorization or Bearer.
+     * Idempotent on the mask.
      */
     @Test
     void theLocationRulesMaskWithTheCallersMaskAndLeaveTheirOwnMaskAlone() {
@@ -27,15 +28,16 @@ class SecretRedactorTests {
         assertEquals("see https://user:[masked secret]@db.example.com/x", SecretRedactor.redactLocations("see https://user:p4ss@db.example.com/x", m))
         assertEquals("https://h/x?a=1&sig=[masked secret]&token=[masked secret]#f",
                 SecretRedactor.redactLocations("https://h/x?a=1&sig=abc&token=t0k#f", m))
-        assertEquals("Set-Cookie: [masked secret]", SecretRedactor.redactLocations("Set-Cookie: sid=abc; Path=/", m))
-        // keyed values, Authorization and Bearer are the caller's own rules
-        String rest = "password=hunter2 Authorization: Bearer abc.def"
+        assertEquals("Set-Cookie: [masked secret]", SecretRedactor.redactCookies("Set-Cookie: sid=abc; Path=/", m))
+        // Cookie, keyed values, Authorization and Bearer are the caller's own rules
+        String rest = "password=hunter2 Authorization: Bearer abc.def Cookie: sid=abc"
         assertEquals(rest, SecretRedactor.redactLocations(rest, m))
         // run again over its own output, nothing changes (a mask with a space inside is one value)
         ["https://user:[masked secret]@db.example.com/x", "https://h/x?token=[masked secret]&a=1", "https://h/x?token=[masked secret]",
-         "Cookie: [masked secret]", "-----BEGIN X-----[masked secret]-----END X-----"].each {
+         "-----BEGIN X-----[masked secret]-----END X-----"].each {
             assertEquals(it, SecretRedactor.redactLocations(it, m))
         }
+        assertEquals("Cookie: [masked secret]", SecretRedactor.redactCookies("Cookie: [masked secret]", m))
         // a value that only starts like the mask is still masked
         assertEquals("https://h/x?token=[masked secret]", SecretRedactor.redactLocations("https://h/x?token=[masked", m))
         assertEquals("https://h/x?token=***", SecretRedactor.redactLocations("https://h/x?token=***abc", "***"))
@@ -47,7 +49,7 @@ class SecretRedactorTests {
         long t0 = System.nanoTime()
         String run = "u7" * 10_000
         assertEquals(run, SecretRedactor.redactLocations(run, "[masked secret]"))
-        assertEquals("xCookie: [masked secret]", SecretRedactor.redactLocations("xCookie: " + run, "[masked secret]"))
+        assertEquals("xCookie: [masked secret]", SecretRedactor.redactCookies("xCookie: " + run, "[masked secret]"))
         long ms = (long) ((System.nanoTime() - t0) / 1_000_000)
         org.junit.jupiter.api.Assertions.assertTrue(ms < 500, "took ${ms} ms")
     }

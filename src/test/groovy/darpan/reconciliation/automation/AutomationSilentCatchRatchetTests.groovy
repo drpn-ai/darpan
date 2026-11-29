@@ -15,7 +15,7 @@ class AutomationSilentCatchRatchetTests {
     private static final Map<String, Integer> CAP = [
             "AutomationExecutionSupport.groovy"  : 1,   // parseJsonMap: unparseable text reads as an empty map
             "AutomationRunNotifier.groovy"       : 0,
-            "AutomationRuntimeSupport.groovy"    : 1,   // relativePath: a path outside the root reads as null
+            "AutomationRuntimeSupport.groovy"    : 0,   // DAR-BE-409: its relativePath catch left with normalizeDataManagerPath
             "AutomationScheduler.groovy"         : 1,
             "AutomationSourceConfig.groovy"      : 0,
             "AutomationWindows.groovy"           : 8,   // zone/timestamp/duration parse fallbacks

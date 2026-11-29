@@ -4,6 +4,7 @@
 
     <service verb="search" noun="NavigationTargets" authz-action="view" allow-remote="true" authenticate="true">
         <description>Search authorized Darpan records and return normalized navigation targets for Ask Darpan.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="query"/>
             <parameter name="types" type="List"><parameter name="type"/></parameter>
@@ -11,9 +12,6 @@
             <parameter name="pageSize" type="Integer" default-value="20"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="pagination" type="Map">
                 <parameter name="pageIndex" type="Integer"/>
                 <parameter name="pageSize" type="Integer"/>

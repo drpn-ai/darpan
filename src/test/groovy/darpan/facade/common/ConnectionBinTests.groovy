@@ -15,6 +15,7 @@ class ConnectionBinTests {
     private static final String NS = "darpan.reconciliation.NsAuthConfig"
     private static final String AUTOMATION = "darpan.reconciliation.ReconciliationAutomation"
     private static final String SFTP = "darpan.reconciliation.SftpServer"
+    private static final String SHOPIFY = "darpan.shopify.ShopifyAuthConfig"
     private static final List<String> NS_SYSTEMS = ["NETSUITE"]
 
     @AfterEach
@@ -140,6 +141,41 @@ class ConnectionBinTests {
 
         assertNull(ConnectionBin.binConnection(ec, SFTP, "sftpServerId", "SF1", "KREWE", [], "sftpServerId"))
         assertEquals(["This connection feeds audits Daily orders and Month close; take it out of those audits first."], ec.message.errors)
+    }
+
+    @Test
+    void aShopifyStoreThatFeedsAnAuditIsNeverBinnedAndTwoAuditsAreBothNamed() {
+        FakeEntityFacade entity = automationsOn(new FakeEntityFacade())
+        entity.table(SHOPIFY, [[shopifyAuthConfigId: "NS1", companyUserGroupId: "KREWE", shopApiUrl: "https://s.myshopify.com", apiVersion: "2026-01"] as Map])
+        auditOver(entity, "AUD1", "Month close", "A_OTHER_SYSTEM")   // read through a SHOPIFY compare source on the same id
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+
+        assertNull(ConnectionBin.binConnection(ec, SHOPIFY, "shopifyAuthConfigId", "NS1", "KREWE", ["SHOPIFY"]))
+        assertEquals(["This connection feeds audit Month close; take it out of the audit first."], ec.message.errors)
+        assertNull(entity.rows(SHOPIFY)[0].isArchived)
+
+        // A second automation reading the store through its own SHOPIFY compare source, in a second audit.
+        entity.rows("darpan.rule.RuleSetCompareSource") << ([compareScopeId: "CS3", fileSide: "FILE_2", systemEnumId: "SHOPIFY",
+                sourceConfigId: "NS1", companyUserGroupId: "KREWE"] as Map)
+        entity.rows("darpan.rule.RuleSetCompareScope") << ([compareScopeId: "CS3", ruleSetId: "RS3", companyUserGroupId: "KREWE"] as Map)
+        entity.rows(AUTOMATION) << ([automationId: "A_SHOP2", savedRunId: "RS3", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "N"] as Map)
+        auditOver(entity, "AUD2", "Daily orders", "A_SHOP2")
+        def again = FakeTenantEc.ec("U1", "KREWE", entity)   // a fresh request: the stub keeps its errors
+        assertNull(ConnectionBin.binConnection(again, SHOPIFY, "shopifyAuthConfigId", "NS1", "KREWE", ["SHOPIFY"]))
+        assertEquals(["This connection feeds audits Daily orders and Month close; take it out of those audits first."], again.message.errors)
+    }
+
+    @Test
+    void binningAShopifyStorePausesOnlyTheAutomationsReadingItThroughAShopifySource() {
+        FakeEntityFacade entity = automationsOn(new FakeEntityFacade())
+        entity.table(SHOPIFY, [[shopifyAuthConfigId: "NS1", companyUserGroupId: "KREWE", shopApiUrl: "https://s.myshopify.com", apiVersion: "2026-01"] as Map])
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+
+        assertEquals(["A_OTHER_SYSTEM"], ConnectionBin.binConnection(ec, SHOPIFY, "shopifyAuthConfigId", "NS1", "KREWE", ["SHOPIFY"]),
+                "the SHOPIFY compare source on the same id; the NetSuite one and the SFTP source are another connection's")
+        assertEquals("Y", entity.rows(SHOPIFY)[0].isArchived)
+        assertNull(entity.rows(NS)[0].isArchived, "the NetSuite profile with the same id is another connection, untouched")
+        assertEquals("Y", entity.rows(AUTOMATION).find { it.automationId == "A_RULESET" }.isActive)
     }
 
     @Test

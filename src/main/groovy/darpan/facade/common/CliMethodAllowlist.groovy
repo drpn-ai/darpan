@@ -121,6 +121,7 @@ class CliMethodAllowlist {
             "facade.ShopifyFacadeServices.list#ShopifyAuthConfigs",
             "facade.ShopifyFacadeServices.get#ShopifyGraphqlSchema",
             "facade.ShopifyFacadeServices.run#ShopifyGraphqlAgentQuery",
+            "facade.ShopifyFacadeServices.restore#ShopifyAuthConfig", // DAR-BE-420 P3, as restore#NsAuthConfig
 
             "facade.SlackFacadeServices.get#SlackInstall",
             "facade.SlackFacadeServices.list#SlackChannels",

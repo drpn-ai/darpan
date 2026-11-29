@@ -105,7 +105,8 @@ class CliMethodAllowlistTests {
     /** DAR-BE-420 P3 (Aditi 17:33): a restore from the bin takes an id and returns only ok, messages and restored; it
      *  never reads or returns a secret. Each connector's restore is added here by hand. */
     private static final Set<String> SECRET_FREE_RESTORES = ["facade.SettingsFacadeServices.restore#NsAuthConfig",
-                                                             "facade.SettingsFacadeServices.restore#SftpServer"] as Set
+                                                             "facade.SettingsFacadeServices.restore#SftpServer",
+                                                             "facade.ShopifyFacadeServices.restore#ShopifyAuthConfig"] as Set
 
     private static List<String> contractMethods() {
         Path methodsFile = ReconciliationSmokeTestSupport.resolveBackendRoot()

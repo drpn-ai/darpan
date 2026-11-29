@@ -27,6 +27,8 @@ class ConnectionBinColumnsMoquiMysqlTests {
             ["darpan.reconciliation.NsAuthConfig", "nsAuthConfigId", [description: "pre-bin", companyUserGroupId: "DARPAN_TEST_TENANT"]],
             ["darpan.reconciliation.SftpServer", "sftpServerId", [description: "pre-bin", companyUserGroupId: "DARPAN_TEST_TENANT",
                     host: "sftp.example.test", username: "pre-bin"]],
+            ["darpan.shopify.ShopifyAuthConfig", "shopifyAuthConfigId", [description: "pre-bin", companyUserGroupId: "DARPAN_TEST_TENANT",
+                    shopApiUrl: "https://pre-bin.myshopify.com", apiVersion: "2026-01"]],
     ].asImmutable()
 
     static ExecutionContext ec

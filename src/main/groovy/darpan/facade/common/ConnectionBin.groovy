@@ -41,6 +41,8 @@ class ConnectionBin {
              restoreMethod: "facade.SettingsFacadeServices.restore#NsAuthConfig"],
             [type: "SFTP_SERVER", entity: "darpan.reconciliation.SftpServer", pk: "sftpServerId", name: "description",
              restoreMethod: "facade.SettingsFacadeServices.restore#SftpServer"],
+            [type: "SHOPIFY_STORE", entity: "darpan.shopify.ShopifyAuthConfig", pk: "shopifyAuthConfigId", name: "description",
+             restoreMethod: "facade.ShopifyFacadeServices.restore#ShopifyAuthConfig"],
     ].collect { it.asImmutable() }.asImmutable()
 
     /** Every field a {@link #listBinned} entry carries: ids, name, date, type. Never a credential or a credential's name. */

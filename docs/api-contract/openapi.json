@@ -960,6 +960,9 @@
                                         "$ref": "#/components/schemas/ListShopifyAuthConfigsRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/RestoreShopifyAuthConfigRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/RunShopifyGraphqlAgentQueryRequest"
                                     },
                                     {
@@ -1365,6 +1368,7 @@
                                         "facade.ShopifyFacadeServices.get#ShopifyAuthConfig": "#/components/schemas/GetShopifyAuthConfigRequest",
                                         "facade.ShopifyFacadeServices.get#ShopifyGraphqlSchema": "#/components/schemas/GetShopifyGraphqlSchemaRequest",
                                         "facade.ShopifyFacadeServices.list#ShopifyAuthConfigs": "#/components/schemas/ListShopifyAuthConfigsRequest",
+                                        "facade.ShopifyFacadeServices.restore#ShopifyAuthConfig": "#/components/schemas/RestoreShopifyAuthConfigRequest",
                                         "facade.ShopifyFacadeServices.run#ShopifyGraphqlAgentQuery": "#/components/schemas/RunShopifyGraphqlAgentQueryRequest",
                                         "facade.ShopifyFacadeServices.save#ShopifyAuthConfig": "#/components/schemas/SaveShopifyAuthConfigRequest",
                                         "facade.SlackFacadeServices.begin#SlackInstall": "#/components/schemas/BeginSlackInstallRequest",
@@ -2346,6 +2350,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/ListShopifyAuthConfigsResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RestoreShopifyAuthConfigResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/RunShopifyGraphqlAgentQueryResponse"
@@ -30046,6 +30053,53 @@
                     "totalFiltered": {
                         "type": "integer"
                     },
+                    "counts": {
+                        "type": "object",
+                        "properties": {
+                            "total": {
+                                "type": "integer"
+                            },
+                            "twoSided": {
+                                "type": "boolean"
+                            },
+                            "missingInFile1": {
+                                "type": "integer",
+                                "description": "Present in file 2, missing in file 1; null when twoSided is false."
+                            },
+                            "missingInFile2": {
+                                "type": "integer",
+                                "description": "Present in file 1, missing in file 2; null when twoSided is false."
+                            },
+                            "rule": {
+                                "type": "integer"
+                            },
+                            "duplicate": {
+                                "type": "integer"
+                            },
+                            "hidden": {
+                                "type": "integer",
+                                "description": "Findings conclusions hid, outside total."
+                            },
+                            "hiddenByBucket": {
+                                "type": "object",
+                                "properties": {
+                                    "MISSING_IN_FILE_1": {
+                                        "type": "integer"
+                                    },
+                                    "MISSING_IN_FILE_2": {
+                                        "type": "integer"
+                                    },
+                                    "RULE": {
+                                        "type": "integer"
+                                    },
+                                    "DUPLICATE": {
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        },
+                        "description": "DAR-BE-404: the run's counts record, read as-is by the result page's tiles. total is the shown findings (missingInFile1 + missingInFile2 + rule + duplicate); a single-sided run (twoSided false) has no missing counts; a run stored before the record reads a computed fallback."
+                    },
                     "outputFile": {
                         "type": "object",
                         "additionalProperties": true
@@ -39982,7 +40036,7 @@
                 "required": [
                     "shopifyAuthConfigId"
                 ],
-                "description": "Delete one tenant-owned Shopify auth config."
+                "description": "Delete one tenant-owned Shopify auth config: since DAR-BE-420 it moves to the bin with its kept data\n            (restore#ShopifyAuthConfig or a re-install of the same app brings it back; retention's CONNECTION_BIN window purges\n            it). Owner only; never while shared; never while it feeds an audit. The automations that read it are paused."
             },
             "DeleteShopifyAuthConfigResult": {
                 "type": "object",
@@ -40007,6 +40061,15 @@
                     },
                     "deletedShopifyAuthConfigId": {
                         "type": "string"
+                    },
+                    "binned": {
+                        "type": "boolean"
+                    },
+                    "pausedAutomationIds": {
+                        "type": "array",
+                        "items": {
+                            
+                        }
                     }
                 }
             },
@@ -40302,6 +40365,10 @@
             "ListShopifyAuthConfigsParams": {
                 "type": "object",
                 "properties": {
+                    "includeArchived": {
+                        "type": "boolean",
+                        "description": "DAR-BE-420: also list the binned\n                stores (Show archived)."
+                    },
                     "query": {
                         "type": "string"
                     },
@@ -40389,6 +40456,20 @@
                                 },
                                 "isShared": {
                                     "type": "boolean"
+                                },
+                                "isArchived": {
+                                    "type": "string"
+                                },
+                                "archivedDate": {
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "number"
+                                        }
+                                    ],
+                                    "description": "Timestamp \u2014 ISO-8601 string or epoch milliseconds"
                                 }
                             }
                         }
@@ -40448,6 +40529,101 @@
                     },
                     "result": {
                         "$ref": "#/components/schemas/ListShopifyAuthConfigsResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
+            "RestoreShopifyAuthConfigParams": {
+                "type": "object",
+                "properties": {
+                    "shopifyAuthConfigId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "shopifyAuthConfigId"
+                ],
+                "description": "DAR-BE-420: bring a binned Shopify store back from the bin, with its kept data and endpoint settings.\n            Owner only. The automations its delete paused stay paused, so a restore never fires a run."
+            },
+            "RestoreShopifyAuthConfigResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "restored": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "RestoreShopifyAuthConfigRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.ShopifyFacadeServices.restore#ShopifyAuthConfig",
+                "x-darpan-method": "facade.ShopifyFacadeServices.restore#ShopifyAuthConfig",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.ShopifyFacadeServices.restore#ShopifyAuthConfig"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/RestoreShopifyAuthConfigParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "RestoreShopifyAuthConfigResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.ShopifyFacadeServices.restore#ShopifyAuthConfig. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/RestoreShopifyAuthConfigResult"
                     }
                 },
                 "required": [
@@ -44070,6 +44246,7 @@
         "facade.ShopifyFacadeServices.get#ShopifyAuthConfig": "GetShopifyAuthConfig",
         "facade.ShopifyFacadeServices.get#ShopifyGraphqlSchema": "GetShopifyGraphqlSchema",
         "facade.ShopifyFacadeServices.list#ShopifyAuthConfigs": "ListShopifyAuthConfigs",
+        "facade.ShopifyFacadeServices.restore#ShopifyAuthConfig": "RestoreShopifyAuthConfig",
         "facade.ShopifyFacadeServices.run#ShopifyGraphqlAgentQuery": "RunShopifyGraphqlAgentQuery",
         "facade.ShopifyFacadeServices.save#ShopifyAuthConfig": "SaveShopifyAuthConfig",
         "facade.SlackFacadeServices.begin#SlackInstall": "BeginSlackInstall",

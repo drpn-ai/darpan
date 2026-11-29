@@ -7,6 +7,17 @@
          snapshot lists each one), and these are never called. An implementing service lists its own fields after these,
          so a shape here must be the leading fields of every service that uses it, or the published field order changes. -->
 
+    <!-- DAR-BE-419: the facade reply envelope, the leading out-parameters of every facade reply. No descriptions here: a
+         service that describes them keeps its own <parameter> overrides (an own description replaces this one). -->
+    <service verb="define" noun="FacadeEnvelope" type="interface">
+        <description>Out-parameters every facade reply starts with: ok, messages, errors.</description>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+        </out-parameters>
+    </service>
+
     <!-- S99-055: the reply of the services that answer with the session, in this order, so their contract is unchanged.
          Implemented by get#SessionInfo, save#ActiveTenant and save#UserSettings, which keep their own descriptions. The
          other services that return sessionInfo declare it between their own fields, so moving them here would reorder

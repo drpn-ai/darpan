@@ -17,15 +17,13 @@
     <service verb="list" noun="SourceConfigEndpoints" authz-action="view" allow-remote="true" authenticate="true">
         <description>Endpoints registered for this config type, each with its current enablement.
             The catalog comes from SourceSystemConnector; access rows only supply isEnabled.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="configTypeEnumId" required="true"><description>SCFG_HOTWAX_OMS, SCFG_SHOPIFY_AUTH
                 or SCFG_NS_AUTH.</description></parameter>
             <parameter name="configId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="endpoints" type="List">
                 <parameter name="systemEnumId"/>
                 <parameter name="endpointLabel"/>
@@ -45,6 +43,7 @@
             enabledSystemEnumIds are explicitly disabled; endpoints included have any prior 'N' row
             flipped back to 'Y'. Absent rows mean enabled, so a fully-enabled config stores nothing
             new.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="configTypeEnumId" required="true"/>
             <parameter name="configId" required="true"/>
@@ -53,9 +52,6 @@
             </parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="stored" type="Boolean"/>
         </out-parameters>
         <actions>
@@ -77,10 +73,8 @@
             canReadOrders='Y' writes nothing, because an absent row already means enabled.
             Idempotent by PK — safe to re-run. Not remote: an operator runs this once per
             environment during the upgrade.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="disabledConfigCount" type="Integer"/>
             <parameter name="rowsWritten" type="Integer"/>
         </out-parameters>
@@ -110,10 +104,8 @@
             rather than just the withdrawn one. Idempotent — safe to re-run; a second run deletes
             nothing and reports zero. Not remote: an operator runs this once per environment during the
             upgrade.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="rowsDeleted" type="Integer"/>
         </out-parameters>
         <actions>

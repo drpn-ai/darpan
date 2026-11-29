@@ -15,7 +15,7 @@ import java.time.ZoneId
 import static darpan.common.ValueSupport.normalize
 import static darpan.common.ValueSupport.readField
 import static darpan.reconciliation.automation.AutomationWindows.resolveZoneId
-import static darpan.reconciliation.automation.AutomationWindows.toTimestamp
+import static darpan.common.ValueSupport.toTimestamp
 
 /**
  * DAR-OPS-029 S06 (split out of AutomationExecutionSupport). DAR-BE-328: when a scheduled run may start: a peak period's

@@ -9,7 +9,6 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import java.sql.Timestamp
-import java.time.Instant
 
 import static darpan.common.ValueSupport.normalize
 import static darpan.common.ValueSupport.readString
@@ -83,19 +82,6 @@ class AutomationFacadeSupport {
         } catch (Exception e) {
             logger.warn("Invalid JSON in automation metadata field", e)
             return [:]
-        }
-    }
-
-    protected static Timestamp toTimestamp(Object rawValue) {
-        if (rawValue == null) return null
-        if (rawValue instanceof Timestamp) return (Timestamp) rawValue
-        if (rawValue instanceof Date) return new Timestamp(((Date) rawValue).time)
-        String value = normalize(rawValue)
-        if (!value) return null
-        try {
-            return Timestamp.from(Instant.parse(value))
-        } catch (Exception ignored) {
-            return Timestamp.valueOf(value)
         }
     }
 

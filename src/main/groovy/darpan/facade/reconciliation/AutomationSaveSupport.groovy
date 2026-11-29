@@ -28,7 +28,7 @@ import static darpan.facade.reconciliation.AutomationFacadeSupport.SOURCE_TYPE_D
 import static darpan.facade.reconciliation.AutomationFacadeSupport.SOURCE_TYPE_SFTP
 import static darpan.facade.reconciliation.AutomationFacadeSupport.nowTimestamp
 import static darpan.facade.reconciliation.AutomationFacadeSupport.parseJsonMap
-import static darpan.facade.reconciliation.AutomationFacadeSupport.toTimestamp
+import static darpan.common.ValueSupport.toTimestamp
 
 /**
  * save#Automation's half in Groovy: the saved run is resolved (or created), each source is validated against its run and

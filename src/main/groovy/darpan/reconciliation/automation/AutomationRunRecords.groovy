@@ -19,7 +19,7 @@ import static darpan.reconciliation.automation.AutomationRuntimeSupport.sanitize
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.sanitizeText
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.truncate
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.updateAutomationExecution
-import static darpan.reconciliation.automation.AutomationWindows.toTimestamp
+import static darpan.common.ValueSupport.toTimestamp
 
 /**
  * DAR-OPS-029 S06 (split out of AutomationExecutionSupport). An automation run's rows: its ReconciliationAutomationExecution

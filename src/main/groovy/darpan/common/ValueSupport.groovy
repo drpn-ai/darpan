@@ -1,6 +1,10 @@
 package darpan.common
 
+import java.sql.Timestamp
 import java.time.DateTimeException
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZonedDateTime
 import java.time.ZoneId
 import java.util.Locale
 import java.util.Objects
@@ -151,5 +155,37 @@ class ValueSupport {
 
     static String readString(def record, String fieldName) {
         return normalize(readField(record, fieldName))
+    }
+
+    /**
+     * DAR-OPS-029 S99-045: the one timestamp reader (runSavedRunDiff, AutomationWindows and AutomationFacadeSupport each had
+     * their own), taking the union of what they took. A Timestamp, Date, Instant, ZonedDateTime or LocalDateTime is read as
+     * itself. Text (trimmed) is tried as an ISO instant ("...Z"), as JDBC "yyyy-mm-dd hh:mm:ss[.f]", the same with a T for the
+     * space, then as an ISO local date-time (seconds optional), the last three in the JVM's zone. Blank is null; anything
+     * else throws IllegalArgumentException naming the value.
+     */
+    static Timestamp toTimestamp(Object rawValue) {
+        if (rawValue == null) return null
+        if (rawValue instanceof Timestamp) return (Timestamp) rawValue
+        if (rawValue instanceof Date) return new Timestamp(((Date) rawValue).time)
+        if (rawValue instanceof Instant) return Timestamp.from((Instant) rawValue)
+        if (rawValue instanceof ZonedDateTime) return Timestamp.from(((ZonedDateTime) rawValue).toInstant())
+        if (rawValue instanceof LocalDateTime) return Timestamp.valueOf((LocalDateTime) rawValue)
+
+        String normalized = normalize(rawValue)
+        if (!normalized) return null
+        List<Closure<Timestamp>> readings = [
+                { -> Timestamp.from(Instant.parse(normalized)) },
+                { -> Timestamp.valueOf(normalized) },
+                { -> Timestamp.valueOf(normalized.replace("T", " ")) },
+                { -> Timestamp.valueOf(LocalDateTime.parse(normalized)) },
+        ]
+        for (Closure<Timestamp> reading in readings) {
+            try {
+                return reading.call()
+            } catch (Exception ignored) {
+            }
+        }
+        throw new IllegalArgumentException("Invalid timestamp '${normalized}'".toString())
     }
 }

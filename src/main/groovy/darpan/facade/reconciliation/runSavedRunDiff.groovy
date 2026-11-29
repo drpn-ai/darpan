@@ -23,8 +23,8 @@ import groovy.json.JsonOutput
 import org.slf4j.LoggerFactory
 
 import java.sql.Timestamp
-import java.time.Instant
-import java.time.LocalDateTime
+
+import darpan.common.ValueSupport
 
 import static darpan.common.ValueSupport.normalize
 import static darpan.common.ValueSupport.normalizeBool
@@ -45,32 +45,6 @@ def logger = LoggerFactory.getLogger("darpan.facade.reconciliation.SavedRunDiff"
 // reads and owner checks to another tenant (persistRunResult would miss its own row and mint an orphan).
 String runTenantUserGroupId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
 return TenantAccessSupport.withRequestedTenant(runTenantUserGroupId) { -> ReconciliationSavedRunSupport.runDetachedFromCallerTransaction(ec) { ->
-
-def toTimestampValue = { Object rawValue ->
-    if (rawValue == null) return null
-    if (rawValue instanceof Timestamp) return rawValue
-    if (rawValue instanceof Date) return new Timestamp(rawValue.time)
-
-    String normalized = normalize(rawValue)
-    if (!normalized) return null
-    try {
-        return Timestamp.from(Instant.parse(normalized))
-    } catch (Exception ignored) {
-    }
-    try {
-        return Timestamp.valueOf(normalized)
-    } catch (Exception ignored) {
-    }
-    try {
-        return Timestamp.valueOf(normalized.replace("T", " "))
-    } catch (Exception ignored) {
-    }
-    try {
-        return Timestamp.valueOf(LocalDateTime.parse(normalized))
-    } catch (Exception ignored) {
-    }
-    throw new IllegalArgumentException("Invalid timestamp '${normalized}'")
-}
 
 String savedRunIdValue = normalize(savedRunId)
 // DAR-UI-048: present only when the flowchart walker calls through run#FlowchartQuestion, so read them
@@ -97,8 +71,8 @@ Timestamp windowEndDateValue = null
 String windowTimeZoneValue = null
 
 try {
-    windowStartDateValue = toTimestampValue(windowStartDate)
-    windowEndDateValue = toTimestampValue(windowEndDate)
+    windowStartDateValue = ValueSupport.toTimestamp(windowStartDate)
+    windowEndDateValue = ValueSupport.toTimestamp(windowEndDate)
     if (windowStartDateValue && windowEndDateValue) {
         Map<String, Object> normalizedApiWindow = ReconciliationApiWindowSupport.normalizeSavedRunApiWindow(
                 ec,

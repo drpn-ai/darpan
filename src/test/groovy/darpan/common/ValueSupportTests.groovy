@@ -2,12 +2,16 @@ package darpan.common
 
 import org.junit.jupiter.api.Test
 
+import java.sql.Timestamp
+import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertNull
+import static org.junit.jupiter.api.Assertions.assertThrows
 import static org.junit.jupiter.api.Assertions.assertTrue
 
 class ValueSupportTests {
@@ -117,5 +121,33 @@ class ValueSupportTests {
         assertEquals("value", ValueSupport.readString(new Expando(field: " value "), "field"))
         assertNull(ValueSupport.readField(null, "field"))
         assertEquals("", ValueSupport.readString([field: " "], "field"))
+    }
+
+    /**
+     * DAR-OPS-029 S99-045: the one timestamp reader (it was three: runSavedRunDiff's, AutomationWindows' and
+     * AutomationFacadeSupport's), taking the union of what they took: a Timestamp, Date, Instant, ZonedDateTime or
+     * LocalDateTime as itself; text as an ISO instant, as JDBC "yyyy-mm-dd hh:mm:ss[.f]" (with a T in place of the
+     * space too), or as an ISO local date-time (minutes are enough). Blank is null; anything else is refused by name.
+     */
+    @Test
+    void toTimestampReadsEveryShapeTheThreeCopiesTook() {
+        Timestamp t = Timestamp.valueOf("2026-11-01 10:15:30")
+        assertNull(ValueSupport.toTimestamp(null))
+        assertNull(ValueSupport.toTimestamp("  "))
+        assertTrue(ValueSupport.toTimestamp(t).is(t))
+        assertEquals(t, ValueSupport.toTimestamp(new Date(t.time)))
+        assertEquals(t, ValueSupport.toTimestamp(t.toInstant()))
+        assertEquals(t, ValueSupport.toTimestamp(t.toInstant().atZone(ZoneId.of("Asia/Kolkata"))))
+        assertEquals(t, ValueSupport.toTimestamp(LocalDateTime.of(2026, 11, 1, 10, 15, 30)))
+
+        assertEquals(Timestamp.from(Instant.parse("2026-11-01T04:45:30Z")), ValueSupport.toTimestamp("2026-11-01T04:45:30Z"))
+        assertEquals(Timestamp.from(Instant.parse("2026-11-01T04:45:30.250Z")), ValueSupport.toTimestamp(" 2026-11-01T04:45:30.250Z "))
+        assertEquals(t, ValueSupport.toTimestamp("2026-11-01 10:15:30"))
+        assertEquals(Timestamp.valueOf("2026-11-01 10:15:30.5"), ValueSupport.toTimestamp("2026-11-01 10:15:30.5"))
+        assertEquals(t, ValueSupport.toTimestamp("2026-11-01T10:15:30"))
+        assertEquals(Timestamp.valueOf("2026-11-01 10:15:00"), ValueSupport.toTimestamp("2026-11-01T10:15"))
+
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException) { ValueSupport.toTimestamp("yesterday") }
+        assertEquals("Invalid timestamp 'yesterday'", refused.message)
     }
 }

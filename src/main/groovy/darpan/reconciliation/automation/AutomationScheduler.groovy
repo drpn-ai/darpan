@@ -31,7 +31,7 @@ import static darpan.reconciliation.automation.AutomationRuntimeSupport.sanitize
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.updateAutomationExecution
 import static darpan.reconciliation.automation.AutomationWindows.resolveCandidateFireTime
 import static darpan.reconciliation.automation.AutomationWindows.resolveNextScheduledFireTime
-import static darpan.reconciliation.automation.AutomationWindows.toTimestamp
+import static darpan.common.ValueSupport.toTimestamp
 
 /**
  * DAR-OPS-029 S06 (split out of AutomationExecutionSupport). The 5-minute scan (scan#DueAutomations): which automations are due

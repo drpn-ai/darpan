@@ -19,7 +19,7 @@ import static darpan.common.ValueSupport.normalizeInt
 import static darpan.common.ValueSupport.readField
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.loadAutomationSources
 import static darpan.reconciliation.automation.AutomationWindows.resolveZoneId
-import static darpan.reconciliation.automation.AutomationWindows.toTimestamp
+import static darpan.common.ValueSupport.toTimestamp
 
 /**
  * DAR-OPS-029 S06 (split out of AutomationExecutionSupport). How a run's errors and quiet days are told (DAR-BE-015/362/378/390):

@@ -5,9 +5,7 @@ import org.moqui.impl.service.ScheduledJobRunner
 import java.sql.Timestamp
 import java.time.DayOfWeek
 import java.time.Duration
-import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -20,6 +18,7 @@ import static darpan.common.ValueSupport.normalize
 import static darpan.common.ValueSupport.normalizeInt
 import static darpan.common.ValueSupport.readField
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.nowTimestamp
+import static darpan.common.ValueSupport.toTimestamp
 
 /**
  * DAR-OPS-029 S06 (split out of AutomationExecutionSupport). An automation's read windows (relative to its fire time, in its
@@ -282,31 +281,6 @@ class AutomationWindows {
         Timestamp timestamp = toTimestamp(rawValue)
         if (!timestamp) throw new IllegalArgumentException(message)
         return timestamp
-    }
-
-    protected static Timestamp toTimestamp(Object rawValue) {
-        if (rawValue == null) return null
-        if (rawValue instanceof Timestamp) return rawValue
-        if (rawValue instanceof Date) return new Timestamp(rawValue.time)
-        if (rawValue instanceof Instant) return Timestamp.from((Instant) rawValue)
-        if (rawValue instanceof ZonedDateTime) return Timestamp.from(((ZonedDateTime) rawValue).toInstant())
-        if (rawValue instanceof LocalDateTime) return Timestamp.valueOf((LocalDateTime) rawValue)
-
-        String normalized = normalize(rawValue)
-        if (!normalized) return null
-        try {
-            return Timestamp.from(Instant.parse(normalized))
-        } catch (Exception ignored) {
-        }
-        try {
-            return Timestamp.valueOf(normalized)
-        } catch (Exception ignored) {
-        }
-        try {
-            return Timestamp.valueOf(LocalDateTime.parse(normalized))
-        } catch (Exception ignored) {
-        }
-        throw new IllegalArgumentException("Invalid timestamp '${normalized}'")
     }
 
     /**

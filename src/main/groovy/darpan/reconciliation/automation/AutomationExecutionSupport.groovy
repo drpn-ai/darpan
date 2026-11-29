@@ -62,7 +62,7 @@ import static darpan.reconciliation.automation.AutomationPeakGate.longestAllowan
 import static darpan.reconciliation.automation.AutomationPeakGate.peakAllowanceOf
 import static darpan.reconciliation.automation.AutomationWindows.resolveScheduledFireTime
 import static darpan.reconciliation.automation.AutomationWindows.resolveZoneId
-import static darpan.reconciliation.automation.AutomationWindows.toTimestamp
+import static darpan.common.ValueSupport.toTimestamp
 import static darpan.reconciliation.automation.AutomationRetryPolicy.buildFailureFields
 import static darpan.reconciliation.automation.AutomationRetryPolicy.resolveMaxRetryCount
 import static darpan.reconciliation.automation.AutomationRetryPolicy.retryBackoffMillis

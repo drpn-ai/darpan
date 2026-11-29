@@ -290,7 +290,7 @@ def sourceResultForLocation = { Object source, String fileSide, String fileNameV
     RunExtractSupport.sourceResultForLocation(ec, source, fileSide, fileNameValue, location, recordCount as Integer)
 }
 def stageTextInput = { Object source, String fileSide, String inputName, String inputText, Map artifactContext ->
-    RunExtractSupport.stageTextInput(ec, source, fileSide, inputName, inputText, artifactContext)
+    RunExtractSupport.stageTextInput(ec, source, fileSide, inputName, inputText, artifactContext, hasHeaderValue as boolean)
 }
 def formatApiWindow = { Timestamp timestamp -> RunExtractSupport.formatApiWindow(timestamp) }
 Map<String, Object> tenantApiWindow = null
@@ -350,7 +350,9 @@ def otherSideKeys = { Map otherResult, String compareScopeId, String otherSide, 
             new LinkedHashSet<String>()
     return [lookupKeys: keys as List<String>, lookupKeyField: ownKey]
 }
-def writeRuleSetOutput = { Map serviceResult, Map savedRun, String file1Label, String file2Label, Map artifactContext ->
+// uploadOnly (DAR-BE-400b): an all-upload run keeps the metadata reconcile#GenericFiles wrote for it (its CSV/JSON/MIXED
+// reconciliation, the rule set's name, the object type, the mapping keys) and always records its duplicate count.
+def writeRuleSetOutput = { Map serviceResult, Map savedRun, String file1Label, String file2Label, Map artifactContext, boolean uploadOnly = false ->
     Map output = ReconciliationServices.writeDiffDatasetOutput(
             ec,
             serviceResult.diffDf,
@@ -363,7 +365,8 @@ def writeRuleSetOutput = { Map serviceResult, Map savedRun, String file1Label, S
                     file2Label             : file2Label,
                     file1Type              : serviceResult.file1Type,
                     file2Type              : serviceResult.file2Type,
-                    reconciliation         : "RULESET",
+                    reconciliation         : uploadOnly ? ReconciliationServices.determineReconciliationType(serviceResult.file1Type as String,
+                            serviceResult.file2Type as String) : "RULESET",
                     companyUserGroupId     : savedRun.companyUserGroupId,
                     savedRunId             : savedRun.savedRunId,
                     savedRunName           : savedRun.runName,
@@ -371,14 +374,15 @@ def writeRuleSetOutput = { Map serviceResult, Map savedRun, String file1Label, S
                     ruleSetId              : savedRun.ruleSetId,
                     compareScopeId         : savedRun.compareScopeId,
                     compareScopeDescription: serviceResult.compareScopeDescription ?: savedRun.compareScopeDescription,
-            ],
+            ] + (uploadOnly ? [reconciliationMappingId: null, reconciliationMappingName: null, ruleSetName: savedRun.runName,
+                               objectType: serviceResult.objectType] : [:]),
             [
                     totalDifferences             : serviceResult.differenceCount,
                     onlyInFile1Count             : serviceResult.missingInFile2Count,
                     onlyInFile2Count             : serviceResult.missingInFile1Count,
                     missingObjectDifferenceCount : serviceResult.missingObjectDifferenceCount,
                     ruleDifferenceCount          : serviceResult.ruleDifferenceCount,
-            ] + (serviceResult.duplicateDifferenceCount != null ?
+            ] + (serviceResult.duplicateDifferenceCount != null || uploadOnly ?
                     // F23: so the stored document shows totalDifferences = onlyIn1 + onlyIn2 + rule + duplicate (only a compare reports it)
                     [duplicateDifferenceCount: serviceResult.duplicateDifferenceCount] : [:]),
             (List) (serviceResult.validationErrors ?: []),
@@ -693,8 +697,10 @@ try {
                             }
                         }
                     }
-                } else if (hasApiInput) {
-                    tenantApiWindow = resolveTenantApiWindow()
+                } else {
+                    // DAR-BE-400b: an all-upload rule-set run takes the staged pipeline too (stage, compare, conclude, write),
+                    // not reconcile#GenericFiles; only an API side needs the tenant's window.
+                    if (hasApiInput) tenantApiWindow = resolveTenantApiWindow()
                     if (!ec.message.hasError()) {
                         Map artifactContext = buildRunArtifactContext(savedRun.savedRunId as String)
                         Map file1Result = [:]
@@ -797,7 +803,7 @@ try {
                                     // artifact and the counts, and WRITE_OUTPUT below finalizes both --
                                     // so the results a person downloads are the verified ones, and the
                                     // timeline no longer reads as if they were settled before checking.
-                                    writeRuleSetOutput(serviceResult, savedRun, file1Label, file2Label, artifactContext)
+                                    writeRuleSetOutput(serviceResult, savedRun, file1Label, file2Label, artifactContext, !hasApiInput)
                                     RunObservability.endStep(ec, obsStep,
                                             obsRuleExecutionFailed ? RunObservability.STATUS_FAILED : RunObservability.STATUS_SUCCESS,
                                             [recordCount: serviceResult.differenceCount, errorMessage: obsRuleExecutionFailed ? "rule execution failed" : null])
@@ -847,7 +853,9 @@ try {
                                         file2DataManagerPath     : file2Result.dataManagerPath,
                                         resultDataManagerPath    : resultDataManagerPath,
                                         completedDate            : ec.user.nowTimestamp,
-                                        reconciliationType       : serviceResult.reconciliationType ?: serviceResult.objectType,
+                                        // an all-upload run keeps its CSV/JSON/MIXED type, as reconcile#GenericFiles stored it (DAR-BE-400b)
+                                        reconciliationType       : hasApiInput ? (serviceResult.reconciliationType ?: serviceResult.objectType) :
+                                                ReconciliationServices.determineReconciliationType(serviceResult.file1Type as String, serviceResult.file2Type as String),
                                     ] + runCounts.toRunRowFields())
                                     RunObservability.endStep(ec, obsStep, RunObservability.STATUS_SUCCESS,
                                             [recordCount: serviceResult.differenceCount])
@@ -866,7 +874,7 @@ try {
                                         onlyInFile1Count         : serviceResult.missingInFile2Count,
                                         onlyInFile2Count         : serviceResult.missingInFile1Count,
                                         ruleDifferenceCount      : serviceResult.ruleDifferenceCount,
-                                        ruleDifferenceFields     : serviceResult.ruleDifferenceFields,
+                                        ruleDifferenceFields     : hasApiInput ? serviceResult.ruleDifferenceFields : ((serviceResult.ruleDifferenceFields ?: []) as List),
                                         ruleSetId                : savedRun.ruleSetId,
                                         compareScopeId           : savedRun.compareScopeId,
                                         compareScopeDescription  : savedRun.compareScopeDescription,
@@ -934,97 +942,6 @@ try {
                                     completedDate            : ec.user.nowTimestamp,
                                 ])
                             }
-                        }
-                    }
-                } else {
-                    String reconciliationRunResultId = persistRunResult([
-                            reconciliationRunResultId: obsRunId,
-                            savedRunId          : savedRun.savedRunId,
-                            savedRunType        : savedRun.runType ?: ReconciliationSavedRunSupport.RUN_TYPE_RULESET,
-                            ruleSetId           : savedRun.ruleSetId,
-                            compareScopeId      : savedRun.compareScopeId,
-                            companyUserGroupId  : savedRun.companyUserGroupId,
-                            file1Name           : inputFile1Name,
-                            file2Name           : inputFile2Name,
-                            createdDate         : ec.user.nowTimestamp,
-                            startedDate         : ec.user.nowTimestamp,
-                    ])
-                    // Observability: reconcile#GenericFiles stages, compares, and writes output in one
-                    // inseparable service call, so a single COMPARE step covers all of it here.
-                    obsStep = obsRunId ? RunObservability.beginStep(ec, obsRunId, obsCtx, RunObservability.STAGE_COMPARE) : null
-                    obsStage = RunObservability.STAGE_COMPARE
-                    try {
-                        Map serviceResult = ec.service.sync()
-                                .name("reconciliation.ReconciliationGenericServices.reconcile#GenericFiles")
-                                .parameters([
-                                        reconciliationRunResultId: reconciliationRunResultId,
-                                        ruleSetId                : savedRun.ruleSetId,
-                                        compareScopeId           : savedRun.compareScopeId,
-                                        file1Name                : inputFile1Name,
-                                        file1Text                : file1TextValue,
-                                        file2Name                : inputFile2Name,
-                                        file2Text                : file2TextValue,
-                                        file1SystemEnumId        : resolvedFile1SystemEnumId,
-                                        file2SystemEnumId        : resolvedFile2SystemEnumId,
-                                        hasHeader                : hasHeaderValue,
-                                        sparkMaster              : sparkMaster,
-                                        sparkAppName             : sparkAppName ?: "SavedRunDiff",
-                                        file1IncludeIdsLocation  : file1IncludeIdsLocationValue,
-                                        file1KeysOutLocation     : file1KeysOutLocationValue
-                                ].findAll { it.value != null })
-                                .call()
-
-                        if (!ec.message.hasError()) {
-                            // DAR-OPS-029 S99-014: answer like the API branch, so the notification names the mismatching
-                            // fields and a rule set that did not fully evaluate ends FAILED, never a clean compare.
-                            boolean uploadRuleExecutionFailed = serviceResult.ruleExecutionFailed == true
-                            runResult = [
-                                    savedRunId               : savedRun.savedRunId,
-                                    runName                  : savedRun.runName,
-                                    runType                  : savedRun.runType,
-                                    reconciliationMappingId  : null,
-                                    companyUserGroupId       : savedRun.companyUserGroupId,
-                                    reconciliationRunResultId: serviceResult.reconciliationRunResultId,
-                                    resultDataManagerPath    : serviceResult.diffFileName,
-                                    differenceCount          : serviceResult.differenceCount,
-                                    onlyInFile1Count         : serviceResult.onlyInFile1Count,
-                                    onlyInFile2Count         : serviceResult.onlyInFile2Count,
-                                    ruleDifferenceCount      : serviceResult.ruleDifferenceCount,
-                                    ruleDifferenceFields     : (serviceResult.ruleDifferenceFields ?: []) as List,
-                                    duplicateDifferenceCount : serviceResult.duplicateDifferenceCount,
-                                    statusEnumId             : uploadRuleExecutionFailed ? ReconciliationOutputSupport.STATUS_FAILED : ReconciliationOutputSupport.STATUS_SUCCEEDED,
-                                    ruleSetId                : savedRun.ruleSetId,
-                                    compareScopeId           : savedRun.compareScopeId,
-                                    compareScopeDescription  : savedRun.compareScopeDescription,
-                                    file1Name                : inputFile1Name,
-                                    file2Name                : inputFile2Name,
-                                    file1SystemEnumId        : resolvedFile1SystemEnumId,
-                                    file1SystemLabel         : file1Label,
-                                    file2SystemEnumId        : resolvedFile2SystemEnumId,
-                                    file2SystemLabel         : file2Label,
-                                    validationErrors         : (serviceResult.validationErrors ?: []) as List,
-                                    processingWarnings       : (serviceResult.processingWarnings ?: []) as List,
-                                    generatedOutput          : buildGeneratedOutputDescriptor(serviceResult),
-                            ]
-                            RunObservability.endStep(ec, obsStep,
-                                    uploadRuleExecutionFailed ? RunObservability.STATUS_FAILED : RunObservability.STATUS_SUCCESS,
-                                    [recordCount: serviceResult.differenceCount, errorMessage: uploadRuleExecutionFailed ? "rule execution failed" : null])
-                            obsStep = null
-                        }
-                    } catch (Throwable t) {
-                        if (reconciliationRunResultId) {
-                            persistRunResult([
-                                    reconciliationRunResultId: reconciliationRunResultId,
-                                    completedDate            : ec.user.nowTimestamp,
-                            ])
-                        }
-                        throw t
-                    } finally {
-                        if (reconciliationRunResultId && ec.message.hasError() && !runResult?.reconciliationRunResultId) {
-                            persistRunResult([
-                                    reconciliationRunResultId: reconciliationRunResultId,
-                                    completedDate            : ec.user.nowTimestamp,
-                            ])
                         }
                     }
                 }

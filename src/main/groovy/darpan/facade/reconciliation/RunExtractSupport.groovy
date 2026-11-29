@@ -10,7 +10,10 @@ import darpan.reconciliation.automation.AutomationExecutionSupport
 import darpan.reconciliation.automation.AutomationExtractStep
 import darpan.reconciliation.automation.SourceExtractOptionsSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
+import darpan.reconciliation.conclusion.JsonRecordStream
 import darpan.reconciliation.source.KeepPlanSupport
+import org.apache.commons.csv.CSVFormat
+import org.apache.commons.csv.CSVParser
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -97,9 +100,17 @@ class RunExtractSupport {
         ].findAll { entry -> entry.value != null } as Map<String, Object>
     }
 
-    /** Writes an uploaded/pasted body into the run's artifact folder and normalizes the result. */
+    /** reconcile#GenericFiles' upload cap, kept for every staged upload (DAR-BE-400b): darpan.upload.reconciliation.maxBytes. */
+    static final long MAX_UPLOAD_BYTES_DEFAULT = 500L * 1024L * 1024L
+
+    /**
+     * Writes an uploaded/pasted body into the run's artifact folder and normalizes the result. DAR-BE-400b: refused past the
+     * upload cap (as reconcile#GenericFiles refused it), and the result carries the upload's record count when it can be told
+     * (countUploadedRecords), so an upload with no records closes NO_DATA like an API side that read none (Aditi 2026-11-29).
+     */
     static Map<String, Object> stageTextInput(def ec, Object source, String fileSide, String inputName,
-                                              String inputText, Map<String, Object> artifactContext) {
+                                              String inputText, Map<String, Object> artifactContext, boolean hasHeader = true) {
+        checkUploadSize(ec, inputText)
         String token = sideToken(fileSide)
         String safeName = OutputPathSupport.sanitizeUploadFileName(inputName, token)
         String location = DataManagerSupport.childLocation(
@@ -107,7 +118,44 @@ class RunExtractSupport {
                 DataManagerSupport.runArtifactFileName(artifactContext.runToken, token, safeName)
         )
         DataManagerSupport.writeText(ec, location, inputText)
-        return sourceResultForLocation(ec, source, fileSide, safeName, location, null)
+        File staged = ec.resource.getLocationReference(location)?.getFile()
+        return sourceResultForLocation(ec, source, fileSide, safeName, location, staged != null ? countUploadedRecords(staged, hasHeader) : null)
+    }
+
+    /** Throws IllegalArgumentException, in reconcile#GenericFiles' words, for a body past the upload cap. */
+    static void checkUploadSize(def ec, String inputText) {
+        String configured = ec?.resource?.properties?.get("darpan.upload.reconciliation.maxBytes")?.toString()?.trim()
+        long max = configured && configured.isLong() ? Long.parseLong(configured) : MAX_UPLOAD_BYTES_DEFAULT
+        long size = (inputText ?: "").getBytes("UTF-8").length
+        if (size > max) throw new IllegalArgumentException("Reconciliation text payload exceeds the ${max >> 20} MB limit.".toString())
+    }
+
+    /**
+     * DAR-BE-400b: an uploaded file's record count, read as the compare reads it, or null when it cannot be told (a JSON document
+     * whose records sit under some other root; the compare finds them through the scope's record root). A ".csv" counts its
+     * rows (after the header row when hasHeader); a JSON array counts its elements. Null never reads as an empty side.
+     */
+    static Integer countUploadedRecords(File staged, boolean hasHeader) {
+        if (staged == null || !staged.isFile()) return null
+        if (staged.name.toLowerCase().endsWith(".csv")) {
+            int rows = 0
+            staged.withReader("UTF-8") { Reader reader ->
+                CSVFormat format = hasHeader ? CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).setAllowMissingColumnNames(true).build() :
+                        CSVFormat.DEFAULT
+                CSVParser parser = format.parse(reader)
+                try { parser.each { rows++ } } finally { parser.close() }
+            }
+            return rows
+        }
+        int first = -1
+        staged.withReader("UTF-8") { Reader reader ->
+            int c
+            while ((c = reader.read()) != -1) { if (!Character.isWhitespace((char) c) && c != 0xFEFF) { first = c; break } }
+        }
+        if (first != ('[' as char)) return null
+        int records = 0
+        JsonRecordStream.forEachRecord(staged, "records") { Map record -> records++ }
+        return records
     }
 
     /**

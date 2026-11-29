@@ -2823,6 +2823,52 @@ class SavedRunsFacadeSmokeTests {
         ])
     }
 
+    /**
+     * DAR-BE-400b (Aditi 2026-11-29): an all-upload rule-set run takes the staged pipeline (each side staged and counted, then
+     * compare and write) instead of reconcile#GenericFiles, and keeps what that service stored for it: its CSV reconciliation
+     * type on the row and the document, and ruleDifferenceFields as a list.
+     */
+    @Test
+    void anAllUploadRunTakesTheStagedPipelineAndKeepsItsUploadMetadata() {
+        Map<String, Object> run = createAndRunCsvSavedRun("Upload Through The Staged Pipeline")
+        String runResultId = run.runResult.reconciliationRunResultId as String
+        List steps = ec.entity.find("darpan.reconciliation.ReconciliationRunStep").condition("reconciliationRunResultId", runResultId)
+                .orderBy("stageSequence").disableAuthz().useCache(false).list()
+        List<String> stages = steps*.stageCode as List<String>
+        assertTrue(stages.containsAll([RunObservability.STAGE_EXTRACT_FILE1, RunObservability.STAGE_EXTRACT_FILE2,
+                RunObservability.STAGE_COMPARE, RunObservability.STAGE_WRITE_OUTPUT]), stages.toString())
+        assertEquals([3, 3], steps.findAll { it.stageCode in [RunObservability.STAGE_EXTRACT_FILE1, RunObservability.STAGE_EXTRACT_FILE2] }
+                .collect { it.recordCount as Integer }, "each uploaded side is counted as it is staged")
+        def row = ec.entity.find("darpan.reconciliation.ReconciliationRunResult").condition("reconciliationRunResultId", runResultId)
+                .disableAuthz().useCache(false).one()
+        assertEquals("CSV", row.reconciliationType)
+        ec.message.clearErrors()
+        Map page = ReconciliationOutputSupport.getGeneratedOutputDifferences(ec, run.runResult.generatedOutput.fileName, 0, 10, null, null, null, true)
+        assertEquals("CSV", page.metadata.reconciliation)
+        assertEquals([], run.runResult.ruleDifferenceFields)
+    }
+
+    /** DAR-BE-400b (Aditi 2026-11-29, Q2): an uploaded side with no records closes the run NO_DATA before the compare. */
+    @Test
+    void anUploadWithNoRecordsClosesTheRunNoData() {
+        loginAsTenantUser(TEST_USER_ID, "test.customer", KREWE, TenantAccessSupport.DARPAN_COMPANY_EDITOR_GROUP_ID)
+        Map<String, Object> created = ec.service.sync().name("facade.ReconciliationFacadeServices.create#CsvRun")
+                .parameters([runName: "Upload With An Empty Side", file1SystemEnumId: "OMS", file2SystemEnumId: "SHOPIFY",
+                             file1CompareColumn: "order_id", file2CompareColumn: "order_id"]).disableAuthz().call()
+        assertFalse(ec.message.hasError(), ec.message.errors?.toString())
+        Map<String, Object> run = ec.service.sync().name("facade.ReconciliationFacadeServices.run#SavedRunDiff")
+                .parameters([savedRunId: created.savedRun.savedRunId, file1Name: "orders-1.csv", file1Text: "order_id\nA100\n",
+                             file2Name: "orders-2.csv", file2Text: "order_id\n", hasHeader: true]).disableAuthz().call()
+        ec.message.clearErrors()
+        def row = ec.entity.find("darpan.reconciliation.ReconciliationRunResult").condition("savedRunId", created.savedRun.savedRunId)
+                .disableAuthz().useCache(false).list().find()
+        assertNotNull(row, run?.toString())
+        assertEquals(RunObservability.STATUS_NO_DATA, row.statusEnumId, run?.toString())
+        List<String> stages = ec.entity.find("darpan.reconciliation.ReconciliationRunStep").condition("reconciliationRunResultId", row.reconciliationRunResultId)
+                .disableAuthz().useCache(false).list()*.stageCode as List<String>
+        assertFalse(stages.contains(RunObservability.STAGE_COMPARE), "an empty side closes before the compare: ${stages}")
+    }
+
     private Map<String, Object> createAndRunCsvSavedRun(String runName) {
         loginAsTenantUser(
                 TEST_USER_ID,

@@ -22,6 +22,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue
  */
 class RunExtractSupportTests {
 
+    /** DAR-BE-400b: an upload's record count as the compare reads it; null when it cannot be told (never an empty side). */
+    @Test
+    void anUploadIsCountedAsTheCompareReadsIt(@org.junit.jupiter.api.io.TempDir File dir) {
+        Closure<File> file = { String name, String text -> File f = new File(dir, name); f.text = text; f }
+        assertEquals(3, RunExtractSupport.countUploadedRecords(file("a.csv", "order_id\nA1\nA2\n\"A3\nwith a line\"\n"), true))
+        assertEquals(0, RunExtractSupport.countUploadedRecords(file("header-only.csv", "order_id\n"), true))
+        assertEquals(2, RunExtractSupport.countUploadedRecords(file("no-header.csv", "A1\nA2\n"), false))
+        assertEquals(2, RunExtractSupport.countUploadedRecords(file("a.json", "[{\"id\":1},{\"id\":2}]"), true))
+        assertEquals(0, RunExtractSupport.countUploadedRecords(file("empty.json", " []"), true))
+        assertNull(RunExtractSupport.countUploadedRecords(file("rooted.json", "{\"orders\":[{\"id\":1}]}"), true), "records under another root: unknown")
+    }
+
+    /** DAR-BE-400b: the upload cap reconcile#GenericFiles enforced stays on every staged upload. */
+    @Test
+    void anUploadPastTheCapIsRefused() {
+        def ec = new Expando(resource: new Expando(properties: ["darpan.upload.reconciliation.maxBytes": "8"]))
+        RunExtractSupport.checkUploadSize(ec, "12345678")
+        IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException) { RunExtractSupport.checkUploadSize(ec, "123456789") }
+        assertTrue(e.message.startsWith("Reconciliation text payload exceeds the"), e.message)
+    }
+
     private static final Timestamp FROM = Timestamp.valueOf("2026-08-01 00:00:00")
     private static final Timestamp THRU = Timestamp.valueOf("2026-09-01 00:00:00")
     private static final Map<String, Object> ARTIFACT = [location: "dbresource://darpan/runs/R1", runToken: "R1"]

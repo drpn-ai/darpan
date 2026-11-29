@@ -137,25 +137,6 @@
     <service verb="get" noun="SessionInfo" allow-remote="true" authenticate="anonymous-all">
         <description>Return session metadata for darpan-ui route guards. Moqui resolves the request user from the explicit `login_key` header when present.</description>
         <implements service="common.ReplyInterfaces.define#SessionInfoReply"/>
-        <out-parameters>
-            <parameter name="ok" type="Boolean">
-                <description>True when the session info lookup completed without facade errors.</description>
-            </parameter>
-            <parameter name="messages" type="List">
-                <description>Informational messages emitted during session-info lookup.</description>
-                <parameter name="message"/>
-            </parameter>
-            <parameter name="errors" type="List">
-                <description>Errors returned while resolving session state.</description>
-                <parameter name="error"/>
-            </parameter>
-            <parameter name="authenticated" type="Boolean">
-                <description>True when the current request resolves to an authenticated session.</description>
-            </parameter>
-            <parameter name="sessionInfo" type="Map">
-                <description>Authenticated session metadata returned to darpan-ui.</description>
-            </parameter>
-        </out-parameters>
         <actions>
             <!-- Audit W5 #39 — attempt cookie-based session restore BEFORE checking authenticated
                  state. If the header `login_key` was missing/expired but a valid persistent-login
@@ -180,24 +161,12 @@
                 <description>User-group id for the tenant the user wants to work in.</description>
             </parameter>
         </in-parameters>
+        <!-- only this reply's own wording; every field and its type come from SessionInfoReply (DAR-BE-419) -->
         <out-parameters>
-            <parameter name="ok" type="Boolean">
-                <description>True when the active-tenant update completed without facade errors.</description>
-            </parameter>
-            <parameter name="messages" type="List">
-                <description>Informational messages emitted during active-tenant handling.</description>
-                <parameter name="message"/>
-            </parameter>
-            <parameter name="errors" type="List">
-                <description>Errors returned while validating or saving the active tenant.</description>
-                <parameter name="error"/>
-            </parameter>
-            <parameter name="authenticated" type="Boolean">
-                <description>True when the current request resolves to an authenticated session.</description>
-            </parameter>
-            <parameter name="sessionInfo" type="Map">
-                <description>Refreshed authenticated session metadata returned to darpan-ui.</description>
-            </parameter>
+            <parameter name="ok"><description>True when the active-tenant update completed without facade errors.</description></parameter>
+            <parameter name="messages"><description>Informational messages emitted during active-tenant handling.</description></parameter>
+            <parameter name="errors"><description>Errors returned while validating or saving the active tenant.</description></parameter>
+            <parameter name="sessionInfo"><description>Refreshed authenticated session metadata returned to darpan-ui.</description></parameter>
         </out-parameters>
         <actions>
             <set field="authenticated" from="((ec.user.userId)?.toString()?.trim()) != null"/>
@@ -225,24 +194,12 @@
                 <description>Optional preferred display timezone (IANA id). Empty string clears the preference; absent leaves it unchanged.</description>
             </parameter>
         </in-parameters>
+        <!-- only this reply's own wording; every field and its type come from SessionInfoReply (DAR-BE-419) -->
         <out-parameters>
-            <parameter name="ok" type="Boolean">
-                <description>True when the user settings update completed without facade errors.</description>
-            </parameter>
-            <parameter name="messages" type="List">
-                <description>Informational messages emitted during user-settings handling.</description>
-                <parameter name="message"/>
-            </parameter>
-            <parameter name="errors" type="List">
-                <description>Errors returned while validating or saving user settings.</description>
-                <parameter name="error"/>
-            </parameter>
-            <parameter name="authenticated" type="Boolean">
-                <description>True when the current request resolves to an authenticated session.</description>
-            </parameter>
-            <parameter name="sessionInfo" type="Map">
-                <description>Refreshed authenticated session metadata returned to darpan-ui.</description>
-            </parameter>
+            <parameter name="ok"><description>True when the user settings update completed without facade errors.</description></parameter>
+            <parameter name="messages"><description>Informational messages emitted during user-settings handling.</description></parameter>
+            <parameter name="errors"><description>Errors returned while validating or saving user settings.</description></parameter>
+            <parameter name="sessionInfo"><description>Refreshed authenticated session metadata returned to darpan-ui.</description></parameter>
         </out-parameters>
         <actions>
             <set field="authenticated" from="((ec.user.userId)?.toString()?.trim()) != null"/>

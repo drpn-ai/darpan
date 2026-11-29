@@ -393,8 +393,21 @@ class AuthFacadeSupport {
                 .ignoreCase()).one()
     }
 
+    /**
+     * DAR-BE-399: the attempt is counted before update#Password compares the current password (AuthPrimitives.countAttempt),
+     * so a count that cannot be written, or a lockout already in effect, refuses the change uncompared. A wrong current
+     * password, or any refusal that is not about the new password, keeps its count. A matched one takes it back: in the
+     * change's own transaction when the password changed (it holds the account row, so the refund and the new password
+     * commit or roll back together), in a transaction of its own when only the new password was refused
+     * (update#PasswordInternal returns before it writes, so no lock is held).
+     */
     private static boolean runFrameworkPasswordChange(def ec, def userAccount, String currentPasswordValue,
                                                       String newPasswordValue, String newPasswordVerifyValue) {
+        AuthPrimitives.Attempt attempt = AuthPrimitives.countAttempt(ec, normalize(userAccount.userId))
+        if (!attempt.mayCheck()) {
+            rejectAnonymousPasswordChange(ec)
+            return false
+        }
         Map updateOut = ec.service.sync().name("org.moqui.impl.UserServices.update#Password").parameters([
                 userId           : userAccount.userId,
                 oldPassword      : currentPasswordValue,
@@ -403,14 +416,20 @@ class AuthFacadeSupport {
         ]).call()
 
         if (updateOut?.updateSuccessful == true && !ec.message.hasError()) {
-            // OC208b: the first read (unlocked) saw the account open, but a burst of wrong guesses may have locked it while
-            // update#Password hashed: read it again, under the lock that change already holds, and refuse as a wrong password
-            // does. The error rolls the new password back. No failed login is counted: that write runs in a transaction of
-            // its own and would wait on this row.
+            // The row again, under the lock the change already holds: the refund is written on it, and refused (rolling the
+            // new password back, answered as a wrong password is) when another attempt locked the account meanwhile.
             def lockedNow = TwoFactorRecords.find(ec, "moqui.security.UserAccount",
                             "self-scoped auth: the account again after a forced password change matched, for its lockout")
                     .condition("userId", userAccount.userId).forUpdate(true).useCache(false).one()
-            if (!CliAuthSupport.canSignIn(ec, lockedNow)) {
+            boolean settled
+            try {
+                settled = AuthPrimitives.settleMatchOn(ec, lockedNow, attempt)
+            } catch (Exception e) {
+                logger.error("A forced password change for userId {} matched but could not take its count back, so it was refused: {}",
+                        userAccount.userId, e.message)
+                settled = false
+            }
+            if (!settled) {
                 rejectAnonymousPasswordChange(ec)
                 return false
             }
@@ -422,17 +441,14 @@ class AuthFacadeSupport {
         }
 
         if (updateOut?.passwordIssues == true) {
+            if (!AuthPrimitives.settleMatch(ec, attempt)) {
+                rejectAnonymousPasswordChange(ec)
+                return false
+            }
             promotePasswordPolicyMessagesToErrors(ec)
             return false
         }
 
-        if (!ec.message.hasError()) {
-            // No error and no policy complaint means update#Password bailed through one of its addPublic
-            // returns: the account was not found or the current password did not match. Only this branch is
-            // a credential guess, so only this branch feeds the framework's max-failures lockout. Its own
-            // transaction, because the enclosing one is about to roll back.
-            AuthPrimitives.countFailedLogin(ec, normalize(userAccount.userId))
-        }
         rejectAnonymousPasswordChange(ec)
         return false
     }
@@ -489,39 +505,29 @@ class AuthFacadeSupport {
 
     /**
      * Whether currentPassword is the signed-in person's password, through the realm's own credentials matcher (verify#OwnPassword,
-     * and before change#OwnPassword, save#RecoveryEmail and a first two-factor setup). A wrong one is a failed login,
-     * counted here once for every caller (review M5) in its own transaction, so the framework's lockout throttles password
-     * guessing from a signed-in session (a CLI key included) as it does at sign-in.
+     * and before change#OwnPassword, save#RecoveryEmail and a first two-factor setup). The framework's lockout throttles
+     * password guessing from a signed-in session (a CLI key included) as it does at sign-in.
      *
-     * OC207: the lockout binds here too. A live session outlives the lockout its wrong guesses cause (the framework refuses
-     * only a NEW sign-in), so a locked account answers no, even to its right password, counted like the realm counts a
-     * guess at a disabled account. The account is read fresh, not the request's copy, and read again after the hash: a
-     * burst of parallel guesses that locked it while the hash ran refuses the right one that lands after them. The read
-     * takes no lock: a setup that follows can count a wrong code in a transaction of its own on the same row
-     * (TwoFactorRecords.lockPerson's rule), and committed counts are all a lock would add.
+     * DAR-BE-399 (Aditi 2026-11-29, true fail-closed): the attempt is counted BEFORE the guess is compared
+     * (AuthPrimitives.countAttempt), so a count that cannot be written refuses it, the right password included. A live
+     * session outlives the lockout its wrong guesses cause (the framework refuses only a NEW sign-in), so an account whose
+     * lockout is in effect answers no without a compare; the attempt stays counted. A match takes its count back
+     * (settleMatch), unless another attempt locked the account meanwhile. The checks run before the caller locks any
+     * row (TwoFactorRecords.lockPerson's rule): the count and the refund are transactions of their own on the account row.
      */
     static boolean ownPasswordMatches(def ec, String currentPassword) {
         String userId = normalize(ec.user.userId)
         def userAccount = userId ? ownAccountNow(ec, userId) : null
         String usernameValue = normalize(userAccount?.username) ?: normalize(ec.user.username)
         if (!usernameValue || !userAccount?.currentPassword || !currentPassword) return false
-        if (!CliAuthSupport.canSignIn(ec, userAccount)) {
-            AuthPrimitives.countFailedLogin(ec, userId)
-            return false
-        }
+        AuthPrimitives.Attempt attempt = AuthPrimitives.countAttempt(ec, userId)
+        if (!attempt.mayCheck()) return false
         def token = new UsernamePasswordToken(usernameValue, currentPassword)
         def salt = userAccount.passwordSalt ? new SimpleByteSource((String) userAccount.passwordSalt) : null
         def info = new SimpleAuthenticationInfo(usernameValue, userAccount.currentPassword, salt, "moquiRealm")
         boolean matched = ec.ecfi.getCredentialsMatcher(userAccount.passwordHashType, "Y".equals(userAccount.passwordBase64?.toString()))
                 .doCredentialsMatch(token, info)
-        if (!matched) {
-            AuthPrimitives.countFailedLogin(ec, userId)
-            return false
-        }
-        if (CliAuthSupport.canSignIn(ec, ownAccountNow(ec, userId))) return true
-        // OC207b: counted like a wrong guess, so the refused right password does no less work than one.
-        AuthPrimitives.countFailedLogin(ec, userId)
-        return false
+        return matched && AuthPrimitives.settleMatch(ec, attempt)
     }
 
     private static def ownAccountNow(def ec, String userId) {

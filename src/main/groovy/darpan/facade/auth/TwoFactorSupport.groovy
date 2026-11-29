@@ -178,8 +178,10 @@ class TwoFactorSupport {
 
     // ---- code checks (call inside a transaction; they lock the app row) ----
 
-    /** A current authenticator code for the person's ACTIVE app: later than the last one used, not locked. A wrong one is
-     *  counted (see recordFailure). */
+    /** A current authenticator code for the person's ACTIVE app: later than the last one used, not locked. DAR-BE-399: the
+     *  attempt is counted as a login attempt before the code is compared (AuthPrimitives.countAttempt): a count that cannot be
+     *  written, or an account lockout in effect, refuses it uncompared, and a match takes its count back. A refused or wrong
+     *  one feeds the code lock (recordFailure). */
     static boolean consumeTotp(def ec, String userId, Object code) {
         def app = activeApp(ec, userId, true)
         if (app == null) return false
@@ -187,8 +189,9 @@ class TwoFactorSupport {
             TwoFactorRecords.event(ec, userId, "CODE_FAILED")
             return false
         }
-        Long step = TotpSupport.matchStep((String) app.secret, normalizeTotp(code), codeClock.call(), app.lastUsedTimeStep as Long)
-        if (step == null) {
+        AuthPrimitives.Attempt attempt = AuthPrimitives.countAttempt(ec, userId)
+        Long step = attempt.mayCheck() ? TotpSupport.matchStep((String) app.secret, normalizeTotp(code), codeClock.call(), app.lastUsedTimeStep as Long) : null
+        if (step == null || !AuthPrimitives.settleMatch(ec, attempt)) {
             recordFailure(ec, userId, app)
             return false
         }
@@ -210,10 +213,12 @@ class TwoFactorSupport {
             return [ok: false]
         }
         String value = normalizeRecoveryCode(recoveryCode)
+        // DAR-BE-399: counted before it is compared, as consumeTotp.
+        AuthPrimitives.Attempt attempt = AuthPrimitives.countAttempt(ec, userId)
         List rows = find(ec, TwoFactorRecords.RECOVERY, "self-scoped auth: the person's unused recovery codes").condition("userId", userId)
                 .condition("usedDate", null).forUpdate(true).useCache(false).list()
-        def match = value ? rows.find { hashMatches(value, (String) it.codeSalt, (String) it.codeHash) } : null
-        if (match == null) {
+        def match = value && attempt.mayCheck() ? rows.find { hashMatches(value, (String) it.codeSalt, (String) it.codeHash) } : null
+        if (match == null || !AuthPrimitives.settleMatch(ec, attempt)) {
             recordFailure(ec, userId, app)
             return [ok: false]
         }
@@ -226,7 +231,7 @@ class TwoFactorSupport {
         return [ok: true, recoveryCodesLeft: left]
     }
 
-    /** A wrong code: counts as a failed login (the framework's own lockout throttles it like a password guess), and
+    /** A wrong or refused code (its login attempt was counted before the compare: AuthPrimitives.countAttempt):
      *  LOCK_AFTER_FAILURES within LOCK_WINDOW_MILLIS lock codes until a password reset or an admin reset, with an email. */
     private static void recordFailure(def ec, String userId, def app) {
         TwoFactorRecords.event(ec, userId, "CODE_FAILED")
@@ -248,7 +253,6 @@ class TwoFactorSupport {
                 TwoFactorRecords.notify(ec, userId, TEMPLATE_CODES_LOCKED, [:])
             }
         }
-        AuthPrimitives.countFailedLogin(ec, userId)
     }
 
     // ---- the fresh proof ----

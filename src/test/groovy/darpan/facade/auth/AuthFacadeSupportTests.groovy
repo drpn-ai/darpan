@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows
 import static org.junit.jupiter.api.Assertions.assertTrue
 
 class AuthFacadeSupportTests {
+    private static final String INCREMENT = "org.moqui.impl.UserServices.increment#UserAccountFailedLogins"
+    private static final String ACCOUNT = "moqui.security.UserAccount"
 
     /** The one-time hash measurement (review L3) has run, as it has in a live JVM after its first sign-in attempt, so
      *  the decoy counts below see only the refusal's own work whatever order the tests run in. */
@@ -179,23 +181,23 @@ class AuthFacadeSupportTests {
         assertTrue(message.errors.isEmpty())
     }
 
-    /** OC40': a failed-login count that cannot be written says so (false, logged at ERROR so it reaches Darpan's error
-     *  email; it was a WARN, which ErrorLogCapture never keeps). It does not throw: a two-factor wrong code counts inside
-     *  its own transaction (TwoFactorSupport.recordFailure), and a throw there would roll back the code counter too. The
-     *  wrong password is still refused. */
+    /** DAR-BE-399 (Aditi 2026-11-29, true fail-closed): an attempt is counted before its guess is compared, so a count
+     *  that cannot be written refuses it, the right password included, with no compare spent. The failure is logged at
+     *  ERROR (Darpan's error email keeps ERROR) and stays out of the caller's reply. */
     @Test
-    void anUncountableFailedLoginIsReportedAndTheGuessStillRefused() {
+    void anUncountableAttemptIsRefusedTheRightPasswordIncluded() {
         MessageFacadeStub message = new MessageFacadeStub()
         ServiceFacadeStub service = new ServiceFacadeStub(message: message, failuresByName: [
-                "org.moqui.impl.UserServices.increment#UserAccountFailedLogins": new IllegalStateException("lock wait timeout")])
+                (INCREMENT): new IllegalStateException("lock wait timeout")])
         UserStub user = new UserStub(userId: "EX_USER", username: "test.user")
         user.userAccount = new Expando(username: "test.user", currentPassword: "hashed-password", passwordSalt: "salt",
                 passwordHashType: "SHA-256", passwordBase64: "N", timeZone: "Asia/Kolkata")
-        def ec = executionContext(message: message, user: user, service: service, ecfi: new EcfiStub(credentialsMatch: false),
-                entity: accountRow(user.userAccount))
+        EcfiStub ecfi = new EcfiStub(credentialsMatch: true)
+        def ec = executionContext(message: message, user: user, service: service, ecfi: ecfi, entity: accountRow(user.userAccount))
 
-        assertFalse(AuthPrimitives.countFailedLogin(ec, "EX_USER"), "an uncounted guess must be reported")
-        assertFalse(AuthFacadeSupport.verifyOwnPassword(ec, "wrong-password").passwordVerified as boolean)
+        assertFalse(AuthPrimitives.countAttempt(ec, "EX_USER").counted, "an uncounted attempt must be reported")
+        assertFalse(AuthFacadeSupport.verifyOwnPassword(ec, "old-password").passwordVerified as boolean, "the right password, uncounted, is refused")
+        assertEquals(null, ecfi.requestedHashType, "and never compared")
 
         // The usual Moqui failure: no throw, the service's error text in ec.message. It stays out of the caller's reply,
         // and the caller's own error and message come back untouched.
@@ -203,13 +205,34 @@ class AuthFacadeSupportTests {
         callerMessage.addError("the caller's own error")
         callerMessage.addMessage("the caller's own message")
         ServiceFacadeStub erroring = new ServiceFacadeStub(message: callerMessage, errorsByName: [
-                "org.moqui.impl.UserServices.increment#UserAccountFailedLogins": "Lock wait timeout exceeded on USER_ACCOUNT"])
-        assertFalse(AuthPrimitives.countFailedLogin(executionContext(message: callerMessage, service: erroring), "EX_USER"))
+                (INCREMENT): "Lock wait timeout exceeded on USER_ACCOUNT"])
+        assertFalse(AuthPrimitives.countAttempt(executionContext(message: callerMessage, service: erroring,
+                entity: accountRow([userId: "EX_USER", disabled: "N"])), "EX_USER").counted)
         assertEquals(["the caller's own error"], callerMessage.errors)
         assertEquals(["the caller's own message"], callerMessage.messages)
 
-        ServiceFacadeStub working = new ServiceFacadeStub(message: new MessageFacadeStub())
-        assertTrue(AuthPrimitives.countFailedLogin(executionContext(service: working), "EX_USER"))
+        TransactionStub transaction = new TransactionStub()
+        AuthPrimitives.Attempt counted = AuthPrimitives.countAttempt(executionContext(service: new ServiceFacadeStub(message: new MessageFacadeStub()),
+                transaction: transaction, entity: accountRow([userId: "EX_USER", disabled: "N"])), "EX_USER")
+        assertTrue(counted.mayCheck())
+        assertEquals(1, transaction.requireNewCalls, "the count stands when the caller's refusal rolls back")
+    }
+
+    /** DAR-BE-399: a live session outlives the lockout its wrong guesses cause, so an account whose lockout is in effect
+     *  answers no to its own right password, counted (it was an attempt) and never compared. */
+    @Test
+    void ownPasswordRefusesALockedAccountUncompared() {
+        ServiceFacadeStub service = new ServiceFacadeStub(message: new MessageFacadeStub())
+        UserStub user = new UserStub(userId: "EX_USER", username: "test.user")
+        EcfiStub ecfi = new EcfiStub(credentialsMatch: true)
+        EntityFacadeStub entity = accountRow([userId: "EX_USER", username: "test.user", currentPassword: "hashed-password",
+                passwordHashType: "SHA-256", passwordBase64: "N", disabled: "Y", disabledDateTime: null])
+        def ec = executionContext(user: user, service: service, ecfi: ecfi, entity: entity)
+
+        assertFalse(AuthFacadeSupport.ownPasswordMatches(ec, "old-password"))
+        assertNotNull(service.callTo(INCREMENT))
+        assertEquals(null, ecfi.requestedHashType)
+        assertEquals([], entity.finders[ACCOUNT].updates, "its count is not taken back")
     }
 
     @Test
@@ -863,7 +886,7 @@ class AuthFacadeSupportTests {
     }
 
     /** update#Password never counts a failed attempt, so without this the endpoint is a password-guessing
-     *  channel that never trips the max-failures lockout login enforces. */
+     *  channel that never trips the max-failures lockout login enforces. DAR-BE-399: counted before the compare. */
     @Test
     void changeExpiredPasswordCountsAWrongCurrentPasswordAgainstTheLockout() {
         MessageFacadeStub message = new MessageFacadeStub()
@@ -879,14 +902,17 @@ class AuthFacadeSupportTests {
 
         AuthFacadeSupport.changeExpiredPassword(ec, "avnindra.sharma", "wrong-pass", "N3w-password!", "N3w-password!")
 
-        ServiceCallStub increment = service.callTo("org.moqui.impl.UserServices.increment#UserAccountFailedLogins")
+        ServiceCallStub increment = service.callTo(INCREMENT)
         assertNotNull(increment, "a wrong current password must count against the account lockout")
         assertEquals("EX_USER", increment.parametersMap.userId)
-        assertTrue(increment.newTransactionRequired, "the counter must outlive the rollback of this attempt")
+        assertTrue(service.calls.indexOf(increment) < service.calls.indexOf(service.callTo("org.moqui.impl.UserServices.update#Password")),
+                "counted before the current password is compared")
+        assertEquals([], entity.finders[ACCOUNT].updates, "a wrong one keeps its count")
     }
 
     /** A new password the user typed badly is not a credential guess; counting it would let a user lock
-     *  themselves out by failing the password policy three times. */
+     *  themselves out by failing the password policy three times. DAR-BE-399: the attempt is counted before the compare,
+     *  and the matched current password takes its count back. */
     @Test
     void changeExpiredPasswordDoesNotCountAPolicyFailureAgainstTheLockout() {
         MessageFacadeStub message = new MessageFacadeStub()
@@ -908,7 +934,8 @@ class AuthFacadeSupportTests {
                 ec, "avnindra.sharma", "temp-pass", "short", "short")
 
         assertFalse(result.passwordUpdated as boolean)
-        assertEquals(null, service.callTo("org.moqui.impl.UserServices.increment#UserAccountFailedLogins"))
+        assertNotNull(service.callTo(INCREMENT))
+        assertEquals(["EX_USER"], entity.finders[ACCOUNT].updates*.userId, "the matched current password takes its count back")
         // Policy complaints are only reachable after the current password verified, so they are safe to show
         // — and withholding them would leave the user guessing why the new password was refused. They must
         // arrive as errors, because that is the only field a JSON-RPC error response carries.
@@ -935,9 +962,9 @@ class AuthFacadeSupportTests {
                 "a disabled account must not reach the framework password change at all")
     }
 
-    /** OC208b: a burst of wrong guesses can lock the account between change#ExpiredPassword's first read (open) and its
-     *  compare, as it could at sign-in before OC208. The right password then changes nothing: no new password, no sign-in
-     *  ended, and no failed login counted (that write would wait on the row this change already holds). */
+    /** OC208b: a burst of wrong guesses can lock the account between change#ExpiredPassword's count and its compare. The
+     *  right password then changes nothing: no new password, no sign-in ended, and its count is not taken back
+     *  (DAR-BE-399: the refund is written on the row the change already holds, so it is refused there). */
     @Test
     void changeExpiredPasswordRefusesWhenTheAccountLockedWhileItsPasswordWasChecked() {
         MessageFacadeStub message = new MessageFacadeStub()
@@ -948,7 +975,8 @@ class AuthFacadeSupportTests {
         Map locked = [userId: "EX_USER", username: "avnindra.sharma", disabled: "Y", disabledDateTime: null]
         FinderStub loginKeys = new FinderStub(deleteAllResult: 3)
         EntityFacadeStub entity = new EntityFacadeStub(finders: [
-                "moqui.security.UserAccount": new SequenceFinderStub(results: [open, locked]),
+                // The account read, the count's reads before and after, then the row under the change's lock.
+                "moqui.security.UserAccount": new SequenceFinderStub(results: [open, open, open, locked]),
                 "moqui.security.UserLoginKey": loginKeys,
         ])
         def ec = executionContext(message: message, entity: entity, service: service)
@@ -959,7 +987,8 @@ class AuthFacadeSupportTests {
         assertFalse(result.passwordUpdated as boolean)
         assertEquals(["Unable to change the password. Check the username and current password."], result.errors,
                 "the same answer as a wrong password; the error rolls the framework's password change back")
-        assertEquals(null, service.callTo("org.moqui.impl.UserServices.increment#UserAccountFailedLogins"))
+        assertNotNull(service.callTo(INCREMENT))
+        assertEquals([], entity.finders[ACCOUNT].updates, "the count stays: another attempt's lockout is in effect")
         assertFalse(loginKeys.conditions.containsKey("userId"), "no sign-in is ended for a refused change")
     }
 
@@ -983,8 +1012,8 @@ class AuthFacadeSupportTests {
         assertEquals(0, after.credentialChecks.size(), "the realm already spent the hash on the right password")
     }
 
-    /** OC207b: a current password that matched while a burst locked the account answers no, and counts like a wrong one,
-     *  so the refused right password does no less work than a wrong guess. */
+    /** A current password that matched while a burst locked the account answers no, and keeps its count (DAR-BE-399:
+     *  counted before the compare, not taken back while another attempt's lockout is in effect). */
     @Test
     void ownPasswordCountsARightPasswordRefusedBecauseTheAccountLockedMeanwhile() {
         MessageFacadeStub message = new MessageFacadeStub()
@@ -994,10 +1023,12 @@ class AuthFacadeSupportTests {
         Map locked = open + [disabled: "Y", disabledDateTime: null]
         UserStub user = new UserStub(userId: "EX_USER", username: "test.user")
         def ec = executionContext(message: message, user: user, service: service, ecfi: new EcfiStub(credentialsMatch: true),
-                entity: new EntityFacadeStub(finders: ["moqui.security.UserAccount": new SequenceFinderStub(results: [open, locked])]))
+                // The account read, the count's reads before and after, then the refund's read.
+                entity: new EntityFacadeStub(finders: ["moqui.security.UserAccount": new SequenceFinderStub(results: [open, open, open, locked])]))
 
         assertFalse(AuthFacadeSupport.verifyOwnPassword(ec, "old-password").passwordVerified as boolean)
-        assertNotNull(service.callTo("org.moqui.impl.UserServices.increment#UserAccountFailedLogins"))
+        assertNotNull(service.callTo(INCREMENT))
+        assertEquals([], ec.entity.finders[ACCOUNT].updates)
     }
 
     /** A finder whose one() answers its results in turn: a row read again after something changed it. */
@@ -1005,7 +1036,7 @@ class AuthFacadeSupportTests {
         List results = []
         int reads = 0
         @Override
-        Object one() { return results[Math.min(reads++, results.size() - 1)] }
+        Object one() { return row(results[Math.min(reads++, results.size() - 1)]) }
     }
 
     /** Login resolves an account case-insensitively, so a user who signed in as "Avnindra.Sharma" and was
@@ -1058,6 +1089,7 @@ class AuthFacadeSupportTests {
                 ecfi: overrides.ecfi ?: new EcfiStub(credentialsMatch: true),
                 entity: entity,
                 service: overrides.service ?: new ServiceFacadeStub(message: message),
+                transaction: overrides.transaction ?: new TransactionStub(),
                 l10n: new Expando(locale: Locale.forLanguageTag("en-US"), timeZone: "Asia/Kolkata"),
                 context: overrides.context
         )
@@ -1105,7 +1137,7 @@ class AuthFacadeSupportTests {
             return []
         }
 
-        // OC40': AuthPrimitives.countFailedLogin isolates the counter's errors as ErrorLogCapture.flush does.
+        // OC40': AuthPrimitives.countAttempt isolates the counter's errors as ErrorLogCapture.flush does.
         private final LinkedList<List<String>> savedErrors = new LinkedList<>()
 
         void pushErrors() {
@@ -1426,6 +1458,10 @@ class AuthFacadeSupportTests {
             return this
         }
 
+        ServiceCallStub disableAuthz() {
+            return this
+        }
+
         Map<String, Object> call() {
             RuntimeException failure = facade?.failuresByName?.get(serviceName)
             if (failure) throw failure
@@ -1434,6 +1470,30 @@ class AuthFacadeSupportTests {
             String publicMessage = facade?.publicMessagesByName?.get(serviceName)
             if (publicMessage) facade?.message?.addPublic(publicMessage, "danger")
             return facade?.resultsByName?.get(serviceName) ?: [:]
+        }
+    }
+
+    /** A Map row standing in for an entity value: update() records a copy of what was written. */
+    static class RowStub extends LinkedHashMap<String, Object> {
+        private final List<Map> log
+
+        RowStub(Map values, List<Map> log) {
+            super(values)
+            this.log = log
+        }
+
+        void update() {
+            log << new LinkedHashMap(this)
+        }
+    }
+
+    /** DAR-BE-399: an attempt's count and refund run in transactions of their own (runRequireNew): here, in place. */
+    static class TransactionStub {
+        int requireNewCalls = 0
+
+        Object runRequireNew(Integer timeout, String rollbackMessage, Closure work) {
+            requireNewCalls++
+            return work.call()
         }
     }
 
@@ -1480,14 +1540,27 @@ class AuthFacadeSupportTests {
 
         Object one() {
             if (appliedCondition != null) {
-                if (!(oneResult instanceof Map)) return oneResult
+                if (!(oneResult instanceof Map)) return row(oneResult)
                 Object actual = oneResult[appliedCondition.field]
-                return actual?.toString()?.equalsIgnoreCase(appliedCondition.value?.toString()) ? oneResult : null
+                return actual?.toString()?.equalsIgnoreCase(appliedCondition.value?.toString()) ? row(oneResult) : null
             }
             if (oneResult instanceof Map && !conditions.every { String field, Object value -> oneResult[field] == value }) {
                 return null
             }
-            return oneResult
+            return row(oneResult)
+        }
+
+        /** DAR-BE-399: each value.update() of a row this finder handed out (a matched guess taking its count back), as written. */
+        List<Map> updates = []
+
+        /** A row as an entity value: update() records what was written. */
+        protected Object row(Object result) {
+            if (result instanceof Map && !(result instanceof RowStub)) return new RowStub(result as Map, updates)
+            if (result instanceof Expando && !((Expando) result).getProperties().containsKey("update")) {
+                Expando value = (Expando) result
+                value.setProperty("update", { -> updates << new LinkedHashMap(value.getProperties().findAll { it.key != "update" }) })
+            }
+            return result
         }
 
         List list() {

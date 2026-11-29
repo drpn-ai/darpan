@@ -13,10 +13,8 @@
     <service verb="begin" noun="SlackInstall" allow-remote="true" authenticate="true">
         <description>Start the Slack app install for the active tenant: mint a single-use state token
             and return the Slack authorize URL the browser should be sent to. Does not contact Slack.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="authorizeUrl"/>
         </out-parameters>
         <actions>
@@ -57,13 +55,11 @@
             Storing goes through the entity facade so the encrypted column is written correctly; a
             token placed into the database any other way would be plaintext where reads expect
             ciphertext.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="botAccessToken" required="true" allow-html="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="install" type="Map">
                 <parameter name="slackInstallId"/><parameter name="teamId"/><parameter name="teamName"/>
                 <parameter name="botUserId"/><parameter name="grantedScopes"/>
@@ -111,10 +107,8 @@
     <service verb="get" noun="SlackInstall" authz-action="view" allow-remote="true" authenticate="true">
         <description>The active tenant's connected Slack workspaces. Returns identity and granted
             scopes only — never the bot token.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <!-- Slack is always usable (a bot token can be pasted); oauthAvailable says whether the one-click
                  install is ALSO offered on this deployment. DAR-OPS-029 S99-080: the always-true
                  slackConfigured flag is gone. -->
@@ -141,13 +135,11 @@
         <description>Every channel of a connected workspace, for the chat-space channel picker: all
             pages are read (Slack filters after taking a page, so one page comes back short), and a workspace past
             the read's cap is told so in a message, never shown a silent subset.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="slackInstallId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="channels" type="List">
                 <parameter name="id"/><parameter name="name"/>
                 <parameter name="isPrivate" type="Boolean"/><parameter name="isMember" type="Boolean"/>
@@ -188,12 +180,8 @@
         <description>Deactivate a connected workspace. Refuses while chat spaces still post through
             it, naming them — silently disconnecting would leave those destinations resolving to
             nothing and the tenant would learn about it from missing notifications.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="slackInstallId" required="true"/></in-parameters>
-        <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
-        </out-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <if condition="!tenantId"><message error="true">Active tenant is required to disconnect Slack.</message></if>

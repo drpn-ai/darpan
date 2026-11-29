@@ -177,9 +177,6 @@
                 <message error="true">Scope mode must be COMPARE or EVALUATE.</message>
             </if>
             <set field="isSingleSidedRun" from="scopeModeValue == 'EVALUATE'"/>
-            <if condition="!isSingleSidedRun &amp;&amp; !file2SystemEnumIdValue">
-                <message error="true">A comparison run needs a second system. Choose single-sided if this run has one source.</message>
-            </if>
             <set field="file2SourceTypeEnumIdValue" from="((file2SourceTypeEnumId)?.toString()?.trim())"/>
             <set field="file2UsesApiSource" from="file2SourceTypeEnumIdValue == darpan.facade.reconciliation.ReconciliationSavedRunSupport.SOURCE_TYPE_API"/>
             <!-- See file1UsesConnectorSource comment above. -->
@@ -196,53 +193,8 @@
             <set field="file2PrimaryIdExpressionsValue" from="((file2PrimaryIdExpressions instanceof List) ? ((List) file2PrimaryIdExpressions).collect { ((it)?.toString()?.trim()) }.findAll { it } : [])"/>
             <set field="ruleEntries" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.normalizeRuleEntries(rules)"/>
 
-            <if condition="!runNameValue">
-                <message error="true">runName is required</message>
-            </if>
-            <if condition="!file1SystemEnumIdValue">
-                <message error="true">file1SystemEnumId is required</message>
-            </if>
-            <if condition="!file1PrimaryIdExpressionValue &amp;&amp; file1PrimaryIdExpressionsValue.isEmpty()">
-                <message error="true">file1PrimaryIdExpression is required</message>
-            </if>
-            <if condition="!isSingleSidedRun &amp;&amp; !file2PrimaryIdExpressionValue &amp;&amp; file2PrimaryIdExpressionsValue.isEmpty()">
-                <message error="true">file2PrimaryIdExpression is required</message>
-            </if>
-            <if condition="file1PrimaryIdExpressionsValue.size() &gt; 5">
-                <message error="true">file1PrimaryIdExpressions defines ${file1PrimaryIdExpressionsValue.size()} fields; the maximum is 5</message>
-            </if>
-            <if condition="file2PrimaryIdExpressionsValue.size() &gt; 5">
-                <message error="true">file2PrimaryIdExpressions defines ${file2PrimaryIdExpressionsValue.size()} fields; the maximum is 5</message>
-            </if>
-            <!-- Two sides may share a system provided they are DIFFERENT SOURCES. Comparing two OFBiz
-                 instances makes both sides systemEnumId=DATABASE; the instance identity is the source
-                 config, not the enum. Same system AND same source is still a self-comparison and stays
-                 rejected. create#CsvRun deliberately keeps the stricter rule: uploads carry no source
-                 config, so there is nothing there to tell two same-system sides apart. -->
-            <if condition="file1SystemEnumIdValue &amp;&amp; file2SystemEnumIdValue &amp;&amp; file1SystemEnumIdValue == file2SystemEnumIdValue &amp;&amp; (file1SourceConfigIdValue ?: '') == (file2SourceConfigIdValue ?: '')">
-                <message error="true">file1 and file2 are the same source — use a different system or a different source config</message>
-            </if>
-            <if condition="file1SourceTypeEnumIdValue &amp;&amp; !file1UsesConnectorSource">
-                <message error="true">file1SourceTypeEnumId '${file1SourceTypeEnumIdValue}' is not supported</message>
-            </if>
-            <if condition="file2SourceTypeEnumIdValue &amp;&amp; !file2UsesConnectorSource">
-                <message error="true">file2SourceTypeEnumId '${file2SourceTypeEnumIdValue}' is not supported</message>
-            </if>
-            <if condition="file1UsesApiSource &amp;&amp; !file1SystemMessageRemoteIdValue &amp;&amp; !file1SourceConfigIdValue">
-                <message error="true">file1 API source requires an endpoint</message>
-            </if>
-            <if condition="file2UsesApiSource &amp;&amp; !file2SystemMessageRemoteIdValue &amp;&amp; !file2SourceConfigIdValue">
-                <message error="true">file2 API source requires an endpoint</message>
-            </if>
-            <!-- DB sources have no HTTP endpoint (not systemMessageRemoteId): they locate
-                 their extract via the generic sourceConfigId/sourceConfigType slot instead (reused the same
-                 way NetSuite's auth config is), so only require that slot be populated. -->
-            <if condition="file1SourceTypeEnumIdValue == darpan.facade.reconciliation.ReconciliationSavedRunSupport.SOURCE_TYPE_DB &amp;&amp; !file1SourceConfigIdValue">
-                <message error="true">file1 database source requires sourceConfigId (the DatabaseSourceQuery id)</message>
-            </if>
-            <if condition="file2SourceTypeEnumIdValue == darpan.facade.reconciliation.ReconciliationSavedRunSupport.SOURCE_TYPE_DB &amp;&amp; !file2SourceConfigIdValue">
-                <message error="true">file2 database source requires sourceConfigId (the DatabaseSourceQuery id)</message>
-            </if>
+            <!-- DAR-OPS-029 S99-041: the source checks create#RuleSetRun and save#RuleSetRun share (RuleSetRunSourceChecks). -->
+            <set field="ignoreRequestChecks" from="darpan.facade.reconciliation.RuleSetRunSourceChecks.addRequestErrors(ec, context, isSingleSidedRun)"/>
             <if condition="!ec.message.hasError()">
                 <set field="ignoreWriteAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access for run changes.')"/>
             </if>
@@ -262,30 +214,7 @@
                 <if condition="file2SystemMessageRemoteIdValue &amp;&amp; file2SystemMessageRemote == null">
                     <set field="file2SystemMessageRemote" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.ensureVirtualApiOrdersRemote(ec, file2SystemEnumIdValue, file2SystemMessageRemoteIdValue, file2SourceConfigTypeValue)"/>
                 </if>
-                <if condition="file1System == null">
-                    <message error="true">file1SystemEnumId '${file1SystemEnumIdValue}' is not valid</message>
-                </if>
-                <if condition="!isSingleSidedRun &amp;&amp; file2System == null">
-                    <message error="true">file2SystemEnumId '${file2SystemEnumIdValue}' is not valid</message>
-                </if>
-                <if condition="!file1UsesConnectorSource &amp;&amp; file1FileType == null">
-                    <message error="true">file1FileTypeEnumId '${file1FileTypeEnumIdValue}' is not valid</message>
-                </if>
-                <if condition="!file2UsesConnectorSource &amp;&amp; file2FileType == null">
-                    <message error="true">file2FileTypeEnumId '${file2FileTypeEnumIdValue}' is not valid</message>
-                </if>
-                <if condition="file1UsesConnectorSource &amp;&amp; file1SourceType == null">
-                    <message error="true">file1SourceTypeEnumId '${file1SourceTypeEnumIdValue}' is not valid. Load Darpan upgrade data before creating API- or database-backed runs.</message>
-                </if>
-                <if condition="file2UsesConnectorSource &amp;&amp; file2SourceType == null">
-                    <message error="true">file2SourceTypeEnumId '${file2SourceTypeEnumIdValue}' is not valid. Load Darpan upgrade data before creating API- or database-backed runs.</message>
-                </if>
-                <if condition="file1SystemMessageRemoteIdValue &amp;&amp; file1SystemMessageRemote == null &amp;&amp; !darpan.facade.reconciliation.ReconciliationSavedRunSupport.isVirtualApiOrdersRemote(file1SystemEnumIdValue, file1SystemMessageRemoteIdValue, file1SourceConfigTypeValue)">
-                    <message error="true">file1SystemMessageRemoteId '${file1SystemMessageRemoteIdValue}' was not found</message>
-                </if>
-                <if condition="file2SystemMessageRemoteIdValue &amp;&amp; file2SystemMessageRemote == null &amp;&amp; !darpan.facade.reconciliation.ReconciliationSavedRunSupport.isVirtualApiOrdersRemote(file2SystemEnumIdValue, file2SystemMessageRemoteIdValue, file2SourceConfigTypeValue)">
-                    <message error="true">file2SystemMessageRemoteId '${file2SystemMessageRemoteIdValue}' was not found</message>
-                </if>
+                <set field="ignoreLookupChecks" from="darpan.facade.reconciliation.RuleSetRunSourceChecks.addLookupErrors(ec, context, isSingleSidedRun, 'creating')"/>
                 <if condition="file1UsesApiSource">
                     <set field="file1SourceConfigResolution" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveApiSourceConfig(ec, 'file1', file1SystemEnumIdValue, file1SourceConfigIdValue, file1SourceConfigTypeValue)"/>
                     <set field="file1SourceConfigIdValue" from="file1SourceConfigResolution.sourceConfigId"/>
@@ -877,58 +806,8 @@
             <if condition="!savedRunIdValue">
                 <message error="true">savedRunId is required</message>
             </if>
-            <if condition="!runNameValue">
-                <message error="true">runName is required</message>
-            </if>
-            <if condition="!file1SystemEnumIdValue">
-                <message error="true">file1SystemEnumId is required</message>
-            </if>
-            <if condition="!oneSystem &amp;&amp; !file2SystemEnumIdValue">
-                <message error="true">file2SystemEnumId is required</message>
-            </if>
-            <if condition="!file1UsesConnectorSource &amp;&amp; !file1PrimaryIdExpressionValue &amp;&amp; file1PrimaryIdExpressionsValue.isEmpty()">
-                <message error="true">file1PrimaryIdExpression is required</message>
-            </if>
-            <if condition="!oneSystem &amp;&amp; !file2UsesConnectorSource &amp;&amp; !file2PrimaryIdExpressionValue &amp;&amp; file2PrimaryIdExpressionsValue.isEmpty()">
-                <message error="true">file2PrimaryIdExpression is required</message>
-            </if>
-            <if condition="file1PrimaryIdExpressionsValue.size() &gt; 5">
-                <message error="true">file1PrimaryIdExpressions defines ${file1PrimaryIdExpressionsValue.size()} fields; the maximum is 5</message>
-            </if>
-            <if condition="file2PrimaryIdExpressionsValue.size() &gt; 5">
-                <message error="true">file2PrimaryIdExpressions defines ${file2PrimaryIdExpressionsValue.size()} fields; the maximum is 5</message>
-            </if>
-            <!-- Two sides may share a system provided they are DIFFERENT SOURCES. Comparing two OFBiz
-                 instances makes both sides systemEnumId=DATABASE; the instance identity is the source
-                 config, not the enum. Same system AND same source is still a self-comparison and stays
-                 rejected. create#CsvRun deliberately keeps the stricter rule: uploads carry no source
-                 config, so there is nothing there to tell two same-system sides apart. -->
-            <if condition="file1SystemEnumIdValue &amp;&amp; file2SystemEnumIdValue &amp;&amp; file1SystemEnumIdValue == file2SystemEnumIdValue &amp;&amp; (file1SourceConfigIdValue ?: '') == (file2SourceConfigIdValue ?: '')">
-                <message error="true">file1 and file2 are the same source — use a different system or a different source config</message>
-            </if>
-            <if condition="file1SourceTypeEnumIdValue &amp;&amp; !file1UsesConnectorSource">
-                <message error="true">file1SourceTypeEnumId '${file1SourceTypeEnumIdValue}' is not supported</message>
-            </if>
-            <if condition="file2SourceTypeEnumIdValue &amp;&amp; !file2UsesConnectorSource">
-                <message error="true">file2SourceTypeEnumId '${file2SourceTypeEnumIdValue}' is not supported</message>
-            </if>
-            <!-- DAR-UI-064: a config id is an endpoint too (a NetSuite SuiteQL query, an OMS GraphQL config), as create#RuleSetRun
-                 already allows; without it no run with a SuiteQL side could be edited after creation. -->
-            <if condition="file1UsesApiSource &amp;&amp; !file1SystemMessageRemoteIdValue &amp;&amp; !file1SourceConfigIdValue">
-                <message error="true">file1 API source requires an endpoint</message>
-            </if>
-            <!-- DAR-UI-064: a config id is an endpoint too (a NetSuite SuiteQL query, an OMS GraphQL config), as create#RuleSetRun
-                 already allows; without it no run with a SuiteQL side could be edited after creation. -->
-            <if condition="!oneSystem &amp;&amp; file2UsesApiSource &amp;&amp; !file2SystemMessageRemoteIdValue &amp;&amp; !file2SourceConfigIdValue">
-                <message error="true">file2 API source requires an endpoint</message>
-            </if>
-            <!-- See create#RuleSetRun's DB-source-requires-sourceConfigId comment above. -->
-            <if condition="file1SourceTypeEnumIdValue == darpan.facade.reconciliation.ReconciliationSavedRunSupport.SOURCE_TYPE_DB &amp;&amp; !file1SourceConfigIdValue">
-                <message error="true">file1 database source requires sourceConfigId (the DatabaseSourceQuery id)</message>
-            </if>
-            <if condition="file2SourceTypeEnumIdValue == darpan.facade.reconciliation.ReconciliationSavedRunSupport.SOURCE_TYPE_DB &amp;&amp; !file2SourceConfigIdValue">
-                <message error="true">file2 database source requires sourceConfigId (the DatabaseSourceQuery id)</message>
-            </if>
+            <!-- DAR-OPS-029 S99-041: the source checks create#RuleSetRun and save#RuleSetRun share (RuleSetRunSourceChecks). -->
+            <set field="ignoreRequestChecks" from="darpan.facade.reconciliation.RuleSetRunSourceChecks.addRequestErrors(ec, context, oneSystem)"/>
 
             <if condition="!ec.message.hasError()">
                 <set field="resolvedSavedRun" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveRuleSetRun(ec, savedRunIdValue)"/>
@@ -964,30 +843,7 @@
                 <if condition="file2SystemMessageRemoteIdValue &amp;&amp; file2SystemMessageRemote == null">
                     <set field="file2SystemMessageRemote" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.ensureVirtualApiOrdersRemote(ec, file2SystemEnumIdValue, file2SystemMessageRemoteIdValue, file2SourceConfigTypeValue)"/>
                 </if>
-                <if condition="file1System == null">
-                    <message error="true">file1SystemEnumId '${file1SystemEnumIdValue}' is not valid</message>
-                </if>
-                <if condition="!oneSystem &amp;&amp; file2System == null">
-                    <message error="true">file2SystemEnumId '${file2SystemEnumIdValue}' is not valid</message>
-                </if>
-                <if condition="!file1UsesConnectorSource &amp;&amp; file1FileType == null">
-                    <message error="true">file1FileTypeEnumId '${file1FileTypeEnumIdValue}' is not valid</message>
-                </if>
-                <if condition="!oneSystem &amp;&amp; !file2UsesConnectorSource &amp;&amp; file2FileType == null">
-                    <message error="true">file2FileTypeEnumId '${file2FileTypeEnumIdValue}' is not valid</message>
-                </if>
-                <if condition="file1UsesConnectorSource &amp;&amp; file1SourceType == null">
-                    <message error="true">file1SourceTypeEnumId '${file1SourceTypeEnumIdValue}' is not valid. Load Darpan upgrade data before saving API- or database-backed runs.</message>
-                </if>
-                <if condition="file2UsesConnectorSource &amp;&amp; file2SourceType == null">
-                    <message error="true">file2SourceTypeEnumId '${file2SourceTypeEnumIdValue}' is not valid. Load Darpan upgrade data before saving API- or database-backed runs.</message>
-                </if>
-                <if condition="file1SystemMessageRemoteIdValue &amp;&amp; file1SystemMessageRemote == null &amp;&amp; !darpan.facade.reconciliation.ReconciliationSavedRunSupport.isVirtualApiOrdersRemote(file1SystemEnumIdValue, file1SystemMessageRemoteIdValue, file1SourceConfigTypeValue)">
-                    <message error="true">file1SystemMessageRemoteId '${file1SystemMessageRemoteIdValue}' was not found</message>
-                </if>
-                <if condition="file2SystemMessageRemoteIdValue &amp;&amp; file2SystemMessageRemote == null &amp;&amp; !darpan.facade.reconciliation.ReconciliationSavedRunSupport.isVirtualApiOrdersRemote(file2SystemEnumIdValue, file2SystemMessageRemoteIdValue, file2SourceConfigTypeValue)">
-                    <message error="true">file2SystemMessageRemoteId '${file2SystemMessageRemoteIdValue}' was not found</message>
-                </if>
+                <set field="ignoreLookupChecks" from="darpan.facade.reconciliation.RuleSetRunSourceChecks.addLookupErrors(ec, context, oneSystem, 'saving')"/>
                 <if condition="file1UsesApiSource">
                     <set field="file1SourceConfigResolution" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveApiSourceConfig(ec, 'file1', file1SystemEnumIdValue, file1SourceConfigIdValue, file1SourceConfigTypeValue)"/>
                     <set field="file1SourceConfigIdValue" from="file1SourceConfigResolution.sourceConfigId"/>

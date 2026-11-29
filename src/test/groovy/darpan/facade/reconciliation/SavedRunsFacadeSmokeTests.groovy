@@ -1254,6 +1254,56 @@ class SavedRunsFacadeSmokeTests {
         ec.message.clearErrors()
     }
 
+    private List<String> ruleSetRunErrors(String verb, Map<String, Object> params) {
+        ec.message.clearAll()
+        ec.service.sync().name("facade.ReconciliationFacadeServices.${verb}#RuleSetRun")
+                .parameters(params).disableAuthz().call()
+        List<String> errors = new ArrayList<>(ec.message.errors)
+        ec.message.clearAll()
+        return errors
+    }
+
+    @Test
+    void createAndSaveRefuseARunInTheSameWordsAndOrder() {
+        // DAR-OPS-029 S99-041 (OC235): create#RuleSetRun and save#RuleSetRun share one source validator. Each check runs
+        // over file1 then file2 before the next, so combined errors keep one order; "  " gets past Moqui's required check.
+        String secondSystem = "A comparison run needs a second system. Choose single-sided if this run has one source."
+        Map<String, Object> shape = [runName: "  ", file1SystemEnumId: "  ", file1SourceTypeEnumId: "AUT_SRC_BOGUS",
+                                     file2PrimaryIdExpressions: ["a", "b", "c", "d", "e", "f"], file2SourceTypeEnumId: "AUT_SRC_API", rules: []]
+        List<String> shapeErrors = ["runName is required", "file1SystemEnumId is required", secondSystem,
+                                    "file1PrimaryIdExpression is required", "file2PrimaryIdExpressions defines 6 fields; the maximum is 5",
+                                    "file1SourceTypeEnumId 'AUT_SRC_BOGUS' is not supported", "file2 API source requires an endpoint"]
+        assertEquals(shapeErrors, ruleSetRunErrors("create", shape), "create")
+        assertEquals(["savedRunId is required"] + shapeErrors, ruleSetRunErrors("save", shape + [savedRunId: "  "]),
+                "save says what create says, after its own savedRunId")
+
+        Map<String, Object> sameSource = [runName: "S99-041 same source", file1SystemEnumId: "OMS", file1SourceTypeEnumId: "AUT_SRC_DB",
+                                          file1PrimaryIdExpressions: ["a", "b", "c", "d", "e", "f"], file2SystemEnumId: "OMS",
+                                          file2SourceTypeEnumId: "AUT_SRC_BOGUS", rules: []]
+        List<String> sameSourceErrors = ["file2PrimaryIdExpression is required", "file1PrimaryIdExpressions defines 6 fields; the maximum is 5",
+                                         "file1 and file2 are the same source — use a different system or a different source config",
+                                         "file2SourceTypeEnumId 'AUT_SRC_BOGUS' is not supported",
+                                         "file1 database source requires sourceConfigId (the DatabaseSourceQuery id)"]
+        assertEquals(sameSourceErrors, ruleSetRunErrors("create", sameSource), "create")
+        assertEquals(sameSourceErrors, ruleSetRunErrors("save", sameSource + [savedRunId: "S99_041_NO_RUN"]), "save")
+
+        // A compared side needs a key even when a connector reads it (as create always did): a keyless side cannot join.
+        Map<String, Object> keyless = [runName: "S99-041 keyless", file1SystemEnumId: "OMS", file1SourceTypeEnumId: "AUT_SRC_API",
+                                       file1SystemMessageRemoteId: "OMS_REMOTE", file2SystemEnumId: "DATABASE", file2SourceTypeEnumId: "AUT_SRC_DB",
+                                       file2SourceConfigId: "S99_041_Q", rules: []]
+        List<String> keylessErrors = ["file1PrimaryIdExpression is required", "file2PrimaryIdExpression is required"]
+        assertEquals(keylessErrors, ruleSetRunErrors("create", keyless), "create")
+        assertEquals(keylessErrors, ruleSetRunErrors("save", keyless + [savedRunId: "S99_041_NO_RUN"]), "save")
+
+        // A one-system run has no second side, so neither its endpoint nor its file type is checked (as save always did).
+        assertEquals(["runName is required"], ruleSetRunErrors("create", [runName: "  ", scopeMode: "EVALUATE", file1SystemEnumId: "OMS",
+                file1FileTypeEnumId: "DftCsv", file1PrimaryIdExpression: "order_id", file2SourceTypeEnumId: "AUT_SRC_API", rules: []]),
+                "a single-sided create does not ask the second side for an endpoint")
+        assertEquals(["file1FileTypeEnumId 'S99_041_FT' is not valid"], ruleSetRunErrors("create", [runName: "S99-041 one system",
+                scopeMode: "EVALUATE", file1SystemEnumId: "OMS", file1FileTypeEnumId: "S99_041_FT", file1PrimaryIdExpression: "order_id",
+                file2FileTypeEnumId: "S99_041_FT2", rules: []]), "nor for a file type")
+    }
+
     @Test
     void ruleSetRunSaveTreatsDatabaseSourceLikeApiSourceAndRequiresSourceConfigId() {
         // Covers save#RuleSetRun's widened file{1,2}UsesConnectorSource gates (the create# twin is

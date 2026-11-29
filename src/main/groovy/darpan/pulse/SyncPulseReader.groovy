@@ -7,6 +7,7 @@ import darpan.facade.common.TenantAccessSupport
 import darpan.facade.reconciliation.RunConclusionStep
 import darpan.facade.reconciliation.RunVerificationSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationExtractStep
 import darpan.reconciliation.automation.AutomationSourceConfig
 import darpan.reconciliation.automation.AutomationRuntimeSupport
 import darpan.reconciliation.conclusion.ConclusionKeySupport
@@ -28,14 +29,14 @@ import static darpan.common.ValueSupport.readField
  * DAR-BE-328 plan 3. The sync pulse's two reads of a pair's daily check (its automation): the upstream side for a short
  * orderDate window, with the check's own filters, and the target side asked by key which of those records it holds.
  *
- * <p>Both go through the check's own extractor dispatch (AutomationExecutionSupport.callConfiguredSourceExtractor: the
+ * <p>Both go through the check's own extractor dispatch (AutomationExtractStep.callConfiguredSourceExtractor: the
  * connector registry, the allowlist, window parameter names, the side's filters, readFields, the kept copy), so a pulse
  * reads exactly what the check's run would read, only narrower. The keys are the check's own join keys, paired as
  * AutomationExecutionSupport.readByOtherSideKeys pairs them: the upstream side's first compare key field
  * (AuditRecheckSupport.firstKeyField) holds the value the target side's first compare key field is read by.</p>
  *
  * <p>DAR-BE-318 (plan 3b-2b, Ruling 3b2b-11): a side keeps what the check's run keeps. The dispatch decides through the
- * shared gate (AutomationExecutionSupport.sideKeepOf, which asks KeepPlanSupport.effectiveSideKeep) whether the side filters at the read,
+ * shared gate (AutomationExtractStep.sideKeepOf, which asks KeepPlanSupport.effectiveSideKeep) whether the side filters at the read,
  * as every side does until its extract stops taking the filter parameter, or keeps in Spark; there the pulse runs the same
  * Keep over its own extract (KeepStepSupport.keptValues, which writes the set-aside artifact beside it) and reads only the
  * kept records. A record Keep set aside is neither an upstream record nor present in the target, as when the read dropped it.</p>
@@ -358,13 +359,13 @@ class SyncPulseReader {
     private static Map extract(def ec, Map automation, def source, Map window, String location, List<String> lookupKeys,
                                String keyField, boolean wantKept) {
         Map<String, Object> params = [automationExecutionId: null, sideOutputLocation: location,
-                                      (AutomationExecutionSupport.KEEP_IN_SPARK): true] as Map<String, Object>
+                                      (AutomationExtractStep.KEEP_IN_SPARK): true] as Map<String, Object>
         Map<String, Object> defaults = AutomationSourceConfig.resolveSourceExtractorConfigDefaults(ec, automation, [source])
         if (defaults) params.sourceExtractorConfigDefaults = defaults
         if (lookupKeys != null) params.lookupKeys = lookupKeys
         Closure live = liveExtractor
         if (live != null) params.liveExtractor = live
-        Map<String, Object> read = AutomationExecutionSupport.callConfiguredSourceExtractor(ec, automation, source, window, params)
+        Map<String, Object> read = AutomationExtractStep.callConfiguredSourceExtractor(ec, automation, source, window, params)
         Map<String, Object> result = AutomationExecutionSupport.normalizeSourceResult(read, source)
         File file = RunVerificationSupport.resolveLocationFile(ec, normalize(result.fileLocation))
         if (file == null || !file.exists()) {
@@ -372,7 +373,7 @@ class SyncPulseReader {
             return [file: null, kept: null, recordCount: result.recordCount]
         }
         // The plan the read was sent; a read served from a kept copy carries none, so it is worked out again, as the run does.
-        Map sideKeep = AutomationExecutionSupport.sideKeepOfResult(ec, automation, source, read, params, true)
+        Map sideKeep = AutomationExtractStep.sideKeepOfResult(ec, automation, source, read, params, true)
         Set<String> kept = KeepStepSupport.applies(sideKeep) ? KeepStepSupport.keptValues(ec, file, sideKeep, keyField) : null
         return [file: file, kept: wantKept ? kept : null, recordCount: result.recordCount]
     }

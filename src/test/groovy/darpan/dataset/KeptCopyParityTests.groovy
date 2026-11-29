@@ -5,6 +5,7 @@ import darpan.facade.common.TenantAccessSupport
 import darpan.facade.reconciliation.RunExtractSupport
 import darpan.facade.reconciliation.RunRetrySupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationExtractStep
 import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.ExtractReplaySupport
 import darpan.reconciliation.conclusion.ExcludedRecordsSidecar
@@ -421,9 +422,9 @@ class KeptCopyParityTests {
         ec.user.loginAnonymousIfNoUser()
         try {
             Map result = (Map) TenantAccessSupport.withSystemTenant(A) {
-                AutomationExecutionSupport.callConfiguredSourceExtractor(ec, automation, source,
+                AutomationExtractStep.callConfiguredSourceExtractor(ec, automation, source,
                         [childWindowStartDate: START, childWindowEndDate: END], [automationExecutionId: "KCP_EXEC", sideOutputLocation: outputLocation,
-                                                                                 (AutomationExecutionSupport.KEEP_IN_SPARK): true] +
+                                                                                 (AutomationExtractStep.KEEP_IN_SPARK): true] +
                         (liveCalls != null ? [liveExtractor: liveExtractor(liveCalls)] : [:]))
             }
             if (liveCalls == null) assertEquals(true, result.requestMetadata?.servedFromCopy, result.toString())

@@ -39,11 +39,11 @@ class AutomationExecutionSupportTests {
     // DAR-BE-368: a source's own readFields (orderItems, for a finding's lines) ride beside the rules', never overwritten.
     @Test
     void theSourcesOwnReadFieldsRideBesideTheRulesFields() {
-        assertEquals(["orderItems", "isCompleted"], AutomationExecutionSupport.withAskedReadFields([" orderItems ", ""], ["isCompleted"]))
-        assertEquals(["orderItems", "isCompleted"], AutomationExecutionSupport.withAskedReadFields(["orderItems", "isCompleted"], ["isCompleted"]))
-        assertEquals(["isCompleted"], AutomationExecutionSupport.withAskedReadFields(null, ["isCompleted"]))
-        assertEquals(["isCompleted"], AutomationExecutionSupport.withAskedReadFields("orderItems", ["isCompleted"]), "not a list: ignored")
-        assertNull(AutomationExecutionSupport.withAskedReadFields(["orderItems"], null), "the service does not read readFields")
+        assertEquals(["orderItems", "isCompleted"], AutomationExtractStep.withAskedReadFields([" orderItems ", ""], ["isCompleted"]))
+        assertEquals(["orderItems", "isCompleted"], AutomationExtractStep.withAskedReadFields(["orderItems", "isCompleted"], ["isCompleted"]))
+        assertEquals(["isCompleted"], AutomationExtractStep.withAskedReadFields(null, ["isCompleted"]))
+        assertEquals(["isCompleted"], AutomationExtractStep.withAskedReadFields("orderItems", ["isCompleted"]), "not a list: ignored")
+        assertNull(AutomationExtractStep.withAskedReadFields(["orderItems"], null), "the service does not read readFields")
     }
 
     // DAR-BE-015
@@ -2189,7 +2189,7 @@ class AutomationExecutionSupportTests {
             return [:]
         }
         ec.message.addError("Error creating UserLoginHistory: record already exists")
-        Map<String, Object> result = AutomationExecutionSupport.callConfiguredSourceExtractor(ec,
+        Map<String, Object> result = AutomationExtractStep.callConfiguredSourceExtractor(ec,
                 ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"][0],
                 ec.entity.rows["darpan.reconciliation.ReconciliationAutomationSource"].find { it.fileSide == "FILE_1" },
                 [childWindowStartDate: timestamp("2026-04-30T00:00:00Z"), childWindowEndDate: timestamp("2026-05-01T00:00:00Z")], [:])
@@ -2214,7 +2214,7 @@ class AutomationExecutionSupportTests {
             return [dataAvailable: true, fileLocation: "runtime://tmp/f.json", fileName: "f.json", recordCount: 2]
         }
         def source = ec.entity.rows["darpan.reconciliation.ReconciliationAutomationSource"].find { it.systemEnumId == "SHOPIFY" }
-        Map<String, Object> result = AutomationExecutionSupport.callConfiguredSourceExtractor(ec,
+        Map<String, Object> result = AutomationExtractStep.callConfiguredSourceExtractor(ec,
                 ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"][0], source,
                 [childWindowStartDate: timestamp("2026-04-30T00:00:00Z"), childWindowEndDate: timestamp("2026-05-01T00:00:00Z")], [:])
         assertEquals(2, result.recordCount)
@@ -2223,7 +2223,7 @@ class AutomationExecutionSupportTests {
         shopify.remove("dataSourceDefinitionId")
         shopify.extractServiceName = ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE
         called.clear()
-        AutomationExecutionSupport.callConfiguredSourceExtractor(ec, ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"][0], source,
+        AutomationExtractStep.callConfiguredSourceExtractor(ec, ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"][0], source,
                 [childWindowStartDate: timestamp("2026-04-30T00:00:00Z"), childWindowEndDate: timestamp("2026-05-01T00:00:00Z")], [:])
         assertTrue(called.contains(ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE), called.toString())
     }
@@ -3007,7 +3007,7 @@ class AutomationExecutionSupportTests {
 
     @Test
     void automationExtractorReceivesTheSourcesConfiguredExclusionFilters() {
-        Map<String, Object> serviceParams = AutomationExecutionSupport.applyExcludeFilterParameter(
+        Map<String, Object> serviceParams = AutomationExtractStep.applyExcludeFilterParameter(
                 [:],
                 [filterParameterName: "sourceFilters"],
                 [[sequenceNum: 1, fieldExpression: "salesChannelEnumId", operator: "EXCLUDE_IN",
@@ -3019,7 +3019,7 @@ class AutomationExecutionSupportTests {
 
     @Test
     void connectorWithoutAFilterParameterNeverReceivesFilters() {
-        Map<String, Object> serviceParams = AutomationExecutionSupport.applyExcludeFilterParameter(
+        Map<String, Object> serviceParams = AutomationExtractStep.applyExcludeFilterParameter(
                 [:], [filterParameterName: null],
                 [[sequenceNum: 1, fieldExpression: "salesChannelEnumId", filterValues: "POS_SALES_CHANNEL"]])
 
@@ -3028,7 +3028,7 @@ class AutomationExecutionSupportTests {
 
     @Test
     void emptyFilterListLeavesTheParameterUnset() {
-        Map<String, Object> serviceParams = AutomationExecutionSupport.applyExcludeFilterParameter(
+        Map<String, Object> serviceParams = AutomationExtractStep.applyExcludeFilterParameter(
                 [:], [filterParameterName: "sourceFilters"], [])
 
         assertFalse(serviceParams.containsKey("sourceFilters"))
@@ -3037,7 +3037,7 @@ class AutomationExecutionSupportTests {
     @Test
     void statusParameterIsPassedWhenBothConnectorAndSourceDeclareIt() {
         Map<String, Object> serviceParams = [:]
-        AutomationExecutionSupport.applyStatusParameter(serviceParams,
+        AutomationExtractStep.applyStatusParameter(serviceParams,
                 [statusParameterName: "orderStatusIds"],
                 [extractStatusIds: "ORDER_CREATED, ORDER_APPROVED"])
 
@@ -3047,7 +3047,7 @@ class AutomationExecutionSupportTests {
     @Test
     void statusParameterIsAbsentWhenTheConnectorDoesNotDeclareOne() {
         Map<String, Object> serviceParams = [:]
-        AutomationExecutionSupport.applyStatusParameter(serviceParams, [:],
+        AutomationExtractStep.applyStatusParameter(serviceParams, [:],
                 [extractStatusIds: "ORDER_CREATED"])
 
         assertEquals([:], serviceParams)
@@ -3056,7 +3056,7 @@ class AutomationExecutionSupportTests {
     @Test
     void statusParameterIsAbsentWhenTheSourceConfiguresNoStatuses() {
         Map<String, Object> serviceParams = [:]
-        AutomationExecutionSupport.applyStatusParameter(serviceParams,
+        AutomationExtractStep.applyStatusParameter(serviceParams,
                 [statusParameterName: "orderStatusIds"], [extractStatusIds: "  ,  "])
 
         assertEquals([:], serviceParams)
@@ -3065,7 +3065,7 @@ class AutomationExecutionSupportTests {
     @Test
     void connectorWindowFieldNameReachesTheExtractService() {
         Map<String, Object> serviceParams = [:]
-        AutomationExecutionSupport.applyWindowFieldParameter(
+        AutomationExtractStep.applyWindowFieldParameter(
                 serviceParams, [windowFieldName: "lastUpdatedTxStamp"])
 
         assertEquals("lastUpdatedTxStamp", serviceParams.windowFieldName)
@@ -3074,8 +3074,8 @@ class AutomationExecutionSupportTests {
     @Test
     void blankConnectorWindowFieldNameLeavesTheParameterUnset() {
         Map<String, Object> serviceParams = [:]
-        AutomationExecutionSupport.applyWindowFieldParameter(serviceParams, [windowFieldName: "  "])
-        AutomationExecutionSupport.applyWindowFieldParameter(serviceParams, [:])
+        AutomationExtractStep.applyWindowFieldParameter(serviceParams, [windowFieldName: "  "])
+        AutomationExtractStep.applyWindowFieldParameter(serviceParams, [:])
 
         // Unset, not empty: the extractor's own default must win, and an empty string would override it.
         assertFalse(serviceParams.containsKey("windowFieldName"))
@@ -3084,7 +3084,7 @@ class AutomationExecutionSupportTests {
     @Test
     void windowModeDispatchStillSendsDateParameters() {
         Map<String, Object> serviceParams = [:]
-        AutomationExecutionSupport.applyWindowParameters(serviceParams,
+        AutomationExtractStep.applyWindowParameters(serviceParams,
                 [relativeWindowTypeEnumId: "AUT_WIN_LAST_DAYS"],
                 [:],
                 [dateFromParameterName: "windowStart", dateToParameterName: "windowEnd",
@@ -3100,7 +3100,7 @@ class AutomationExecutionSupportTests {
     void everyExtractIsSentItsWindowEvenWhereAConnectorRowStillSaysStateExtract() {
         // DAR-OPS-029 S06: state-based dispatch is retired with HotWax REST; a stale supportsStateExtract row changes nothing.
         Map<String, Object> serviceParams = [:]
-        AutomationExecutionSupport.applyWindowParameters(serviceParams,
+        AutomationExtractStep.applyWindowParameters(serviceParams,
                 [relativeWindowTypeEnumId: "AUT_WIN_STATE"],
                 [:],
                 [dateFromParameterName: "windowStart", dateToParameterName: "windowEnd",
@@ -3198,7 +3198,7 @@ class AutomationExecutionSupportTests {
         try {
             def automation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find { it.automationId == "AUTO_API" }
             def source = ec.entity.rows["darpan.reconciliation.ReconciliationAutomationSource"].find { it.automationId == "AUTO_API" && it.fileSide == "FILE_1" }
-            AutomationExecutionSupport.callConfiguredSourceExtractor(ec, automation, source,
+            AutomationExtractStep.callConfiguredSourceExtractor(ec, automation, source,
                     [childWindowStartDate: timestamp("2026-04-30T00:00:00Z"), childWindowEndDate: timestamp("2026-05-01T00:00:00Z")],
                     [automationExecutionId: "AUTO_EXEC_X", liveExtractor: { String serviceName, Map params ->
                         ec.user.nowTimestamp = afterFetch   // the read takes ten minutes; the file is written at its end
@@ -3415,21 +3415,21 @@ class AutomationExecutionSupportTests {
         def automation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find { it.automationId == "AUTO_API" }
         def source = ec.entity.rows["darpan.reconciliation.ReconciliationAutomationSource"].find { it.automationId == "AUTO_API" && it.fileSide == "FILE_1" }
         List<File> seen = []
-        AutomationExecutionSupport.metaClass.static.sideKeepOf = { def e, def a, def s, Map c, String n, Map o, boolean k, File landed ->
+        AutomationExtractStep.metaClass.static.sideKeepOf = { def e, def a, def s, Map c, String n, Map o, boolean k, File landed ->
             seen << landed
             return [placement: "TEST"]
         }
         try {
             [rel, "runtime://datamanager/${rel}", "runtime://data-manager/${rel}", onDisk.absolutePath].collect { it.toString() }.each { String stamped ->
-                AutomationExecutionSupport.sideKeepOfResult(ec, automation, source,
+                AutomationExtractStep.sideKeepOfResult(ec, automation, source,
                         [dataAvailable: true, replayedFromExecutionId: "EX_OLD", fileLocation: stamped, dataManagerPath: stamped], [:])
             }
             assertEquals([onDisk.canonicalFile] * 4, seen.collect { it?.canonicalFile })
             // a fresh read's result is no replay: no landed file
-            AutomationExecutionSupport.sideKeepOfResult(ec, automation, source, [dataAvailable: true, fileLocation: rel], [:])
+            AutomationExtractStep.sideKeepOfResult(ec, automation, source, [dataAvailable: true, fileLocation: rel], [:])
             assertNull(seen.last())
         } finally {
-            GroovySystem.metaClassRegistry.removeMetaClass(AutomationExecutionSupport)
+            GroovySystem.metaClassRegistry.removeMetaClass(AutomationExtractStep)
             root.deleteDir()
         }
     }
@@ -3445,7 +3445,7 @@ class AutomationExecutionSupportTests {
         def automation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find { it.automationId == "AUTO_API" }
         def source = ec.entity.rows["darpan.reconciliation.ReconciliationAutomationSource"].find { it.automationId == "AUTO_API" && it.fileSide == "FILE_1" }
 
-        Map keep = AutomationExecutionSupport.sideKeepOfResult(ec, automation, source, [dataAvailable: true, recordCount: 3], [:])
+        Map keep = AutomationExtractStep.sideKeepOfResult(ec, automation, source, [dataAvailable: true, recordCount: 3], [:])
 
         assertEquals([["142036"]], ((List<Map>) keep.rules)*.values, "the automation's row, never the run's 999")
     }
@@ -3769,9 +3769,9 @@ class AutomationExecutionSupportTests {
         def automation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find { it.automationId == "AUTO_API" }
         def source = ec.entity.rows["darpan.reconciliation.ReconciliationAutomationSource"].find { it.automationId == "AUTO_API" && it.fileSide == fileSide }
         Map sent = null
-        Map result = AutomationExecutionSupport.callConfiguredSourceExtractor(ec, automation, source,
+        Map result = AutomationExtractStep.callConfiguredSourceExtractor(ec, automation, source,
                 [childWindowStartDate: timestamp("2026-04-30T00:00:00Z"), childWindowEndDate: timestamp("2026-05-01T00:00:00Z")],
-                [automationExecutionId: "AUTO_EXEC_X", (AutomationExecutionSupport.KEEP_IN_SPARK): keepInSpark, liveExtractor: { String serviceName, Map params ->
+                [automationExecutionId: "AUTO_EXEC_X", (AutomationExtractStep.KEEP_IN_SPARK): keepInSpark, liveExtractor: { String serviceName, Map params ->
                     sent = new LinkedHashMap(params)
                     [dataAvailable: true, fileLocation: "runtime://tmp/${fileSide}.json".toString(), recordCount: 10]
                 }])

@@ -5,6 +5,7 @@ import darpan.facade.common.FacadeSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationExtractStep
 import darpan.reconciliation.automation.AutomationSourceConfig
 import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.SftpAutomationSupport
@@ -423,7 +424,7 @@ class AutomationSaveSupport {
         // service call with authz disabled on every scheduled run. Without an allowlist a caller could
         // persist any reachable Moqui service name and have it executed. Reject anything outside the
         // registry-derived allow-list so this save-side check stays in lockstep with the dispatch sink
-        // (AutomationExecutionSupport.callConfiguredSourceExtractor), which re-checks the same set + a
+        // (AutomationExtractStep.callConfiguredSourceExtractor), which re-checks the same set + a
         // naming guard (DAR-297/DAR-298). For OMS/SHOPIFY this is the same known set as before.
         if (!SourceSystemConnectorSupport.allowedServiceNames(ec).contains(serviceName)) {
             ec.message.addError("${source.fileSide} extractServiceName '${serviceName}' is not in the allowed service list.")

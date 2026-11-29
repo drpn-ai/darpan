@@ -7,6 +7,7 @@ import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.idindex.IdIndexRunHook
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationExtractStep
 import darpan.reconciliation.automation.SourceExtractOptionsSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import darpan.reconciliation.source.KeepPlanSupport
@@ -157,7 +158,7 @@ class RunExtractSupport {
         ] as Map<String, Object>
         if (connector?.preserveWindowInstants) extractParams.preserveWindowInstants = true
 
-        // Config over code, mirrors AutomationExecutionSupport.applyWindowFieldParameter: the connector
+        // Config over code, mirrors AutomationExtractStep.applyWindowFieldParameter: the connector
         // names the record date field its extract window filters on. Blank leaves the parameter unset so
         // the extractor keeps its own default (orderDate). Without this, an interactive run and a
         // scheduled automation of the same saved run would query different date fields the moment

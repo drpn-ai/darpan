@@ -7,6 +7,7 @@ import darpan.facade.reconciliation.ReconciliationApiWindowSupport
 import darpan.facade.reconciliation.OutputPathSupport
 import darpan.facade.reconciliation.RunExtractSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationExtractStep
 import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import darpan.reconciliation.conclusion.ExcludedRecordsSidecar
@@ -514,7 +515,7 @@ class KeptCopySupportTests {
                                                            parameters: [projConfigId: "conn-both", includeTest: true]])]
         String location = runLocation("both-auto")
         Map scheduled = scheduledAs(A) {
-            AutomationExecutionSupport.callConfiguredSourceExtractor(ec, automation, source,
+            AutomationExtractStep.callConfiguredSourceExtractor(ec, automation, source,
                     [childWindowStartDate: START, childWindowEndDate: END], [automationExecutionId: "KC_EXEC", sideOutputLocation: location])
         }
         assertEquals(true, scheduled.requestMetadata?.servedFromCopy, scheduled.toString())
@@ -649,7 +650,7 @@ class KeptCopySupportTests {
         assertFalse(sent.containsKey("windowFieldName"))
 
         Map scheduled = scheduledAs(A) {
-            AutomationExecutionSupport.callConfiguredSourceExtractor(ec, automation, automationSource("KC_EPOCH", EPOCH_EXTRACT,
+            AutomationExtractStep.callConfiguredSourceExtractor(ec, automation, automationSource("KC_EPOCH", EPOCH_EXTRACT,
                     [projConfigId: "conn-days-epoch"]), autoWindow,
                     [automationExecutionId: "KC_DAYS_EXEC", sideOutputLocation: runLocation("days-epoch-auto")])
         }
@@ -673,7 +674,7 @@ class KeptCopySupportTests {
                 window.timeZone)
         assertEquals(["2026-11-10", "2026-11-11"], [daySent.windowStart, daySent.windowEnd])
         Map dayScheduled = scheduledAs(A) {
-            AutomationExecutionSupport.callConfiguredSourceExtractor(ec, automation, automationSource("KC_DAYS", ISO_EXTRACT,
+            AutomationExtractStep.callConfiguredSourceExtractor(ec, automation, automationSource("KC_DAYS", ISO_EXTRACT,
                     [projConfigId: "conn-days"]), autoWindow,
                     [automationExecutionId: "KC_DAYS_EXEC2", sideOutputLocation: runLocation("days-auto")])
         }

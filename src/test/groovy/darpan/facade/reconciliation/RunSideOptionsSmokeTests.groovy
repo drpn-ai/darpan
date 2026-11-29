@@ -1,5 +1,7 @@
 package darpan.facade.reconciliation
 
+
+import darpan.reconciliation.automation.AutomationExtractStep
 import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import darpan.reconciliation.support.SharedMoqui
@@ -328,7 +330,7 @@ class RunSideOptionsSmokeTests {
         assertFalse(created.hadError as boolean, created.errorText as String)
         Map row = source(created, "FILE_2").getMap()
 
-        // The scheduled path's call (AutomationExecutionSupport.callConfiguredSourceExtractor).
+        // The scheduled path's call (AutomationExtractStep.callConfiguredSourceExtractor).
         String gqlOrders = "reconciliation.HotWaxOmsExtractionServices.extract#HotWaxOmsGqlOrders"
         assertEquals(["paymentRefNums"], ReconciliationSavedRunSupport.extractReadFields(ec, gqlOrders, row.compareScopeId, "FILE_2"),
                 "params=${ec.service.getServiceDefinition(gqlOrders)?.inParameterNameList} rules=${ReconciliationSavedRunSupport.collectRuleRows(ec, created.savedRun.savedRunId)}")

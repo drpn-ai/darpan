@@ -2,6 +2,7 @@ package darpan.dataset
 
 import darpan.facade.common.DataManagerSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationExtractStep
 import darpan.reconciliation.automation.SourceExtractOptionsSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import darpan.reconciliation.conclusion.ExcludedRecordsSidecar
@@ -21,7 +22,7 @@ import static darpan.common.ValueSupport.normalize
 
 /**
  * DAR-BE-318 plan 3a: a run's side is served its window from the tenant's kept copy, when the copy covers that window.
- * Both live dispatchers (RunExtractSupport.extractApiSource and AutomationExecutionSupport.callConfiguredSourceExtractor)
+ * Both live dispatchers (RunExtractSupport.extractApiSource and AutomationExtractStep.callConfiguredSourceExtractor)
  * build a side with {@link #side} from the very parameters they are about to send the extractor, and call
  * {@link #sliceIfServed} just before the live call. Served: the slice is written where the live extract would land, as
  * {metadata, records}, with the side's source filters applied and the set-aside records in the usual .excluded.json.
@@ -39,7 +40,7 @@ import static darpan.common.ValueSupport.normalize
  * <li>a connector that keeps exact instants (preserveWindowInstants, plan 3a): the run's instants, half-open, on the side's
  *     field (createdAt when it names none);</li>
  * <li>any other windowed connector is sent the run's instants as they are (RunExtractSupport.buildExtractParams sends ISO
- *     text, AutomationExecutionSupport.applyWindowParameters the Timestamps). Its extractor reads them half-open, unless it
+ *     text, AutomationExtractStep.applyWindowParameters the Timestamps). Its extractor reads them half-open, unless it
  *     declares preserveWindowInstants: then it has a mode that rounds them to whole days in its own zone, and the side reads
  *     live. The sent bounds must be the run's instants; a record value is an ISO instant or epoch milliseconds (as some
  *     extracts write those), and any other value, or none, stops serving rather than being skipped (ruling P3b1-6: a

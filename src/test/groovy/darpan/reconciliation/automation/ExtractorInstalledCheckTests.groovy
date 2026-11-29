@@ -17,7 +17,7 @@ class ExtractorInstalledCheckTests {
 
     @Test void missingDatabaseComponentProducesALegibleError() {
         def e = assertThrows(IllegalStateException) {
-            AutomationExecutionSupport.requireExtractorServiceInstalled(ecWith([] as Set),
+            AutomationExtractStep.requireExtractorServiceInstalled(ecWith([] as Set),
                     "reconciliation.DatabaseExtractionServices.extract#DatabaseRecords")
         }
         assertTrue(e.message.contains("database source component is not installed"),
@@ -27,7 +27,7 @@ class ExtractorInstalledCheckTests {
 
     @Test void otherMissingExtractorStillNamesTheService() {
         def e = assertThrows(IllegalStateException) {
-            AutomationExecutionSupport.requireExtractorServiceInstalled(ecWith([] as Set),
+            AutomationExtractStep.requireExtractorServiceInstalled(ecWith([] as Set),
                     "reconciliation.HotWaxOmsExtractionServices.extract#HotWaxOmsGqlOrders")
         }
         assertTrue(e.message.contains("HotWaxOmsExtractionServices"))
@@ -35,6 +35,6 @@ class ExtractorInstalledCheckTests {
 
     @Test void installedServicePassesThrough() {
         String name = "reconciliation.HotWaxOmsExtractionServices.extract#HotWaxOmsGqlOrders"
-        AutomationExecutionSupport.requireExtractorServiceInstalled(ecWith([name] as Set), name)
+        AutomationExtractStep.requireExtractorServiceInstalled(ecWith([name] as Set), name)
     }
 }

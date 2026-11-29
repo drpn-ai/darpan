@@ -15,6 +15,7 @@
         <description>Add a tenant to a shared API source config's peer group. Requires the caller to
             be a tenant admin of the target tenant AND of a tenant that already uses the config.
             Sharing widens access to the config's encrypted credentials — it is not a copy.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="configTypeEnumId" required="true"><description>SCFG_HOTWAX_OMS, SCFG_SHOPIFY_AUTH
                 or SCFG_NS_AUTH.</description></parameter>
@@ -22,9 +23,6 @@
             <parameter name="targetTenantUserGroupId" required="true"><description>Tenant to add to the group.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="granted" type="Boolean"/>
         </out-parameters>
         <actions>
@@ -41,15 +39,13 @@
     <service verb="revoke" noun="ConfigTenantAccess" allow-remote="true" authenticate="true">
         <description>Remove a tenant from a shared config's peer group by thruDating its grant.
             Gated identically to grant. Never deletes a row — who could reach a credential is history.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="configTypeEnumId" required="true"/>
             <parameter name="configId" required="true"/>
             <parameter name="targetTenantUserGroupId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="revoked" type="Boolean"/>
         </out-parameters>
         <actions>
@@ -66,14 +62,12 @@
     <service verb="list" noun="ConfigTenantAccess" authz-action="view" allow-remote="true" authenticate="true">
         <description>Sharing state for one config: owning tenant, peer tenants, the affected-tenant
             count for the edit warning, and whether the caller may manage the group.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="configTypeEnumId" required="true"/>
             <parameter name="configId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="sharing" type="Map">
                 <parameter name="configTypeEnumId"/>
                 <parameter name="configId"/>

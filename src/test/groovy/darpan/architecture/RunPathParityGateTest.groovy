@@ -51,7 +51,8 @@ class RunPathParityGateTest {
     private static final String MANUAL_PATH = "facade/reconciliation/runSavedRunDiff.groovy"
     private static final String SCHEDULED_ORCHESTRATOR = "reconciliation/automation/AutomationExecutionSupport.groovy"
     /** The scheduled run path: its orchestrator, then each step class the orchestrator hands a stage to. */
-    private static final List<String> SCHEDULED_PATHS = [SCHEDULED_ORCHESTRATOR]
+    private static final List<String> SCHEDULED_PATHS = [SCHEDULED_ORCHESTRATOR,
+            "reconciliation/automation/AutomationVerifyStep.groovy"]
 
     /**
      * The stage vocabulary of a reconciliation run. Both paths must draw from exactly this set — a

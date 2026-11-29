@@ -518,7 +518,7 @@ class AutomationExecutionServiceSmokeTests {
         boolean ran
         try {
             System.setProperty(AutomationExecutionSupport.VERIFY_MISSING_DIFFS_PROPERTY, "true")
-            ran = AutomationExecutionSupport.verifyMissingDiffsIfEnabled(ec, automation,
+            ran = AutomationVerifyStep.verifyMissingDiffsIfEnabled(ec, automation,
                     omsReturnsSource(), omsReturnsSource(), reconcileResult, runId, [:])
         } finally {
             System.clearProperty(AutomationExecutionSupport.VERIFY_MISSING_DIFFS_PROPERTY)
@@ -630,7 +630,7 @@ class AutomationExecutionServiceSmokeTests {
 
         boolean ran
         try {
-            ran = AutomationExecutionSupport.verifyMissingDiffsIfEnabled(ec, automation,
+            ran = AutomationVerifyStep.verifyMissingDiffsIfEnabled(ec, automation,
                     loadReturnsSource("AUTO_RET_EXEC_DEFAULTS", AutomationExecutionSupport.FILE_SIDE_1),
                     loadReturnsSource("AUTO_RET_EXEC_DEFAULTS", AutomationExecutionSupport.FILE_SIDE_2),
                     reconcileResult, runId, [:],
@@ -665,7 +665,7 @@ class AutomationExecutionServiceSmokeTests {
         def automation = ec.entity.find("darpan.reconciliation.ReconciliationAutomation")
                 .condition("automationId", "AUTO_RET_SHARE_GATE").disableAuthz().useCache(false).one()
         try {
-            AutomationExecutionSupport.verifyMissingDiffsIfEnabled(ec, automation,
+            AutomationVerifyStep.verifyMissingDiffsIfEnabled(ec, automation,
                     loadReturnsSource("AUTO_RET_SHARE_GATE", AutomationExecutionSupport.FILE_SIDE_1),
                     loadReturnsSource("AUTO_RET_SHARE_GATE", AutomationExecutionSupport.FILE_SIDE_2),
                     reconcileResult, runId, [:],
@@ -699,7 +699,7 @@ class AutomationExecutionServiceSmokeTests {
         def automation = ec.entity.find("darpan.reconciliation.ReconciliationAutomation")
                 .condition("automationId", "AUTO_RET_NO_COUNTS").disableAuthz().useCache(false).one()
         try {
-            AutomationExecutionSupport.verifyMissingDiffsIfEnabled(ec, automation,
+            AutomationVerifyStep.verifyMissingDiffsIfEnabled(ec, automation,
                     loadReturnsSource("AUTO_RET_NO_COUNTS", AutomationExecutionSupport.FILE_SIDE_1),
                     loadReturnsSource("AUTO_RET_NO_COUNTS", AutomationExecutionSupport.FILE_SIDE_2),
                     reconcileResult, runId, [:],
@@ -739,7 +739,7 @@ class AutomationExecutionServiceSmokeTests {
 
         boolean ran
         try {
-            ran = AutomationExecutionSupport.verifyMissingDiffsIfEnabled(ec, automation,
+            ran = AutomationVerifyStep.verifyMissingDiffsIfEnabled(ec, automation,
                     loadReturnsSource("AUTO_RET_NO_CONFIG", AutomationExecutionSupport.FILE_SIDE_1),
                     loadReturnsSource("AUTO_RET_NO_CONFIG", AutomationExecutionSupport.FILE_SIDE_2),
                     reconcileResult, runId, [:], null)
@@ -783,7 +783,7 @@ class AutomationExecutionServiceSmokeTests {
 
         boolean ran
         try {
-            ran = AutomationExecutionSupport.verifyReturnPresenceIfEnabled(ec, automation,
+            ran = AutomationVerifyStep.verifyReturnPresenceIfEnabled(ec, automation,
                     loadReturnsSource("AUTO_RET_PRESENCE", AutomationExecutionSupport.FILE_SIDE_1),
                     loadReturnsSource("AUTO_RET_PRESENCE", AutomationExecutionSupport.FILE_SIDE_2),
                     [fileLocation: null], [fileLocation: null],
@@ -846,7 +846,7 @@ class AutomationExecutionServiceSmokeTests {
 
         boolean ran
         try {
-            ran = AutomationExecutionSupport.verifyExchangePairsIfEnabled(ec, automation,
+            ran = AutomationVerifyStep.verifyExchangePairsIfEnabled(ec, automation,
                     loadReturnsSource("AUTO_EXCHANGE_PAIR", AutomationExecutionSupport.FILE_SIDE_1),
                     loadReturnsSource("AUTO_EXCHANGE_PAIR", AutomationExecutionSupport.FILE_SIDE_2),
                     [fileLocation: null], [fileLocation: null], reconcileResult, runId, [:],
@@ -879,7 +879,7 @@ class AutomationExecutionServiceSmokeTests {
 
         boolean ran
         try {
-            ran = AutomationExecutionSupport.verifyExchangePairsIfEnabled(ec, automation,
+            ran = AutomationVerifyStep.verifyExchangePairsIfEnabled(ec, automation,
                     loadReturnsSource("AUTO_EXCHANGE_NOWINDOW", AutomationExecutionSupport.FILE_SIDE_1),
                     loadReturnsSource("AUTO_EXCHANGE_NOWINDOW", AutomationExecutionSupport.FILE_SIDE_2),
                     [fileLocation: null], [fileLocation: null],
@@ -908,7 +908,7 @@ class AutomationExecutionServiceSmokeTests {
                 .condition("automationId", "AUTO_API_ARTIFACT").disableAuthz().useCache(false).one()
         Map<String, Object> sources = AutomationRuntimeSupport.loadAutomationSources(ec, "AUTO_API_ARTIFACT")
 
-        boolean ran = AutomationExecutionSupport.verifyReturnPresenceIfEnabled(ec, automation,
+        boolean ran = AutomationVerifyStep.verifyReturnPresenceIfEnabled(ec, automation,
                 sources[AutomationExecutionSupport.FILE_SIDE_1], sources[AutomationExecutionSupport.FILE_SIDE_2],
                 [fileLocation: null], [fileLocation: null],
                 [differenceCount: 1L, file1Label: "SHOPIFY", file2Label: "OMS"] as Map<String, Object>,

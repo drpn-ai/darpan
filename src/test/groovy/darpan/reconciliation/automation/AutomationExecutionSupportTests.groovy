@@ -5392,7 +5392,7 @@ class AutomationExecutionSupportTests {
     @Test
     void missingDiffVerificationIsOnByDefaultOnTheScheduledPath() {
         System.clearProperty(AutomationExecutionSupport.VERIFY_MISSING_DIFFS_PROPERTY)
-        assertTrue(AutomationExecutionSupport.isMissingDiffVerificationEnabled(),
+        assertTrue(AutomationVerifyStep.isMissingDiffVerificationEnabled(),
                 "a scheduled run and an interactive run over the same window must report the same " +
                 "differences; verification must not need switching on to get that")
     }
@@ -5401,16 +5401,16 @@ class AutomationExecutionSupportTests {
     void missingDiffVerificationTurnsOffOnlyForAnExplicitFalse() {
         try {
             System.setProperty(AutomationExecutionSupport.VERIFY_MISSING_DIFFS_PROPERTY, "false")
-            assertFalse(AutomationExecutionSupport.isMissingDiffVerificationEnabled())
+            assertFalse(AutomationVerifyStep.isMissingDiffVerificationEnabled())
             System.setProperty(AutomationExecutionSupport.VERIFY_MISSING_DIFFS_PROPERTY, "no")
-            assertTrue(AutomationExecutionSupport.isMissingDiffVerificationEnabled(),
+            assertTrue(AutomationVerifyStep.isMissingDiffVerificationEnabled(),
                     "the fail direction inverted with the default: on is now the safe state, so a " +
                     "typo must leave verification running rather than silently disable it")
             System.setProperty(AutomationExecutionSupport.VERIFY_MISSING_DIFFS_PROPERTY, "")
-            assertTrue(AutomationExecutionSupport.isMissingDiffVerificationEnabled(),
+            assertTrue(AutomationVerifyStep.isMissingDiffVerificationEnabled(),
                     "a blank value is not a decision to stop verifying")
             System.setProperty(AutomationExecutionSupport.VERIFY_MISSING_DIFFS_PROPERTY, "FALSE")
-            assertFalse(AutomationExecutionSupport.isMissingDiffVerificationEnabled(),
+            assertFalse(AutomationVerifyStep.isMissingDiffVerificationEnabled(),
                     "the kill switch is case-insensitive, as the arming flag was")
         } finally {
             System.clearProperty(AutomationExecutionSupport.VERIFY_MISSING_DIFFS_PROPERTY)
@@ -5426,7 +5426,7 @@ class AutomationExecutionSupportTests {
 
             // Every collaborator is null on purpose: with the switch off this must decide before it
             // can touch the execution context, so a null ec proves no work was attempted.
-            boolean ran = AutomationExecutionSupport.verifyMissingDiffsIfEnabled(
+            boolean ran = AutomationVerifyStep.verifyMissingDiffsIfEnabled(
                     null, null, null, null, reconcileResult, null, null)
 
             assertFalse(ran)
@@ -5451,7 +5451,7 @@ class AutomationExecutionSupportTests {
             Map<String, Object> reconcileResult = [differenceCount: 4L, missingInFile1Count: 0L,
                                                    missingInFile2Count: 0L, ruleDifferenceCount: 4L]
 
-            boolean ran = AutomationExecutionSupport.verifyMissingDiffsIfEnabled(
+            boolean ran = AutomationVerifyStep.verifyMissingDiffsIfEnabled(
                     null, null, null, null, reconcileResult, null, null)
 
             assertFalse(ran, "value mismatches are not missing-object diffs; there is nothing to recheck")
@@ -5468,7 +5468,7 @@ class AutomationExecutionSupportTests {
             Map<String, Object> reconcileResult = [ruleExecutionFailed: true, differenceCount: 9L,
                                                    missingInFile1Count: 9L, missingInFile2Count: 0L]
 
-            boolean ran = AutomationExecutionSupport.verifyMissingDiffsIfEnabled(
+            boolean ran = AutomationVerifyStep.verifyMissingDiffsIfEnabled(
                     null, null, null, null, reconcileResult, null, null)
 
             assertFalse(ran, "partial diffs from a rule failure are kept for investigation, never rewritten")

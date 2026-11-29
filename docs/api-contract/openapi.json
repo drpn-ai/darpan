@@ -585,6 +585,9 @@
                                         "$ref": "#/components/schemas/ListHotWaxOmsRestSourceConfigsRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/RestoreHotWaxOmsRestSourceConfigRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/RunOmsGraphqlAgentQueryRequest"
                                     },
                                     {
@@ -1243,6 +1246,7 @@
                                         "facade.HotWaxOmsFacadeServices.delete#HotWaxOmsRestSourceConfig": "#/components/schemas/DeleteHotWaxOmsRestSourceConfigRequest",
                                         "facade.HotWaxOmsFacadeServices.get#OmsGraphqlSchema": "#/components/schemas/GetOmsGraphqlSchemaRequest",
                                         "facade.HotWaxOmsFacadeServices.list#HotWaxOmsRestSourceConfigs": "#/components/schemas/ListHotWaxOmsRestSourceConfigsRequest",
+                                        "facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig": "#/components/schemas/RestoreHotWaxOmsRestSourceConfigRequest",
                                         "facade.HotWaxOmsFacadeServices.run#OmsGraphqlAgentQuery": "#/components/schemas/RunOmsGraphqlAgentQueryRequest",
                                         "facade.HotWaxOmsFacadeServices.save#HotWaxOmsRestSourceConfig": "#/components/schemas/SaveHotWaxOmsRestSourceConfigRequest",
                                         "facade.IdIndexFacadeServices.delete#TenantIdIndexField": "#/components/schemas/DeleteTenantIdIndexFieldRequest",
@@ -1975,6 +1979,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/ListHotWaxOmsRestSourceConfigsResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RestoreHotWaxOmsRestSourceConfigResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/RunOmsGraphqlAgentQueryResponse"
@@ -22988,7 +22995,7 @@
                 "required": [
                     "omsRestSourceConfigId"
                 ],
-                "description": "Delete one tenant-owned HotWax OMS source configuration."
+                "description": "Delete one tenant-owned HotWax OMS source configuration: since DAR-BE-420 it moves to the bin with its\n            kept data (restore#HotWaxOmsRestSourceConfig brings it back; retention's CONNECTION_BIN window purges it). Owner only;\n            never while shared; never while it feeds an audit. The automations that read it are paused."
             },
             "DeleteHotWaxOmsRestSourceConfigResult": {
                 "type": "object",
@@ -23013,6 +23020,15 @@
                     },
                     "deletedOmsRestSourceConfigId": {
                         "type": "string"
+                    },
+                    "binned": {
+                        "type": "boolean"
+                    },
+                    "pausedAutomationIds": {
+                        "type": "array",
+                        "items": {
+                            
+                        }
                     }
                 }
             },
@@ -23175,6 +23191,10 @@
             "ListHotWaxOmsRestSourceConfigsParams": {
                 "type": "object",
                 "properties": {
+                    "includeArchived": {
+                        "type": "boolean",
+                        "description": "DAR-BE-420: also list the binned\n                configs (Show archived)."
+                    },
                     "query": {
                         "type": "string"
                     },
@@ -23263,6 +23283,20 @@
                                 },
                                 "isShared": {
                                     "type": "boolean"
+                                },
+                                "isArchived": {
+                                    "type": "string"
+                                },
+                                "archivedDate": {
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "number"
+                                        }
+                                    ],
+                                    "description": "Timestamp \u2014 ISO-8601 string or epoch milliseconds"
                                 }
                             }
                         }
@@ -23339,6 +23373,101 @@
                     },
                     "result": {
                         "$ref": "#/components/schemas/ListHotWaxOmsRestSourceConfigsResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
+            "RestoreHotWaxOmsRestSourceConfigParams": {
+                "type": "object",
+                "properties": {
+                    "omsRestSourceConfigId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "omsRestSourceConfigId"
+                ],
+                "description": "DAR-BE-420: bring a binned HotWax OMS source configuration back from the bin, with its kept data and\n            endpoint settings. Owner only. The automations its delete paused stay paused, so a restore never fires a run."
+            },
+            "RestoreHotWaxOmsRestSourceConfigResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            
+                        }
+                    },
+                    "restored": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "RestoreHotWaxOmsRestSourceConfigRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig",
+                "x-darpan-method": "facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/RestoreHotWaxOmsRestSourceConfigParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "RestoreHotWaxOmsRestSourceConfigResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/RestoreHotWaxOmsRestSourceConfigResult"
                     }
                 },
                 "required": [
@@ -44121,6 +44250,7 @@
         "facade.HotWaxOmsFacadeServices.delete#HotWaxOmsRestSourceConfig": "DeleteHotWaxOmsRestSourceConfig",
         "facade.HotWaxOmsFacadeServices.get#OmsGraphqlSchema": "GetOmsGraphqlSchema",
         "facade.HotWaxOmsFacadeServices.list#HotWaxOmsRestSourceConfigs": "ListHotWaxOmsRestSourceConfigs",
+        "facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig": "RestoreHotWaxOmsRestSourceConfig",
         "facade.HotWaxOmsFacadeServices.run#OmsGraphqlAgentQuery": "RunOmsGraphqlAgentQuery",
         "facade.HotWaxOmsFacadeServices.save#HotWaxOmsRestSourceConfig": "SaveHotWaxOmsRestSourceConfig",
         "facade.IdIndexFacadeServices.delete#TenantIdIndexField": "DeleteTenantIdIndexField",

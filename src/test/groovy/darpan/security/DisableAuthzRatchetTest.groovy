@@ -201,7 +201,8 @@ class DisableAuthzRatchetTest {
             // reads a rule-set child's parent by primary key to copy its tenant; filtered, a caller of another or no tenant
             // would leave the child blank and invisible to every tenant.
             "darpan script XML .disableAuthz("                    : 2,
-            "darpan-hotwax Groovy .disableAuthz("                 : 6,
+            // 5 since DAR-BE-420: delete#HotWaxOmsRestSourceConfig's hard delete (run with authz disabled) is gone; it bins.
+            "darpan-hotwax Groovy .disableAuthz("                 : 5,
             "darpan-hotwax service+screen XML .disableAuthz("     : 0,
             "darpan-hotwax service+screen XML disable-authz=\"true\"": 0,
             // 1 since DAR-BE-420: ShopifyInstallSupport.withAuthzLifted (DAR-BE-275), the one helper for writing a ShopifyAuthConfig

@@ -55,6 +55,7 @@ class CliMethodAllowlist {
             "facade.HotWaxOmsFacadeServices.get#OmsGraphqlSchema",
             "facade.HotWaxOmsFacadeServices.list#HotWaxOmsRestSourceConfigs",
             "facade.HotWaxOmsFacadeServices.run#OmsGraphqlAgentQuery",
+            "facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig", // DAR-BE-420 P3, as restore#NsAuthConfig
 
             "facade.JsonSchemaFacadeServices.get#JsonSchema",
             "facade.JsonSchemaFacadeServices.list#JsonSchemas",

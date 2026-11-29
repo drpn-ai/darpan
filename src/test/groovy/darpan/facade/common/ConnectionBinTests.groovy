@@ -16,6 +16,7 @@ class ConnectionBinTests {
     private static final String AUTOMATION = "darpan.reconciliation.ReconciliationAutomation"
     private static final String SFTP = "darpan.reconciliation.SftpServer"
     private static final String SHOPIFY = "darpan.shopify.ShopifyAuthConfig"
+    private static final String HOTWAX = "darpan.hotwax.HotWaxOmsRestSourceConfig"
     private static final List<String> NS_SYSTEMS = ["NETSUITE"]
 
     @AfterEach
@@ -176,6 +177,38 @@ class ConnectionBinTests {
         assertEquals("Y", entity.rows(SHOPIFY)[0].isArchived)
         assertNull(entity.rows(NS)[0].isArchived, "the NetSuite profile with the same id is another connection, untouched")
         assertEquals("Y", entity.rows(AUTOMATION).find { it.automationId == "A_RULESET" }.isActive)
+    }
+
+    @Test
+    void aHotWaxConfigThatFeedsAnAuditIsNeverBinnedTwoAuditsAreNamedAndOtherwiseItPausesItsReaders() {
+        FakeEntityFacade entity = automationsOn(new FakeEntityFacade())
+        entity.rows("darpan.rule.RuleSetCompareSource") << ([compareScopeId: "CS4", fileSide: "FILE_2", systemEnumId: "OMS_GQL",
+                sourceConfigId: "NS1", companyUserGroupId: "KREWE"] as Map)
+        entity.rows("darpan.rule.RuleSetCompareScope") << ([compareScopeId: "CS4", ruleSetId: "RS4", companyUserGroupId: "KREWE"] as Map)
+        entity.rows(AUTOMATION) << ([automationId: "A_OMS", savedRunId: "RS4", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "N"] as Map)
+        entity.table(HOTWAX, [[omsRestSourceConfigId: "NS1", companyUserGroupId: "KREWE", baseUrl: "https://oms.example"] as Map])
+        List<String> omsSystems = ["OMS_GQL", "OMS_ORDER_ITEMS_GQL"]
+
+        auditOver(entity, "AUD1", "Month close", "A_OMS")
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+        assertNull(ConnectionBin.binConnection(ec, HOTWAX, "omsRestSourceConfigId", "NS1", "KREWE", omsSystems))
+        assertEquals(["This connection feeds audit Month close; take it out of the audit first."], ec.message.errors)
+
+        entity.rows("darpan.rule.RuleSetCompareSource") << ([compareScopeId: "CS5", fileSide: "FILE_1", systemEnumId: "OMS_ORDER_ITEMS_GQL",
+                sourceConfigId: "NS1", companyUserGroupId: "KREWE"] as Map)
+        entity.rows("darpan.rule.RuleSetCompareScope") << ([compareScopeId: "CS5", ruleSetId: "RS5", companyUserGroupId: "KREWE"] as Map)
+        entity.rows(AUTOMATION) << ([automationId: "A_OMS2", savedRunId: "RS5", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "N"] as Map)
+        auditOver(entity, "AUD2", "Daily orders", "A_OMS2")
+        def twice = FakeTenantEc.ec("U1", "KREWE", entity)
+        assertNull(ConnectionBin.binConnection(twice, HOTWAX, "omsRestSourceConfigId", "NS1", "KREWE", omsSystems))
+        assertEquals(["This connection feeds audits Daily orders and Month close; take it out of those audits first."], twice.message.errors)
+        assertNull(entity.rows(HOTWAX)[0].isArchived, "refused: not binned")
+
+        entity.table("darpan.audit.AuditCheck", [])   // out of every audit
+        def free = FakeTenantEc.ec("U1", "KREWE", entity)
+        assertEquals(["A_OMS", "A_OMS2"], ConnectionBin.binConnection(free, HOTWAX, "omsRestSourceConfigId", "NS1", "KREWE", omsSystems),
+                "the automations reading it through an OMS compare source; the NetSuite and Shopify ones on the same id are other connections'")
+        assertEquals("Y", entity.rows(HOTWAX)[0].isArchived)
     }
 
     @Test

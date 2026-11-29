@@ -31,6 +31,8 @@ class ConnectionBinColumnsMoquiMysqlTests {
                     host: "sftp.example.test", username: "pre-bin"]],
             ["darpan.shopify.ShopifyAuthConfig", "shopifyAuthConfigId", [description: "pre-bin", companyUserGroupId: TENANT,
                     shopApiUrl: "https://pre-bin.myshopify.com", apiVersion: "2026-01"]],
+            ["darpan.hotwax.HotWaxOmsRestSourceConfig", "omsRestSourceConfigId", [description: "pre-bin", companyUserGroupId: TENANT,
+                    baseUrl: "https://pre-bin.hotwax.io"]],
     ].asImmutable()
 
     static ExecutionContext ec

@@ -51,6 +51,9 @@ class ConnectionBin {
              restoreMethod: "facade.ShopifyFacadeServices.restore#ShopifyAuthConfig",
              configType: "SCFG_SHOPIFY_AUTH", extraSystems: ["SHOPIFY", "SHOPIFY_ORDER_LINE_UNITS", "SHOPIFY_RETURN_REFS"],
              beforePurgeService: "privacy.ShopifyPrivacyRequestServices.record#DeletedConnection"],
+            [type: "HOTWAX_OMS", entity: "darpan.hotwax.HotWaxOmsRestSourceConfig", pk: "omsRestSourceConfigId", name: "description",
+             restoreMethod: "facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig",
+             configType: "SCFG_HOTWAX_OMS", extraSystems: ["OMS_GQL", "OMS_ORDER_ITEMS_GQL", "OMS_PRODUCTS_GQL", "OMS_RETURNS_GQL"]],
     ].collect { it.asImmutable() }.asImmutable()
 
     /** Every field a {@link #listBinned} entry carries: ids, name, date, type. Never a credential or a credential's name. */

@@ -248,6 +248,22 @@ class AutomationScheduler {
      * (retryCount untouched, nextRetryDate still due) so the next tick picks it up unchanged.
      * Dead-lettering costs no worker and is never budget-gated.</p>
      */
+    /**
+     * S99-232 (OC249, S06 Q4): a scan's first write to a due row is conditional on the row still being the PENDING row it
+     * read, at the retryCount it read, and it changes one of those (the status to dead-letter, or retryCount by one). A
+     * concurrent scan that read the same row then claims nothing and skips it, so nothing is re-driven twice and no
+     * increment is lost. False when the row moved on.
+     */
+    protected static boolean claimDueRow(def ec, def row, Map<String, Object> claim) {
+        long changed = TenantScopedFinder.findGlobalUnscoped(ec, DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION,
+                        "system-cron retry pickup: claim one due PENDING execution as it was read")
+                .condition("automationExecutionId", readField(row, "automationExecutionId"))
+                .condition("statusEnumId", AutomationExecutionSupport.STATUS_PENDING)
+                .condition("retryCount", readField(row, "retryCount"))
+                .updateAll(claim) as long
+        return changed > 0
+    }
+
     protected static List<Map<String, Object>> reprocessDueRetries(def ec, Timestamp now, int limit, Map<String, Object> input,
             Integer submissionBudget = null, Map<String, Object> peakTick = null) {
         Map<String, Object> tick = peakTick ?: newPeakTick(now)
@@ -275,6 +291,10 @@ class AutomationScheduler {
             Timestamp stamp = nowTimestamp(ec)
 
             if (currentRetry >= maxRetry) {
+                if (!claimDueRow(ec, row, [statusEnumId: AutomationExecutionSupport.STATUS_DEAD_LETTER, lastUpdatedDate: stamp])) {
+                    results << [automationExecutionId: execId, automationId: automationId, claimedElsewhere: true]
+                    return
+                }
                 updateAutomationExecution(ec, row, [
                         statusEnumId   : AutomationExecutionSupport.STATUS_DEAD_LETTER,
                         completedDate  : stamp,
@@ -321,6 +341,10 @@ class AutomationScheduler {
             // cannot immediately re-pick it while this re-drive is in flight. (updateAutomationExecution
             // ignores null values, so we push the date out rather than clearing it; a reused row moves to
             // RUNNING, and a fresh failure overwrites nextRetryDate with the next backoff.)
+            if (!claimDueRow(ec, row, [retryCount: currentRetry + 1, lastUpdatedDate: stamp])) {
+                results << [automationExecutionId: execId, automationId: automationId, claimedElsewhere: true]
+                return
+            }
             updateAutomationExecution(ec, row, [
                     retryCount     : currentRetry + 1,
                     maxRetryCount  : maxRetry,

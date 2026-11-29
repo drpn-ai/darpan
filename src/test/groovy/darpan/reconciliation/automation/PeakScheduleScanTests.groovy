@@ -467,6 +467,9 @@ class PeakScheduleScanTests {
         long count() { list().size() }
 
         FakeRow one() { list().find() }
+
+        /** Moqui EntityFind.updateAll: the conditional claim (S99-232) writes only the rows still matching. */
+        long updateAll(Map<String, Object> fields) { List<FakeRow> hit = list(); hit.each { it.putAll(fields) }; hit.size() }
     }
 
     private static class FakeRow extends LinkedHashMap<String, Object> {

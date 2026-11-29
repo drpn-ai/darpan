@@ -4748,6 +4748,29 @@ class AutomationExecutionSupportTests {
     }
 
 
+    /**
+     * S99-232 (OC249, S06 Q4): a scan's write to a due PENDING row lands only while the row is still the one it read (same
+     * status and retryCount). Two scans that read the row at once: the first claim moves retryCount, so the second, still
+     * holding the old count, claims nothing and skips the row instead of re-driving it again or losing an increment.
+     */
+    @Test
+    void aDueRowClaimLandsOnlyOnTheRowAsItWasRead() {
+        FakeEc ec = fakeEc()
+        ec.entity.add("darpan.reconciliation.ReconciliationAutomationExecution",
+                [automationExecutionId: "EX_DUE", statusEnumId: AutomationExecutionSupport.STATUS_PENDING, retryCount: 1])
+        Map staleRead = [automationExecutionId: "EX_DUE", statusEnumId: AutomationExecutionSupport.STATUS_PENDING, retryCount: 0]
+        Map freshRead = [automationExecutionId: "EX_DUE", statusEnumId: AutomationExecutionSupport.STATUS_PENDING, retryCount: 1]
+        def stored = ec.entity.rows["darpan.reconciliation.ReconciliationAutomationExecution"][0]
+
+        assertFalse(AutomationScheduler.claimDueRow(ec, staleRead, [retryCount: 1]), "another scan already moved it to 1")
+        assertEquals(1, stored.retryCount)
+        assertTrue(AutomationScheduler.claimDueRow(ec, freshRead, [retryCount: 2]))
+        assertEquals(2, stored.retryCount)
+        assertFalse(AutomationScheduler.claimDueRow(ec, freshRead, [statusEnumId: AutomationExecutionSupport.STATUS_DEAD_LETTER]),
+                "the count it read is gone, so it cannot dead-letter the row either")
+        assertEquals(AutomationExecutionSupport.STATUS_PENDING, stored.statusEnumId)
+    }
+
     private static FakeEc fakeEc() {
         FakeEc ec = new FakeEc(
                 entity: new FakeEntityFacade(),

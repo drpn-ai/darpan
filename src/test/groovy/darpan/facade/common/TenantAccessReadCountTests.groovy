@@ -13,20 +13,23 @@ import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertTrue
 
 /**
- * DAR-BE-417 step 1: how many access reads each tenant gate costs TODAY, per call, per request and per row of a gated
- * list. No production change: it drives the real TenantAccessSupport gates and the real list#SavedRuns body over
- * {@link FakeEntityFacade}, and sorts every finder issued on an access entity into a kind:
+ * DAR-BE-417: how many access reads each tenant gate costs, per call, per request and per row of a gated list. It drives
+ * the real TenantAccessSupport gates and the real list#SavedRuns body over {@link FakeEntityFacade}, and sorts every
+ * finder issued on an access entity into a kind:
  * <ul>
- *   <li>adminFlag: a UserGroupMember read (isSuperAdmin 2, isDarpanAdmin up to 3: one per group id until one hits);</li>
+ *   <li>adminFlag: the one UserGroupMember read (the admin groups, and in a write re-check the active tenant's company
+ *       group too);</li>
  *   <li>membership: the caller's tenant list (UserGroupAndMember, or every tenant UserGroup for a Darpan admin);</li>
- *   <li>tenantLabel: one tenant UserGroup by id (a row's companyLabel);</li>
+ *   <li>tenantLabel: one tenant UserGroup by id (a row's companyLabel, when it is not one of the caller's tenants);</li>
  *   <li>permission: the caller's TenantUserPermissionGroupMember rows in the active tenant;</li>
  *   <li>disabledTenantsCached: the disabled-tenant TenantSetting list, read with useCache(true), so a memory hit in
  *       production, counted apart from the database reads.</li>
  * </ul>
- * One tenant resolution (currentActiveTenantUserGroupId, so every canAccessTenantRecord and findTenantScoped) is 4
- * database reads for a tenant user and 7 for a Darpan admin. The AccessScope build (wave 2) changes the expected numbers
- * here in one place; the answers asserted beside them must not change.
+ * Step 1 (darpan 1459b853) measured the gates before the scope: a tenant resolution was 4 database reads for a tenant
+ * user and 7 for a Darpan admin, requireActiveTenantWriteAccess 14 / 19, and list#SavedRuns 29 / 50 reads per row (so
+ * 1,468 / 2,526 for a Saved runs request of 50 runs). Now the scope is built once per request (3 / 2 reads), every read
+ * gate after it reads nothing, and a write gate costs only its live re-check (2 / 1, Aditi's D41). The answers asserted
+ * beside the counts are the ones step 1 asserted.
  */
 class TenantAccessReadCountTests {
 
@@ -36,13 +39,14 @@ class TenantAccessReadCountTests {
     private static final String PERMISSION = DarpanEntityConstants.TENANT_USER_PERMISSION_GROUP_MEMBER
     private static final String TENANT_SETTING = DarpanEntityConstants.TENANT_SETTING
     private static final List<String> ACCESS_ENTITIES = [UGM, UGAM, UG, PERMISSION, TENANT_SETTING].asImmutable()
-    /** Declared before the resolutions below: a static initializer reads only what is declared above it. */
+    /** Declared before the counts below: a static initializer reads only what is declared above it. */
     private static final List<String> KINDS = ["adminFlag", "membership", "tenantLabel", "permission", "disabledTenantsCached"].asImmutable()
 
-    /** One tenant resolution: isDarpanAdmin's 3 misses, the membership list, the cached disabled-tenant list. */
-    private static final Map<String, Integer> TENANT_USER_RESOLUTION = reads(adminFlag: 3, membership: 1, disabledTenantsCached: 1)
-    /** A Darpan admin: isDarpanAdmin twice (listAvailableTenants, then listAllTenantRecords' own guard), every tenant group. */
-    private static final Map<String, Integer> DARPAN_ADMIN_RESOLUTION = reads(adminFlag: 6, membership: 1, disabledTenantsCached: 1)
+    /** The caller's own access, built once: the admin groups, the tenant list, the cached disabled-tenant list. */
+    private static final Map<String, Integer> USER_BUILD = reads(adminFlag: 1, membership: 1, disabledTenantsCached: 1)
+    /** A tenant user's tenant scope: the permission rows in the active tenant (a Darpan admin's rights need no read). */
+    private static final Map<String, Integer> TENANT_USER_SCOPE = reads(permission: 1)
+    private static final Map<String, Integer> NONE = reads([:])
 
     @AfterEach
     void forgetTenantOverrides() {
@@ -52,74 +56,72 @@ class TenantAccessReadCountTests {
     // ---- per call ----
 
     @Test
-    void eachGateReReadsTheScopeForATenantUser() {
+    void theFirstGateBuildsTheScopeAndEveryReadGateAfterItIsFreeForATenantUser() {
         FakeEntityFacade entity = new FakeEntityFacade()
         def ec = tenantEditor(entity)
         Map krewe = [companyUserGroupId: "KREWE"]
         Map gorjana = [companyUserGroupId: "GORJANA"]
 
-        assertEquals(reads(adminFlag: 2), count(entity) { assertFalse(TenantAccessSupport.isSuperAdmin(ec)) }, "isSuperAdmin")
-        assertEquals(reads(adminFlag: 3), count(entity) { assertFalse(TenantAccessSupport.isDarpanAdmin(ec)) }, "isDarpanAdmin")
-        assertEquals(TENANT_USER_RESOLUTION, count(entity) {
+        assertEquals(USER_BUILD, count(entity) { assertFalse(TenantAccessSupport.isSuperAdmin(ec)) }, "isSuperAdmin (builds the user's access)")
+        assertEquals(NONE, count(entity) { assertFalse(TenantAccessSupport.isDarpanAdmin(ec)) }, "isDarpanAdmin")
+        assertEquals(TENANT_USER_SCOPE, count(entity) {
             assertEquals("KREWE", TenantAccessSupport.currentActiveTenantUserGroupId(ec))
-        }, "currentActiveTenantUserGroupId")
-        assertEquals(TENANT_USER_RESOLUTION, count(entity) {
+        }, "currentActiveTenantUserGroupId (builds the tenant scope)")
+        assertEquals(NONE, count(entity) {
             assertTrue(TenantAccessSupport.canAccessTenantRecord(ec, krewe))
         }, "canAccessTenantRecord, own row")
-        // Another tenant the user also belongs to: still refused, because it is not the active one. Same cost.
-        assertEquals(TENANT_USER_RESOLUTION, count(entity) {
+        // Another tenant the user also belongs to: still refused, because it is not the active one.
+        assertEquals(NONE, count(entity) {
             assertFalse(TenantAccessSupport.canAccessTenantRecord(ec, gorjana))
         }, "canAccessTenantRecord, another tenant's row")
-        assertEquals(TENANT_USER_RESOLUTION, count(entity) {
+        assertEquals(NONE, count(entity) {
             TenantScopedFinder.findTenantScoped(ec, DarpanEntityConstants.RULE_SET)
         }, "findTenantScoped (a list gated once)")
-        // canEdit/canRun: a resolution, then isSuperAdmin and isDarpanAdmin again, then the permission rows.
-        Map<String, Integer> permissionScope = plus(TENANT_USER_RESOLUTION, reads(adminFlag: 5, permission: 1))
-        assertEquals(permissionScope, count(entity) { assertTrue(TenantAccessSupport.canEditActiveTenantData(ec)) }, "canEditActiveTenantData")
-        assertEquals(permissionScope, count(entity) {
+        assertEquals(NONE, count(entity) { assertTrue(TenantAccessSupport.canEditActiveTenantData(ec)) }, "canEditActiveTenantData")
+        assertEquals(NONE, count(entity) {
             assertTrue(TenantAccessSupport.canRunActiveTenantReconciliation(ec))
         }, "canRunActiveTenantReconciliation")
-        // The write gate every save/delete opens with: a resolution for "is there a tenant", then canEdit's whole scope.
-        assertEquals(plus(TENANT_USER_RESOLUTION, permissionScope), count(entity) {
+        // The write gate every save/delete opens with re-checks live (D41): the membership and admin groups in one read,
+        // the permission rows, the cached disabled-tenant list.
+        assertEquals(reads(adminFlag: 1, permission: 1, disabledTenantsCached: 1), count(entity) {
             assertTrue(TenantAccessSupport.requireActiveTenantWriteAccess(ec))
         }, "requireActiveTenantWriteAccess")
         assertEquals([], ec.message.errors)
     }
 
     @Test
-    void eachGateReReadsTheScopeForADarpanAdmin() {
+    void theFirstGateBuildsTheScopeAndEveryReadGateAfterItIsFreeForADarpanAdmin() {
         FakeEntityFacade entity = new FakeEntityFacade()
         def ec = darpanAdmin(entity)
 
-        assertEquals(reads(adminFlag: 2), count(entity) { assertFalse(TenantAccessSupport.isSuperAdmin(ec)) }, "isSuperAdmin")
-        assertEquals(reads(adminFlag: 3), count(entity) { assertTrue(TenantAccessSupport.isDarpanAdmin(ec)) }, "isDarpanAdmin")
-        assertEquals(DARPAN_ADMIN_RESOLUTION, count(entity) {
+        assertEquals(USER_BUILD, count(entity) { assertFalse(TenantAccessSupport.isSuperAdmin(ec)) }, "isSuperAdmin (builds the user's access)")
+        assertEquals(NONE, count(entity) { assertTrue(TenantAccessSupport.isDarpanAdmin(ec)) }, "isDarpanAdmin")
+        assertEquals(NONE, count(entity) {
             assertEquals("KREWE", TenantAccessSupport.currentActiveTenantUserGroupId(ec))
-        }, "currentActiveTenantUserGroupId")
-        assertEquals(DARPAN_ADMIN_RESOLUTION, count(entity) {
+        }, "currentActiveTenantUserGroupId (a Darpan admin's rights come from the flags)")
+        assertEquals(NONE, count(entity) {
             assertTrue(TenantAccessSupport.canAccessTenantRecord(ec, [companyUserGroupId: "KREWE"]))
         }, "canAccessTenantRecord")
-        // A Darpan admin's role comes from the flags, so no permission read; the flags are read again instead.
-        assertEquals(plus(DARPAN_ADMIN_RESOLUTION, reads(adminFlag: 5)), count(entity) {
-            assertTrue(TenantAccessSupport.canEditActiveTenantData(ec))
-        }, "canEditActiveTenantData")
+        assertEquals(NONE, count(entity) { assertTrue(TenantAccessSupport.canEditActiveTenantData(ec)) }, "canEditActiveTenantData")
+        assertEquals(reads(adminFlag: 1, disabledTenantsCached: 1), count(entity) {
+            assertTrue(TenantAccessSupport.requireActiveTenantWriteAccess(ec))
+        }, "requireActiveTenantWriteAccess")
     }
 
     // ---- per request ----
 
     @Test
-    void theBeforeRequestHookBuildsTheWholeScopeAndNoGateReadsItBack() {
+    void theBeforeRequestHookBuildsTheWholeScopeAndEveryGateReadsItBack() {
         FakeEntityFacade entity = new FakeEntityFacade()
         def ec = tenantEditor(entity)
 
-        // MoquiConf.xml <before-request>: syncUserContext. It publishes the scope on ec.user.context ...
-        assertEquals(plus(TENANT_USER_RESOLUTION, reads(adminFlag: 5, permission: 1)),
-                count(entity) { TenantAccessSupport.syncUserContext(ec) }, "syncUserContext")
+        // MoquiConf.xml <before-request>: syncUserContext. It builds the scope and publishes it on ec.user.context ...
+        assertEquals(plus(USER_BUILD, TENANT_USER_SCOPE), count(entity) { TenantAccessSupport.syncUserContext(ec) }, "syncUserContext")
         assertEquals("KREWE", ec.user.context.activeTenantUserGroupId)
         assertTrue(ec.user.context.canEditActiveTenantData as boolean)
 
-        // ... and the first gate after it re-derives every bit of it anyway.
-        assertEquals(TENANT_USER_RESOLUTION, count(entity) {
+        // ... and the first gate after it reads it back.
+        assertEquals(NONE, count(entity) {
             assertTrue(TenantAccessSupport.canAccessTenantRecord(ec, [companyUserGroupId: "KREWE"]))
         }, "canAccessTenantRecord right after the hook")
     }
@@ -127,25 +129,23 @@ class TenantAccessReadCountTests {
     // ---- per row: list#SavedRuns, the one list gated row by row ----
 
     @Test
-    void savedRunsCostSevenResolutionsAndALabelReadPerRowForATenantUser() {
+    void savedRunsReadNothingPerRowForATenantUser() {
         Map<String, Map<String, Integer>> cost = savedRunsCost({ FakeEntityFacade e -> tenantEditor(e) })
 
-        // Per row: collectRuleSetRows' canAccessTenantRecord; resolveRuleSetRun's findTenantScoped, canAccessTenantRecord
-        // and findTenantScopedChildren (scope); collectRuleRows' findTenantScopedChildren; two exclude-filter
-        // findTenantScoped reads; and the row's companyLabel.
-        assertEquals(plus(times(TENANT_USER_RESOLUTION, 7), reads(tenantLabel: 1)), cost.perRow, "per row")
-        // Fixed: the mapping and rule-set findTenantScoped reads.
-        assertEquals(times(TENANT_USER_RESOLUTION, 2), cost.fixed, "per list")
-        assertEquals(29, cost.perRow.dbReads)
+        // Per row, step 1 counted 7 tenant resolutions and a label read (29 reads); all of it is now the scope's.
+        assertEquals(NONE, cost.perRow, "per row")
+        // Fixed: the list's first gate builds the scope (no hook ran on this ec).
+        assertEquals(plus(USER_BUILD, TENANT_USER_SCOPE), cost.fixed, "per list")
+        assertEquals(3, cost.fixed.dbReads)
     }
 
     @Test
-    void savedRunsCostSevenResolutionsAndALabelReadPerRowForADarpanAdmin() {
+    void savedRunsReadNothingPerRowForADarpanAdmin() {
         Map<String, Map<String, Integer>> cost = savedRunsCost({ FakeEntityFacade e -> darpanAdmin(e) })
 
-        assertEquals(plus(times(DARPAN_ADMIN_RESOLUTION, 7), reads(tenantLabel: 1)), cost.perRow, "per row")
-        assertEquals(times(DARPAN_ADMIN_RESOLUTION, 2), cost.fixed, "per list")
-        assertEquals(50, cost.perRow.dbReads)
+        assertEquals(NONE, cost.perRow, "per row")
+        assertEquals(USER_BUILD, cost.fixed, "per list")
+        assertEquals(2, cost.fixed.dbReads)
     }
 
     /**
@@ -227,10 +227,6 @@ class TenantAccessReadCountTests {
 
     private static Map<String, Integer> plus(Map<String, Integer> a, Map<String, Integer> b) {
         return reads(KINDS.collectEntries { String k -> [(k): a.get(k) + b.get(k)] })
-    }
-
-    private static Map<String, Integer> times(Map<String, Integer> a, int n) {
-        return reads(KINDS.collectEntries { String k -> [(k): a.get(k) * n] })
     }
 
     /** The access reads {@code work} issued, by kind. A finder of a kind this test does not know fails the count. */

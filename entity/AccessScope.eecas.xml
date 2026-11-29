@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  DAR-BE-417: a write that can change what a caller may reach drops this user context's access scope
+  (darpan.facade.common.AccessScope), so the next gate in the same request reads again. That covers every writer at
+  once (admin services, migrations, data loads, tests) with nothing to remember at each call site. Runs after the write;
+  if the write then rolls back, the next gate simply reads the database again. A write in ANOTHER request reaches this
+  caller's reads at their next request; writes always re-check live (D41). run-on-error: Moqui skips an EECA while
+  ec.message holds an error (EntityEcaRule), and forgetting is always safe. Bulk updateAll/deleteAll run no EECA: no
+  Darpan code bulk-writes these entities (AccessScopeSmokeTests holds the wiring).
+-->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/entity-eca-3.xsd">
+    <eeca id="AccessScopeForget_UserGroupMember" entity="moqui.security.UserGroupMember" on-create="true" on-update="true" on-delete="true" run-on-error="true">
+        <actions><script>darpan.facade.common.TenantAccessSupport.forgetAccessScope(ec)</script></actions>
+    </eeca>
+    <eeca id="AccessScopeForget_UserGroup" entity="moqui.security.UserGroup" on-create="true" on-update="true" on-delete="true" run-on-error="true">
+        <actions><script>darpan.facade.common.TenantAccessSupport.forgetAccessScope(ec)</script></actions>
+    </eeca>
+    <eeca id="AccessScopeForget_TenantUserPermissionGroupMember" entity="darpan.auth.TenantUserPermissionGroupMember"
+            on-create="true" on-update="true" on-delete="true" run-on-error="true">
+        <actions><script>darpan.facade.common.TenantAccessSupport.forgetAccessScope(ec)</script></actions>
+    </eeca>
+    <!-- deactivate#Tenant / reactivate#Tenant (F5) write TenantSetting.disabled. -->
+    <eeca id="AccessScopeForget_TenantSetting" entity="darpan.auth.TenantSetting" on-create="true" on-update="true" on-delete="true" run-on-error="true">
+        <actions><script>darpan.facade.common.TenantAccessSupport.forgetAccessScope(ec)</script></actions>
+    </eeca>
+    <!-- The active-tenant preference is not in the scope key: saveActiveTenant forgets it itself; this covers any other
+         writer (ec.user.setPreference). -->
+    <eeca id="AccessScopeForget_ActiveTenantPreference" entity="moqui.security.UserPreference" on-create="true" on-update="true"
+            on-delete="true" run-on-error="true">
+        <condition><expression>preferenceKey == 'darpan.auth.activeTenantUserGroupId'</expression></condition>
+        <actions><script>darpan.facade.common.TenantAccessSupport.forgetAccessScope(ec)</script></actions>
+    </eeca>
+</eecas>

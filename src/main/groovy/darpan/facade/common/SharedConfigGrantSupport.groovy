@@ -214,7 +214,7 @@ class SharedConfigGrantSupport {
         // produce — non-disclosing either way.
         List<String> anchorTenantUserGroupIds = (([ownerTenantUserGroupId] + members)
                 .findAll { it } as List<String>).unique()
-        if (!anchorTenantUserGroupIds.any { String t -> TenantAccessSupport.isTenantAdmin(ec, t) }) {
+        if (!anchorTenantUserGroupIds.any { String t -> TenantAccessSupport.isTenantAdminLive(ec, t) }) {
             ec.message.addError("You must be a tenant admin of a tenant that already uses " +
                     "${type.label} '${normalizedConfigId}' to ${verbPhrase} it.")
             return null

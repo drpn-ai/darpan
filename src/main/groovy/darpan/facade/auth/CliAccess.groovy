@@ -48,11 +48,11 @@ class CliAccess {
 
     // ---------------------------------------------------------------- the rules
 
+    /** DAR-BE-417: the one admin-flag source, read now (this gates each CLI call, so it never answers from a scope). It dates
+     *  memberships at ec.user.nowTimestamp, as every other admin check does, where this one used the wall clock (inForce):
+     *  the two differ only under ec.user.setEffectiveTime, which only the user-less sync pulse sets (review S3). */
     static boolean isDarpanAdmin(def ec, String userId) {
-        if (!userId) return false
-        return TenantScopedFinder.findGlobalUnscopedPerRequest(ec, "moqui.security.UserGroupMember", WHY)
-                .condition("userId", userId).useCache(false).list()
-                .any { it.userGroupId in TenantAccessSupport.DARPAN_ADMIN_GROUP_IDS && inForce(it) }
+        return TenantAccessSupport.adminFlagsFor(ec, userId).darpanAdmin == true
     }
 
     /** The user's permission groups in the tenant, in force now. */

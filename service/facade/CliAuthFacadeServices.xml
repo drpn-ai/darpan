@@ -217,7 +217,7 @@
             <if condition="deviceRow == null || deviceRow.statusId != 'PENDING' || !deviceRow.expiresDate?.after(ec.user.nowTimestamp)">
                 <return error="true" message="This sign-in request has expired or was already answered. Run darpan login again."/></if>
             <!-- DAR-BE-295: a darpan-admin sign-in is approved by a super admin only; refused before any code is spent. -->
-            <if condition="deviceRow.scopeId == 'ADMIN' &amp;&amp; !darpan.facade.common.TenantAccessSupport.isSuperAdmin(ec)">
+            <if condition="deviceRow.scopeId == 'ADMIN' &amp;&amp; !darpan.facade.common.TenantAccessSupport.isSuperAdminLive(ec)">
                 <return error="true" message="Only a super admin can approve a darpan-admin sign-in."/></if>
             <!-- DAR-BE-264: a fresh code (DAR-BE-270: or passkey assertion) from an approver with two-factor on, checked in its
                  own transaction, and last, so a request that is no longer waiting spends no code. -->

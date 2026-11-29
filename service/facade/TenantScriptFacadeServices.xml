@@ -195,7 +195,7 @@
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <if condition="!tenantId"><message error="true">Choose a tenant first.</message></if>
-            <if condition="tenantId &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdmin(ec, tenantId)">
+            <if condition="tenantId &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdminLive(ec, tenantId)">
                 <message error="true">Scheduling a query sends the tenant's data out, so it needs tenant-admin access.</message></if>
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 schedule = darpan.query.TenantQuerySupport.saveSchedule(ec, tenantId, [scheduleId: scheduleId, tenantQueryId: tenantQueryId,
@@ -221,7 +221,7 @@
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <if condition="!tenantId"><message error="true">Choose a tenant first.</message></if>
-            <if condition="tenantId &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdmin(ec, tenantId)">
+            <if condition="tenantId &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdminLive(ec, tenantId)">
                 <message error="true">Scheduling a query sends the tenant's data out, so it needs tenant-admin access.</message></if>
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 darpan.query.TenantQuerySupport.deleteSchedule(ec, tenantId, scheduleId)
@@ -247,7 +247,7 @@
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <if condition="!tenantId"><message error="true">Choose a tenant first.</message></if>
-            <if condition="tenantId &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdmin(ec, tenantId)">
+            <if condition="tenantId &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdminLive(ec, tenantId)">
                 <message error="true">Scheduling a query sends the tenant's data out, so it needs tenant-admin access.</message></if>
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 outcome = darpan.query.TenantQuerySupport.runSchedule(ec, tenantId, scheduleId, send as boolean)

@@ -183,6 +183,12 @@ class ReconciliationMappingSupportTests {
             return this
         }
 
+        /** The admin-flag read's userGroupId IN (...) (DAR-BE-417); recorded like the 2-arg form, which list() ignores too. */
+        FinderStub condition(String fieldName, String operator, Object value) {
+            conditions[fieldName] = value
+            return this
+        }
+
         // DAR-OPS-029 S31: schema reads go through TenantScopedFinder, which disables authz on its own explicit tenant condition.
         FinderStub disableAuthz() {
             return this

@@ -136,7 +136,7 @@ class AuditChangePlanner {
                     blockedIds: provenance.blockedIds, backtest: null]
         }
         Map planned = current == null ? invalid(ec, row) :
-                (TenantAccessSupport.hasActiveTenantWriteAccess(ec) ? planRow(ec, row, current) : draftForEditor(ec, row, current))
+                (TenantAccessSupport.hasActiveTenantWriteAccessLive(ec) ? planRow(ec, row, current) : draftForEditor(ec, row, current))
         return [proposalId: row.proposalId, status: row.status, statusMessage: row.statusMessage, provenanceStatus: row.provenanceStatus,
                 blockedIds: provenance.blockedIds, backtest: planned.backtest]
     }

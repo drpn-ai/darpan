@@ -265,7 +265,8 @@ class AuthFacadeSupportTests {
                 (TenantAccessSupport.ACTIVE_TENANT_PREFERENCE_KEY): "KREWE",
         ])
         EntityFacadeStub entity = new EntityFacadeStub(finders: [
-                "moqui.security.UserGroupMember": new FinderStub(oneResult: [userGroupId: "ADMIN", userId: "EX_ADMIN"]),
+                "moqui.security.UserGroupMember": new FinderStub(oneResult: [userGroupId: "ADMIN", userId: "EX_ADMIN"],
+                        listResult: [[userGroupId: "ADMIN", userId: "EX_ADMIN"]]),
                 "moqui.security.UserGroup"      : new FinderStub(listResult: [
                         [userGroupId: "GORJANA", description: "Gorjana", groupTypeEnumId: "UgtDarpanCompany"],
                         [userGroupId: "KREWE", description: "Krewe", groupTypeEnumId: "UgtDarpanCompany"],
@@ -1476,6 +1477,19 @@ class AuthFacadeSupportTests {
             return this
         }
 
+        /** Only "in" is used here (the one admin-flag read, DAR-BE-417); the row's value must be one of the given. */
+        FinderStub condition(String field, String operator, Object value) {
+            if (operator != "in") throw new UnsupportedOperationException("FinderStub supports only 'in', not ${operator}")
+            conditions[field] = new InValues(values: (value as Collection).collect { it } as Set)
+            return this
+        }
+
+        static class InValues { Set values }
+
+        private boolean matches(Map row) {
+            return conditions.every { String field, Object value -> value instanceof InValues ? row[field] in value.values : row[field] == value }
+        }
+
         FinderStub condition(ConditionStub condition) {
             appliedCondition = condition
             return this
@@ -1511,7 +1525,7 @@ class AuthFacadeSupportTests {
                 Object actual = oneResult[appliedCondition.field]
                 return actual?.toString()?.equalsIgnoreCase(appliedCondition.value?.toString()) ? oneResult : null
             }
-            if (oneResult instanceof Map && !conditions.every { String field, Object value -> oneResult[field] == value }) {
+            if (oneResult instanceof Map && !matches(oneResult as Map)) {
                 return null
             }
             return oneResult
@@ -1520,7 +1534,7 @@ class AuthFacadeSupportTests {
         List list() {
             return listResult.findAll { Object row ->
                 if (!(row instanceof Map)) return true
-                conditions.every { String field, Object value -> row[field] == value }
+                matches(row as Map)
             }
         }
 

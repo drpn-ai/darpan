@@ -398,7 +398,7 @@ class TenantAccessSupportTests {
         ])
         def ec = executionContext(
                 user: user,
-                entity: new FakeEntityFacade(tables: ["moqui.security.UserGroupAndMember": companyRows])
+                entity: new FakeEntityFacade(tables: ["moqui.security.UserGroupAndMember": companyRows, "moqui.security.UserGroupMember": companyRows])
         )
         Map<String, Object> newValue = [:]
 
@@ -489,6 +489,7 @@ class TenantAccessSupportTests {
                 ]),
                 entity: new FakeEntityFacade(tables: [
                         "moqui.security.UserGroupAndMember"                     : companyRows,
+                        "moqui.security.UserGroupMember"                        : companyRows,
                         (TenantAccessSupport.TENANT_USER_PERMISSION_GROUP_MEMBER_ENTITY_NAME): permissionRows,
                 ]),
                 message: message
@@ -616,6 +617,7 @@ class TenantAccessSupportTests {
                 ]),
                 entity: new FakeEntityFacade(tables: [
                         "moqui.security.UserGroupAndMember"                     : companyRows,
+                        "moqui.security.UserGroupMember"                        : companyRows,
                         (TenantAccessSupport.TENANT_USER_PERMISSION_GROUP_MEMBER_ENTITY_NAME): permissionRows,
                 ]),
                 service: service
@@ -649,6 +651,7 @@ class TenantAccessSupportTests {
                 ]),
                 entity: new FakeEntityFacade(tables: [
                         "moqui.security.UserGroupAndMember"                     : companyRows,
+                        "moqui.security.UserGroupMember"                        : companyRows,
                         (TenantAccessSupport.TENANT_USER_PERMISSION_GROUP_MEMBER_ENTITY_NAME): permissionRows,
                 ]),
                 message: message,
@@ -796,6 +799,7 @@ class TenantAccessSupportTests {
                 ]),
                 entity: new FakeEntityFacade(tables: [
                         "moqui.security.UserGroupAndMember"                     : companyRows,
+                        "moqui.security.UserGroupMember"                        : companyRows,
                         (TenantAccessSupport.TENANT_USER_PERMISSION_GROUP_MEMBER_ENTITY_NAME): permissionRows,
                 ]),
                 message: message
@@ -822,6 +826,7 @@ class TenantAccessSupportTests {
                 ]),
                 entity: new FakeEntityFacade(tables: [
                         "moqui.security.UserGroupAndMember"                     : companyRows,
+                        "moqui.security.UserGroupMember"                        : companyRows,
                         (TenantAccessSupport.TENANT_USER_PERMISSION_GROUP_MEMBER_ENTITY_NAME): permissionRows,
                 ]),
                 message: message

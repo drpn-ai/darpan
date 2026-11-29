@@ -279,11 +279,8 @@ class AgentAccess {
 
     /** The user is in a Darpan admin group (ADMIN, DARPAN_SUPER_ADMIN, DARPAN_ADMIN) now; named by userId, never read from the signed-in user. */
     static boolean isDarpanAdminUser(def ec, String userId) {
-        if (!userId) return false
-        return darpan.facade.common.TenantScopedFinder.findGlobalUnscopedPerRequest(ec, "moqui.security.UserGroupMember",
-                        "self-scoped auth: is this named user a Darpan admin (a global group, no tenant)").condition("userId", userId)
-                .condition("userGroupId", EntityCondition.IN, darpan.facade.common.TenantAccessSupport.DARPAN_ADMIN_GROUP_IDS)
-                .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).useCache(false).count() > 0
+        // DAR-BE-417: the one admin-flag source, read now.
+        return darpan.facade.common.TenantAccessSupport.adminFlagsFor(ec, userId).darpanAdmin == true
     }
 
     /** The grant, unless missing or revoked (both an error). */

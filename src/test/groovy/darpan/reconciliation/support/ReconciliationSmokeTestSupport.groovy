@@ -1110,5 +1110,8 @@ class ReconciliationSmokeTestSupport {
             statement?.close()
             connection?.close()
         }
+        // A raw write runs no EECA, so it stands in for another request's write; this class's ec is one long request, so
+        // the next statement starts a new one and reads access again (DAR-BE-417).
+        TenantAccessSupport.forgetAccessScope(ec)
     }
 }

@@ -110,10 +110,16 @@ class TenantAccessSupport {
         DarpanMdcSupport.stamp(ec, normalize(scope?.activeTenantUserGroupId))
     }
 
+    /**
+     * The scope as the user context and session info have always published it: the USER's tenant (requested, else
+     * preference-then-first) and their rights there, never the system tenant. Fresh maps each call (a caller's own copy).
+     */
     protected static Map<String, Object> resolveAccessScope(def ec) {
-        String userId = currentUserId(ec)
-        boolean superAdmin = isSuperAdmin(ec)
-        boolean darpanAdmin = isDarpanAdmin(ec)
+        AccessScope.TenantScope scope = tenantScope(ec)
+        AccessScope.UserAccess user = scope.user
+        String userId = user.userId
+        boolean superAdmin = user.superAdmin
+        boolean darpanAdmin = user.darpanAdmin
         if (!userId) {
             return [
                 isSuperAdmin                : false,
@@ -130,46 +136,156 @@ class TenantAccessSupport {
             ]
         }
 
-        List<Map<String, Object>> availableTenants = listAvailableTenants(ec)
-        Map<String, Object> activeTenant = resolveEffectiveActiveTenant(ec, availableTenants)
-        Map<String, Object> activeTenantPermissionScope = resolveActiveTenantPermissionScope(ec, activeTenant?.userGroupId, superAdmin, darpanAdmin)
+        // The user's own tenant; under a system tenant with no user tenant, nothing (as published before DAR-BE-417).
+        boolean ownTenant = scope.userTenantId != null && scope.userTenantId == scope.activeTenantId
+        Map<String, Object> activeTenant = ownTenant ? user.tenant(scope.userTenantId) : null
         return [
             isSuperAdmin                : superAdmin,
             scopeType                   : SCOPE_TYPE_TENANT,
             customerScopeId             : activeTenant?.userGroupId,
             activeTenantUserGroupId    : activeTenant?.userGroupId,
             activeTenantLabel          : activeTenant?.label,
-            availableTenants          : availableTenants,
-            activeTenantPermissionGroupIds: activeTenantPermissionScope.permissionGroupIds,
-            canViewActiveTenantData    : activeTenantPermissionScope.canView,
-            canRunActiveTenantReconciliation: activeTenantPermissionScope.canRun,
-            canEditActiveTenantData    : activeTenantPermissionScope.canEdit,
+            availableTenants          : user.availableTenants.collect { new LinkedHashMap<String, Object>(it) },
+            activeTenantPermissionGroupIds: ownTenant ? new ArrayList<String>(scope.permissionGroupIds) : [],
+            canViewActiveTenantData    : ownTenant && scope.canView,
+            canRunActiveTenantReconciliation: ownTenant && scope.canRun,
+            canEditActiveTenantData    : ownTenant && scope.canEdit,
             canManageDarpanCore        : darpanAdmin,
         ]
     }
 
-    static boolean isSuperAdmin(def ec) {
-        String userId = currentUserId(ec)
-        if (!userId) return false
+    // ---- DAR-BE-417: one access scope per request ------------------------------------------------------------------
+    //
+    // Read gates (is*, has*, can*, current*, list*, canAccessTenantRecord) answer from AccessScope, built once per
+    // request and key. Write gates (every require* gate, and the *Live predicates a write path branches on) re-read the
+    // database and may only narrow the scope's answer (Aditi, 2026-11-29 17:21, D41). A write path never decides on a
+    // read gate (AccessScopeTests.writePathsDecideOnLiveAnswers, which scans every component). canAccessTenantRecord is a
+    // row gate on the scope's tenant: a write service opens with a require* gate, which re-checks that same tenant.
 
-        return SUPER_ADMIN_GROUP_IDS.any { String userGroupId -> hasActiveUserGroupMembership(ec, userGroupId) }
+    /** Drops this user context's scope; the next gate reads again. AccessScope.eecas.xml calls it on every write that can
+     *  change an answer (memberships, roles, tenant disable, the active-tenant preference); saveActiveTenant too. */
+    static void forgetAccessScope(def ec) {
+        userContext(ec)?.remove(AccessScope.MEMO_KEY)
+    }
+
+    /** ec.user.context, or null when the ec has none (stub ecs): then nothing is kept and every gate reads, as before. */
+    private static Map<String, Object> userContext(def ec) {
+        try {
+            def context = ec?.user?.context
+            return context instanceof Map ? (Map<String, Object>) context : null
+        } catch (MissingPropertyException ignored) {
+            return null
+        }
+    }
+
+    private static AccessScope.Memo memo(def ec, boolean create) {
+        Map<String, Object> context = userContext(ec)
+        if (context == null) return null
+        synchronized (context) {
+            def held = context.get(AccessScope.MEMO_KEY)
+            if (held instanceof AccessScope.Memo) return (AccessScope.Memo) held
+            if (!create) return null
+            AccessScope.Memo fresh = new AccessScope.Memo()
+            context.put(AccessScope.MEMO_KEY, fresh)
+            return fresh
+        }
+    }
+
+    /** The caller's own access (admin flags, tenants), built once per user context and user. A build that throws stores
+     *  nothing (S2), so the next gate reads, and throws, again. */
+    private static AccessScope.UserAccess userAccess(def ec) {
+        String userId = currentUserId(ec)
+        AccessScope.Memo memo = memo(ec, true)
+        AccessScope.UserAccess held = memo?.user(userId)
+        if (held != null) return held
+        AccessScope.UserAccess built = buildUserAccess(ec, userId)
+        memo?.putUser(userId, built)
+        return built
+    }
+
+    /** Read from the database every time: the build behind userAccess, and the live list withCallerTenant and
+     *  saveActiveTenant check against. Every field that widens access comes from rows read (S3). */
+    private static AccessScope.UserAccess buildUserAccess(def ec, String userId) {
+        if (!userId) return AccessScope.UserAccess.anonymous()
+        Map<String, Object> flags = adminFlagsFor(ec, userId)
+        boolean darpanAdmin = flags.darpanAdmin == true
+        List companyRecords = darpanAdmin ? readAllTenantRecords(ec) : listTenantMembershipRecords(ec)
+        return new AccessScope.UserAccess(userId, flags.superAdmin == true, darpanAdmin, availableTenantsOf(ec, companyRecords))
+    }
+
+    /** The tenant scope for this moment's key: the user, the requested tenant (ThreadLocal), the X-Darpan-Tenant header
+     *  and the system tenant. withRequestedTenant/withSystemTenant change the key, so nesting needs nothing from them. */
+    private static AccessScope.TenantScope tenantScope(def ec) {
+        AccessScope.UserAccess user = userAccess(ec)
+        String requested = REQUESTED_TENANT_USER_GROUP_ID.get()
+        String header = requestedTenantHeader(ec)
+        String system = SYSTEM_TENANT_USER_GROUP_ID.get()
+        List<String> key = AccessScope.key(user.userId, requested, header, system)
+        AccessScope.Memo memo = memo(ec, true)
+        AccessScope.TenantScope held = memo?.scope(key)
+        if (held != null) return held
+
+        // F3 throws here for a requested tenant that is not the user's, and nothing is stored (S2).
+        String userTenant = user.userId ? resolveEffectiveActiveTenant(ec, user.availableTenants, requested ?: header)?.userGroupId : null
+        String active = userTenant ?: system
+        AccessScope.TenantScope built = new AccessScope.TenantScope(user, userTenant, active,
+                resolveActiveTenantPermissionScope(ec, active, user.superAdmin, user.darpanAdmin))
+        memo?.putScope(key, built)
+        return built
+    }
+
+    /**
+     * The one admin-flag source (the request scope, the write re-checks, CliAccess, AgentAccess and TenantQuerySupport):
+     * which Darpan admin groups this user holds now. One UserGroupMember read, never cached; superAdmin covers ADMIN and
+     * DARPAN_SUPER_ADMIN, darpanAdmin adds DARPAN_ADMIN (SUPER_ADMIN_GROUP_IDS, DARPAN_ADMIN_GROUP_IDS); adminGroupIds
+     * names the ones held.
+     */
+    static Map<String, Object> adminFlagsFor(def ec, String userId) {
+        Set<String> held = heldGroupIds(ec, userId, [])
+        return [superAdmin   : held.any { it in SUPER_ADMIN_GROUP_IDS },
+                darpanAdmin  : held.any { it in DARPAN_ADMIN_GROUP_IDS },
+                adminGroupIds: Collections.unmodifiableSet(held)]
+    }
+
+    /** The admin groups, and any of {@code alsoGroupIds} (a tenant's company group), this user holds now: one read. */
+    private static Set<String> heldGroupIds(def ec, String userId, List<String> alsoGroupIds) {
+        String normalizedUserId = normalize(userId)
+        if (!normalizedUserId) return [] as Set<String>
+        def finder = ec?.entity?.find("moqui.security.UserGroupMember")
+        if (finder == null) return [] as Set<String>
+        List<String> groupIds = (DARPAN_ADMIN_GROUP_IDS + alsoGroupIds.findAll { it }).unique() as List<String>
+        finder.condition("userId", normalizedUserId).condition("userGroupId", "in", groupIds)
+        applyFinderDefaults(finder, ec)
+        def rows = finder.list()
+        return ((rows instanceof Collection ? rows : []) as Collection).collect { extractString(it, "userGroupId") }.findAll { it } as Set<String>
+    }
+
+    static boolean isSuperAdmin(def ec) {
+        return userAccess(ec).superAdmin
     }
 
     static boolean isDarpanAdmin(def ec) {
-        String userId = currentUserId(ec)
-        if (!userId) return false
+        return userAccess(ec).darpanAdmin
+    }
 
-        return DARPAN_ADMIN_GROUP_IDS.any { String userGroupId -> hasActiveUserGroupMembership(ec, userGroupId) }
+    /** isSuperAdmin AND the database now (design 3.4): a removal takes effect at once, a promotion at the next request. */
+    static boolean isSuperAdminLive(def ec) {
+        return userAccess(ec).superAdmin && adminFlagsFor(ec, currentUserId(ec)).superAdmin == true
+    }
+
+    /** isDarpanAdmin AND the database now: never wider than the scope, like every write gate. */
+    static boolean isDarpanAdminLive(def ec) {
+        return userAccess(ec).darpanAdmin && adminFlagsFor(ec, currentUserId(ec)).darpanAdmin == true
     }
 
     static boolean requireSuperAdmin(def ec, String message = "This operation requires super-admin access.") {
-        if (isSuperAdmin(ec)) return true
+        if (isSuperAdminLive(ec)) return true
         ec?.message?.addError(message)
         return false
     }
 
     static boolean requireDarpanAdmin(def ec, String message = "This operation requires Darpan admin access.") {
-        if (isDarpanAdmin(ec)) return true
+        if (isDarpanAdminLive(ec)) return true
         ec?.message?.addError(message)
         return false
     }
@@ -197,22 +313,51 @@ class TenantAccessSupport {
         String normalizedTenantUserGroupId = normalize(tenantUserGroupId)
         if (!normalizedTenantUserGroupId) return false
         if (!currentUserId(ec)) return false
-        if (isDarpanAdmin(ec)) return true
+        AccessScope.UserAccess user = userAccess(ec)
+        if (user.darpanAdmin) return true
+
+        // A read gate (a display flag): the answer for a named tenant is kept for the request. Writers use isTenantAdminLive.
+        return user.tenantAdmin(normalizedTenantUserGroupId) {
+            DARPAN_TENANT_ADMIN_GROUP_ID in listTenantPermissionGroupIds(ec, normalizedTenantUserGroupId)
+        }
+    }
+
+    /** {@link #isTenantAdmin} AND the database now: for a write path (grants, memberships, schedules, API keys). Never
+     *  wider than the scope: a demotion takes effect at once, a promotion once the scope has it (the next request, or the
+     *  first time this request asks about that tenant). Same caller obligation on tenant existence. */
+    static boolean isTenantAdminLive(def ec, String tenantUserGroupId) {
+        String normalizedTenantUserGroupId = normalize(tenantUserGroupId)
+        if (!normalizedTenantUserGroupId) return false
+        String userId = currentUserId(ec)
+        if (!userId) return false
+        if (!isTenantAdmin(ec, normalizedTenantUserGroupId)) return false
+        if (adminFlagsFor(ec, userId).darpanAdmin == true) return true
 
         return DARPAN_TENANT_ADMIN_GROUP_ID in listTenantPermissionGroupIds(ec, normalizedTenantUserGroupId)
     }
 
-    /** Gate form of {@link #isTenantAdmin}: adds an error and returns false when denied.
+    /** Gate form of {@link #isTenantAdminLive}: adds an error and returns false when denied.
      * Callers taking unvalidated input must validate tenant existence independently (see {@link #isTenantAdmin}). */
     static boolean requireTenantAdmin(def ec, String tenantUserGroupId,
             String message = TENANT_ADMIN_REQUIRED_MESSAGE) {
-        if (isTenantAdmin(ec, tenantUserGroupId)) return true
+        if (isTenantAdminLive(ec, tenantUserGroupId)) return true
         ec?.message?.addError(message)
         return false
     }
 
+    /** The caller's tenants (disabled ones removed), from the request scope: unmodifiable, maps included (R3). */
     static List<Map<String, Object>> listAvailableTenants(def ec) {
-        List companyRecords = isDarpanAdmin(ec) ? listAllTenantRecords(ec) : listTenantMembershipRecords(ec)
+        return userAccess(ec).availableTenants
+    }
+
+    /** The caller's tenants read from the database now, for the checks that must not trust the scope. */
+    private static List<Map<String, Object>> liveAvailableTenants(def ec) {
+        return buildUserAccess(ec, currentUserId(ec)).availableTenants
+    }
+
+    /** Tenant records to [userGroupId, label] maps: ADMIN/ALL_USERS and disabled tenants dropped, sorted by label then id. */
+    private static List<Map<String, Object>> availableTenantsOf(def ec, List companyRecords) {
+        if (!companyRecords) return []
         Set<String> disabledTenantIds = listDisabledTenantIds(ec)
         return companyRecords
                 .collect { record ->
@@ -247,7 +392,8 @@ class TenantAccessSupport {
             return false
         }
 
-        List<Map<String, Object>> availableTenants = listAvailableTenants(ec)
+        // A write: checked against the tenants read now, not the request's scope.
+        List<Map<String, Object>> availableTenants = liveAvailableTenants(ec)
         if (!availableTenants) {
             ec?.message?.addError("No tenant is available for the current user.")
             return false
@@ -262,6 +408,7 @@ class TenantAccessSupport {
         }
 
         ec?.user?.setPreference(ACTIVE_TENANT_PREFERENCE_KEY, normalizedTenantUserGroupId)
+        forgetAccessScope(ec)
         applyAccessScopeToUserContext(ec, resolveAccessScope(ec))
         return true
     }
@@ -279,15 +426,7 @@ class TenantAccessSupport {
      * is no service parameter that can set one — {@link #withSystemTenant} is server-side only.</p>
      */
     static String currentActiveTenantUserGroupId(def ec) {
-        String userTenantUserGroupId = userDerivedActiveTenantUserGroupId(ec)
-        if (userTenantUserGroupId) return userTenantUserGroupId
-        return activeSystemTenantUserGroupId()
-    }
-
-    private static String userDerivedActiveTenantUserGroupId(def ec) {
-        if (!currentUserId(ec)) return null
-        List<Map<String, Object>> availableTenants = listAvailableTenants(ec)
-        return resolveEffectiveActiveTenant(ec, availableTenants)?.userGroupId
+        return tenantScope(ec).activeTenantId
     }
 
     /**
@@ -296,7 +435,10 @@ class TenantAccessSupport {
      * or reads/writes the saved preference; with none requested, today's preference-then-first.
      */
     private static Map<String, Object> resolveEffectiveActiveTenant(def ec, List<Map<String, Object>> availableTenants) {
-        String requested = REQUESTED_TENANT_USER_GROUP_ID.get() ?: requestedTenantHeader(ec)
+        return resolveEffectiveActiveTenant(ec, availableTenants, REQUESTED_TENANT_USER_GROUP_ID.get() ?: requestedTenantHeader(ec))
+    }
+
+    private static Map<String, Object> resolveEffectiveActiveTenant(def ec, List<Map<String, Object>> availableTenants, String requested) {
         if (requested) {
             String decided = decideRequestedTenant(requested, availableTenants)
             return availableTenants.find { it.userGroupId == decided }
@@ -339,11 +481,14 @@ class TenantAccessSupport {
      * request and no requested-tenant ThreadLocal (Moqui's async worker re-logs the caller and nothing else).
      * The tenant is checked again here: it must still be one of the caller's tenants. Blank runs
      * {@code body} as it is (today's preference-then-first resolution).
+     *
+     * <p>DAR-BE-417 R6: the check reads the database itself, never the request scope. It runs on a worker's fresh ec
+     * today (an empty memo), but a call on a request's ec must not be answered by what that request read earlier.</p>
      */
     static <T> T withCallerTenant(def ec, String tenantUserGroupId, Closure<T> body) {
         String tenant = normalize(tenantUserGroupId)
         if (!tenant) return body.call()
-        if (!listAvailableTenants(ec).any { it.userGroupId == tenant }) {
+        if (!liveAvailableTenants(ec).any { it.userGroupId == tenant }) {
             throw new org.moqui.context.ArtifactAuthorizationException("Tenant ${tenant} is not one of your tenants")
         }
         return withRequestedTenant(tenant, body)
@@ -384,16 +529,14 @@ class TenantAccessSupport {
         return SYSTEM_TENANT_USER_GROUP_ID.get()
     }
 
-    private static Map<String, Object> activeTenantPermissionScope(def ec) {
-        return resolveActiveTenantPermissionScope(ec, currentActiveTenantUserGroupId(ec), isSuperAdmin(ec), isDarpanAdmin(ec))
-    }
-
+    /** Read gate: the scope's answer (a display flag, a list). A write path uses hasActiveTenantWriteAccessLive. */
     static boolean canEditActiveTenantData(def ec) {
-        return activeTenantPermissionScope(ec).canEdit == true
+        return tenantScope(ec).canEdit
     }
 
+    /** Read gate: the scope's answer. A write path uses hasActiveTenantRunAccessLive. */
     static boolean canRunActiveTenantReconciliation(def ec) {
-        return activeTenantPermissionScope(ec).canRun == true
+        return tenantScope(ec).canRun
     }
 
     static boolean hasActiveTenantWriteAccess(def ec) {
@@ -404,28 +547,87 @@ class TenantAccessSupport {
         return canRunActiveTenantReconciliation(ec)
     }
 
+    /** Edit access in the active tenant, re-read from the database now and never wider than the scope's: for a write
+     *  path that branches on it instead of refusing (AuditChangePlanner). */
+    static boolean hasActiveTenantWriteAccessLive(def ec) {
+        AccessScope.TenantScope scope = tenantScope(ec)
+        return scope.activeTenantId != null && scope.canEdit && liveTenantAccess(ec, scope, true).canEdit
+    }
+
+    /** Run access in the active tenant, re-read from the database now and never wider than the scope's. */
+    static boolean hasActiveTenantRunAccessLive(def ec) {
+        AccessScope.TenantScope scope = tenantScope(ec)
+        return scope.activeTenantId != null && scope.canRun && liveTenantAccess(ec, scope, true).canRun
+    }
+
     static boolean requireActiveTenantRunAccess(def ec,
             String readOnlyMessage = ACTIVE_TENANT_READ_ONLY_MESSAGE,
             String missingCompanyMessage = ACTIVE_TENANT_WRITE_REQUIRED_MESSAGE) {
-        return requireActiveTenantAccess(ec, { hasActiveTenantRunAccess(ec) }, readOnlyMessage, missingCompanyMessage)
+        return requireActiveTenantAccess(ec, "canRun", readOnlyMessage, missingCompanyMessage)
     }
 
     static boolean requireActiveTenantWriteAccess(def ec,
             String readOnlyMessage = ACTIVE_TENANT_READ_ONLY_MESSAGE,
             String missingCompanyMessage = ACTIVE_TENANT_WRITE_REQUIRED_MESSAGE) {
-        return requireActiveTenantAccess(ec, { hasActiveTenantWriteAccess(ec) }, readOnlyMessage, missingCompanyMessage)
+        return requireActiveTenantAccess(ec, "canEdit", readOnlyMessage, missingCompanyMessage)
     }
 
-    /** No active tenant, or the role does not allow it: an error and false. */
-    private static boolean requireActiveTenantAccess(def ec, Closure<Boolean> allowed, String readOnlyMessage,
+    /**
+     * The write gate (D41). No active tenant, or a tenant the caller no longer reaches: the missing-tenant error. A role
+     * that does not allow it, now or in the scope: the read-only error. Either way false. The tenant is the scope's,
+     * re-checked, never another one (F3).
+     */
+    private static boolean requireActiveTenantAccess(def ec, String right, String readOnlyMessage,
             String missingCompanyMessage) {
-        if (!currentActiveTenantUserGroupId(ec)) {
+        AccessScope.TenantScope scope = tenantScope(ec)
+        if (!scope.activeTenantId) {
             ec?.message?.addError(missingCompanyMessage)
             return false
         }
-        if (allowed.call()) return true
+        Map<String, Boolean> live = liveTenantAccess(ec, scope, true)
+        if (!live.reaches) {
+            ec?.message?.addError(missingCompanyMessage)
+            return false
+        }
+        boolean scopeAllows = right == "canEdit" ? scope.canEdit : scope.canRun
+        if (live[right] == true && scopeAllows) return true
         ec?.message?.addError(readOnlyMessage)
         return false
+    }
+
+    /**
+     * The write re-check: does the caller still reach the scope's active tenant, and (withRole) with which rights, read
+     * from the database now. One UserGroupMember read for the admin groups and the tenant's company group, the permission
+     * rows when the caller is not a Darpan admin, and the cached disabled-tenant list. A user tenant must still be a
+     * membership (or the caller a Darpan admin) and not disabled, as listAvailableTenants decides; a system tenant is
+     * taken as it is (F4), as every gate always took it. No user: the tenant stands and there are no rights.
+     */
+    private static Map<String, Boolean> liveTenantAccess(def ec, AccessScope.TenantScope scope, boolean withRole) {
+        String userId = scope.user.userId
+        String tenant = scope.activeTenantId
+        if (!userId) return [reaches: true, canView: false, canRun: false, canEdit: false]
+        boolean userTenant = tenant == scope.userTenantId
+        Set<String> held = heldGroupIds(ec, userId, userTenant ? [tenant] : [])
+        boolean superAdmin = held.any { it in SUPER_ADMIN_GROUP_IDS }
+        boolean darpanAdmin = held.any { it in DARPAN_ADMIN_GROUP_IDS }
+        if (userTenant && (!(darpanAdmin || tenant in held) || tenant in listDisabledTenantIds(ec))) {
+            return [reaches: false, canView: false, canRun: false, canEdit: false]
+        }
+        if (!withRole) return [reaches: true, canView: false, canRun: false, canEdit: false]
+        Map<String, Object> rights = resolveActiveTenantPermissionScope(ec, tenant, superAdmin, darpanAdmin)
+        return [reaches: true, canView: rights.canView == true, canRun: rights.canRun == true, canEdit: rights.canEdit == true]
+    }
+
+    /**
+     * The scope's active tenant if the caller still reaches it now (membership or Darpan admin, not disabled), else null:
+     * the tenant a write may stamp when its gate is not a require*Access (create#ApiKey checks isTenantAdminLive on it).
+     * After requireActiveTenantWriteAccess/RunAccess or has*Live, currentActiveTenantUserGroupId is that same re-checked
+     * tenant, so those paths need nothing more.
+     */
+    static String currentActiveTenantUserGroupIdLive(def ec) {
+        AccessScope.TenantScope scope = tenantScope(ec)
+        if (!scope.activeTenantId) return null
+        return liveTenantAccess(ec, scope, false).reaches ? scope.activeTenantId : null
     }
 
     static void applyScopeToSessionInfo(def ec, Map<String, Object> sessionInfo) {
@@ -726,7 +928,8 @@ class TenantAccessSupport {
             String createdByField = "createdByUserId") {
         if (value == null) return
 
-        String activeTenantUserGroupId = currentActiveTenantUserGroupId(ec)
+        // A write: the scope's tenant, re-checked now (D41), never another one.
+        String activeTenantUserGroupId = currentActiveTenantUserGroupIdLive(ec)
         if (!activeTenantUserGroupId) {
             ec?.message?.addError("An active tenant is required for tenant-scoped data.")
             return
@@ -792,7 +995,11 @@ class TenantAccessSupport {
             logger.warn("listAllTenantRecords called by non-super-admin userId={}; returning empty list", currentUserId(ec))
             return []
         }
+        return readAllTenantRecords(ec)
+    }
 
+    /** Every tenant UserGroup, no guard: only for a caller already known to be a Darpan admin (buildUserAccess). */
+    private static List readAllTenantRecords(def ec) {
         def finder = ec?.entity?.find("moqui.security.UserGroup")
         if (finder == null) return []
 
@@ -813,7 +1020,8 @@ class TenantAccessSupport {
      *  own already-scoped tenant list, and the result is never returned to the caller directly. */
     private static Set<String> listDisabledTenantIds(def ec) {
         def finder = ec?.entity?.find(TENANT_SETTING_ENTITY_NAME)
-        if (finder == null) return [] as Set<String>
+        // DAR-BE-417 R8: an empty answer here would SHOW disabled tenants, so no list is a failure, never "none disabled".
+        if (finder == null) throw new IllegalStateException("Disabled tenants could not be read (no entity facade).")
 
         finder.disableAuthz()
         finder.condition("disabled", "Y")
@@ -931,19 +1139,6 @@ class TenantAccessSupport {
         return [permissionGroupIds: effectivePermissionGroupIds, canView: canView, canRun: canRun, canEdit: canEdit]
     }
 
-    protected static boolean hasActiveUserGroupMembership(def ec, String userGroupId) {
-        String userId = currentUserId(ec)
-        String normalizedUserGroupId = normalize(userGroupId)
-        if (!userId || !normalizedUserGroupId) return false
-
-        def finder = ec?.entity?.find("moqui.security.UserGroupMember")
-        if (finder == null) return false
-
-        finder.condition("userId", userId).condition("userGroupId", normalizedUserGroupId)
-        applyFinderDefaults(finder, ec)
-        return finder.one() != null
-    }
-
     protected static void applyAccessScopeToUserContext(def ec, Map<String, Object> scope) {
         Map<String, Object> userContext = ec?.user?.context as Map<String, Object>
         if (userContext == null) return
@@ -1007,6 +1202,10 @@ class TenantAccessSupport {
     static String resolveTenantLabelForUserGroupId(def ec, Object userGroupId) {
         String normalizedUserGroupId = normalize(userGroupId)
         if (!normalizedUserGroupId) return null
+        // DAR-BE-417: one of the caller's own tenants is labelled from the scope already built (never built for this);
+        // any other id is read, as before. Both come from the group's description, else its id.
+        Map<String, Object> ownTenant = memo(ec, false)?.user(currentUserId(ec))?.tenant(normalizedUserGroupId)
+        if (ownTenant != null) return ownTenant.label as String
         return resolveTenantLabel(findTenantGroup(ec, normalizedUserGroupId), normalizedUserGroupId)
     }
 

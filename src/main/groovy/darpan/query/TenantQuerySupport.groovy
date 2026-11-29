@@ -53,7 +53,7 @@ class TenantQuerySupport {
         if (!tenantQueryId) return false
         boolean scheduled = unscoped(ec, "jexl.script.UserScriptDeployment").condition("userScriptId", tenantQueryId)
                 .condition("companyUserGroupId", tenantId).useCache(false).count() > 0
-        if (scheduled && !TenantAccessSupport.isTenantAdmin(ec, tenantId)) {
+        if (scheduled && !TenantAccessSupport.isTenantAdminLive(ec, tenantId)) {
             ec.message.addError("This query has a schedule that sends its answer out, so changing or deleting it needs tenant-admin access.")
             return true
         }
@@ -269,10 +269,10 @@ class TenantQuerySupport {
         if (!userId || !tenantId) return "The schedule has no owner or tenant."
         Timestamp now = ec.user.nowTimestamp
         Closure<Boolean> current = { def m -> (m.fromDate == null || !((Timestamp) m.fromDate).after(now)) && (m.thruDate == null || ((Timestamp) m.thruDate).after(now)) }
-        boolean darpanAdmin = unscoped(ec, "moqui.security.UserGroupMember").condition("userId", userId)
-                .condition("userGroupId", "in", [TenantAccessSupport.DARPAN_ADMIN_GROUP_ID, "DARPAN_SUPER_ADMIN"].findAll { it })
-                .useCache(false).list().any(current)
-        if (darpanAdmin) return null
+        // DAR-BE-417: the one admin-flag source. The owner check has always left out Moqui ADMIN (a narrower set than
+        // isTenantAdmin, which lets ADMIN save a schedule); widening it is an output change, decided separately.
+        Set<String> adminGroups = (Set<String>) TenantAccessSupport.adminFlagsFor(ec, userId).adminGroupIds
+        if (adminGroups.any { it in [TenantAccessSupport.DARPAN_ADMIN_GROUP_ID, TenantAccessSupport.DARPAN_SUPER_ADMIN_GROUP_ID] }) return null
         boolean member = unscoped(ec, "moqui.security.UserGroupMember").condition([userId: userId, userGroupId: tenantId])
                 .useCache(false).list().any(current)
         if (!member) return "The owner is no longer a member of ${tenantId}."

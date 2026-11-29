@@ -127,7 +127,7 @@ class AuditSettingsSupport {
         if (runEmail != null) {
             // Who gets every run's findings and CSVs is a tenant admin's call (security review, 2026-11-10); the rest of the
             // settings keep the edit access the service checks.
-            if (!TenantAccessSupport.isTenantAdmin(ec, tenantId)) {
+            if (!TenantAccessSupport.isTenantAdminLive(ec, tenantId)) {
                 ec.message.addError("Only a tenant admin can change who gets audit ${audit.auditCode}'s run email.".toString())
             } else {
                 AuditRunUpdateSupport.runEmailErrors(ec, tenantId, runEmail).each { ec.message.addError(it) }

@@ -434,8 +434,6 @@ class OutputDescriptorSupport {
                 statusLabel             : ReconciliationOutputSupport.STATUS_LABELS[ReconciliationOutputSupport.STATUS_SUCCEEDED],
                 resultAvailable         : true,
         ]
-        // DAR-BE-404: the counts record the document's summary describes (the tile contract's counts), when it has one
-        if (summary) descriptor.counts = RunCounts.ofStored(null, summary).toContract()
         return descriptor
     }
 
@@ -464,13 +462,12 @@ class OutputDescriptorSupport {
         descriptor.ruleSetId = descriptor.ruleSetId ?: normalize(runResult?.ruleSetId)
         descriptor.compareScopeId = descriptor.compareScopeId ?: normalize(runResult?.compareScopeId)
         descriptor.reconciliationType = descriptor.reconciliationType ?: normalize(runResult?.reconciliationType)
-        // DAR-BE-404 OC-4: the run's counts record, the same one the result page's tiles read (stored on the row, else
+        // DAR-BE-404 OC-4: the numbers of the run's counts record, the one the result page's tiles read (stored on the row, else
         // RunCounts' computed fallback from the row and the document's summary). A run with no counts yet (live, no
         // document) keeps them absent, never 0.
         Map summary = outputDocument?.summary instanceof Map ? (Map) outputDocument.summary : null
         if (runResult?.differenceCount != null || summary) {
             RunCounts record = RunCounts.ofStored((Map) runResult, summary)
-            descriptor.counts = record.toContract()
             descriptor.totalDifferences = record.total
             descriptor.onlyInFile1Count = record.twoSided ? record.missingInFile2 : null
             descriptor.onlyInFile2Count = record.twoSided ? record.missingInFile1 : null

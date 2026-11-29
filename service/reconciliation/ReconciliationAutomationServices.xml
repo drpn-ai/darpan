@@ -100,6 +100,8 @@
             <!-- DAR-OPS-029 S99-231: the rule differences, so the completion notice says what differs, as on the API path. -->
             <parameter name="ruleDifferenceCount" type="Long"/>
             <parameter name="ruleDifferenceFields" type="List"/>
+            <!-- DAR-BE-404: the rows under a repeated key, so the run stores its whole counts record (RunCounts). -->
+            <parameter name="duplicateDifferenceCount" type="Long"/>
         </out-parameters>
     </service>
 

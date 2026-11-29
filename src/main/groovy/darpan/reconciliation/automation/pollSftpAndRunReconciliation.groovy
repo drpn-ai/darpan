@@ -409,6 +409,8 @@ if (ruleSetIdValue) {
     // DAR-OPS-029 S99-231: the rule differences reach the completion notice, as on the API path.
     ruleDifferenceCount = reconcileResult.ruleDifferenceCount
     ruleDifferenceFields = reconcileResult.ruleDifferenceFields
+    // DAR-BE-404: the duplicate count too, so the SFTP run stores and tells its whole counts record
+    duplicateDifferenceCount = reconcileResult.duplicateDifferenceCount
 
     file1Type = reconcileResult.file1Type
     file2Type = reconcileResult.file2Type

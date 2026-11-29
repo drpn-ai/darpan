@@ -685,15 +685,16 @@ class SftpAutomationSupport {
             if (creating) runResultValue = ec.entity.makeValue(DarpanEntityConstants.RECONCILIATION_RUN_RESULT)
 
             Timestamp completedTimestamp = nowTimestamp(ec)
+            // DAR-BE-404: the run's counts record, stored as-is (a poll with no counts writes none)
+            Map<String, Object> countFields = pollResult?.differenceCount != null ?
+                    darpan.reconciliation.core.RunCounts.ofCompareResult(pollResult, normalize(existingRunResultId), "WRITE_OUTPUT").toRunRowFields() : [:]
             [
                     *: AutomationRunRecords.runResultIdentity(ec, automation, assertedTenantId),
                     file1Name              : normalize(pollResult.file1SelectedName),
                     file2Name              : normalize(pollResult.file2SelectedName),
                     resultDataManagerPath  : normalize(resultDataManagerPath),
                     reconciliationType     : normalize(pollResult.reconciliationType),
-                    differenceCount        : normalizeInt(pollResult.differenceCount),
-                    onlyInFile1Count       : normalizeInt(pollResult.onlyInFile1Count),
-                    onlyInFile2Count       : normalizeInt(pollResult.onlyInFile2Count),
+                    *: countFields,
             ].each { key, value -> if (value != null) runResultValue.set(key as String, value) }
             // Self-review-2 #4: record the computed status (FAILED on a rule failure / truncation) instead
             // of falling back to the entity's AUT_STAT_SUCCESS default, so the operator-facing run-result

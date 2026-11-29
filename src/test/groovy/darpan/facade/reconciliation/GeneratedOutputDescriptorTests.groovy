@@ -31,9 +31,6 @@ class GeneratedOutputDescriptorTests {
         assertEquals(["KREWE", "RS_ORDER", "OMS", "SHOPIFY"], [row.companyUserGroupId, row.ruleSetId, row.file1Label, row.file2Label])
         assertEquals(doc.length(), row.sizeBytes)
         assertEquals(new Timestamp(doc.lastModified()), row.createdDate)
-        // DAR-BE-404: the counts record the summary describes (the tile contract's counts)
-        assertEquals([total: 4L, twoSided: true, missingInFile1: 0L, missingInFile2: 1L, rule: 3L, duplicate: 0L, hidden: 0L,
-                      hiddenByBucket: [MISSING_IN_FILE_1: 0L, MISSING_IN_FILE_2: 0L, RULE: 0L, DUPLICATE: 0L]], row.counts)
     }
 
     /**
@@ -51,15 +48,13 @@ class GeneratedOutputDescriptorTests {
                       hiddenMissingInFile2Count: 2, hiddenRuleCount: 0, hiddenDuplicateCount: 0]
         Map row = OutputDescriptorSupport.buildRunResultDescriptor(null, stored, doc, document)
         assertEquals([7L, 4L, 1L], [row.totalDifferences, row.onlyInFile1Count, row.onlyInFile2Count], "the stored record, not the summary's 9")
-        assertEquals([7L, 2L, 2L], [row.counts.total, row.counts.rule, row.counts.hidden])
 
         Map old = OutputDescriptorSupport.buildRunResultDescriptor(null, [reconciliationRunResultId: "R2", resultDataManagerPath: "run-result.json",
                 differenceCount: 5, onlyInFile1Count: 3, onlyInFile2Count: 0], doc, [summary: [ruleDifferenceCount: 2]])
-        assertEquals([5L, 3L, 0L, 2L, 0L], [old.totalDifferences, old.onlyInFile1Count, old.onlyInFile2Count, old.counts.rule, old.counts.duplicate])
+        assertEquals([5L, 3L, 0L], [old.totalDifferences, old.onlyInFile1Count, old.onlyInFile2Count])
 
         Map live = OutputDescriptorSupport.buildRunResultDescriptor(null, [reconciliationRunResultId: "R3", statusEnumId: "AUT_STAT_RUNNING"], null, [:])
         assertNull(live.totalDifferences)
-        assertNull(live.counts)
     }
 
     @Test

@@ -158,6 +158,10 @@ class SftpAutomationSupportTests {
         // Self-review-2 #4: the run-result row now carries an explicit status (not the entity default),
         // so a rule-failed run would persist FAILED here instead of a misleading "Succeeded".
         assertEquals(SftpAutomationSupport.AUTOMATION_STATUS_COMPLETED, runResult.statusEnumId)
+        // DAR-BE-404: the SFTP run stores its whole counts record, as every run path does (no run type reads the fallback)
+        assertEquals([3, 1, 2, 0, 0, 0, 0, 0, 0],
+                ["differenceCount", "onlyInFile1Count", "onlyInFile2Count", "ruleDifferenceCount", "duplicateDifferenceCount",
+                 "hiddenMissingInFile1Count", "hiddenMissingInFile2Count", "hiddenRuleCount", "hiddenDuplicateCount"].collect { runResult.get(it) as Integer })
     }
 
     @Test

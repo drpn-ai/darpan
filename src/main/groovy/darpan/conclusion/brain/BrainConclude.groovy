@@ -1,5 +1,6 @@
 package darpan.conclusion.brain
 
+import darpan.common.BoundedDecimal
 import darpan.conclusion.brain.fact.Ask
 import darpan.conclusion.brain.fact.Cause
 import darpan.conclusion.brain.fact.Conclusion
@@ -229,7 +230,7 @@ class BrainConclude {
         return template.replaceAll(/\{([A-Za-z0-9_.]+)\}/) { List m ->
             Object v = fact
             for (String seg : (m[1] as String).split("\\.")) { v = v == null ? null : v."${seg}" }
-            v instanceof BigDecimal ? ((BigDecimal) v).stripTrailingZeros().toPlainString() : (v?.toString() ?: "")
+            v instanceof BigDecimal ? BoundedDecimal.plainText(v) : (v?.toString() ?: "")
         }
     }
 }

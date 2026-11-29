@@ -1,5 +1,6 @@
 package reconciliation.rule
 
+import darpan.common.BoundedDecimal
 import darpan.common.ValueSupport
 
 import java.util.Collections
@@ -90,8 +91,10 @@ class RuleDiffSupport {
      */
     static boolean differsByAtLeast(Object file1Value, Object file2Value, String tolerance) {
         BigDecimal a = toBigDecimal(file1Value), b = toBigDecimal(file2Value)
-        if (a == null || b == null) return violatesOperator(file1Value, file2Value, "=")
-        return (a - b).abs() >= new BigDecimal(tolerance)
+        BigDecimal within = BoundedDecimal.exact(tolerance)
+        // OC242: a number BoundedDecimal cannot bound is no number here, so 1E999999999 - 1 never runs; nor is such a tolerance
+        if (a == null || b == null || within == null) return violatesOperator(file1Value, file2Value, "=")
+        return (a - b).abs() >= within
     }
 
     static boolean violatesOperator(Object file1Value, Object file2Value, String operator) {
@@ -164,17 +167,13 @@ class RuleDiffSupport {
         }
     }
 
+    /** A number, or digit text with one optional sign and point, bounded (OC242: NaN, Infinity and 1E999999999 are none). */
     private static BigDecimal toBigDecimal(Object value) {
-        if (value instanceof BigDecimal) return (BigDecimal) value
-        if (value instanceof Number) return new BigDecimal(value.toString())
+        if (value instanceof Number) return BoundedDecimal.exact(value)
 
         String normalized = normalize(value)
         if (!normalized || !(normalized ==~ /-?\d+(\.\d+)?/)) return null
-        try {
-            return new BigDecimal(normalized)
-        } catch (NumberFormatException ignored) {
-            return null
-        }
+        return BoundedDecimal.exact(normalized)
     }
 
     static void addFieldMismatch(Map fact, String ruleId, String field, Object file1Value, Object file2Value,

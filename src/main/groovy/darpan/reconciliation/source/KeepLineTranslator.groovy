@@ -1,5 +1,6 @@
 package darpan.reconciliation.source
 
+import darpan.common.BoundedDecimal
 import groovy.json.JsonSlurper
 import org.moqui.rules.ValueChecks
 
@@ -192,7 +193,7 @@ class KeepLineTranslator {
                     throw new IllegalArgumentException("Keep line ${seq}: the list for field ${field} holds ${element} which is not a text, a number, true or false".toString())
                 }
                 // a JSON number is its plain text: 1e2 is 100 on a text field and a whole number on a number field
-                Map converted = convert(kindId, element instanceof BigDecimal ? ((BigDecimal) element).toPlainString() : element)
+                Map converted = convert(kindId, element instanceof BigDecimal ? plain((BigDecimal) element) : element)
                 if (converted.problem) throw new IllegalArgumentException("Keep line ${seq}: value ${element} in the list does not fit field ${field}".toString())
                 if (normalize && ValueChecks.normalizedText(converted.value) == null) {
                     throw new IllegalArgumentException("Keep line ${seq}: value \"${element}\" for field ${field} is no value once case and surrounding spaces are ignored".toString())
@@ -201,7 +202,7 @@ class KeepLineTranslator {
             }
             return out
         }
-        Object single = compareValue instanceof BigDecimal ? ((BigDecimal) compareValue).toPlainString() : compareValue
+        Object single = compareValue instanceof BigDecimal ? plain((BigDecimal) compareValue) : compareValue
         Map converted = convert(kindId, single)
         if (single == null || converted.problem) throw new IllegalArgumentException("Keep line ${seq}: value ${compareValue} does not fit field ${field}".toString())
         if (normalize && ValueChecks.normalizedText(converted.value) == null) {
@@ -211,12 +212,20 @@ class KeepLineTranslator {
         return out
     }
 
+    /** A number's plain text, scale kept (1.0, 24.00); one BoundedDecimal cannot bound keeps its short text (OC242). */
+    private static String plain(BigDecimal value) {
+        BigDecimal bounded = BoundedDecimal.exact(value)
+        return bounded != null ? bounded.toPlainString() : value.toString()
+    }
+
     /** moqui-rules convert#FactValue for the kinds Keep compares: [value] or [problem]. */
     // A known copy (no ec here to call the service): it must track moqui-rules convert#FactValue (number text, whole-number bounds, yes/no words).
     private static Map convert(String kindId, Object value) {
         if (value == null) return [value: null]
         String text = value.toString().trim()
-        BigDecimal number = value instanceof Number ? new BigDecimal(value.toString()) : (text ==~ NUMBER_TEXT ? new BigDecimal(text) : null)
+        // OC242: bounded by BoundedDecimal (16 digits either side), narrower than moqui-rules' own bound (100, so every Long
+        // fits there): NaN, Infinity and a number too large to strip or write are no number here
+        BigDecimal number = value instanceof Number ? BoundedDecimal.exact(value) : (text ==~ NUMBER_TEXT ? BoundedDecimal.exact(text) : null)
         switch (kindId) {
             case "FVT_TEXT": return [value: value.toString()]
             case "FVT_INTEGER":
@@ -231,6 +240,6 @@ class KeepLineTranslator {
     }
 
     private static String valueText(Object value) {
-        return value instanceof BigDecimal ? ((BigDecimal) value).toPlainString() : value.toString()
+        return value instanceof BigDecimal ? plain((BigDecimal) value) : value.toString()
     }
 }

@@ -8,6 +8,7 @@ import org.apache.spark.sql.types.DataTypes
 import org.apache.spark.sql.types.StructField
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.TestInstance
 import org.moqui.entity.EntityCondition
 import org.moqui.impl.entity.EntityConditionFactoryImpl
@@ -280,6 +281,24 @@ class KeepColumnSupportTests {
             reasonsOf([rule("B:5", [[cmp("v", "EQ", ["123456789012345678901"], [valueKind: "NUMBER"]), "WIDE"]])], [[v: "1"]])
         }
         assertEquals("Keep rule B:5: 123456789012345678901 does not fit DECIMAL(38,18).", wide.message)
+    }
+
+    /**
+     * OC242 (security). A tenant's listed number is sized before it is scaled: setScale(18) on 1E-999999999 or 1E999999999
+     * computes a power of ten a billion digits wide. 1E-200 ran red (it rounded to 0 and fitted); the billion-digit ones
+     * are red by construction, not run red.
+     */
+    @Test
+    @Timeout(60)
+    void aListedNumberIsSizedBeforeItIsScaled() {
+        ["1E-200", "1E-999999999", "1E999999999", "1" + ("0" * 5_000_000)].each { String listed ->
+            IllegalArgumentException e = assertThrows(IllegalArgumentException) {
+                reasonsOf([rule("B:6", [[cmp("v", "EQ", [listed], [valueKind: "NUMBER"]), "HUGE"]])], [[v: "1"]])
+            }
+            assertTrue(e.message.endsWith(" does not fit DECIMAL(38,18)."), e.message.take(200))
+        }
+        assertEquals(["B:7|TINY"], reasonsOf([rule("B:7", [[cmp("v", "EQ", ["1E-100"], [valueKind: "NUMBER"]), "TINY"]])], [[v: "0"]]),
+                "a scale up to 100 still rounds to 18 places")
     }
 
     @Test

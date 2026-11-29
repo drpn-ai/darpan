@@ -1,5 +1,6 @@
 package darpan.conclusion.brain
 
+import darpan.common.BoundedDecimal
 import darpan.conclusion.brain.fact.Answered
 import darpan.conclusion.brain.fact.Finding
 import darpan.conclusion.brain.fact.Item
@@ -301,10 +302,9 @@ class BrainFactAdapter {
         return g instanceof Map ? normalize(((Map) g).shipmentMethodTypeId) : null
     }
 
+    /** A record's amount as written, or null when it is not a number BoundedDecimal can bound (OC242: never expanded later). */
     static BigDecimal number(Object value) {
-        if (value == null) return null
-        if (value instanceof BigDecimal) return (BigDecimal) value
-        try { return new BigDecimal(value.toString().trim()) } catch (NumberFormatException ignored) { return null }
+        return BoundedDecimal.exact(value)
     }
 
     /** DAR-BE-192 (2026-11-21): the order's age at the read (DAR-BE-354: a Shopify order's from its createdAt), once (a second finding about the order keeps the first). */

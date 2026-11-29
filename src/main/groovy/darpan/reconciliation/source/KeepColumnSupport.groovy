@@ -1,5 +1,6 @@
 package darpan.reconciliation.source
 
+import darpan.common.BoundedDecimal
 import darpan.common.ValueSupport
 import groovy.transform.CompileStatic
 import org.apache.spark.sql.Column
@@ -205,9 +206,16 @@ class KeepColumnSupport {
             String text = raw?.toString()
             switch (predicate.get("valueKind") as String) {
                 case "NUMBER":
-                    BigDecimal number
-                    try { number = new BigDecimal(text?.trim()) } catch (Exception ignored) { number = null }
-                    if (number == null) throw new IllegalArgumentException("Keep rule ${ruleId}: ${raw} is not a number.".toString())
+                    // OC242: sized before it is parsed or scaled; setScale(18) on 1E-999999999 or 1E999999999 computes a power
+                    // of ten a billion digits wide. Past 100 characters, 20 digits before the point or 100 after, it cannot fit.
+                    String trimmed = text?.trim()
+                    boolean tooLong = trimmed != null && trimmed.length() > BoundedDecimal.MAX_TEXT
+                    BigDecimal number = null
+                    if (!tooLong) { try { number = new BigDecimal(trimmed) } catch (Exception ignored) { number = null } }
+                    if (number == null && !tooLong) throw new IllegalArgumentException("Keep rule ${ruleId}: ${raw} is not a number.".toString())
+                    if (tooLong || (long) number.precision() - (long) number.scale() > 20 || number.scale() > BoundedDecimal.MAX_TEXT) {
+                        throw new IllegalArgumentException("Keep rule ${ruleId}: ${raw} does not fit DECIMAL(38,18).".toString())
+                    }
                     BigDecimal scaled = number.setScale(18, RoundingMode.HALF_UP)
                     if (scaled.precision() > 38) throw new IllegalArgumentException("Keep rule ${ruleId}: ${raw} does not fit DECIMAL(38,18).".toString())
                     out.add(functions.lit(scaled).cast(NUMBER_TYPE))

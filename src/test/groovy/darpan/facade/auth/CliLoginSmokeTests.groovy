@@ -484,22 +484,20 @@ class CliLoginSmokeTests {
     }
 
     @Test
-    @DisplayName("OC207: a web session ends while its account is locked out, temporarily or for good, and lives once a temporary lockout has run out")
-    void aWebSessionOfALockedOutAccountEnds() {
+    @DisplayName("OC207c: wrong sign-ins that lock the account leave the person's live web session working (Aditi 2026-11-29: keep sessions); aLockedOutAccountRefusesTheRightCurrentPassword holds the password refusal")
+    void aWebSessionOutlivesItsAccountsLockout() {
+        setPassword(APPROVER_ID, "Oc207c-start-Aa1!")
         String raw = webKey(APPROVER_USERNAME)
         long started = System.currentTimeMillis()
         assertFalse(webSignInEnds(raw, started), "control: an open account keeps its session")
 
-        Closure lock = { Timestamp disabledAt ->
-            ec.entity.find("moqui.security.UserAccount").condition("userId", APPROVER_ID).disableAuthz()
-                    .updateAll([disabled: "Y", disabledDateTime: disabledAt])
+        int guesses = 0
+        while (account(APPROVER_ID).disabled != "Y" && guesses < 20) {
+            assertFalse(anonAuth("login#Session", [username: APPROVER_USERNAME, password: "Wrong-guess-${guesses}!".toString()]).out.authenticated as boolean)
+            guesses++
         }
-        lock(new Timestamp(System.currentTimeMillis()))
-        assertTrue(webSignInEnds(raw, started), "a temporary lockout (wrong guesses) ends a live web session")
-        lock(new Timestamp(System.currentTimeMillis() - 24L * 3_600_000L))
-        assertFalse(webSignInEnds(raw, started), "a temporary lockout that has run out ends nothing")
-        lock(null)
-        assertTrue(webSignInEnds(raw, started), "a permanently disabled account keeps no web session")
+        assertEquals("Y", account(APPROVER_ID).disabled, "anonymous wrong sign-ins lock the account")
+        assertFalse(webSignInEnds(raw, started), "someone else's wrong guesses do not sign the person out")
     }
 
     @Test

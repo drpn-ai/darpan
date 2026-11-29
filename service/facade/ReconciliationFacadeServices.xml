@@ -4,6 +4,7 @@
 
     <service verb="create" noun="RuleSetRun" allow-remote="true" authenticate="true">
         <description>Create a tenant-scoped saved run backed by one RuleSet compare scope and zero or more initial rules.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="runName" required="true"/>
             <parameter name="description"/>
@@ -74,9 +75,6 @@
             </parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedRun" type="Map">
                 <parameter name="savedRunId"/>
                 <parameter name="runName"/>
@@ -408,6 +406,7 @@
 
     <service verb="create" noun="CsvRun" allow-remote="true" authenticate="true">
         <description>Create a tenant-scoped CSV saved run backed by one RuleSet compare scope.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="runName" required="true"/>
             <parameter name="description"/>
@@ -417,9 +416,6 @@
             <parameter name="file2CompareColumn" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedRun" type="Map">
                 <parameter name="savedRunId"/>
                 <parameter name="runName"/>
@@ -527,6 +523,7 @@
 
     <service verb="create" noun="Mapping" allow-remote="true" authenticate="true">
         <description>Create a reconciliation mapping from two saved JSON schemas and selected id field paths.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="mappingName" required="true"/>
             <parameter name="schema1Id" required="true"/>
@@ -535,9 +532,6 @@
             <parameter name="schema2FieldPath" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedMapping" type="Map">
                 <parameter name="reconciliationMappingId"/>
                 <parameter name="mappingName"/>
@@ -627,6 +621,7 @@
 
     <service verb="save" noun="RuleSetRun" allow-remote="true" authenticate="true">
         <description>Update configuration and, when provided, the executable rules for a tenant-scoped RuleSet-backed saved run.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="savedRunId" required="true"/>
             <parameter name="runName" required="true"/>
@@ -689,9 +684,6 @@
             </parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedRun" type="Map">
                 <parameter name="savedRunId"/>
                 <parameter name="runName"/>
@@ -1125,6 +1117,7 @@
 
     <service verb="list" noun="SavedRuns" authz-action="view" allow-remote="true" authenticate="true">
         <description>List saved runs across legacy mappings and RuleSet-backed CSV runs.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="query"/>
             <parameter name="pageIndex" type="Integer" default-value="0"/>
@@ -1134,9 +1127,6 @@
             <parameter name="includeArchived" type="Boolean" default-value="false"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="pagination" type="Map">
                 <parameter name="pageIndex" type="Integer"/>
                 <parameter name="pageSize" type="Integer"/>
@@ -1231,14 +1221,12 @@
 
     <service verb="save" noun="SavedRunName" allow-remote="true" authenticate="true">
         <description>Rename one tenant-scoped saved run without changing its source or rule configuration.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="savedRunId" required="true"/>
             <parameter name="runName" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedRun" type="Map">
                 <parameter name="savedRunId"/>
                 <parameter name="runName"/>
@@ -1324,13 +1312,11 @@
 
     <service verb="delete" noun="SavedRun" allow-remote="true" authenticate="true">
         <description>Delete one tenant-scoped saved run and generated outputs created for it.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="savedRunId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="deleted" type="Boolean"/>
             <parameter name="deletedSavedRunId"/>
             <parameter name="deletedRunType"/>
@@ -1444,15 +1430,13 @@
 
     <service verb="list" noun="Mappings" authz-action="view" allow-remote="true" authenticate="true">
         <description>List mapping options and their system pairs for darpan-ui generic diff flow.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="query"/>
             <parameter name="pageIndex" type="Integer" default-value="0"/>
             <parameter name="pageSize" type="Integer" default-value="20"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="pagination" type="Map">
                 <parameter name="pageIndex" type="Integer"/>
                 <parameter name="pageSize" type="Integer"/>
@@ -1497,13 +1481,11 @@
 
     <service verb="get" noun="Mapping" authz-action="view" allow-remote="true" authenticate="true">
         <description>Load one mapping with editable schema and field details for darpan-ui settings workflows.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationMappingId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="mapping" type="Map">
                 <parameter name="reconciliationMappingId"/>
                 <parameter name="mappingName"/>
@@ -1559,6 +1541,7 @@
 
     <service verb="save" noun="Mapping" allow-remote="true" authenticate="true">
         <description>Update an existing two-source mapping for darpan-ui settings workflows.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationMappingId" required="true"/>
             <parameter name="mappingName" required="true"/>
@@ -1568,9 +1551,6 @@
             <parameter name="schema2FieldPath" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedMapping" type="Map">
                 <parameter name="reconciliationMappingId"/>
                 <parameter name="mappingName"/>
@@ -1679,13 +1659,11 @@
 
     <service verb="save" noun="DashboardPinnedMappings" allow-remote="true" authenticate="true">
         <description>Persist dashboard pinned reconciliation mappings for the authenticated user.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="pinnedReconciliationMappingIds" type="List"><parameter name="pinnedReconciliationMappingId"/></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="pinnedReconciliationMappingIds" type="List"><parameter name="pinnedReconciliationMappingId"/></parameter>
         </out-parameters>
         <actions>
@@ -1699,13 +1677,11 @@
 
     <service verb="save" noun="DashboardPinnedSavedRuns" allow-remote="true" authenticate="true">
         <description>Persist dashboard pinned saved runs for the authenticated user.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="pinnedSavedRunIds" type="List"><parameter name="pinnedSavedRunId"/></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="pinnedSavedRunIds" type="List"><parameter name="pinnedSavedRunId"/></parameter>
         </out-parameters>
         <actions>
@@ -1720,6 +1696,7 @@
     <service verb="run" noun="SavedRunDiff" type="script" transaction="ignore" allow-remote="true" authenticate="true"
             location="component://darpan/src/main/groovy/darpan/facade/reconciliation/runSavedRunDiff.groovy">
         <description>Run a saved reconciliation flow backed by either a legacy mapping or a RuleSet compare scope.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="savedRunId" required="true"/>
             <parameter name="file1Name"/>
@@ -1740,9 +1717,6 @@
             </parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="runResult" type="Map">
                 <parameter name="savedRunId"/>
                 <parameter name="runName"/>
@@ -1794,6 +1768,7 @@
 
     <service verb="save" noun="Reconciliation" allow-remote="true" authenticate="true">
         <description>DAR-UI-048. Create or update a run: the container of a flowchart of questions.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationId"/>
             <parameter name="reconciliationName"/>
@@ -1810,9 +1785,6 @@
             <parameter name="isArchived"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="reconciliation" type="Map"/>
         </out-parameters>
         <actions>
@@ -1827,6 +1799,7 @@
     <service verb="save" noun="ReconciliationQuestion" allow-remote="true" authenticate="true">
         <description>DAR-UI-048. Create or update one question of a run's flowchart. Every tree rule is
             enforced here (RunFlowchartTree), not only in the UI.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationId" required="true"/>
             <parameter name="reconciliationRunId"/>
@@ -1840,9 +1813,6 @@
             <parameter name="isActive"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="question" type="Map"/>
         </out-parameters>
         <actions>
@@ -1856,11 +1826,9 @@
 
     <service verb="get" noun="Reconciliation" authz-action="view" allow-remote="true" authenticate="true">
         <description>DAR-UI-048. A run and its questions, in the active tenant.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="reconciliationId" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="reconciliation" type="Map"/>
             <parameter name="questions" type="List"><parameter name="question" type="Map"/></parameter>
             <parameter name="rules" type="List"><parameter name="rule" type="Map"/>
@@ -1900,6 +1868,7 @@
     <service verb="run" noun="Reconciliation" transaction="ignore" allow-remote="true" authenticate="true">
         <description>DAR-UI-048. Start a run's flowchart. Returns at once with the execution id; the walk
             runs in the background and get#ReconciliationExecution follows it.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationId" required="true"/>
             <parameter name="windowStartDate" type="Timestamp"/>
@@ -1908,9 +1877,6 @@
             <parameter name="windowEndLocalDate"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="reconciliationExecutionId"/>
         </out-parameters>
         <actions>
@@ -1940,11 +1906,9 @@
 
     <service verb="get" noun="ReconciliationExecution" authz-action="view" allow-remote="true" authenticate="true">
         <description>DAR-UI-048. Every question's result row from one press of Run, in the active tenant.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="reconciliationExecutionId" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="results" type="List"><parameter name="result" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -1966,10 +1930,8 @@
 
     <service verb="list" noun="Reconciliations" authz-action="view" allow-remote="true" authenticate="true">
         <description>DAR-UI-048. The active tenant's runs (flowcharts), archived ones left out.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="reconciliations" type="List"><parameter name="reconciliation" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -1999,12 +1961,8 @@
 
     <service verb="delete" noun="ReconciliationQuestion" allow-remote="true" authenticate="true">
         <description>DAR-UI-048. Remove one question. Refused while it has questions under it.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="reconciliationRunId" required="true"/></in-parameters>
-        <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
-        </out-parameters>
         <actions>
             <if condition="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access for runs.')">
                 <!-- The row this service writes is resolved and gated in code (owner only); a foreign or missing
@@ -2037,11 +1995,9 @@
 
     <service verb="list" noun="ReconciliationExecutions" authz-action="view" allow-remote="true" authenticate="true">
         <description>DAR-UI-048. A run's past executions, newest first: one entry per press of Run.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="reconciliationId" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="executions" type="List"><parameter name="execution" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -2057,6 +2013,7 @@
             type it starts from, and its stages in order. Writes the start query, one "is this stage missing?" query per
             stage, a rule per question, and the question tree with every ending named. The caller sends record types
             only; no rule, query or question id crosses the wire.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="nsAuthConfigId" required="true"/>
             <parameter name="recordType" required="true"><description>The start record type, e.g. SalesOrd.</description></parameter>
@@ -2087,9 +2044,6 @@
             </parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="reconciliationId"/>
             <parameter name="reconciliationName"/>
         </out-parameters>
@@ -2107,6 +2061,7 @@
         <description>DAR-UI-050. Adds a rule to a lifecycle built from stages: leave out the start's records whose field
             has this value (NO_VALUE for "has no value"). The field joins the start's query; the rule is an EXCLUDE_IN
             filter on the start, so a left-out record is in no place. Adding a value already there changes nothing.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationId" required="true"/>
             <parameter name="fieldId" required="true"><description>The NetSuite field, e.g. custbody_hc_sales_channel.</description></parameter>
@@ -2114,9 +2069,6 @@
             <parameter name="value" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="rules" type="List"><parameter name="rule" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -2130,15 +2082,13 @@
 
     <service verb="delete" noun="LifecycleRule" allow-remote="true" authenticate="true">
         <description>DAR-UI-050. Removes one rule (one field value) from a lifecycle built from stages.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationId" required="true"/>
             <parameter name="fieldId" required="true"/>
             <parameter name="value" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="rules" type="List"><parameter name="rule" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -2154,6 +2104,7 @@
         <description>DAR-UI-050. A stage is not expected of a record whose field has this value ("Fulfillment, when Shipping
             Method is Store Pickup"): written on every check of the lifecycle that asks about the stage, so such a record
             counts as having it. One field per stage; adding a value already there changes nothing.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationId" required="true"/>
             <parameter name="stageRecordType" required="true"/>
@@ -2162,9 +2113,6 @@
             <parameter name="value" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="exceptions" type="List"><parameter name="exception" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -2178,6 +2126,7 @@
 
     <service verb="delete" noun="LifecycleStageException" allow-remote="true" authenticate="true">
         <description>DAR-UI-050. Removes one stage exception (one value) from a lifecycle built from stages.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationId" required="true"/>
             <parameter name="stageRecordType" required="true"/>
@@ -2185,9 +2134,6 @@
             <parameter name="value" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="exceptions" type="List"><parameter name="exception" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -2202,6 +2148,7 @@
     <service verb="save" noun="LifecycleFinding" allow-remote="true" authenticate="true">
         <description>DAR-UI-050. A finding a person writes for a stage of a lifecycle built from stages: the records
             that reached the stage and whose field matches ("Items Backordered more than 0"), a place of its own.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationId" required="true"/>
             <parameter name="stageRecordType" required="true"/>
@@ -2212,9 +2159,6 @@
             <parameter name="valueLabel"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="findings" type="List"><parameter name="finding" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -2228,14 +2172,12 @@
 
     <service verb="delete" noun="LifecycleFinding" allow-remote="true" authenticate="true">
         <description>DAR-UI-050. Removes a finding a person wrote; its past results stay readable.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationId" required="true"/>
             <parameter name="reconciliationRunId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="findings" type="List"><parameter name="finding" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -2251,15 +2193,13 @@
         <description>DAR-UI-050. What a lifecycle's records show beside the standard columns (order, date, status,
             customer, total, shipping method, reference): custom body fields such as HC Order Id or eTail Order Id, in
             order, on every one of its checks. Replaces the list.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationId" required="true"/>
             <parameter name="details" type="List"><parameter name="detail" type="Map"/>
                 <description>[fieldId (custbody_...), label]; an empty list leaves the standard columns only.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="details" type="List"><parameter name="detail" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -2277,6 +2217,7 @@
             detail such as hcReturnChannel, or status) that must all hold. At each place the first rule that applies and
             holds names a record; none leaves it Unexplained. Drawn on every run, and onto new places when the stages
             change or a finding is written. Replaces the list; an empty list clears it.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationId" required="true"/>
             <parameter name="conclusions" type="List"><parameter name="conclusion" type="Map"/>
@@ -2284,9 +2225,6 @@
                     NOT_BLANK), values, checkLabel]], in order.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="conclusions" type="List"><parameter name="conclusion" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -2302,6 +2240,7 @@
         <description>DAR-UI-050. Changes a lifecycle's stages: their order, or which they are. The old stage questions are
             turned off (past runs stay readable) and new ones compiled under the same start, so filters stay; stage
             exceptions follow their stage. A name still as generated follows the new order.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationId" required="true"/>
             <parameter name="stageRecordTypes" type="List" required="true"><parameter name="stageRecordType"/></parameter>
@@ -2320,9 +2259,6 @@
             </parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="reconciliationName"/>
         </out-parameters>
         <actions>
@@ -2337,14 +2273,12 @@
     <service verb="get" noun="LifecyclePlan" allow-remote="true" authenticate="true">
         <description>DAR-UI-050. The places a lifecycle's stages in this order would make, named as save#LifecycleStages
             names them, without saving: the settings page shows them while the order is being changed. Reads nothing.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="recordType" required="true"><description>The lifecycle's start record type.</description></parameter>
             <parameter name="stageRecordTypes" type="List" required="true"><parameter name="stageRecordType"/></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="questions" type="List"><parameter name="question" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -2359,10 +2293,8 @@
         <description>DAR-UI-048. Turns the active tenant's NetSuite checks that are not yet in a run into runs: one
             START per population (account, record type, and how the key is built), each check a yes question under
             it. Safe to repeat. A check that cannot sit under a START is skipped, and messages say why.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="runs" type="List"><parameter name="run" type="Map"/></parameter>
             <parameter name="imported" type="Integer"/>
             <parameter name="skipped" type="Integer"/>
@@ -2380,15 +2312,13 @@
 
     <service verb="list" noun="Automations" authz-action="view" allow-remote="true" authenticate="true">
         <description>List tenant-scoped reconciliation automations with dashboard-ready saved-run, source, schedule, last-execution, and permission summaries.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="query"/>
             <parameter name="pageIndex" type="Integer" default-value="0"/>
             <parameter name="pageSize" type="Integer" default-value="20"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="pagination" type="Map">
                 <parameter name="pageIndex" type="Integer"/>
                 <parameter name="pageSize" type="Integer"/>
@@ -2471,13 +2401,11 @@
     <service verb="get" noun="Automation" authz-action="view" allow-remote="true" authenticate="true">
         <description>Get one tenant-scoped automation with editable source rows and dashboard summary fields. An automation an
             audit's checks run through names it (audit: {code, name}, DAR-BE-199) and cannot be paused or resumed by itself.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="automation" type="Map"/>
             <parameter name="syncStatus" type="Map"/>
         </out-parameters>
@@ -2511,6 +2439,7 @@
         <description>Create or update a tenant-scoped automation against either an existing saved run or a newly-created saved run payload.
             An audit's automation keeps the audit's schedule: a change to its scheduleExpr, windowTimeZone or isActive is
             refused (DAR-BE-199).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationId"/>
             <parameter name="automationName" required="true"/>
@@ -2572,9 +2501,6 @@
             </parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="automation" type="Map"/>
         </out-parameters>
         <actions>
@@ -2789,13 +2715,11 @@
             applyApiSourceMetadataDefaults, tenant stamping, the response builder) rather than growing
             a second writer that would drift from it. An automation runs on this copy (DAR-BE-338): an
             edit to its run reaches its scheduled runs only through this sync.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="automation" type="Map"/>
             <parameter name="changedFields" type="List"><parameter name="changedField"/></parameter>
         </out-parameters>
@@ -2842,13 +2766,11 @@
 
     <service verb="delete" noun="Automation" allow-remote="true" authenticate="true">
         <description>Delete one tenant-scoped automation configuration, its source rows, and its execution history rows.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="deleted" type="Boolean"/>
             <parameter name="deletedAutomationId"/>
             <parameter name="deletedSourceCount" type="Integer"/>
@@ -2903,13 +2825,11 @@
 
             Nothing is deleted. A run owns its results, diff documents and automation executions —
             the record of what was reconciled and when.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="savedRunId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedRunId"/>
             <parameter name="isArchived" type="Boolean"/>
         </out-parameters>
@@ -2936,13 +2856,11 @@
 
             Nothing is deleted. A run owns its results, diff documents and automation executions —
             the record of what was reconciled and when.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="savedRunId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedRunId"/>
             <parameter name="isArchived" type="Boolean"/>
         </out-parameters>
@@ -2972,13 +2890,11 @@
             A disabled run stays readable and editable, or it could never be turned back on. What
             it cannot do is RUN, on either path: the manual runner and the automation executor are
             gated separately.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="savedRunId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedRunId"/>
             <parameter name="isActive" type="Boolean"/>
         </out-parameters>
@@ -3008,13 +2924,11 @@
             A disabled run stays readable and editable, or it could never be turned back on. What
             it cannot do is RUN, on either path: the manual runner and the automation executor are
             gated separately.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="savedRunId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedRunId"/>
             <parameter name="isActive" type="Boolean"/>
         </out-parameters>
@@ -3043,13 +2957,11 @@
             list, visibly not running, because pausing is something you undo on Monday. Archiving
             takes it off the list. Overloading isActive for both would have made pausing an
             automation delete it from view.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="automationId"/>
             <parameter name="isArchived" type="Boolean"/>
         </out-parameters>
@@ -3078,13 +2990,11 @@
             list, visibly not running, because pausing is something you undo on Monday. Archiving
             takes it off the list. Overloading isActive for both would have made pausing an
             automation delete it from view.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="automationId"/>
             <parameter name="isArchived" type="Boolean"/>
         </out-parameters>
@@ -3107,13 +3017,11 @@
     <service verb="pause" noun="Automation" allow-remote="true" authenticate="true">
         <description>Pause one tenant-scoped automation by setting isActive to N. Refused for an automation an audit's
             checks run through (DAR-BE-199): it runs on the audit's schedule, set in the audit's settings.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="automation" type="Map"/>
         </out-parameters>
         <actions>
@@ -3142,13 +3050,11 @@
     <service verb="resume" noun="Automation" allow-remote="true" authenticate="true">
         <description>Resume one tenant-scoped automation by setting isActive to Y. Refused for an automation an audit's
             checks run through (DAR-BE-199): it runs on the audit's schedule, set in the audit's settings.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="automation" type="Map"/>
         </out-parameters>
         <actions>
@@ -3174,6 +3080,7 @@
 
     <service verb="run" noun="AutomationNow" transaction="ignore" allow-remote="true" authenticate="true">
         <description>Run one automation immediately after active-tenant ownership and run-permission validation.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationId" required="true"/>
             <parameter name="scheduledFireTime" type="Timestamp"/>
@@ -3185,9 +3092,6 @@
             <parameter name="sparkAppName"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="automation" type="Map"/>
             <parameter name="runResult" type="Map"/>
         </out-parameters>
@@ -3235,6 +3139,7 @@
 
     <service verb="reprocess" noun="AutomationExecution" transaction="ignore" allow-remote="true" authenticate="true">
         <description>Operator re-drive: reset a FAILED or dead-lettered automation execution to PENDING so the retry scanner runs it again, after active-tenant ownership and run-permission validation.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationExecutionId" required="true"/>
             <parameter name="maxRetryCount" type="Integer">
@@ -3242,9 +3147,6 @@
             </parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="automationExecutionId"/>
             <parameter name="statusEnumId"/>
             <parameter name="requeued" type="Boolean"/>
@@ -3283,13 +3185,11 @@
             over the same window (an audit's same days) replays the failed attempt's files, so the compare and everything
             after it run again without reading any system. Refused, in words, when a read did not finish or its file is
             gone; then reprocess#AutomationExecution reads again.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationExecutionId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="submitted" type="Boolean"/>
             <parameter name="automationId"/>
             <parameter name="replayFromExecutionId"/>
@@ -3324,15 +3224,13 @@
             root into each bare key of one run's connector sources ("$.records[*].omsOrderId"), the form runs made in the
             app store; rules, filters and everything else are left as they are. dryRun answers the changes without
             writing them.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="savedRunId" required="true"/>
             <parameter name="recordRoot" default-value="records"><description>The extract envelope's records field.</description></parameter>
             <parameter name="dryRun" type="Boolean" default="false"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="changes" type="List"><description>[{side, field, from, to}]; empty when nothing was bare.</description></parameter>
         </out-parameters>
         <actions>
@@ -3352,10 +3250,8 @@
             on its own midnight, and the badges it has earned; the tenant streak (the shortest live streak of its active
             scheduled automations); and the side quests the tenant has found. Read-only: slots not yet stored are folded
             in memory, so the numbers are current before an automation's next run.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="tenantStreakDays" type="Integer"/>
             <parameter name="automations" type="List">
                 <parameter name="automationId"/>
@@ -3397,15 +3293,13 @@
 
     <service verb="list" noun="AutomationExecutions" authz-action="view" allow-remote="true" authenticate="true">
         <description>List execution history for the active tenant, optionally filtered to one automation.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationId"/>
             <parameter name="pageIndex" type="Integer" default-value="0"/>
             <parameter name="pageSize" type="Integer" default-value="20"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="pagination" type="Map">
                 <parameter name="pageIndex" type="Integer"/>
                 <parameter name="pageSize" type="Integer"/>
@@ -3464,10 +3358,8 @@
 
     <service verb="list" noun="AutomationSourceOptions" authz-action="view" allow-remote="true" authenticate="true">
         <description>List active-tenant saved runs, SFTP servers, NetSuite endpoints, system remotes, and enum options needed by automation workflows.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="inputModes" type="List">
                 <parameter name="enumId"/>
                 <parameter name="enumCode"/>
@@ -3534,6 +3426,7 @@
 
     <service verb="list" noun="GeneratedOutputs" authz-action="view" allow-remote="true" authenticate="true">
         <description>List generated reconciliation diff outputs within the current active-tenant scope.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="savedRunId"/>
             <parameter name="reconciliationMappingId"/>
@@ -3542,9 +3435,6 @@
             <parameter name="pageSize" type="Integer" default-value="20"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="pagination" type="Map">
                 <parameter name="pageIndex" type="Integer"/>
                 <parameter name="pageSize" type="Integer"/>
@@ -3595,11 +3485,9 @@
 
     <service verb="get" noun="ActiveRunResult" authz-action="view" allow-remote="true" authenticate="true">
         <description>DAR-BE-146. The newest run of a saved run still pending or running that began in the last two minutes, in the active tenant; empty when there is none. run#SavedRunDiff answers only when its run ends, so the run page asks this right after Run to open the live view.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="savedRunId" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="reconciliationRunResultId"/>
         </out-parameters>
         <actions>
@@ -3622,6 +3510,7 @@
 
     <service verb="get" noun="GeneratedOutput" authz-action="view" allow-remote="true" authenticate="true">
         <description>Retrieve a scoped generated diff output for direct download from darpan-ui.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="fileName" required="true">
                 <description>Generated-output file name or safe data-manager relative path returned by list#GeneratedOutputs.</description>
@@ -3629,9 +3518,6 @@
             <parameter name="format" default-value="json"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="outputFile" type="Map">
                 <parameter name="fileName"/>
                 <parameter name="downloadFileName"/>
@@ -3676,13 +3562,11 @@
 
     <service verb="get" noun="ReconciliationRunStatus" authz-action="view" allow-remote="true" authenticate="true">
         <description>Live status + per-stage timeline for one reconciliation run. Tenant-gated.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="reconciliationRunResultId" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="statusEnumId"/>
             <parameter name="currentStage"/>
             <parameter name="progressPercent" type="Integer"/>
@@ -3777,11 +3661,9 @@
             (a stage boundary, or an extract progress tick during a long paged extract), so the
             run may still report RUNNING for a few seconds after this returns.
         </description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="reconciliationRunResultId" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="cancelRequested" type="Boolean"/>
             <parameter name="statusEnumId"/>
         </out-parameters>
@@ -3821,11 +3703,9 @@
 
     <service verb="subscribe" noun="RunNotification" allow-remote="true" authenticate="true">
         <description>Subscribe the caller to completion notification for one active run, snapshotting their default chat space.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="reconciliationRunResultId" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="subscribed" type="Boolean"/>
             <parameter name="needsDefaultChatSpace" type="Boolean"/>
             <parameter name="chatSpaceName"/>
@@ -3871,11 +3751,9 @@
             run-result row, so a miss on an older id can mean the subscription is alive somewhere else and
             still due to fire.
         </description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="reconciliationRunResultId" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="subscribed" type="Boolean"/>
         </out-parameters>
         <actions>
@@ -3910,6 +3788,7 @@
             effective summary, metadata, and a download descriptor WITHOUT the file body) so darpan-ui
             can render large reconciliation results without loading the entire file. Audit #21.
         </description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="fileName" required="true">
                 <description>Generated-output result file name or safe relative path returned by list#GeneratedOutputs.</description>
@@ -3933,9 +3812,6 @@
             </parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="metadata" type="Map"/>
             <parameter name="summary" type="Map"/>
             <parameter name="bucketCounts" type="Map"/>
@@ -3986,15 +3862,13 @@
 
     <service verb="delete" noun="GeneratedOutput" allow-remote="true" authenticate="true">
         <description>Delete one scoped generated reconciliation diff output file.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="fileName" required="true">
                 <description>Generated-output file name or safe data-manager relative path returned by list#GeneratedOutputs.</description>
             </parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="deleted" type="Boolean"/>
             <parameter name="deletedFileName"/>
             <parameter name="statusMessage"/>

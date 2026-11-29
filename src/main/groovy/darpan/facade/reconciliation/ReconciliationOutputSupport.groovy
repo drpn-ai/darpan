@@ -755,14 +755,4 @@ class ReconciliationOutputSupport {
         String resultTenantUserGroupId = normalize(runResult?.companyUserGroupId)
         return resultTenantUserGroupId && resultTenantUserGroupId == activeTenantUserGroupId
     }
-
-    // ==================================================================================================
-    // Compatibility delegates: these moved to OutputPathSupport in the MACH P1 decomposition. DAR-OPS-029 S99-048: every
-    // other delegate is gone; these two stay only for ReconciliationFacadeServices.xml's get#GeneratedOutputFile, until its
-    // two expressions read OutputPathSupport (Session 008 owns that file), then they go too.
-    // ==================================================================================================
-
-    static boolean isSafeOutputPath(Object rawFileName) { return OutputPathSupport.isSafeOutputPath(rawFileName) }
-
-    static File resolveGeneratedOutputFile(def ec, Object rawFileName) { return OutputPathSupport.resolveGeneratedOutputFile(ec, rawFileName) }
 }

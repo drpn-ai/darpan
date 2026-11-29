@@ -11,13 +11,11 @@
     <service verb="list" noun="TenantQueries" allow-remote="true" authenticate="true" authz-action="view">
         <description>The active tenant's queries by name, with the fn: library and the QUERY limits for the editor, and the
             signed-in user's pinned queries for this tenant (pin order; a deleted query drops out).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
 
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="queries" type="List"/>
             <parameter name="library" type="List"/>
             <parameter name="limits" type="Map"/>
@@ -45,13 +43,11 @@
         <description>DAR-UI-138. Pin the signed-in user's queries for the active tenant (a personal preference, so view access
             is enough). Keeps the order given, once each, and only the active tenant's queries: an unknown id or another
             tenant's is dropped, never an error. Stored per user and per tenant, so pins in one tenant leave the others alone.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="pinnedQueryIds" type="List"><parameter name="pinnedQueryId"/></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="pinnedQueryIds" type="List"><parameter name="pinnedQueryId"/></parameter>
         </out-parameters>
         <actions>
@@ -71,6 +67,7 @@
 
     <service verb="save" noun="TenantQuery" allow-remote="true" authenticate="true" transaction="ignore">
         <description>Create or update one of the active tenant's queries: a read over its kept data and Darpan results, and a JEXL script (profile QUERY). The script must parse and run on its sample; the read's sources must exist. Needs edit access to the tenant.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="tenantQueryId"/>
             <parameter name="queryName" required="true"/>
@@ -81,9 +78,6 @@
             <parameter name="isActive" type="Boolean" default-value="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="query" type="Map"/>
             <parameter name="notes" type="List"/>
         </out-parameters>
@@ -103,15 +97,10 @@
 
     <service verb="delete" noun="TenantQuery" allow-remote="true" authenticate="true">
         <description>Delete one of the active tenant's queries and its schedules. Needs edit access.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="tenantQueryId" required="true"/>
         </in-parameters>
-        <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
-
-        </out-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <set field="canWrite" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access, so it cannot change or run queries.', 'Choose a tenant first.')"/>
@@ -126,15 +115,13 @@
 
     <service verb="run" noun="TenantQuery" allow-remote="true" authenticate="true" transaction="ignore">
         <description>Run a saved query, or the read and script given, on the active tenant's data now. Nothing is sent. Needs edit access.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="tenantQueryId"/>
             <parameter name="readSpecJson" allow-html="any"/>
             <parameter name="scriptBody" allow-html="any"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="result" type="Map"><description>{ok, summary, files: [{name, columns, rowCount, previewRows}], data, nothing, invalid, readCounts, units, elapsedMs, logs, error, readText}</description></parameter>
         </out-parameters>
         <actions>
@@ -151,13 +138,11 @@
 
     <service verb="list" noun="TenantQuerySchedules" allow-remote="true" authenticate="true" authz-action="view">
         <description>The active tenant's query schedules (optionally for one query): owner, recipients, last run.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="tenantQueryId"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="schedules" type="List"/>
             <parameter name="timeZone"/>
         </out-parameters>
@@ -176,6 +161,7 @@
 
     <service verb="save" noun="TenantQuerySchedule" allow-remote="true" authenticate="true">
         <description>Create or update a schedule of one of the active tenant's queries: when (daily at HH:mm, or a cron), in the tenant's zone, and where its answer goes (email addresses, a chat space). Whoever saves it owns it. Needs tenant-admin access.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="scheduleId"/>
             <parameter name="tenantQueryId" required="true"/>
@@ -187,9 +173,6 @@
             <parameter name="chatSpaceId"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="schedule" type="Map"/>
         </out-parameters>
         <actions>
@@ -209,15 +192,10 @@
 
     <service verb="delete" noun="TenantQuerySchedule" allow-remote="true" authenticate="true">
         <description>Delete one of the active tenant's query schedules. Needs tenant-admin access.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="scheduleId" required="true"/>
         </in-parameters>
-        <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
-
-        </out-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <if condition="!tenantId"><message error="true">Choose a tenant first.</message></if>
@@ -234,14 +212,12 @@
 
     <service verb="run" noun="TenantQuerySchedule" allow-remote="true" authenticate="true" transaction="ignore">
         <description>Run a schedule now: a preview by default (nothing sent); send=true delivers it and records the run. Only its owner can run it by hand.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="scheduleId" required="true"/>
             <parameter name="send" type="Boolean" default-value="false"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="outcome" type="Map"/>
         </out-parameters>
         <actions>
@@ -260,10 +236,8 @@
     <service verb="get" noun="TenantQueryCatalog" allow-remote="true" authenticate="true" authz-action="view">
         <description>What the active tenant's queries may read: its kept datasets (with their kept fields; none listed = whole
             records), its saved runs and its audits (with the finding fields). The agent writes queries from this.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="datasets" type="List"/>
             <parameter name="savedRuns" type="List"/>
             <parameter name="audits" type="List"/>
@@ -286,6 +260,7 @@
             get#TenantQueryCatalog and, when every source and field is in it, the query runs on the tenant's data so its
             result can be shown first. Nothing is saved; accepting it is save#TenantQuery. status: PROPOSED or REFUSED (code
             NOT_KEPT, UNKNOWN_SOURCE or INVALID_READ, with the field). Needs edit access.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="queryName" required="true"/>
             <parameter name="description"/>
@@ -293,9 +268,6 @@
             <parameter name="scriptBody" required="true" allow-html="any"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="status"/>
             <parameter name="code"/>
             <parameter name="field"/>

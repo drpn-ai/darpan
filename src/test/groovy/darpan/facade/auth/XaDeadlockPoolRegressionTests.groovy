@@ -1,5 +1,7 @@
 package darpan.facade.auth
 
+import bitronix.tm.resource.ResourceRegistrar
+import bitronix.tm.resource.jdbc.PoolingDataSource
 import darpan.facade.auth.support.MysqlLoginTestSupport
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -25,8 +27,8 @@ import java.util.concurrent.TimeUnit
  * out next, and every XA START on it fails with XAER_RMFAIL "... in the ROLLBACK ONLY state": in prod every read
  * answered 500 for 16 minutes. The framework's XaEndRollbackDataSource sends the XA ROLLBACK.
  *
- * MySQL, not H2: the H2 XA resource never answers XA_RB* on end. The victim's connection is released after the
- * winner's, so it is the next one the pool hands out.
+ * MySQL, not H2: the H2 XA resource never answers XA_RB* on end. The reads afterwards hold as many connections at once
+ * as the pool has, so the pool must hand out the victim's connection whatever order it keeps (S99-211 F33).
  */
 @Tag("mysql")
 class XaDeadlockPoolRegressionTests {
@@ -67,7 +69,19 @@ class XaDeadlockPoolRegressionTests {
         } finally { threads.shutdownNow() }
         assert outcomes.sort() == ["committed", "deadlock"]
 
-        3.times { assert readInTransaction() == 1 }
+        int pooled = ((PoolingDataSource) ResourceRegistrar.get("transactional_DS")).totalPoolSize
+        assert pooled >= 2
+        assert readOnEveryPooledConnection(pooled) == [1] * pooled
+    }
+
+    /** {@code n} transactions read at once, each holding its connection until all {@code n} hold one. */
+    private static List<Integer> readOnEveryPooledConnection(int n) {
+        CountDownLatch allHeld = new CountDownLatch(n)
+        ExecutorService threads = Executors.newFixedThreadPool(n)
+        try {
+            List<Future<Integer>> reads = (1..n).collect { threads.submit({ readInTransaction(allHeld) } as Callable<Integer>) }
+            return reads.collect { it.get(60, TimeUnit.SECONDS) }
+        } finally { threads.shutdownNow() }
     }
 
     /** Lock row {@code first}, wait for the other thread, then lock {@code second}: one of the two deadlocks. */
@@ -94,19 +108,29 @@ class XaDeadlockPoolRegressionTests {
         } finally { tec.destroy() }
     }
 
-    private static int readInTransaction() {
-        boolean began = ec.transaction.begin(30)
+    private static int readInTransaction(CountDownLatch allHeld) {
+        ExecutionContext tec = ec.factory.getExecutionContext()
+        boolean held = false
         try {
-            Connection con = ec.entity.getConnection("transactional")
-            int rows = 0
-            con.createStatement().withCloseable { st ->
-                st.executeQuery("SELECT V FROM ${TABLE} WHERE ID = 1").withCloseable { rs -> while (rs.next()) rows++ }
+            boolean began = tec.transaction.begin(30)
+            try {
+                Connection con = tec.entity.getConnection("transactional")
+                int rows = 0
+                con.createStatement().withCloseable { st ->
+                    st.executeQuery("SELECT V FROM ${TABLE} WHERE ID = 1").withCloseable { rs -> while (rs.next()) rows++ }
+                }
+                held = true
+                allHeld.countDown()
+                assert allHeld.await(30, TimeUnit.SECONDS)
+                tec.transaction.commit(began)
+                return rows
+            } catch (Throwable t) {
+                tec.transaction.rollback(began, "DAR-BE-340 test read failed", t)
+                throw t
             }
-            ec.transaction.commit(began)
-            return rows
-        } catch (Throwable t) {
-            ec.transaction.rollback(began, "DAR-BE-340 test read failed", t)
-            throw t
+        } finally {
+            if (!held) allHeld.countDown()
+            tec.destroy()
         }
     }
 

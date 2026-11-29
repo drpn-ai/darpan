@@ -5,6 +5,7 @@ import darpan.facade.common.TenantAccessSupport
 import darpan.facade.reconciliation.RunExtractSupport
 import darpan.facade.reconciliation.RunRetrySupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.ExtractReplaySupport
 import darpan.reconciliation.conclusion.ExcludedRecordsSidecar
 import darpan.reconciliation.core.ReconciliationServices
@@ -412,7 +413,7 @@ class KeptCopyParityTests {
         // as the run loop dispatches it: the automation's compare scope (its keys and record root) and KEEP_IN_SPARK (every run
         // loop sets it, Task 16b)
         Map automation = [automationId: "KCP_AUTO", companyUserGroupId: A, compareScopeId: "KCP_SCOPE",
-                          relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_PREVIOUS_DAY]
+                          relativeWindowTypeEnumId: AutomationWindows.WINDOW_PREVIOUS_DAY]
         Map source = [automationId: "KCP_AUTO", fileSide: "FILE_1", systemEnumId: "KC_ISO", companyUserGroupId: A,
                       sourceTypeEnumId: AutomationExecutionSupport.AUTOMATION_SOURCE_API,
                       safeMetadataJson: JsonOutput.toJson([extractServiceName: ISO_EXTRACT, parameters: [projConfigId: conn]])]

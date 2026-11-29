@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNull
  * Projection of an automation's schedule forward across a window, for the admin schedule board.
  *
  * These tests pin the board to the SAME resolver the scanner uses
- * (AutomationExecutionSupport.resolveNextScheduledFireTime, called at line 717 of the scan path),
+ * (AutomationWindows.resolveNextScheduledFireTime, called at line 717 of the scan path),
  * so a projected fire time and the time the scanner actually advances to cannot diverge.
  */
 class SchedulePlannerTests {

@@ -1,6 +1,7 @@
 package darpan.pulse
 
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import org.junit.jupiter.api.Test
 
 import static org.junit.jupiter.api.Assertions.assertEquals
@@ -9,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue
 
 /** DAR-BE-328 plan 3: the sentences and the daily-window rule behind the sync pair facade. Pure; no Moqui. */
 class SyncPulseFacadeSupportTests {
-    private static final Map DAILY = [relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_PREVIOUS_DAY]
+    private static final Map DAILY = [relativeWindowTypeEnumId: AutomationWindows.WINDOW_PREVIOUS_DAY]
     private static final Map OK_INPUT = [upstreamSide: "FILE_1", allowanceMinutes: 120, pulseEveryMinutes: 60]
 
     private static List<String> check(Map input = OK_INPUT, Map automation = DAILY, boolean canPulse = true, boolean dup = false, boolean chat = true) {
@@ -23,10 +24,10 @@ class SyncPulseFacadeSupportTests {
     void dailyWindowRule() {
         assertTrue(SyncPulseFacadeSupport.isDailyWindow(DAILY))
         assertTrue(SyncPulseFacadeSupport.isDailyWindow([:]), "a blank window is the last 1 day")
-        assertTrue(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_LAST_DAYS, relativeWindowCount: 1]))
-        assertFalse(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_LAST_DAYS, relativeWindowCount: 7]))
-        assertTrue(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_LAST_DAYS, relativeWindowCount: 0]), "0 reads one day, as the executor does")
-        assertTrue(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_LAST_DAYS, relativeWindowCount: "x"]), "non-numeric does not throw")
+        assertTrue(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationWindows.WINDOW_LAST_DAYS, relativeWindowCount: 1]))
+        assertFalse(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationWindows.WINDOW_LAST_DAYS, relativeWindowCount: 7]))
+        assertTrue(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationWindows.WINDOW_LAST_DAYS, relativeWindowCount: 0]), "0 reads one day, as the executor does")
+        assertTrue(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationWindows.WINDOW_LAST_DAYS, relativeWindowCount: "x"]), "non-numeric does not throw")
         assertFalse(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_PREVIOUS_WEEK]))
         assertFalse(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_STATE]))
     }

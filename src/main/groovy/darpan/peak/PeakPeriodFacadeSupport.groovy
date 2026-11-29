@@ -4,6 +4,7 @@ import darpan.audit.AuditSettingsSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.reconciliation.automation.AutomationExecutionSupport
 
+import darpan.reconciliation.automation.AutomationWindows
 import java.sql.Timestamp
 import java.time.Duration
 import java.time.Instant
@@ -151,7 +152,7 @@ class PeakPeriodFacadeSupport {
                 Timestamp cursor = Timestamp.from(day.atStartOfDay(tenantZone).toInstant().minusMillis(1))
                 boolean firstOfDay = true
                 while (fires < HELD_RUN_MAX_FIRES) {
-                    Timestamp next = AutomationExecutionSupport.resolveNextScheduledFireTime(automation, cursor, cursor)
+                    Timestamp next = AutomationWindows.resolveNextScheduledFireTime(automation, cursor, cursor)
                     if (next == null || !next.toInstant().isBefore(dayEnd)) break
                     cursor = next
                     fires++
@@ -196,7 +197,7 @@ class PeakPeriodFacadeSupport {
         Map<String, String> times = [:]
         Timestamp before = Timestamp.from(from.atStartOfDay(tenantZone).toInstant().minusMillis(1))
         for (Map automation in (automations ?: [])) {
-            Timestamp next = AutomationExecutionSupport.resolveNextScheduledFireTime(automation, before, before)
+            Timestamp next = AutomationWindows.resolveNextScheduledFireTime(automation, before, before)
             if (next == null) continue
             String hhmm = next.toInstant().atZone(tenantZone).format(HH_MM)
             String automationId = normalize(automation.get("automationId"))

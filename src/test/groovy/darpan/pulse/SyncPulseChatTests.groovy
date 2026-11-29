@@ -2,6 +2,7 @@ package darpan.pulse
 
 import darpan.peak.PeakWindow
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.RunAdmission
 import darpan.reconciliation.notification.TenantNotificationSupport
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
@@ -80,7 +81,7 @@ class SyncPulseChatTests {
         String xml = """<entity-facade-xml type="seed">
             <darpan.reconciliation.ReconciliationAutomation automationId="${AUTO}" automationName="${AUTO}" companyUserGroupId="${A}"
                 inputModeEnumId="${AutomationExecutionSupport.AUTOMATION_INPUT_API_RANGE}" savedRunId="PULSE_C_RS" isActive="Y" isArchived="N"
-                relativeWindowTypeEnumId="${AutomationExecutionSupport.WINDOW_PREVIOUS_DAY}" windowTimeZone="UTC"/>
+                relativeWindowTypeEnumId="${AutomationWindows.WINDOW_PREVIOUS_DAY}" windowTimeZone="UTC"/>
             <darpan.reconciliation.ReconciliationAutomationSource automationId="${AUTO}" fileSide="FILE_1" companyUserGroupId="${A}"
                 sourceTypeEnumId="${AutomationExecutionSupport.AUTOMATION_SOURCE_API}" systemEnumId="OMS_GQL"/>
             <darpan.reconciliation.ReconciliationAutomationSource automationId="${AUTO}" fileSide="FILE_2" companyUserGroupId="${A}"

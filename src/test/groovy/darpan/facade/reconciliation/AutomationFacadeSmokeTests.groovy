@@ -3,6 +3,7 @@ package darpan.facade.reconciliation
 import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import darpan.reconciliation.support.SharedMoqui
 import groovy.json.JsonSlurper
@@ -1475,7 +1476,7 @@ class AutomationFacadeSmokeTests {
             Map fields = (Map) prepared.automationFields
             assertEquals("Asia/Kolkata", fields.windowTimeZone, "the tenant's zone, not UTC")
             Timestamp nextFire = fields.nextScheduledFireTime as Timestamp
-            assertEquals(AutomationExecutionSupport.resolveNextScheduledFireTime(
+            assertEquals(AutomationWindows.resolveNextScheduledFireTime(
                     [scheduleExpr: "0 0 2 * * ?", windowTimeZone: "Asia/Kolkata"], null, ec.user.nowTimestamp), nextFire,
                     "the first fire is 02:00 in the tenant's zone, as the scanner computes it")
         } finally {

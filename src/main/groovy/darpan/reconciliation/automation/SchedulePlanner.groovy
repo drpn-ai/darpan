@@ -9,7 +9,7 @@ import java.time.Instant
 /**
  * Projects an automation's schedule forward across a window, for the admin schedule board.
  *
- * Every step delegates to {@link AutomationExecutionSupport#resolveNextScheduledFireTime} — the
+ * Every step delegates to {@link AutomationWindows#resolveNextScheduledFireTime} — the
  * same resolver the scanner advances with — so a projected fire time and the time the scheduler
  * actually fires cannot drift apart.
  */
@@ -31,7 +31,7 @@ class SchedulePlanner {
         // malformed schedule ends the loop through `cursor != null` rather than spinning.
         while (cursor != null && !cursor.after(to) && fires.size() < limit) {
             fires << cursor
-            cursor = AutomationExecutionSupport.resolveNextScheduledFireTime(automation, cursor, cursor)
+            cursor = AutomationWindows.resolveNextScheduledFireTime(automation, cursor, cursor)
         }
         return fires
     }
@@ -55,6 +55,6 @@ class SchedulePlanner {
         Timestamp stored = automation.get("nextScheduledFireTime") as Timestamp
         if (stored != null && !stored.before(from)) return stored
         // the resolver answers strictly after its base: start a millisecond early so a fire exactly at `from` is kept
-        return AutomationExecutionSupport.resolveNextScheduledFireTime(automation, stored, new Timestamp(from.time - 1))
+        return AutomationWindows.resolveNextScheduledFireTime(automation, stored, new Timestamp(from.time - 1))
     }
 }

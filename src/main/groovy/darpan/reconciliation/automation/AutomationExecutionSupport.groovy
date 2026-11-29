@@ -149,10 +149,8 @@ class AutomationExecutionSupport {
 
     // DAR-OPS-029 S06: window and fire-time maths moved to AutomationWindows, the peak gate to AutomationPeakGate. These
     // delegates serve callers in other slices; each owner repoints, then S99 deletes them.
-    static final String WINDOW_PREVIOUS_DAY = AutomationWindows.WINDOW_PREVIOUS_DAY
     static final String WINDOW_PREVIOUS_WEEK = AutomationWindows.WINDOW_PREVIOUS_WEEK
     static final String WINDOW_PREVIOUS_MONTH = AutomationWindows.WINDOW_PREVIOUS_MONTH
-    static final String WINDOW_LAST_DAYS = AutomationWindows.WINDOW_LAST_DAYS
     static final String WINDOW_LAST_WEEKS = AutomationWindows.WINDOW_LAST_WEEKS
     static final String WINDOW_LAST_MONTHS = AutomationWindows.WINDOW_LAST_MONTHS
     static final String WINDOW_CUSTOM = AutomationWindows.WINDOW_CUSTOM
@@ -160,10 +158,6 @@ class AutomationExecutionSupport {
 
     @Deprecated static boolean isStateWindowMode(def automation) { return AutomationWindows.isStateWindowMode(automation) }
     @Deprecated static List<Map<String, Object>> resolveWindows(def automation, Map params = [:]) { return AutomationWindows.resolveWindows(automation, params) }
-    @Deprecated static Timestamp resolveNextScheduledFireTime(def automation, Timestamp scheduledFireTime, Timestamp now) {
-        return AutomationWindows.resolveNextScheduledFireTime(automation, scheduledFireTime, now)
-    }
-    @Deprecated static Timestamp resolveCandidateFireTime(def automation, Timestamp now) { return AutomationWindows.resolveCandidateFireTime(automation, now) }
     @Deprecated static Map<String, Object> newPeakTick(Timestamp now) { return AutomationPeakGate.newPeakTick(now) }
     @Deprecated static Instant peakStart(def ec, Map<String, Object> tick, Instant fire, String automationId, String tenantId,
                                          boolean applyMoves, Timestamp lastFire = null, def automation = null) {

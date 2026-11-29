@@ -7,7 +7,7 @@ import darpan.facade.reconciliation.RunObservability
 import darpan.peak.PeakReadPolicy
 import darpan.peak.ReadLimits
 import darpan.reconciliation.core.ReconciliationServices
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.AutomationRuntimeSupport
 import darpan.reconciliation.automation.SourceExtractOptionsSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
@@ -61,7 +61,7 @@ class AuditSchedule {
         automation.set("scheduleExpr", cronOf(schedule.time as String))
         automation.set("windowTimeZone", schedule.timeZone)
         automation.set("isActive", schedule.active ? "Y" : "N")
-        automation.set("nextScheduledFireTime", AutomationExecutionSupport.resolveNextScheduledFireTime(automation, now, now))
+        automation.set("nextScheduledFireTime", AutomationWindows.resolveNextScheduledFireTime(automation, now, now))
     }
 
     /**

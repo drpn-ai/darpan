@@ -3,6 +3,7 @@ package darpan.pulse
 import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import groovy.json.JsonOutput
 import org.junit.jupiter.api.AfterAll
@@ -77,7 +78,7 @@ class SyncPulseReaderSmokeTests {
                 fieldExpression="otherRefNum" companyUserGroupId="${A}"/>
             <darpan.reconciliation.ReconciliationAutomation automationId="${AUTO}" automationName="Pulse check" companyUserGroupId="${A}"
                 inputModeEnumId="${AutomationExecutionSupport.AUTOMATION_INPUT_API_RANGE}" savedRunId="PULSE_RS" compareScopeId="PULSE_SCOPE"
-                relativeWindowTypeEnumId="${AutomationExecutionSupport.WINDOW_PREVIOUS_DAY}" windowTimeZone="UTC"/>
+                relativeWindowTypeEnumId="${AutomationWindows.WINDOW_PREVIOUS_DAY}" windowTimeZone="UTC"/>
             <darpan.reconciliation.ReconciliationAutomationSource automationId="${AUTO}" fileSide="FILE_1" companyUserGroupId="${A}"
                 sourceTypeEnumId="${AutomationExecutionSupport.AUTOMATION_SOURCE_API}" systemEnumId="${FILTERED}"
                 safeMetadataJson='{"extractServiceName":"${GQL}","parameters":{"pulseSourceConfigId":"pulse_up"}}'/>
@@ -106,7 +107,7 @@ class SyncPulseReaderSmokeTests {
                 fieldExpression="otherRefNum" companyUserGroupId="${A}"/>
             <darpan.reconciliation.ReconciliationAutomation automationId="${KEEP_AUTO}" automationName="Pulse keep check" companyUserGroupId="${A}"
                 inputModeEnumId="${AutomationExecutionSupport.AUTOMATION_INPUT_API_RANGE}" savedRunId="PULSE_KEEP_RS" compareScopeId="PULSE_KEEP_SCOPE"
-                relativeWindowTypeEnumId="${AutomationExecutionSupport.WINDOW_PREVIOUS_DAY}" windowTimeZone="UTC"/>
+                relativeWindowTypeEnumId="${AutomationWindows.WINDOW_PREVIOUS_DAY}" windowTimeZone="UTC"/>
             <darpan.reconciliation.ReconciliationAutomationSource automationId="${KEEP_AUTO}" fileSide="FILE_1" companyUserGroupId="${A}"
                 sourceTypeEnumId="${AutomationExecutionSupport.AUTOMATION_SOURCE_API}" systemEnumId="${ACME}"
                 safeMetadataJson='{"extractServiceName":"${ACME_EXTRACT}"}'/>

@@ -590,7 +590,7 @@ class AutomationKeepParityTests {
             automations << """
             <darpan.reconciliation.ReconciliationAutomation automationId="${id}" automationName="${id}" companyUserGroupId="${TENANT}"
                 inputModeEnumId="${AutomationExecutionSupport.AUTOMATION_INPUT_API_RANGE}" savedRunId="KAP_RS" savedRunType="ruleset"
-                ruleSetId="KAP_RS" compareScopeId="KAP_SCOPE" relativeWindowTypeEnumId="${AutomationExecutionSupport.WINDOW_PREVIOUS_DAY}"
+                ruleSetId="KAP_RS" compareScopeId="KAP_SCOPE" relativeWindowTypeEnumId="${AutomationWindows.WINDOW_PREVIOUS_DAY}"
                 relativeWindowCount="1" windowTimeZone="UTC" isActive="N"/>
             <darpan.reconciliation.ReconciliationAutomationSource automationId="${id}" fileSide="FILE_1" companyUserGroupId="${TENANT}"
                 sourceTypeEnumId="${AutomationExecutionSupport.AUTOMATION_SOURCE_API}" systemEnumId="${side1[0]}" fileTypeEnumId="DftJson"
@@ -613,7 +613,7 @@ class AutomationKeepParityTests {
             """
             <darpan.reconciliation.ReconciliationAutomation automationId="${id}" automationName="${id}" companyUserGroupId="${TENANT}"
                 inputModeEnumId="${AutomationExecutionSupport.AUTOMATION_INPUT_API_RANGE}" savedRunId="KAP_EVAL_RS" savedRunType="ruleset"
-                ruleSetId="KAP_EVAL_RS" compareScopeId="KAP_EVAL_SCOPE" relativeWindowTypeEnumId="${AutomationExecutionSupport.WINDOW_PREVIOUS_DAY}"
+                ruleSetId="KAP_EVAL_RS" compareScopeId="KAP_EVAL_SCOPE" relativeWindowTypeEnumId="${AutomationWindows.WINDOW_PREVIOUS_DAY}"
                 relativeWindowCount="1" windowTimeZone="UTC" isActive="N"/>
             <darpan.reconciliation.ReconciliationAutomationSource automationId="${id}" fileSide="FILE_1" companyUserGroupId="${TENANT}"
                 sourceTypeEnumId="${AutomationExecutionSupport.AUTOMATION_SOURCE_API}" systemEnumId="${side1[0]}" fileTypeEnumId="DftJson"
@@ -629,7 +629,7 @@ class AutomationKeepParityTests {
         String nestedAutomation = """
             <darpan.reconciliation.ReconciliationAutomation automationId="KAP_RETRY_NEST" automationName="KAP_RETRY_NEST" companyUserGroupId="${TENANT}"
                 inputModeEnumId="${AutomationExecutionSupport.AUTOMATION_INPUT_API_RANGE}" savedRunId="KAP_NEST_RS" savedRunType="ruleset"
-                ruleSetId="KAP_NEST_RS" compareScopeId="KAP_NEST_SCOPE" relativeWindowTypeEnumId="${AutomationExecutionSupport.WINDOW_PREVIOUS_DAY}"
+                ruleSetId="KAP_NEST_RS" compareScopeId="KAP_NEST_SCOPE" relativeWindowTypeEnumId="${AutomationWindows.WINDOW_PREVIOUS_DAY}"
                 relativeWindowCount="1" windowTimeZone="UTC" isActive="N"/>
             <darpan.reconciliation.ReconciliationAutomationSource automationId="KAP_RETRY_NEST" fileSide="FILE_1" companyUserGroupId="${TENANT}"
                 sourceTypeEnumId="${AutomationExecutionSupport.AUTOMATION_SOURCE_API}" systemEnumId="ACME_READ" fileTypeEnumId="DftJson"
@@ -647,7 +647,7 @@ class AutomationKeepParityTests {
         String keepsNothing = """
             <darpan.reconciliation.ReconciliationAutomation automationId="KAP_EVAL_NONE" automationName="KAP_EVAL_NONE" companyUserGroupId="${TENANT}"
                 inputModeEnumId="${AutomationExecutionSupport.AUTOMATION_INPUT_API_RANGE}" savedRunId="KAP_EVAL_RS" savedRunType="ruleset"
-                ruleSetId="KAP_EVAL_RS" compareScopeId="KAP_EVAL_SCOPE" relativeWindowTypeEnumId="${AutomationExecutionSupport.WINDOW_PREVIOUS_DAY}"
+                ruleSetId="KAP_EVAL_RS" compareScopeId="KAP_EVAL_SCOPE" relativeWindowTypeEnumId="${AutomationWindows.WINDOW_PREVIOUS_DAY}"
                 relativeWindowCount="1" windowTimeZone="UTC" isActive="N"/>
             <darpan.reconciliation.ReconciliationAutomationSource automationId="KAP_EVAL_NONE" fileSide="FILE_1" companyUserGroupId="${TENANT}"
                 sourceTypeEnumId="${AutomationExecutionSupport.AUTOMATION_SOURCE_API}" systemEnumId="ACME_SPARK" fileTypeEnumId="DftJson"

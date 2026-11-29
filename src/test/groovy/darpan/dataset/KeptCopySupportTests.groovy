@@ -7,6 +7,7 @@ import darpan.facade.reconciliation.ReconciliationApiWindowSupport
 import darpan.facade.reconciliation.ReconciliationOutputSupport
 import darpan.facade.reconciliation.RunExtractSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import darpan.reconciliation.conclusion.ExcludedRecordsSidecar
 import darpan.reconciliation.conclusion.RunConclusionSupport
@@ -506,7 +507,7 @@ class KeptCopySupportTests {
         assertEquals([], run.errors)
         assertEquals(0, calls.size(), "the interactive side is served")
 
-        Map automation = [automationId: "KC_AUTO", companyUserGroupId: A, relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_PREVIOUS_DAY]
+        Map automation = [automationId: "KC_AUTO", companyUserGroupId: A, relativeWindowTypeEnumId: AutomationWindows.WINDOW_PREVIOUS_DAY]
         Map source = [automationId: "KC_AUTO", fileSide: "FILE_1", systemEnumId: "KC_ISO", companyUserGroupId: A,
                       sourceTypeEnumId: AutomationExecutionSupport.AUTOMATION_SOURCE_API,
                       safeMetadataJson: JsonOutput.toJson([extractServiceName: ISO_EXTRACT,
@@ -614,7 +615,7 @@ class KeptCopySupportTests {
         // the run's day as each path's live code anchors it
         Map window = ReconciliationApiWindowSupport.normalizeCalendarWindow(ts("2026-11-10T00:00:00Z"), ts("2026-11-11T00:00:00Z"), TENANT_ZONE)
         Map automation = [automationId: "KC_DAYS_AUTO", companyUserGroupId: A, windowTimeZone: TENANT_ZONE,
-                          relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_PREVIOUS_DAY]
+                          relativeWindowTypeEnumId: AutomationWindows.WINDOW_PREVIOUS_DAY]
         Map autoWindow = AutomationExecutionSupport.resolveWindows(automation, [scheduledFireTime: ts("2026-11-11T04:30:00Z")])[0]
         assertEquals(ts("2026-11-09T18:30:00Z"), window.windowStartDate)
         assertEquals(ts("2026-11-10T18:30:00Z"), window.windowEndDate)

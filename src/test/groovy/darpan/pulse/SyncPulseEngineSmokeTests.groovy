@@ -2,6 +2,7 @@ package darpan.pulse
 
 import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.RunAdmission
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import org.junit.jupiter.api.AfterAll
@@ -73,7 +74,7 @@ class SyncPulseEngineSmokeTests {
             String other = a[3] == "OMS_GQL" ? "NETSUITE_SUITEQL" : "OMS_GQL"
             xml << """<darpan.reconciliation.ReconciliationAutomation automationId="${a[0]}" automationName="${a[0]}" companyUserGroupId="${tenant}"
                 inputModeEnumId="${AutomationExecutionSupport.AUTOMATION_INPUT_API_RANGE}" savedRunId="PULSE_E_RS" isActive="${a[1]}" isArchived="${a[2]}"
-                relativeWindowTypeEnumId="${AutomationExecutionSupport.WINDOW_PREVIOUS_DAY}" windowTimeZone="UTC"/>
+                relativeWindowTypeEnumId="${AutomationWindows.WINDOW_PREVIOUS_DAY}" windowTimeZone="UTC"/>
             <darpan.reconciliation.ReconciliationAutomationSource automationId="${a[0]}" fileSide="FILE_1" companyUserGroupId="${tenant}"
                 sourceTypeEnumId="${AutomationExecutionSupport.AUTOMATION_SOURCE_API}" systemEnumId="${a[3]}"/>
             <darpan.reconciliation.ReconciliationAutomationSource automationId="${a[0]}" fileSide="FILE_2" companyUserGroupId="${tenant}"

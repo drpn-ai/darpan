@@ -5,6 +5,7 @@ import darpan.facade.common.TenantScopedFinder
 import darpan.peak.PeakPeriodLoader
 import darpan.peak.PeakWindow
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.core.ReconciliationServices
 import darpan.facade.reconciliation.RunConclusionStep
 
@@ -41,8 +42,8 @@ class SyncPulseFacadeSupport {
     /** A check that reads one day: previous day, or last N days with N = 1 (a blank window is last 1 day). */
     static boolean isDailyWindow(Map automation) {
         String type = normalize(automation?.get("relativeWindowTypeEnumId"))
-        if (type == AutomationExecutionSupport.WINDOW_PREVIOUS_DAY) return true
-        if (type != null && type != AutomationExecutionSupport.WINDOW_LAST_DAYS) return false
+        if (type == AutomationWindows.WINDOW_PREVIOUS_DAY) return true
+        if (type != null && type != AutomationWindows.WINDOW_LAST_DAYS) return false
         return (darpan.common.ValueSupport.normalizeInt(automation?.get("relativeWindowCount")) ?: 1) == 1
     }
 

@@ -7,6 +7,7 @@ import darpan.peak.PeakReadPolicy
 import darpan.peak.ReadLimits
 import darpan.reconciliation.core.ReconciliationServices
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.AutomationRuntimeSupport
 import darpan.reconciliation.automation.SourceExtractOptionsSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
@@ -76,7 +77,7 @@ class AuditCheckAutomation {
                 companyUserGroupId: tenantId, createdByUserId: userId,
                 inputModeEnumId : AutomationExecutionSupport.AUTOMATION_INPUT_API_RANGE,
                 savedRunId      : ruleSetId, savedRunType: "ruleset", ruleSetId: ruleSetId, compareScopeId: scope.compareScopeId,
-                relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_PREVIOUS_DAY,
+                relativeWindowTypeEnumId: AutomationWindows.WINDOW_PREVIOUS_DAY,
                 isArchived      : "N", createdDate: now, lastUpdatedDate: now])
         AuditSchedule.setSchedule(automation, AuditSchedule.scheduleOf(ec, audit), now)   // DAR-BE-199: a new check runs when the audit runs
         automation.create()

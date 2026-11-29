@@ -3,7 +3,7 @@ package darpan.reconciliation.streak
 import darpan.common.DarpanEntityConstants
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.AutomationRuntimeSupport
 import darpan.reconciliation.flowchart.RunFlowchartSupport
 import darpan.reconciliation.notification.StreakCelebrationSupport
@@ -441,7 +441,7 @@ class AutomationStreakSupport {
     private static Closure<Instant> nextFireAfter(def automation) {
         return { Instant after ->
             Timestamp base = toTimestamp(after)
-            return AutomationExecutionSupport.resolveNextScheduledFireTime(automation, base, base)?.toInstant()
+            return AutomationWindows.resolveNextScheduledFireTime(automation, base, base)?.toInstant()
         }
     }
 

@@ -6,6 +6,7 @@ import darpan.email.EmailCopyReader
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.AutomationRuntimeSupport
 import darpan.reconciliation.notification.TenantNotificationSupport
 import org.moqui.entity.EntityCondition
@@ -364,7 +365,7 @@ class AuditRunUpdateSupport {
      * fails, the start is the fire, exactly the rule before peak periods.
      */
     static boolean stillOwed(def ec, Map<String, Object> peakTick, Map automation, Timestamp now) {
-        Timestamp fire = AutomationExecutionSupport.resolveCandidateFireTime(automation, now)
+        Timestamp fire = AutomationWindows.resolveCandidateFireTime(automation, now)
         if (fire == null) return false
         Instant start = AutomationExecutionSupport.peakStart(ec, peakTick, fire.toInstant(), automation.automationId as String,
                 automation.companyUserGroupId as String, true, automation.lastScheduledFireTime as Timestamp, automation)

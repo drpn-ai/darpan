@@ -7,7 +7,7 @@ import darpan.facade.common.SharedConfigAccessSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.knowledge.KnowledgeSupport
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import groovy.json.JsonOutput
 import groovy.transform.CompileDynamic
@@ -1362,7 +1362,7 @@ class ConfigTransferImporter {
         def row = finder(ctx.ec, spec(AUTOMATION).entityName as String).condition("automationId", ctx.idMap[a.ref]).useCache(false).one()
         if (row == null) return
         if (action == CREATE) row.set("isActive", "N")
-        row.set("nextScheduledFireTime", AutomationExecutionSupport.resolveNextScheduledFireTime(row, ctx.now as Timestamp, ctx.now as Timestamp))
+        row.set("nextScheduledFireTime", AutomationWindows.resolveNextScheduledFireTime(row, ctx.now as Timestamp, ctx.now as Timestamp))
         row.update()
     }
 

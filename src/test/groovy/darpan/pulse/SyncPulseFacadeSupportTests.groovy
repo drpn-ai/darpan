@@ -28,14 +28,14 @@ class SyncPulseFacadeSupportTests {
         assertFalse(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationWindows.WINDOW_LAST_DAYS, relativeWindowCount: 7]))
         assertTrue(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationWindows.WINDOW_LAST_DAYS, relativeWindowCount: 0]), "0 reads one day, as the executor does")
         assertTrue(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationWindows.WINDOW_LAST_DAYS, relativeWindowCount: "x"]), "non-numeric does not throw")
-        assertFalse(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_PREVIOUS_WEEK]))
+        assertFalse(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationWindows.WINDOW_PREVIOUS_WEEK]))
         assertFalse(SyncPulseFacadeSupport.isDailyWindow([relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_STATE]))
     }
 
     @Test
     void notADailyCheckIsRefused() {
         assertEquals(["Choose a daily check."], check(OK_INPUT, null))
-        assertEquals(["Choose a daily check."], check(OK_INPUT, [relativeWindowTypeEnumId: AutomationExecutionSupport.WINDOW_PREVIOUS_MONTH]))
+        assertEquals(["Choose a daily check."], check(OK_INPUT, [relativeWindowTypeEnumId: AutomationWindows.WINDOW_PREVIOUS_MONTH]))
         assertEquals(["Choose a daily check."], check(OK_INPUT + [upstreamSide: "FILE_3"]))
     }
 

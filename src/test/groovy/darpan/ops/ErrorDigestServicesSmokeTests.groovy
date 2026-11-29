@@ -221,7 +221,7 @@ class ErrorDigestServicesSmokeTests {
                     scheduledDate: stuckSince, startedDate: stuckSince, lastUpdatedStamp: stuckSince]).create()
         } finally { ec.artifactExecution.enableAuthz() }
         List<Map> cards = []
-        darpan.reconciliation.automation.AutomationExecutionSupport.errorCardPoster = { def postEc, Map event -> cards << event; return true }
+        darpan.reconciliation.automation.AutomationRunNotifier.errorCardPoster = { def postEc, Map event -> cards << event; return true }
         darpan.reconciliation.notification.TenantNotificationSupport.setDeliveryHook { String url, Map payload -> [ok: true, statusCode: 200] }
         Timestamp before = ts(Instant.now().minus(Duration.ofMinutes(1)))
         try {

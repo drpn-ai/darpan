@@ -1,5 +1,6 @@
 package reconciliation.observability
 
+import darpan.reconciliation.automation.AutomationRunNotifier
 import darpan.facade.reconciliation.RunObservability
 import darpan.reconciliation.automation.AutomationExecutionSupport
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
@@ -184,7 +185,7 @@ class RunObservabilityPipelineIntegrationTest {
                 .disableAuthz().call()
         assertFalse(ec.message.hasError(), ec.message.errors?.toString())
         List<Map> cards = []
-        AutomationExecutionSupport.errorCardPoster = { def postEc, Map event -> cards << event; true }
+        AutomationRunNotifier.errorCardPoster = { def postEc, Map event -> cards << event; true }
         Map<String, Object> runResult
         try {
             runResult = ec.service.sync()
@@ -194,7 +195,7 @@ class RunObservabilityPipelineIntegrationTest {
                             hasHeader: true])
                     .disableAuthz().call()
         } finally {
-            AutomationExecutionSupport.errorCardPoster = null
+            AutomationRunNotifier.errorCardPoster = null
         }
         assertFalse(ec.message.hasError(), ec.message.errors?.toString())
         assertEquals(0, cards.size(), "a clean run posts no error card")

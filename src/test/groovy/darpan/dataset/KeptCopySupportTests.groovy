@@ -616,7 +616,7 @@ class KeptCopySupportTests {
         Map window = ReconciliationApiWindowSupport.normalizeCalendarWindow(ts("2026-11-10T00:00:00Z"), ts("2026-11-11T00:00:00Z"), TENANT_ZONE)
         Map automation = [automationId: "KC_DAYS_AUTO", companyUserGroupId: A, windowTimeZone: TENANT_ZONE,
                           relativeWindowTypeEnumId: AutomationWindows.WINDOW_PREVIOUS_DAY]
-        Map autoWindow = AutomationExecutionSupport.resolveWindows(automation, [scheduledFireTime: ts("2026-11-11T04:30:00Z")])[0]
+        Map autoWindow = AutomationWindows.resolveWindows(automation, [scheduledFireTime: ts("2026-11-11T04:30:00Z")])[0]
         assertEquals(ts("2026-11-09T18:30:00Z"), window.windowStartDate)
         assertEquals(ts("2026-11-10T18:30:00Z"), window.windowEndDate)
         assertEquals([window.windowStartDate, window.windowEndDate], [autoWindow.childWindowStartDate, autoWindow.childWindowEndDate])

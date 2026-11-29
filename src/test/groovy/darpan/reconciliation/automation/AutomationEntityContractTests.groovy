@@ -1,5 +1,6 @@
 package darpan.reconciliation.automation
 
+import darpan.facade.reconciliation.ReconciliationSavedRunSupport
 import groovy.xml.XmlParser
 import reconciliation.rule.FieldComparisonRuleLogicGenerator
 import org.junit.jupiter.api.Test
@@ -240,7 +241,7 @@ class AutomationEntityContractTests {
 
     @Test
     void databaseSourceQueryIdIsTheOnlyConnectorConfigParamThatIsASourceRowColumn() {
-        // Locks the isolation invariant that AutomationExecutionSupport.readSourceRowConfigId relies on:
+        // Locks the isolation invariant that AutomationSourceConfig.readSourceRowConfigId relies on:
         // that helper reads a connector's configParameterName DIRECTLY off the automation source row when
         // (and only when) it names a real ReconciliationAutomationSource column. That is safe ONLY while
         // databaseSourceQueryId is the SOLE connector configParameterName that is a source-row column. If a

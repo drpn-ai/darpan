@@ -1,9 +1,9 @@
 package darpan.audit
 
+import darpan.reconciliation.automation.AutomationPeakGate
 import darpan.reconciliation.support.SharedMoqui
 import darpan.config.DarpanSettings
 import darpan.peak.PeakWindow
-import darpan.reconciliation.automation.AutomationExecutionSupport
 import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.RunAdmission
 import darpan.reconciliation.notification.TenantNotificationSupport
@@ -165,8 +165,8 @@ class AuditRunUpdateSmokeTests {
     void restore() {
         TenantNotificationSupport.resetDeliveryHook()
         AutomationScheduler.setRunAdmission(null)
-        AutomationExecutionSupport.peakWindowsLoader = null
-        AutomationExecutionSupport.tenantZoneLoader = null
+        AutomationPeakGate.setPeakWindowsLoader(null)
+        AutomationPeakGate.setTenantZoneLoader(null)
         removePeakAudit()
     }
 
@@ -184,11 +184,11 @@ class AuditRunUpdateSmokeTests {
     @Test
     void aCheckHeldForPeakHoursKeepsTheRunUpdateWaiting() {
         Map audit = peakAudit()
-        AutomationExecutionSupport.peakWindowsLoader = { def e, String t, LocalDate d ->
+        AutomationPeakGate.setPeakWindowsLoader { def e, String t, LocalDate d ->
             [new PeakWindow("TRU_PEAK", "Black Friday", LocalDate.of(2026, 11, 24), LocalDate.of(2026, 12, 1),
                     LocalTime.of(8, 0), LocalTime.of(23, 0), [])]
         }
-        AutomationExecutionSupport.tenantZoneLoader = { def e, String t -> LA }
+        AutomationPeakGate.setTenantZoneLoader { def e, String t -> LA }
 
         assertFalse(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 28, 9, 30)),
                 "the 08:00 check is held to 23:00: it will still run, so the run's update waits for it")
@@ -201,8 +201,8 @@ class AuditRunUpdateSmokeTests {
     @Test
     void withNoPeakPeriodADueFireHoldsTheRunUpdateForTwelveHours() {
         Map audit = peakAudit()
-        AutomationExecutionSupport.peakWindowsLoader = { def e, String t, LocalDate d -> [] }
-        AutomationExecutionSupport.tenantZoneLoader = { def e, String t -> LA }
+        AutomationPeakGate.setPeakWindowsLoader { def e, String t, LocalDate d -> [] }
+        AutomationPeakGate.setTenantZoneLoader { def e, String t -> LA }
 
         assertFalse(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 28, 9, 30)),
                 "due 08:00, 90 minutes ago and not yet submitted (the queue was full): still owed")

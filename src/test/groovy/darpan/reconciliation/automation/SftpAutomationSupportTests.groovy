@@ -1054,8 +1054,8 @@ class SftpAutomationSupportTests {
     /** DAR-BE-015: captures the Darpan error cards and reads the client's neutral line from the shipped seed (no Moqui here). */
     private static List<Map> captureErrorCards() {
         List<Map> cards = Collections.synchronizedList([] as List<Map>)
-        AutomationExecutionSupport.errorCardPoster = { def ignoredEc, Map event -> cards << event; return true }
-        AutomationExecutionSupport.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
+        AutomationRunNotifier.errorCardPoster = { def ignoredEc, Map event -> cards << event; return true }
+        AutomationRunNotifier.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
         AutomationExecutionSupportTests.installInMemoryClaims(Collections.synchronizedList([] as List<Map>))
         return cards
     }

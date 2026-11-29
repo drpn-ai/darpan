@@ -46,8 +46,8 @@ class StuckRunReaperNotifyTests {
         FakeStore store = storeWithStaleRunResult(StuckRunReaper.STATUS_RUNNING)
         ExecutionContext ec = fakeEc(store)
         List<Map> cards = []
-        AutomationExecutionSupport.errorCardPoster = { def ignoredEc, Map event -> cards << event; return true }
-        AutomationExecutionSupport.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
+        AutomationRunNotifier.errorCardPoster = { def ignoredEc, Map event -> cards << event; return true }
+        AutomationRunNotifier.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
         List<Map<String, Object>> deliveries = []
         TenantNotificationSupport.setDeliveryHook { String webhookUrl, Map<String, Object> payload ->
             deliveries << [webhookUrl: webhookUrl, payload: payload]
@@ -78,8 +78,8 @@ class StuckRunReaperNotifyTests {
     void aReapedRunResultKeepsTheErrorItAlreadyHad() {
         FakeStore store = storeWithStaleRunResult(StuckRunReaper.STATUS_PENDING)
         store.rows[DarpanEntityConstants.RECONCILIATION_RUN_RESULT][0].errorMessage = "OMS read timed out"
-        AutomationExecutionSupport.errorCardPoster = { def ignoredEc, Map event -> true }
-        AutomationExecutionSupport.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
+        AutomationRunNotifier.errorCardPoster = { def ignoredEc, Map event -> true }
+        AutomationRunNotifier.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
         try {
             StuckRunReaper.sweep(fakeEc(store))
         } finally {
@@ -92,8 +92,8 @@ class StuckRunReaperNotifyTests {
     void reaperSweepSurvivesNotifyFailure() {
         // Best-effort: a card post and a notice copy that both throw never stop the sweep; the row still flips FAILED.
         FakeStore store = storeWithStaleRunResult(StuckRunReaper.STATUS_PENDING)
-        AutomationExecutionSupport.errorCardPoster = { def ignoredEc, Map event -> throw new IllegalStateException("chat down") }
-        AutomationExecutionSupport.errorNoticeCopy = { def ignoredEc -> throw new IllegalStateException("copy unreadable") }
+        AutomationRunNotifier.errorCardPoster = { def ignoredEc, Map event -> throw new IllegalStateException("chat down") }
+        AutomationRunNotifier.errorNoticeCopy = { def ignoredEc -> throw new IllegalStateException("copy unreadable") }
         Map<String, Object> result
         try {
             result = StuckRunReaper.sweep(fakeEc(store))
@@ -124,8 +124,8 @@ class StuckRunReaperNotifyTests {
                 companyUserGroupId: "TENANT_A", statusEnumId: StuckRunReaper.STATUS_RUNNING, reconciliationRunResultId: "RUN_1",
                 lastUpdatedStamp: new Timestamp(System.currentTimeMillis())])
         List<Map> cards = []
-        AutomationExecutionSupport.errorCardPoster = { def ignoredEc, Map event -> cards << event; return true }
-        AutomationExecutionSupport.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
+        AutomationRunNotifier.errorCardPoster = { def ignoredEc, Map event -> cards << event; return true }
+        AutomationRunNotifier.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
         List<Map> deliveries = []
         TenantNotificationSupport.setDeliveryHook { String webhookUrl, Map<String, Object> payload -> deliveries << payload; [ok: true, statusCode: 200] }
         Map<String, Object> result
@@ -211,8 +211,8 @@ class StuckRunReaperNotifyTests {
 
         ExecutionContext ec = fakeEc(store)
         List<Map> cards = []
-        AutomationExecutionSupport.errorCardPoster = { def ignoredEc, Map event -> cards << event; return true }
-        AutomationExecutionSupport.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
+        AutomationRunNotifier.errorCardPoster = { def ignoredEc, Map event -> cards << event; return true }
+        AutomationRunNotifier.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
         List<Map<String, Object>> deliveries = []
         TenantNotificationSupport.setDeliveryHook { String webhookUrl, Map<String, Object> payload ->
             deliveries << [webhookUrl: webhookUrl, payload: payload]

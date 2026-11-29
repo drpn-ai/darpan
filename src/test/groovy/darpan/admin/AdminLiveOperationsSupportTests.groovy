@@ -1,9 +1,9 @@
 package darpan.admin
 
+import darpan.reconciliation.automation.AutomationPeakGate
 import darpan.admin.AdminTestStubs.MessageFacadeStub
 import darpan.admin.AdminTestStubs.UserStub
 import darpan.peak.PeakWindow
-import darpan.reconciliation.automation.AutomationExecutionSupport
 import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.RunAdmission
 import org.junit.jupiter.api.AfterEach
@@ -141,18 +141,18 @@ class AdminLiveOperationsSupportTests {
 
     @AfterEach
     void resetPeakSeams() {
-        AutomationExecutionSupport.peakWindowsLoader = null
-        AutomationExecutionSupport.tenantZoneLoader = null
+        AutomationPeakGate.setPeakWindowsLoader(null)
+        AutomationPeakGate.setTenantZoneLoader(null)
     }
 
     @Test
     void aRunHeldForPeakHoursIsNotOverdueButAGenuinelyLateOneStillIs() {
         // DAR-BE-328: RAILS is inside its peak hours (09:00-12:00 UTC) at NOW (10:00): its 09:20 fire waits for 12:00.
-        AutomationExecutionSupport.peakWindowsLoader = { def e, String tenantId, LocalDate d ->
+        AutomationPeakGate.setPeakWindowsLoader { def e, String tenantId, LocalDate d ->
             tenantId == "RAILS" ? [new PeakWindow("P1", "Sale", LocalDate.of(2026, 10, 20), LocalDate.of(2026, 10, 31),
                     LocalTime.of(9, 0), LocalTime.of(12, 0), [])] : []
         }
-        AutomationExecutionSupport.tenantZoneLoader = { def e, String tenantId -> ZoneId.of("UTC") }
+        AutomationPeakGate.setTenantZoneLoader { def e, String tenantId -> ZoneId.of("UTC") }
         Map<String, List<Map>> tables = baseTables()
         tables["darpan.reconciliation.ReconciliationAutomation"] = [
                 [automationId: "AUT_A", automationName: "Month close", companyUserGroupId: "GORJANA", savedRunId: "RS_A",

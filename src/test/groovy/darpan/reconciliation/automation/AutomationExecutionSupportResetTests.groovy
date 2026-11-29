@@ -12,12 +12,12 @@ class AutomationExecutionSupportResetTests {
         Closure zone = { -> null }
         AutomationExecutionSupport.setSourceExtractor(extractor)
         AutomationExecutionSupport.setReconcileRunner(extractor)
-        AutomationExecutionSupport.setPeakWindowsLoader(loader)
-        AutomationExecutionSupport.setTenantZoneLoader(zone)
+        AutomationPeakGate.setPeakWindowsLoader(loader)
+        AutomationPeakGate.setTenantZoneLoader(zone)
         AutomationScheduler.setRunAdmission(new RunAdmission(1, 1, 100, { -> 0 }, { Runnable r -> } as java.util.concurrent.Executor))
         AutomationExecutionSupport.resetForTests()
-        assertNotSame(loader, AutomationExecutionSupport.peakWindowsLoader)
-        assertNotSame(zone, AutomationExecutionSupport.tenantZoneLoader)
+        assertNotSame(loader, AutomationPeakGate.peakWindowsLoader)
+        assertNotSame(zone, AutomationPeakGate.tenantZoneLoader)
         assertSame(RunAdmission.SHARED, AutomationScheduler.getRunAdmission())
         AutomationExecutionSupport.resetForTests()  // idempotent
         assertSame(RunAdmission.SHARED, AutomationScheduler.getRunAdmission())

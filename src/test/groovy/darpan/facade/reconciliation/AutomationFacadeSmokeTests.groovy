@@ -1,5 +1,6 @@
 package darpan.facade.reconciliation
 
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
@@ -1322,7 +1323,7 @@ class AutomationFacadeSmokeTests {
             return ((List<Map<String, Object>>) list.automations).any { it.automationId == automationId }
         }
         Closure<Boolean> swept = {
-            AutomationExecutionSupport.loadActiveAutomations(ec).any { it.automationId == automationId }
+            AutomationScheduler.loadActiveAutomations(ec).any { it.automationId == automationId }
         }
         try {
             assertTrue(listed(), "a new automation is listed")

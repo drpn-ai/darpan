@@ -1,6 +1,6 @@
 package darpan.audit
 
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationNoDataJudge
 import darpan.reconciliation.support.SharedMoqui
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import groovy.json.JsonOutput
@@ -350,7 +350,7 @@ class AuditAutomationSmokeTests {
                 [recordCount: 1], [recordCount: 0], [diffLocation: diff("n1", [row("MISSING_IN_FILE_2", "N1", "missing in NetSuite")])], null)
         assertEquals("AUDFS_OPEN", finding("N1").stateEnumId)
 
-        String reason = AutomationExecutionSupport.noDataFinding("OMS", 5, 5, "NetSuite", 0, 0)?.reason
+        String reason = AutomationNoDataJudge.noDataFinding("OMS", 5, 5, "NetSuite", 0, 0)?.reason
         AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-09-26", ["N1"], []), omsSource, nsSource,
                 [recordCount: 5, readCount: 5], [recordCount: 0, readCount: 0], null, null, null, null, reason)
         Map run = checkRun("2026-09-26")
@@ -360,7 +360,7 @@ class AuditAutomationSmokeTests {
 
     @Test
     void aQuietDayStillRecordsRan() {
-        String reason = AutomationExecutionSupport.noDataFinding("OMS", 0, 0, "NetSuite", 0, 0)?.reason
+        String reason = AutomationNoDataJudge.noDataFinding("OMS", 0, 0, "NetSuite", 0, 0)?.reason
         assertNull(reason)
         AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-09-27", [], []), omsSource, nsSource,
                 [recordCount: 0, readCount: 0], [recordCount: 0, readCount: 0], null, null, null, null, reason)

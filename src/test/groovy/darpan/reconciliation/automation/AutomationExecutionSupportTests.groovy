@@ -1,5 +1,6 @@
 package darpan.reconciliation.automation
 
+import darpan.facade.reconciliation.ReconciliationSavedRunSupport
 import darpan.facade.reconciliation.RunObservability
 import darpan.reconciliation.notification.RunNotificationVoice
 import darpan.reconciliation.notification.TenantNotificationSupport
@@ -316,7 +317,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -348,7 +349,7 @@ class AutomationExecutionSupportTests {
         assertEquals(0, result.skippedDuplicateCount)
         assertEquals(3, ec.service.calls.size())
 
-        FakeServiceCall file1Extract = ec.service.calls.find { it.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE && it.params.fileSide == "FILE_1" }
+        FakeServiceCall file1Extract = ec.service.calls.find { it.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE && it.params.fileSide == "FILE_1" }
         assertNotNull(file1Extract)
         assertEquals("TENANT_A", file1Extract.params.companyUserGroupId)
         assertEquals(timestamp("2026-04-30T00:00:00Z"), file1Extract.params.updatedFrom)
@@ -406,7 +407,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -438,7 +439,7 @@ class AutomationExecutionSupportTests {
         assertNotNull(execution.automationExecutionId)
 
         List<FakeServiceCall> extracts = ec.service.calls.findAll {
-            it.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE
+            it.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE
         }
         assertEquals(2, extracts.size())
         extracts.each { FakeServiceCall extract ->
@@ -453,7 +454,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -505,7 +506,7 @@ class AutomationExecutionSupportTests {
         seedApiAutomation(ec)
         Map<String, Object> midRun = [:]
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 if (midRun.isEmpty()) midRun.putAll(snapshotLiveRun(ec))
                 return [
                         dataAvailable: true,
@@ -545,7 +546,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -592,7 +593,7 @@ class AutomationExecutionSupportTests {
         seedApiAutomation(ec)
         Map<String, Object> midRun = [:]
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 if (midRun.isEmpty()) midRun.putAll(snapshotLiveRun(ec))
                 return [
                         dataAvailable: true,
@@ -644,7 +645,7 @@ class AutomationExecutionSupportTests {
                 .find { it.automationId == "AUTO_API" }.put("chatSpaceId", "CS_OPS")
         Map<String, Object> midRun = [:]
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 if (midRun.isEmpty()) midRun.putAll(snapshotLiveRun(ec))
                 return [
                         dataAvailable: true,
@@ -711,7 +712,7 @@ class AutomationExecutionSupportTests {
         ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"]
                 .find { it.automationId == "AUTO_API" }.put("chatSpaceId", "CS_OPS")
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -775,7 +776,7 @@ class AutomationExecutionSupportTests {
                 isActive            : "Y",
         ])
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 // The operator watching the live view clicks "Notify me" mid-run, which is only
                 // reachable at all because the row exists and is RUNNING right now.
                 subscribeMidRun(ec, "USER_A", "CS_ME")
@@ -830,7 +831,7 @@ class AutomationExecutionSupportTests {
                 isActive            : "Y",
         ])
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 subscribeMidRun(ec, "USER_A", "CS_ME")
                 return [
                         dataAvailable: true,
@@ -889,7 +890,7 @@ class AutomationExecutionSupportTests {
             if (call.serviceName == "reconciliation.ReconciliationAutomationServices.execute#Automation") {
                 return AutomationExecutionSupport.executeAutomation(ec, call.params)
             }
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 if (call.params.fileSide == "FILE_1") attemptCount++
                 // Subscribed during the FINAL attempt only — the exact scenario that was being lost.
                 if (attemptCount == 2) subscribeMidRun(ec, "USER_A", "CS_ME")
@@ -968,7 +969,7 @@ class AutomationExecutionSupportTests {
         ])
         boolean firstAttempt = true
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 // Subscribed during attempt 1 only — the attempt that never notifies.
                 if (firstAttempt) subscribeMidRun(ec, "USER_A", "CS_ME")
                 return [
@@ -1041,7 +1042,7 @@ class AutomationExecutionSupportTests {
                 .find { it.automationId == "AUTO_API" }.put("chatSpaceId", "CS_OPS")
         boolean firstAttempt = true
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -1124,7 +1125,7 @@ class AutomationExecutionSupportTests {
         List<String> extractedSides = []
         List<String> reconcileCalls = []
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 extractedSides << (call.params.fileSide as String)
                 // The operator presses Cancel on the live view while the first extract is running.
                 if (extractedSides.size() == 1) requestCancelMidRun(ec)
@@ -1185,7 +1186,7 @@ class AutomationExecutionSupportTests {
         ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"]
                 .find { it.automationId == "AUTO_API" }.put("chatSpaceId", "CS_OPS")
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 requestCancelMidRun(ec)
                 throw new IllegalStateException("Compare scope SCOPE_ORDER was not found")
             }
@@ -1232,7 +1233,7 @@ class AutomationExecutionSupportTests {
                 isActive            : "Y",
         ])
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 // Notify me, then Cancel run — both only reachable because the row is live and RUNNING.
                 subscribeMidRun(ec, "USER_A", "CS_ME")
                 requestCancelMidRun(ec)
@@ -1296,7 +1297,7 @@ class AutomationExecutionSupportTests {
             }
         }
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -1373,7 +1374,7 @@ class AutomationExecutionSupportTests {
                 canReadOrders      : "Y",
         ])
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/shopify-orders.json",
@@ -1381,7 +1382,7 @@ class AutomationExecutionSupportTests {
                         recordCount  : 7,
                 ]
             }
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -1407,7 +1408,7 @@ class AutomationExecutionSupportTests {
 
         assertEquals(1, result.executedCount)
         FakeServiceCall shopifyExtract = ec.service.calls.find {
-            it.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE
+            it.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE
         }
         assertNotNull(shopifyExtract)
         assertEquals("SHOPIFY_MAIN", shopifyExtract.params.shopifyAuthConfigId)
@@ -1463,7 +1464,7 @@ class AutomationExecutionSupportTests {
                 canReadOrders      : "Y",
         ])
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -1489,7 +1490,7 @@ class AutomationExecutionSupportTests {
 
         assertEquals(1, result.executedCount)
         assertEquals(2, ec.service.calls.count {
-            it.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE
+            it.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE
         })
         assertEquals(1, ec.entity.listCount("darpan.shopify.ShopifyAuthConfig"))
     }
@@ -1516,7 +1517,7 @@ class AutomationExecutionSupportTests {
         }
         notifyAutomation.put("chatSpaceId", "CS_OPS")
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -1596,7 +1597,7 @@ class AutomationExecutionSupportTests {
         }
         notifyAutomation.put("chatSpaceId", "CS_OPS")
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -1682,7 +1683,7 @@ class AutomationExecutionSupportTests {
         }
         notifyAutomation.put("chatSpaceId", "CS_OPS")
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [dataAvailable: false, fileName: "${call.params.fileSide}.json".toString(), recordCount: 0]
             }
             throw new IllegalStateException("Reconcile should not run for no-data windows")
@@ -2130,7 +2131,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: call.params.fileSide == "FILE_1",
                         fileLocation : call.params.fileSide == "FILE_1" ? "runtime://tmp/file1.json" : null,
@@ -2162,7 +2163,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE && call.params.fileSide == "FILE_1") {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE && call.params.fileSide == "FILE_1") {
                 requestCancelMidRun(ec)
                 ec.message.addError("Reconciliation run cancelled")
                 return [:]
@@ -2180,7 +2181,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [dataAvailable: true, fileLocation: "runtime://tmp/${call.params.fileSide}.json".toString(),
                         fileName: "${call.params.fileSide}.json".toString(), recordCount: 3]
             }
@@ -2219,11 +2220,11 @@ class AutomationExecutionSupportTests {
         assertEquals([generic], called.findAll { it.contains("#") && !it.startsWith("create#") && !it.startsWith("update#") })
         // A coded endpoint keeps the service its snapshot names.
         shopify.remove("dataSourceDefinitionId")
-        shopify.extractServiceName = AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE
+        shopify.extractServiceName = ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE
         called.clear()
         AutomationExecutionSupport.callConfiguredSourceExtractor(ec, ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"][0], source,
                 [childWindowStartDate: timestamp("2026-04-30T00:00:00Z"), childWindowEndDate: timestamp("2026-05-01T00:00:00Z")], [:])
-        assertTrue(called.contains(AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE), called.toString())
+        assertTrue(called.contains(ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE), called.toString())
     }
 
     /** DAR-BE-129: an extract that reports progress is told the run's row and its own side's stage. */
@@ -2233,13 +2234,13 @@ class AutomationExecutionSupportTests {
         seedApiAutomation(ec)
         ec.service.declaredInParameters = ["reconciliationRunResultId", "progressStageCode"]
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [dataAvailable: false, fileName: "${call.params.fileSide}.json".toString(), recordCount: 0]
             }
             return [:]
         }
         AutomationExecutionSupport.executeAutomation(ec, [automationId: "AUTO_API", scheduledFireTime: NOW])
-        List<FakeServiceCall> extracts = ec.service.calls.findAll { it.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE }
+        List<FakeServiceCall> extracts = ec.service.calls.findAll { it.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE }
         FakeValue execution = ec.entity.createdValues("darpan.reconciliation.ReconciliationAutomationExecution")[0]
         assertEquals([execution.reconciliationRunResultId] * 2, extracts*.params*.reconciliationRunResultId)
         assertEquals([FILE_1: "EXTRACT_FILE1", FILE_2: "EXTRACT_FILE2"],
@@ -2256,7 +2257,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 if (call.params.fileSide == "FILE_1") {
                     ec.message.addError('Cannot invoke "String.isEmpty()" because "name" is null')
                     return [:]
@@ -2289,7 +2290,7 @@ class AutomationExecutionSupportTests {
         }
         file1Source.safeMetadataJson = '{"extractServiceName":"system.EvilService.run#Anything"}'
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [dataAvailable: true, fileLocation: "runtime://tmp/file.json", fileName: "file.json", recordCount: 5]
             }
             return [:]
@@ -2732,7 +2733,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 throw new RuntimeException("connection reset by peer")
             }
             return [:]
@@ -2752,7 +2753,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 throw new IllegalArgumentException("bad source configuration")
             }
             return [:]
@@ -2775,7 +2776,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -2820,7 +2821,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -2886,7 +2887,7 @@ class AutomationExecutionSupportTests {
                 nextRetryDate        : timestamp("2026-04-30T00:00:00Z"),
         ])
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [dataAvailable: true, fileLocation: "runtime://tmp/${call.params.fileSide}.json".toString(),
                         fileName: "${call.params.fileSide}.json".toString(), recordCount: 3]
             }
@@ -3654,7 +3655,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE ?
+            call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE ?
                     [dataAvailable: true, fileLocation: "runtime://tmp/${call.params.fileSide}.json".toString(), recordCount: 3] :
                     call.serviceName == "reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope" ?
                             [diffLocation: "reconciliation-runs/AUTO_API/r.json", diffFileName: "r.json", differenceCount: 0] : [:]
@@ -3749,7 +3750,7 @@ class AutomationExecutionSupportTests {
         Timestamp heartbeatAt = timestamp("2026-05-01T10:05:00Z")
         Map<String, Object> midRun = [:]
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 if (call.params.fileSide == "FILE_1") {
                     // Move the clock forward before the heartbeat that fires right after this call
                     // returns, so its write is observably distinct from the mint's startedDate — both
@@ -3808,7 +3809,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [
                         dataAvailable: true,
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
@@ -3877,7 +3878,7 @@ class AutomationExecutionSupportTests {
             }
         }
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 events << "extract:${call.params.fileSide}".toString()
                 return [
                         dataAvailable: true,
@@ -4049,7 +4050,7 @@ class AutomationExecutionSupportTests {
         String meWebhook = "https://chat.googleapis.com/v1/spaces/ME_SPACE/messages?key=test-key&token=test-token"
         addChatSpace(ec, "CS_ME", meWebhook)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 subscribeMidRun(ec, "USER_A", "CS_ME")
                 return [dataAvailable: false, fileName: "${call.params.fileSide}.json".toString(), recordCount: 0]
             }
@@ -4206,7 +4207,7 @@ class AutomationExecutionSupportTests {
         seedApiAutomation(ec)
         String ruleError = "Rule 'price-matches' failed: NullPointerException at RuleSet RS_ORDER"
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [dataAvailable: true, fileLocation: "runtime://tmp/${call.params.fileSide}.json".toString(),
                         fileName: "${call.params.fileSide}.json".toString(), recordCount: 5]
             }
@@ -4235,7 +4236,7 @@ class AutomationExecutionSupportTests {
         seedApiAutomation(ec)
         String ruleError = "Rule 'price-matches' failed: lookup https://svc:p4ssw0rd@db.example.com/x?token=t0k3n refused"
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [dataAvailable: true, fileLocation: "runtime://tmp/${call.params.fileSide}.json".toString(),
                         fileName: "${call.params.fileSide}.json".toString(), recordCount: 5]
             }
@@ -4291,7 +4292,7 @@ class AutomationExecutionSupportTests {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) throw new java.net.SocketTimeoutException("Read timed out")
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) throw new java.net.SocketTimeoutException("Read timed out")
             return [:]
         }
         darpan.config.DarpanSettings.rowLoader = { -> ["darpan.reconciliation.automation.maxRetryCount": [settingValue: "3"]] }
@@ -4503,7 +4504,7 @@ class AutomationExecutionSupportTests {
         seedApiAutomation(ec)
         addChatSpace(ec, "CS_ME", ME_WEBHOOK)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 subscribeMidRun(ec, "USER_A", "CS_ME")
                 return [dataAvailable: true, fileLocation: "runtime://tmp/${call.params.fileSide}.json".toString(),
                         fileName: "${call.params.fileSide}.json".toString(), recordCount: 5]
@@ -4539,7 +4540,7 @@ class AutomationExecutionSupportTests {
         addChatSpace(ec, "CS_OPS", OPS_WEBHOOK)
         addChatSpace(ec, "CS_ME", ME_WEBHOOK)
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 subscribeMidRun(ec, "USER_A", "CS_ME")
                 return [dataAvailable: true, fileLocation: "runtime://tmp/${call.params.fileSide}.json".toString(),
                         fileName: "${call.params.fileSide}.json".toString(), recordCount: 5]
@@ -4622,7 +4623,7 @@ class AutomationExecutionSupportTests {
         addChatSpace(ec, "CS_ME", ME_WEBHOOK)
         String ruleError = "Rule 'price-matches' failed: NullPointerException at RuleSet RS_ORDER"
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 subscribeMidRun(ec, "USER_A", "CS_ME")
                 return [dataAvailable: true, fileLocation: "runtime://tmp/${call.params.fileSide}.json".toString(),
                         fileName: "${call.params.fileSide}.json".toString(), recordCount: 5]
@@ -4658,7 +4659,7 @@ class AutomationExecutionSupportTests {
     /** Every compare throws a permanent failure, so each window ends FAILED at once (no retry). */
     private static void failEveryCompare(FakeEc ec) {
         ec.service.responder = { FakeServiceCall call ->
-            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
                 return [dataAvailable: true, fileLocation: "runtime://tmp/${call.params.fileSide}.json".toString(),
                         fileName: "${call.params.fileSide}.json".toString(), recordCount: 5]
             }
@@ -4815,13 +4816,13 @@ class AutomationExecutionSupportTests {
         ])
         ec.entity.add(SourceSystemConnectorSupport.ENTITY_NAME, [
                 systemEnumId            : "SHOPIFY",
-                extractServiceName      : AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE,
+                extractServiceName      : ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE,
                 dateFromParameterName   : "windowStart",
                 dateToParameterName     : "windowEnd",
                 expectedSourceConfigType: "SHOPIFY_AUTH",
                 configParameterName     : "shopifyAuthConfigId",
                 configEntityName        : darpan.common.DarpanEntityConstants.SHOPIFY_AUTH_CONFIG,
-                remoteSendServiceName   : AutomationExecutionSupport.SHOPIFY_GRAPHQL_EXECUTE_SERVICE,
+                remoteSendServiceName   : ReconciliationSavedRunSupport.SHOPIFY_GRAPHQL_EXECUTE_SERVICE,
                 preserveWindowInstants  : "Y",
                 enabled                 : "Y",
         ])
@@ -4854,7 +4855,7 @@ class AutomationExecutionSupportTests {
                     // HIGH gap 6 (defense-in-depth): the execution sink now re-checks extractServiceName
                     // against the allowlist on every run, so the fixture must use a real allowed service
                     // name (the same value the legitimate save path produces) rather than an arbitrary one.
-                    safeMetadataJson      : ('{"extractServiceName":"' + AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE + '"}'),
+                    safeMetadataJson      : ('{"extractServiceName":"' + ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE + '"}'),
             ])
         }
     }

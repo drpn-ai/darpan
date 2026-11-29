@@ -345,13 +345,13 @@ class RunNotificationSubscriptionSmokeTests {
         String rawWarning = "RuleSet RS_1 rule stage failed on batch 3: [Error: unable to resolve method using strict-mode: order.getFoo()]"
         List<Map> cards = []
         List<Map> deliveries = []
-        AutomationExecutionSupport.errorCardPoster = { def postEc, Map event -> cards << event; true }
+        AutomationRunNotifier.errorCardPoster = { def postEc, Map event -> cards << event; true }
         TenantNotificationSupport.setDeliveryHook { String url, Map payload -> deliveries << payload; [ok: true, statusCode: 200] }
         try {
             AutomationRunNotifier.notifySavedRunCompleted(ec, [reconciliationRunResultId: runId, companyUserGroupId: TENANT_ID,
                     savedRunId: "BE362_RULES", runName: "Rules run", statusEnumId: "AUT_STAT_FAILED", processingWarnings: [rawWarning]], false)
         } finally {
-            AutomationExecutionSupport.errorCardPoster = null
+            AutomationRunNotifier.errorCardPoster = null
             TenantNotificationSupport.resetDeliveryHook()
         }
         assertEquals([[text: "Rules run did not finish. Darpan has been alerted and is working on a fix."]], deliveries)
@@ -375,13 +375,13 @@ class RunNotificationSubscriptionSmokeTests {
                 .disableAuthz().one().set("cancelRequestedDate", ec.user.nowTimestamp).update()
         List<Map> cards = []
         List<Map> deliveries = []
-        AutomationExecutionSupport.errorCardPoster = { def postEc, Map event -> cards << event; true }
+        AutomationRunNotifier.errorCardPoster = { def postEc, Map event -> cards << event; true }
         TenantNotificationSupport.setDeliveryHook { String url, Map payload -> deliveries << payload; [ok: true, statusCode: 200] }
         try {
             AutomationRunNotifier.notifySavedRunCompleted(ec, [reconciliationRunResultId: runId, companyUserGroupId: TENANT_ID,
                     savedRunId: "BE362_CANCEL", runName: "Cancelled run", processingWarnings: ["RuleSet RS_1 rule stage failed"]], true)
         } finally {
-            AutomationExecutionSupport.errorCardPoster = null
+            AutomationRunNotifier.errorCardPoster = null
             TenantNotificationSupport.resetDeliveryHook()
         }
         assertEquals(0, cards.size(), "no card for a cancelled run")
@@ -399,13 +399,13 @@ class RunNotificationSubscriptionSmokeTests {
         setRunStatus(runId, "AUT_STAT_SUCCESS")
         List<Map> cards = []
         List<Map> deliveries = []
-        AutomationExecutionSupport.errorCardPoster = { def postEc, Map event -> cards << event; true }
+        AutomationRunNotifier.errorCardPoster = { def postEc, Map event -> cards << event; true }
         TenantNotificationSupport.setDeliveryHook { String url, Map payload -> deliveries << payload; [ok: true, statusCode: 200] }
         try {
             AutomationRunNotifier.notifySavedRunCompleted(ec, [reconciliationRunResultId: runId, companyUserGroupId: TENANT_ID,
                     savedRunId: "BE362_CLEAN", runName: "Clean run", statusEnumId: "AUT_STAT_SUCCESS", processingWarnings: []], false)
         } finally {
-            AutomationExecutionSupport.errorCardPoster = null
+            AutomationRunNotifier.errorCardPoster = null
             TenantNotificationSupport.resetDeliveryHook()
         }
         assertEquals(0, cards.size())
@@ -428,7 +428,7 @@ class RunNotificationSubscriptionSmokeTests {
 
         List<Map> cards = []
         List<Map> deliveries = []
-        AutomationExecutionSupport.errorCardPoster = { def postEc, Map event -> cards << event; true }
+        AutomationRunNotifier.errorCardPoster = { def postEc, Map event -> cards << event; true }
         TenantNotificationSupport.setDeliveryHook { String url, Map payload -> deliveries << payload; [ok: true, statusCode: 200] }
         try {
             AutomationRunNotifier.notifySavedRunError(ec, [reconciliationRunResultId: runId, companyUserGroupId: TENANT_ID,
@@ -437,7 +437,7 @@ class RunNotificationSubscriptionSmokeTests {
                     companyUserGroupId: TENANT_ID, statusEnumId: "AUT_STAT_FAILED", processingWarnings: [rawError]])
             assertEquals("ALREADY_NOTIFIED", again.skippedReason, "no second notification for the same run")
         } finally {
-            AutomationExecutionSupport.errorCardPoster = null
+            AutomationRunNotifier.errorCardPoster = null
             TenantNotificationSupport.resetDeliveryHook()
         }
 
@@ -590,7 +590,7 @@ class RunNotificationSubscriptionSmokeTests {
     private Map runAndWatch(String savedRunId, String chatSpaceId, Map files) {
         List<Map> cards = []
         List<Map> deliveries = []
-        AutomationExecutionSupport.errorCardPoster = { def postEc, Map event ->
+        AutomationRunNotifier.errorCardPoster = { def postEc, Map event ->
             cards << event
             def run = findRunOf(savedRunId)
             // A run that failed before its row existed (OC58) has nothing to subscribe to.
@@ -609,7 +609,7 @@ class RunNotificationSubscriptionSmokeTests {
         } catch (Throwable t) {
             thrown = t
         } finally {
-            AutomationExecutionSupport.errorCardPoster = null
+            AutomationRunNotifier.errorCardPoster = null
             TenantNotificationSupport.resetDeliveryHook()
         }
         String rawError = ((result?.errors ?: ec.message.errors ?: []) as List).find { it }?.toString()

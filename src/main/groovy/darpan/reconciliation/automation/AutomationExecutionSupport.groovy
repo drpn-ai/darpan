@@ -41,17 +41,14 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
-import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.time.format.DateTimeFormatter
 
 import darpan.reconciliation.flowchart.RunFlowchartSupport
-import darpan.peak.AllowanceSpec
 import darpan.peak.PeakPeriodLoader
 import darpan.peak.PeakPeriodSupport
-import darpan.peak.PeakWindow
 import static darpan.common.ValueSupport.fileNameFromPath
 import static darpan.common.ValueSupport.normalize
 import static darpan.common.ValueSupport.normalizeInt
@@ -108,14 +105,6 @@ class AutomationExecutionSupport {
     static final String AUTOMATION_INPUT_SFTP_FILES = "AUT_IN_SFTP_FILES"
     static final String AUTOMATION_SOURCE_API = "AUT_SRC_API"
     static final String AUTOMATION_SOURCE_DB = "AUT_SRC_DB"
-    // Extract-service name aliases (single source of truth = ReconciliationSavedRunSupport), kept for
-    // test references. Dispatch is now data-driven: the allow-list comes from the registry
-    // (SourceSystemConnectorSupport.allowedServiceNames) + a naming guard, so the old
-    // ALLOWED_EXTRACT_SERVICE_NAMES set, the per-system window-parameter constants, and the duplicate
-    // OMS/SHOPIFY system-enum-id constants were removed here (DAR-299 constants cleanup).
-    static final String SHOPIFY_ORDERS_EXTRACT_SERVICE = ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE
-    static final String SHOPIFY_GRAPHQL_EXECUTE_SERVICE = ReconciliationSavedRunSupport.SHOPIFY_GRAPHQL_EXECUTE_SERVICE
-
     static final String STATUS_PENDING = "AUT_STAT_PENDING"
     static final String STATUS_RUNNING = "AUT_STAT_RUNNING"
     static final String STATUS_SUCCEEDED = "AUT_STAT_SUCCESS"
@@ -161,49 +150,13 @@ class AutomationExecutionSupport {
 
     // DAR-OPS-029 S06: window and fire-time maths moved to AutomationWindows, the peak gate to AutomationPeakGate. These
     // delegates serve callers in other slices; each owner repoints, then S99 deletes them.
-    static final String WINDOW_PREVIOUS_WEEK = AutomationWindows.WINDOW_PREVIOUS_WEEK
-    static final String WINDOW_PREVIOUS_MONTH = AutomationWindows.WINDOW_PREVIOUS_MONTH
-    static final String WINDOW_LAST_WEEKS = AutomationWindows.WINDOW_LAST_WEEKS
-    static final String WINDOW_LAST_MONTHS = AutomationWindows.WINDOW_LAST_MONTHS
-    static final String WINDOW_CUSTOM = AutomationWindows.WINDOW_CUSTOM
     static final String WINDOW_STATE = AutomationWindows.WINDOW_STATE
 
     @Deprecated static boolean isStateWindowMode(def automation) { return AutomationWindows.isStateWindowMode(automation) }
-    @Deprecated static List<Map<String, Object>> resolveWindows(def automation, Map params = [:]) { return AutomationWindows.resolveWindows(automation, params) }
-    // the peak loader seams other slices' tests assign (AutomationExecutionSupport.peakWindowsLoader = { ... })
-    @Deprecated static Closure<List<PeakWindow>> getPeakWindowsLoader() { return AutomationPeakGate.peakWindowsLoader }
-    @Deprecated static void setPeakWindowsLoader(Closure<List<PeakWindow>> loader) { AutomationPeakGate.setPeakWindowsLoader(loader) }
-    @Deprecated static Closure<ZoneId> getTenantZoneLoader() { return AutomationPeakGate.tenantZoneLoader }
-    @Deprecated static void setTenantZoneLoader(Closure<ZoneId> loader) { AutomationPeakGate.setTenantZoneLoader(loader) }
-    @Deprecated static Closure<Map<String, AllowanceSpec>> getPeakAllowancesLoader() { return AutomationPeakGate.peakAllowancesLoader }
-    @Deprecated static void setPeakAllowancesLoader(Closure<Map<String, AllowanceSpec>> loader) { AutomationPeakGate.setPeakAllowancesLoader(loader) }
-
-    // DAR-OPS-029 S06: run-error and quiet-day notices moved to AutomationRunNotifier. These delegates serve callers in other
-    // slices (and the notify seams their tests assign); each owner repoints, then S99 deletes them.
-    @Deprecated static Closure getErrorCardPoster() { return AutomationRunNotifier.errorCardPoster }
-    @Deprecated static void setErrorCardPoster(Closure poster) { AutomationRunNotifier.errorCardPoster = poster }
-    @Deprecated static Closure getErrorNoticeCopy() { return AutomationRunNotifier.errorNoticeCopy }
-    @Deprecated static void setErrorNoticeCopy(Closure copy) { AutomationRunNotifier.errorNoticeCopy = copy }
 
     // DAR-OPS-029 S06: the run's rows (execution, run result, heartbeat, tenant assertion, trigger) moved to AutomationRunRecords.
     // These delegates serve callers in other slices (SftpAutomationSupport, StuckRunReaper, TenantAccessSupport); each owner
     // repoints, then S99 deletes them.
-
-    // DAR-OPS-029 S06: which connection a side reads through moved to AutomationSourceConfig. These delegates serve callers in
-    // other slices (AutomationSaveSupport, DatasetSupport, RunVerificationSupport, SyncPulseReader); each owner repoints, S99 deletes.
-    @Deprecated static String readSourceRowConfigId(def source, String configParameterName) {
-        return AutomationSourceConfig.readSourceRowConfigId(source, configParameterName)
-    }
-
-    // DAR-OPS-029 S06: the scan, the in-flight cap, admission, retry pickup and the operator re-drives moved to AutomationScheduler.
-    // These delegates serve callers in other slices (service XML, admin, audit, pulse, RunAdmission and their tests); each owner
-    // repoints, then S99 deletes them.
-    @Deprecated static int remainingSubmissionBudget(int inFlightCount) { return AutomationScheduler.remainingSubmissionBudget(inFlightCount) }
-    @Deprecated static List<Map<String, Object>> reprocessDueRetries(def ec, Timestamp now, int limit, Map<String, Object> input,
-                                                                     Integer submissionBudget = null, Map<String, Object> peakTick = null) {
-        return AutomationScheduler.reprocessDueRetries(ec, now, limit, input, submissionBudget, peakTick)
-    }
-    @Deprecated static List loadActiveAutomations(def ec) { return AutomationScheduler.loadActiveAutomations(ec) }
 
     static final String FILE_SIDE_1 = "FILE_1"
     static final String FILE_SIDE_2 = "FILE_2"
@@ -299,7 +252,7 @@ class AutomationExecutionSupport {
         String automationId = normalize(readField(automation, "automationId"))
         String reconciliationId = normalize(readField(automation, "savedRunId"))
         Timestamp scheduledFireTime = resolveScheduledFireTime(ec, input)
-        List<Map<String, Object>> windows = resolveWindows(automation, input + [scheduledFireTime: scheduledFireTime])
+        List<Map<String, Object>> windows = AutomationWindows.resolveWindows(automation, input + [scheduledFireTime: scheduledFireTime])
         List<Map<String, Object>> executionResults = []
         windows.eachWithIndex { Map<String, Object> window, int index ->
             Map<String, Object> executionState = findOrCreateExecution(ec, automation, scheduledFireTime, window, index + 1, runTriggerOf(input))
@@ -538,7 +491,7 @@ class AutomationExecutionSupport {
         Map audit = auditChecks ? AuditAutomationSupport.auditFor(ec, normalize(readField(automation, "companyUserGroupId")), auditChecks) : null
         List<Map<String, Object>> windows = audit ?
                 AuditAutomationSupport.resolveWindows(ec, automation, audit, scheduledFireTime, input) :
-                (replayWindow(input) ?: resolveWindows(automation, input + [scheduledFireTime: scheduledFireTime]))
+                (replayWindow(input) ?: AutomationWindows.resolveWindows(automation, input + [scheduledFireTime: scheduledFireTime]))
         Map<String, Object> sourcesBySide = loadAutomationSources(ec, automationId)
         // DAR-BE-093: an EVALUATE scope reads ONE source (DAR-BE-049), as runSavedRunDiff already runs it: no FILE_2
         // source, no second extract, evaluate#RuleSetCompareScope instead of the compare, and none of the three
@@ -2014,19 +1967,6 @@ class AutomationExecutionSupport {
         reconcileResult.diffLocation = output.diffLocation
         reconcileResult.diffFileName = output.diffFileName
         return reconcileResult
-    }
-
-    /** @deprecated DAR-OPS-029 S06: moved to AutomationNoDataJudge; S99 deletes this once AuditAutomationSmokeTests (S11) repoints. */
-    @Deprecated
-    static Map<String, String> noDataFinding(String side1Label, Integer read1, Integer kept1, String side2Label, Integer read2, Integer kept2,
-                                             Map priorKept = null) {
-        return AutomationNoDataJudge.noDataFinding(side1Label, read1, kept1, side2Label, read2, kept2, priorKept)
-    }
-
-    /** @deprecated DAR-OPS-029 S06: moved to AutomationNoDataJudge; the committed AuditAutomationSmokeTests (S11) still calls it. S99 deletes. */
-    @Deprecated
-    static String noDataReason(String side1Label, Integer read1, Integer kept1, String side2Label, Integer read2, Integer kept2) {
-        return AutomationNoDataJudge.noDataReason(side1Label, read1, kept1, side2Label, read2, kept2)
     }
 
     /**

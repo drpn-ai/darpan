@@ -61,6 +61,9 @@
             <parameter name="bundle" type="Map"><description>{bundleVersion, source, connections, queries, conclusionCodes,
                 runs, audits, statements, checks}, plus lifecycles, chatSpaces and automations with includeAutomations;
                 consumed unchanged by import#ConfigBundle.</description></parameter>
+            <parameter name="warnings" type="List"><parameter name="warning"/><description>DAR-BE-420: what the operator should know
+                before importing, e.g. a connection a picked run still reads that is in the bin here: its bin state never travels,
+                so it arrives active. Not part of the bundle.</description></parameter>
         </out-parameters>
         <actions>
             <if condition="!darpan.admin.AdminAccessSupport.requireSuperAdmin(ec)"><return/></if>
@@ -70,6 +73,7 @@
             <set field="bundle" from="darpan.admin.transfer.ConfigTransferExporter.bundle(ec, tenantUserGroupId, auditCodes,
                     savedRunIds, connectionRefs, sourceInstanceLabel, secretsPublicKey, false, includeAutomations as boolean)"/>
             <if condition="bundle == null"><return error="true"/></if>
+            <set field="warnings" from="darpan.admin.transfer.ConfigTransferExporter.binnedWarnings(ec, tenantUserGroupId, bundle)"/>
         </actions>
     </service>
 

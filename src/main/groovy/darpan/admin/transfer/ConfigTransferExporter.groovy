@@ -564,6 +564,22 @@ class ConfigTransferExporter {
         return rec
     }
 
+    /**
+     * DAR-BE-420 (Coordinator 22:28): each owned connection the bundle carries that is in the bin here, which only a picked run
+     * that still reads it can bring in. Its bin state never travels (TransferSpecs.BIN_FIELDS), so it arrives active: say so.
+     */
+    static List<String> binnedWarnings(def ec, String tenantId, Map bundle) {
+        return ((bundle?.connections ?: []) as List<Map>).findAll { !it.granted }.findResults { Map rec ->
+            List<String> parsed = parseRef(rec.ref)
+            if (parsed == null) return null
+            Map kindSpec = TransferSpecs.spec(parsed[0])
+            if (kindSpec == null || !isEntityAvailable(ec, kindSpec.entityName as String)) return null
+            def row = finder(ec, kindSpec.entityName as String).condition("companyUserGroupId", tenantId).condition(kindSpec.pkField as String, parsed[1])
+                    .selectFields([kindSpec.pkField, ConnectionBin.ARCHIVED_FIELD]).useCache(false).one()
+            return ConnectionBin.isBinned(row) ? "${rec.label ?: parsed[1]} is in the bin here; it will arrive active.".toString() : null
+        } as List<String>
+    }
+
     /** DAR-BE-420: whether a connection picked by ref is in the bin (any tenant's row: picking another tenant's fails later anyway). */
     private static boolean pickedBinned(def ec, String kind, String id) {
         Map kindSpec = TransferSpecs.spec(kind)

@@ -211,6 +211,14 @@ class ConfigTransferSmokeTests {
     }
 
     @Test
+    void anExportWithNothingBinnedWarnsNothing() {
+        Map exported = callAs(SUPER_USERNAME, "${SERVICES}.export#ConfigBundle", [tenantUserGroupId: SRC, auditCodes: ["month-close"],
+                sourceInstanceLabel: "local"])
+        assertNoErrors(exported)
+        assertEquals([], exported.result.warnings)
+    }
+
+    @Test
     void bundleIsDeterministic() {
         assertEquals(JsonOutput.toJson(exportSource()), JsonOutput.toJson(exportSource()))
     }
@@ -301,9 +309,14 @@ class ConfigTransferSmokeTests {
             assertTrue(picked.hasError as boolean)
             assertEquals(["Connection '${AUTH_REF}' was not found.".toString()], picked.errors)
 
-            Map auth = (exportSource().connections as List<Map>).find { it.ref == AUTH_REF }
+            Map exported = callAs(SUPER_USERNAME, "${SERVICES}.export#ConfigBundle", [tenantUserGroupId: SRC, auditCodes: ["month-close"],
+                    sourceInstanceLabel: "local"])
+            assertNoErrors(exported)
+            Map auth = (exported.result.bundle.connections as List<Map>).find { it.ref == AUTH_REF }
             assertNotNull(auth, "the month-close run still reads it, so it travels")
             assertFalse((auth.fields as Map).keySet().any { it in ["isArchived", "archivedDate"] }, "no bin state: ${auth.fields}")
+            assertEquals(["${auth.label} is in the bin here; it will arrive active.".toString()], exported.result.warnings,
+                    "the operator is told it arrives active")
         } finally {
             binNs("XFER_NS_AUTH", false)
         }

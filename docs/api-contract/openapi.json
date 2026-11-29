@@ -11135,6 +11135,13 @@
                         "type": "object",
                         "additionalProperties": true,
                         "description": "{bundleVersion, source, connections, queries, conclusionCodes,\n                runs, audits, statements, checks}, plus lifecycles, chatSpaces and automations with includeAutomations;\n                consumed unchanged by import#ConfigBundle."
+                    },
+                    "warnings": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "DAR-BE-420: what the operator should know\n                before importing, e.g. a connection a picked run still reads that is in the bin here: its bin state never travels,\n                so it arrives active. Not part of the bundle."
                     }
                 }
             },

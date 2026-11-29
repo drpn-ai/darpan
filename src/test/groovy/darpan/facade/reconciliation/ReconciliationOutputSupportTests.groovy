@@ -156,18 +156,26 @@ class ReconciliationOutputSupportTests {
         assertEquals(0L, row.onlyInFile2Count)
     }
 
+    /**
+     * DAR-BE-404 OC-4 (cleared 2026-11-29): a run's descriptor reads the run's counts record, the row first and the document's
+     * summary only for what the row lacks (OC57's order was the document first). OC57's rule stands: a 0 is a count, never
+     * replaced by the other source.
+     */
     @Test
-    void buildRunResultDescriptorTakesTheDocumentsZeroOverTheRunRow(@TempDir File dir) {
+    void buildRunResultDescriptorReadsTheRunsRecordAndKeepsItsZero(@TempDir File dir) {
         String path = "reconciliation-runs/RS_ZERO/20261128-100000000/RS_ZERO_result.json"
         File resultFile = new File(dir, "RS_ZERO_result.json")
         resultFile.text = "{}"
-        Map<String, Object> row = OutputDescriptorSupport.buildRunResultDescriptor(null, [
+        Map<String, Object> zero = OutputDescriptorSupport.buildRunResultDescriptor(null, [
                 reconciliationRunResultId: "RRR_ZERO", resultDataManagerPath: path, statusEnumId: ReconciliationOutputSupport.STATUS_SUCCEEDED,
+                differenceCount: 0, onlyInFile1Count: 0, onlyInFile2Count: 0,
+        ], resultFile, [summary: [totalDifferences: 5, onlyInFile1Count: 2, onlyInFile2Count: 3]])
+        assertEquals([0L, 0L, 0L], [zero.totalDifferences, zero.onlyInFile1Count, zero.onlyInFile2Count])
+        Map<String, Object> stored = OutputDescriptorSupport.buildRunResultDescriptor(null, [
+                reconciliationRunResultId: "RRR_FIVE", resultDataManagerPath: path, statusEnumId: ReconciliationOutputSupport.STATUS_SUCCEEDED,
                 differenceCount: 5, onlyInFile1Count: 2, onlyInFile2Count: 3,
         ], resultFile, [summary: [totalDifferences: 0, onlyInFile1Count: 0, onlyInFile2Count: 0]])
-        assertEquals(0L, row.totalDifferences)
-        assertEquals(0L, row.onlyInFile1Count)
-        assertEquals(0L, row.onlyInFile2Count)
+        assertEquals([5L, 2L, 3L], [stored.totalDifferences, stored.onlyInFile1Count, stored.onlyInFile2Count])
     }
 
     @Test

@@ -519,7 +519,7 @@ class ReconciliationOutputSupport {
 
                 // DAR-BE-404: the run's counts record, which the result page's tiles read as-is (a run stored before the record
                 // reads RunCounts' computed fallback from its row and the document's own summary)
-                Map<String, Object> counts = RunCounts.ofStored(definedFields(artifactRunResult), (Map) scan.summary).toContract()
+                Map<String, Object> counts = RunCounts.ofStored((Map) artifactRunResult, (Map) scan.summary).toContract()
                 result = [metadata: metadata, summary: read.summary, counts: counts, outputFile: outputFile]
                 result.putAll((Map) read.page)
             }
@@ -548,12 +548,6 @@ class ReconciliationOutputSupport {
         if (!scan.complete) return [scan: scan] as Map<String, Object>
         return [scan    : scan, metadata: scan.metadata ?: [:], summary: pass.effectiveSummary(scan.summary),
                 page    : pass.page(rules)] as Map<String, Object>
-    }
-
-    /** A run row's defined fields as a plain map (an entity value throws on a field its entity does not define), or null. */
-    private static Map definedFields(def row) {
-        if (row == null) return null
-        return row.metaClass.respondsTo(row, "getMap") ? (Map) row.getMap() : (Map) row
     }
 
     /** The error for a result file that cannot be read in full (DiffRowScan.problem() words): refused, never served short. */

@@ -4,6 +4,7 @@ import darpan.common.DarpanEntityConstants
 import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.FacadeSupport
 import darpan.facade.common.TenantScopedFinder
+import darpan.reconciliation.core.RunCounts
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 
@@ -407,7 +408,7 @@ class OutputDescriptorSupport {
         Map summary = diffDocument?.summary instanceof Map ? (Map) diffDocument.summary : [:]
         String sourceFormat = OutputPathSupport.sourceFormatForFile(fileName)
 
-        return [
+        Map<String, Object> descriptor = [
                 fileName                : fileName,
                 sourceFormat            : sourceFormat,
                 availableFormats        : OutputPathSupport.availableFormatsForSource(sourceFormat),
@@ -433,6 +434,9 @@ class OutputDescriptorSupport {
                 statusLabel             : ReconciliationOutputSupport.STATUS_LABELS[ReconciliationOutputSupport.STATUS_SUCCEEDED],
                 resultAvailable         : true,
         ]
+        // DAR-BE-404: the counts record the document's summary describes (the tile contract's counts), when it has one
+        if (summary) descriptor.counts = RunCounts.ofStored(null, summary).toContract()
+        return descriptor
     }
 
     static Map<String, Object> buildRunResultDescriptor(def ec, def runResult, File resultFile,
@@ -460,10 +464,21 @@ class OutputDescriptorSupport {
         descriptor.ruleSetId = descriptor.ruleSetId ?: normalize(runResult?.ruleSetId)
         descriptor.compareScopeId = descriptor.compareScopeId ?: normalize(runResult?.compareScopeId)
         descriptor.reconciliationType = descriptor.reconciliationType ?: normalize(runResult?.reconciliationType)
-        // OC57: the document's count first, the run row's only when the document has none; 0 is a count.
-        descriptor.totalDifferences = firstPresent(descriptor.totalDifferences, normalizeLong(runResult?.differenceCount))
-        descriptor.onlyInFile1Count = firstPresent(descriptor.onlyInFile1Count, normalizeLong(runResult?.onlyInFile1Count))
-        descriptor.onlyInFile2Count = firstPresent(descriptor.onlyInFile2Count, normalizeLong(runResult?.onlyInFile2Count))
+        // DAR-BE-404 OC-4: the run's counts record, the same one the result page's tiles read (stored on the row, else
+        // RunCounts' computed fallback from the row and the document's summary). A run with no counts yet (live, no
+        // document) keeps them absent, never 0.
+        Map summary = outputDocument?.summary instanceof Map ? (Map) outputDocument.summary : null
+        if (runResult?.differenceCount != null || summary) {
+            RunCounts record = RunCounts.ofStored((Map) runResult, summary)
+            descriptor.counts = record.toContract()
+            descriptor.totalDifferences = record.total
+            descriptor.onlyInFile1Count = record.twoSided ? record.missingInFile2 : null
+            descriptor.onlyInFile2Count = record.twoSided ? record.missingInFile1 : null
+        } else {
+            descriptor.totalDifferences = null
+            descriptor.onlyInFile1Count = null
+            descriptor.onlyInFile2Count = null
+        }
         descriptor.createdDate = descriptor.createdDate ?: timestampValue(runResult?.createdDate ?: runResult?.startedDate ?: runResult?.lastUpdatedDate)
         descriptor.startedDate = timestampValue(runResult?.startedDate)
         descriptor.completedDate = timestampValue(runResult?.completedDate)

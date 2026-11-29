@@ -76,6 +76,18 @@ class RunCountsTests {
                 c.toRunRowFields())
     }
 
+    /** A row that throws on a field it does not define (an entity value) is read through its defined fields. */
+    private static class StrictRow extends LinkedHashMap<String, Object> {
+        StrictRow(Map m) { super(m) }
+        @Override Object get(Object key) { if (!containsKey(key)) throw new IllegalArgumentException("no field ${key}"); return super.get(key) }
+        Map<String, Object> getMap() { return new LinkedHashMap<String, Object>(this) }
+    }
+
+    @Test
+    void anEntityRowWithoutTheNewColumnsReadsThroughItsDefinedFields() {
+        assertEquals(RunCounts.of(true, 2, 3, 0, 5), RunCounts.ofStored(new StrictRow([differenceCount: 10, onlyInFile1Count: 3, onlyInFile2Count: 2]), null))
+    }
+
     /** The tile contract (design doc): the page reads these as-is; a single-sided run has no missing tiles. */
     @Test
     void theTileContractCarriesTheRecordAsIs() {

@@ -97,6 +97,8 @@ final class RunCounts {
      * moved here). {@code row} and {@code summary} may be null.
      */
     static RunCounts ofStored(Map row, Map summary) {
+        // an entity value throws on a field its entity does not define: read its defined fields only
+        if (row != null && row.metaClass.respondsTo(row, "getMap")) row = (Map) row.getMap()
         // a stored 0 is a count: each value falls back to the summary only when the row has none (never `?:`)
         Long m1 = firstLong(longOrNull(first(row, "onlyInFile2Count")), longOrNull(first(summary, "missingInFile1Count", "onlyInFile2Count")))
         Long m2 = firstLong(longOrNull(first(row, "onlyInFile1Count")), longOrNull(first(summary, "missingInFile2Count", "onlyInFile1Count")))

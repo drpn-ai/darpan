@@ -66,7 +66,7 @@ class AutomationWindows {
     static List<Map<String, Object>> resolveWindows(def automation, Map params = [:]) {
         Map<String, Object> input = params ?: [:]
         Timestamp scheduledFireTime = toTimestamp(input.scheduledFireTime ?: input.scheduledDate ?: input.nowTimestamp) ?:
-                new Timestamp(System.currentTimeMillis())
+                nowTimestamp(threadExecutionContext())
         ZoneId zone = automationZone(null, automation)
         ZonedDateTime scheduledLocal = scheduledFireTime.toInstant().atZone(zone)
         String windowType = normalize(readField(automation, "relativeWindowTypeEnumId")) ?: WINDOW_LAST_DAYS
@@ -189,7 +189,7 @@ class AutomationWindows {
         String scheduleExpr = normalize(readField(automation, "scheduleExpr"))
         if (!scheduleExpr) return null
         ZoneId zone = automationZone(null, automation)
-        Timestamp base = scheduledFireTime ?: now ?: new Timestamp(System.currentTimeMillis())
+        Timestamp base = scheduledFireTime ?: now ?: nowTimestamp(threadExecutionContext())
 
         try {
             ZonedDateTime cursor = base.toInstant().atZone(zone).plusNanos(1)
@@ -214,7 +214,7 @@ class AutomationWindows {
      * cron or duration fire not yet run. A peak-period move may start it before it is due.
      */
     static Timestamp resolveCandidateFireTime(def automation, Timestamp now) {
-        Timestamp nowValue = now ?: new Timestamp(System.currentTimeMillis())
+        Timestamp nowValue = now ?: nowTimestamp(threadExecutionContext())
         Timestamp nextFire = toTimestamp(readField(automation, "nextScheduledFireTime"))
         if (nextFire != null) return nextFire
 

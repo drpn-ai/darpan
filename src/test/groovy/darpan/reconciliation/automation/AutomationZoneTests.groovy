@@ -67,4 +67,15 @@ class AutomationZoneTests {
         assertEquals(Instant.parse("2026-11-01T09:30:00Z"),
                 AutomationWindows.resolveNextScheduledFireTime(hourly, beforeFallBack, beforeFallBack).toInstant(), "hourly stays exact")
     }
+
+    /**
+     * DAR-OPS-029 S99-235 (S06 F-C9): with no fire time passed, every reader falls back to nowTimestamp(ec) — the request's
+     * effective time when one is set — never the raw wall clock, as resolveScheduledFireTime already did.
+     */
+    @Test
+    void theNoFireTimeFallbackReadsTheClockOnlyThroughNowTimestamp() {
+        File root = [new File('.'), new File('runtime/component/darpan')].find { new File(it, 'src/main/groovy/darpan').isDirectory() }
+        String source = new File(root, 'src/main/groovy/darpan/reconciliation/automation/AutomationWindows.groovy').text
+        assertEquals([], source.readLines().findAll { it.contains('System.currentTimeMillis()') }*.trim())
+    }
 }

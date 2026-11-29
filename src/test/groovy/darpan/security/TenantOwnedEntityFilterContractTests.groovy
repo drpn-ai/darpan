@@ -138,6 +138,9 @@ class TenantOwnedEntityFilterContractTests {
                     "install permission, read only via findGlobalUnscoped with an explicit tenant condition",
             "darpan.auth.ConfigTenantAccess"                       : "peer-group grant keyed by tenantUserGroupId; read only " +
                     "through SharedConfigAccessSupport via findGlobalUnscoped",
+            // OC245: a deleted Shopify connection's tombstone, one row per tenant that read through it.
+            "darpan.shopify.ShopifyDeletedConnection"              : "privacy tombstone keyed by tenantUserGroupId; written by the " +
+                    "connection delete, read and deleted only by ShopifyPrivacySupport via findGlobalUnscoped, never by a tenant user",
             "darpan.reconciliation.SftpServerTenantAccess"         : "sharing grant keyed by tenantUserGroupId",
             "darpan.auth.TenantUserPermissionGroupMember"          : "membership row keyed by tenantUserGroupId; it decides " +
                     "which tenants a user may enter, so it cannot be filtered by the active one",            // Parent-only children: no tenant column; reached only through a gated parent.

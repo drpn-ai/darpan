@@ -4,6 +4,7 @@ import darpan.common.DarpanEntityConstants
 import darpan.facade.reconciliation.RunHealth
 import darpan.facade.reconciliation.RunObservability
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.AutomationPeakGate
 import groovy.transform.CompileDynamic
 import org.moqui.entity.EntityCondition
@@ -57,7 +58,7 @@ class AdminLiveOperationsSupport {
         }
         Map<String, Object> system = guarded("system", unavailable, null) { systemReader.call(ec) }
 
-        int cap = AutomationExecutionSupport.maxConcurrentExecutions()
+        int cap = AutomationScheduler.maxConcurrentExecutions()
         List<Map> warnings = LiveOperationsRules.runWarnings(running) +
                 // DAR-ADMIN-009: a failure a later success of the same run superseded is history, not a warning.
                 LiveOperationsRules.failureWarnings(failures.findAll { it.recoveredAt == null }, FAILURE_WINDOW_HOURS) +
@@ -71,7 +72,7 @@ class AdminLiveOperationsSupport {
                 running       : running,
                 overdue       : overdue,
                 slots         : [inFlight: runningExecutions.size(), cap: cap, pending: pendingExecutions.size()] +
-                        admissionOf(AutomationExecutionSupport.runAdmission.snapshot()),
+                        admissionOf(AutomationScheduler.getRunAdmission().snapshot()),
                 recentFailures: [windowHours: FAILURE_WINDOW_HOURS, count: failures.size(),
                                  recovered  : failures.count { it.recoveredAt != null } as int,
                                  items      : failures.sort(false) { -((it.completedDate as Timestamp)?.time ?: 0L) }],

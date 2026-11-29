@@ -8,7 +8,7 @@ import org.moqui.Moqui
 import org.moqui.context.ArtifactExecutionInfo
 import org.moqui.context.ExecutionContext
 import org.moqui.impl.context.ExecutionContextFactoryImpl
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.RunAdmission
 
 import java.sql.Timestamp
@@ -429,7 +429,7 @@ class ReconciliationSmokeTestSupport {
         if (scheduledBusy > 0) busy << "scheduledExecutor: ${scheduledBusy} active".toString()
         int ownedBusy = busyOwnedThreadCount()
         if (ownedBusy > 0) busy << "darpan/entity threads: ${ownedBusy} active".toString()
-        for (RunAdmission admission : [AutomationExecutionSupport.getRunAdmission(), RunAdmission.SHARED].unique { System.identityHashCode(it) }) {
+        for (RunAdmission admission : [AutomationScheduler.getRunAdmission(), RunAdmission.SHARED].unique { System.identityHashCode(it) }) {
             if (admission == null) continue
             Map<String, Object> state = admission.snapshot()
             if (((state.running ?: 0) as int) > 0 || ((state.queued ?: 0) as int) > 0) {

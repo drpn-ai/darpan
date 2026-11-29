@@ -207,7 +207,7 @@
             </parameter>
         </out-parameters>
         <actions>
-            <set field="automationResult" from="darpan.reconciliation.automation.AutomationExecutionSupport.scanDueAutomations(ec, context)"/>
+            <set field="automationResult" from="darpan.reconciliation.automation.AutomationScheduler.scanDueAutomations(ec, context)"/>
             <set field="scanTimestamp" from="automationResult.scanTimestamp"/>
             <set field="dueCount" from="automationResult.dueCount"/>
             <set field="scanResults" from="automationResult.scanResults"/>

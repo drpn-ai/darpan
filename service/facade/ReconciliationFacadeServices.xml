@@ -3264,7 +3264,7 @@
                 </if>
             </if>
             <if condition="!ec.message.hasError()">
-                <set field="reprocessResult" from="darpan.reconciliation.automation.AutomationExecutionSupport.reprocessAutomationExecution(ec, [automationExecutionId: executionIdValue, maxRetryCount: maxRetryCount])"/>
+                <set field="reprocessResult" from="darpan.reconciliation.automation.AutomationScheduler.reprocessAutomationExecution(ec, [automationExecutionId: executionIdValue, maxRetryCount: maxRetryCount])"/>
                 <if condition="reprocessResult.error">
                     <message error="true">${reprocessResult.error}</message>
                 </if>
@@ -3305,7 +3305,7 @@
                 </if>
             </if>
             <if condition="!ec.message.hasError()">
-                <set field="retryResult" from="darpan.reconciliation.automation.AutomationExecutionSupport.retryFromExtracts(ec, [automationExecutionId: executionIdValue])"/>
+                <set field="retryResult" from="darpan.reconciliation.automation.AutomationScheduler.retryFromExtracts(ec, [automationExecutionId: executionIdValue])"/>
                 <if condition="retryResult.error"><message error="true">${retryResult.error}</message></if>
                 <set field="submitted" from="retryResult.submitted"/>
                 <set field="automationId" from="retryResult.automationId"/>

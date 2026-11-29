@@ -6,7 +6,7 @@ import darpan.facade.reconciliation.RunObservability
 import darpan.peak.PeakReadPolicy
 import darpan.peak.ReadLimits
 import darpan.reconciliation.core.ReconciliationServices
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.AutomationRuntimeSupport
 import darpan.reconciliation.automation.SourceExtractOptionsSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
@@ -77,7 +77,7 @@ class AuditPlay {
         }
         Timestamp now = ec.user.nowTimestamp
         return automations.collect { Map automation ->
-            Map submitted = AutomationExecutionSupport.submitExecuteAutomationService(ec, [automationId: automation.automationId,
+            Map submitted = AutomationScheduler.submitExecuteAutomationService(ec, [automationId: automation.automationId,
                     scheduledFireTime: now, auditWindowFromDate: Date.valueOf(from), auditWindowThruDate: Date.valueOf(thru),
                     auditFullRead: fullRead], tenantId)
             [automationId: automation.automationId, savedRunId: automation.savedRunId, submitted: submitted.submitted == true,
@@ -105,7 +105,7 @@ class AuditPlay {
         if (AuditSettingsSupport.rows(ec, "darpan.reconciliation.ReconciliationAutomationExecution", tenantId).condition("automationExecutionId", executionId).list().isEmpty()) {
             return [submitted: false, error: "Check ${checkCode}'s run ${executionId} was not found.".toString()]
         }
-        return AutomationExecutionSupport.retryFromExtracts(ec, [automationExecutionId: executionId])
+        return AutomationScheduler.retryFromExtracts(ec, [automationExecutionId: executionId])
     }
 
     /**
@@ -119,7 +119,7 @@ class AuditPlay {
             ec.message.addError("Finding ${findingId} cannot be re-checked: its check has no automation yet (play the audit once).")
             return false
         }
-        Map submitted = AutomationExecutionSupport.submitExecuteAutomationService(ec, [automationId: check.automationId,
+        Map submitted = AutomationScheduler.submitExecuteAutomationService(ec, [automationId: check.automationId,
                 scheduledFireTime: ec.user.nowTimestamp, auditVerifyKeys: [finding.recordKey as String]], tenantId)
         if (submitted.error) ec.message.addError("Finding ${findingId} could not be re-checked: ${submitted.error}")
         return submitted.submitted == true

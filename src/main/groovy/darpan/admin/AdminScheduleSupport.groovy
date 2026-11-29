@@ -2,6 +2,7 @@ package darpan.admin
 
 import darpan.common.DarpanEntityConstants
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.SchedulePlanner
 import groovy.transform.CompileDynamic
 
@@ -60,7 +61,7 @@ class AdminScheduleSupport {
                 scanPaused  : scanCron == null,
                 horizonHours: hours,
                 inFlight    : inFlightExecutions(ec, tenantLabels, namesByAutomationId(byActive)),
-                inFlightCap : AutomationExecutionSupport.maxConcurrentExecutions(),
+                inFlightCap : AutomationScheduler.maxConcurrentExecutions(),
                 fires       : fires,
                 paused      : paused]
     }

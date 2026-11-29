@@ -338,7 +338,7 @@ class RunAdmission {
                 }
             }
             SHARED = fromSettings()
-            if (AutomationExecutionSupport.getRunAdmission().is(old)) AutomationExecutionSupport.setRunAdmission(SHARED)
+            if (AutomationScheduler.getRunAdmission().is(old)) AutomationScheduler.setRunAdmission(SHARED)
         } catch (Throwable t) {
             logger.warn("RunAdmission.resetForTests failed: {}", t.toString())
         }

@@ -1,6 +1,6 @@
 package darpan.audit
 
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.conclusion.ConclusionKeySupport
 import org.moqui.entity.EntityCondition
 
@@ -67,7 +67,7 @@ class AuditFindingsVerifySupport {
                 .collectEntries { [(it.checkId as String): normalize(it.automationId as String)] } : [:]
         Map plan = plan(open, automationByCheck, AuditRecheckSupport.MAX_KEYS)
         Timestamp since = ec.user.nowTimestamp
-        Closure<Map> send = submit ?: { Map params -> AutomationExecutionSupport.submitExecuteAutomationService(ec, params, tenantId) }
+        Closure<Map> send = submit ?: { Map params -> AutomationScheduler.submitExecuteAutomationService(ec, params, tenantId) }
         int submitted = 0
         (plan.runs as List<Map>).each { Map run ->
             Map out = send([automationId: run.automationId, scheduledFireTime: since, auditVerifyKeys: run.recordKeys]) ?: [:]

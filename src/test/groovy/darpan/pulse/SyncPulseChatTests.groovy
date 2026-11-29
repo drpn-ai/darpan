@@ -2,6 +2,7 @@ package darpan.pulse
 
 import darpan.peak.PeakWindow
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.RunAdmission
 import darpan.reconciliation.notification.TenantNotificationSupport
@@ -96,7 +97,7 @@ class SyncPulseChatTests {
     void cleanup() {
         TenantNotificationSupport.resetDeliveryHook()
         SyncPulseSupport.resetHooks()
-        AutomationExecutionSupport.setRunAdmission(null)
+        AutomationScheduler.setRunAdmission(null)
         ReconciliationSmokeTestSupport.cleanupMoqui(ec)
         System.clearProperty(TenantNotificationSupport.APP_BASE_URL_PROPERTY)
     }
@@ -136,7 +137,7 @@ class SyncPulseChatTests {
             payloads << [ref: ref, payload: payload]
             return [ok: true]
         })
-        AutomationExecutionSupport.setRunAdmission(admission())
+        AutomationScheduler.setRunAdmission(admission())
     }
 
     @AfterEach
@@ -145,7 +146,7 @@ class SyncPulseChatTests {
         DarpanSettings.resetForTests()
         TenantNotificationSupport.resetDeliveryHook()
         SyncPulseSupport.resetHooks()
-        AutomationExecutionSupport.setRunAdmission(null)
+        AutomationScheduler.setRunAdmission(null)
     }
 
     // ------------------------------------------------------------------------------------------------ pulse posts

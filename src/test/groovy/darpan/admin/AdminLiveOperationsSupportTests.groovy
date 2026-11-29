@@ -4,6 +4,7 @@ import darpan.admin.AdminTestStubs.MessageFacadeStub
 import darpan.admin.AdminTestStubs.UserStub
 import darpan.peak.PeakWindow
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.RunAdmission
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -203,7 +204,7 @@ class AdminLiveOperationsSupportTests {
         assertNull(live.system)
         assertEquals(["system"], live.unavailable*.source)
         assertEquals("no MXBean", live.unavailable[0].reason)
-        assertEquals(AutomationExecutionSupport.maxConcurrentExecutions(), live.slots.cap)
+        assertEquals(AutomationScheduler.maxConcurrentExecutions(), live.slots.cap)
     }
 
     @Test
@@ -213,7 +214,7 @@ class AdminLiveOperationsSupportTests {
         RunAdmission admission = new RunAdmission(1, 1, 85, { -> null }, hold)
         admission.submit("GORJANA", "a1", { -> } as Runnable)
         admission.submit("GORJANA", "a2", { -> } as Runnable)
-        AutomationExecutionSupport.setRunAdmission(admission)
+        AutomationScheduler.setRunAdmission(admission)
         try {
             Map live = AdminLiveOperationsSupport.getLiveOperations(ec, NOW, { e -> [:] })
             assertEquals(1, live.slots.queued)
@@ -221,7 +222,7 @@ class AdminLiveOperationsSupportTests {
             assertEquals(false, live.slots.heldForMemory)
             assertEquals([GORJANA: [running: 1, queued: 1]], live.slots.byTenant)
         } finally {
-            AutomationExecutionSupport.setRunAdmission(null)
+            AutomationScheduler.setRunAdmission(null)
         }
     }
 

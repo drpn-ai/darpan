@@ -6,6 +6,7 @@ import darpan.email.EmailCopyReader
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.AutomationPeakGate
 import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.AutomationRuntimeSupport
@@ -347,13 +348,13 @@ class AuditRunUpdateSupport {
      */
     static boolean idle(def ec, String tenantId, Map audit, String finishedAutomationId, Timestamp now) {
         if (AuditProgress.progress(ec, tenantId, audit, now).active) return false
-        def admission = AutomationExecutionSupport.getRunAdmission()
+        def admission = AutomationScheduler.getRunAdmission()
         // DAR-BE-328: the tenant's peak periods and zone are read once for this call, as the scan reads them once a tick.
         Map<String, Object> peakTick = AutomationPeakGate.newPeakTick(now)
         return !AuditSettingsSupport.automationsOfAudit(ec, tenantId, audit).any { Map automation ->
             String id = automation.automationId as String
             if (id == finishedAutomationId) return false
-            if (admission.busy(AutomationExecutionSupport.admissionLabel(id))) return true
+            if (admission.busy(AutomationScheduler.admissionLabel(id))) return true
             if (automation.isActive != "Y" || automation.isArchived == "Y") return false
             return stillOwed(ec, peakTick, automation, now)
         }

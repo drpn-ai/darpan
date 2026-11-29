@@ -2,6 +2,7 @@ package darpan.pulse
 
 import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.RunAdmission
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
@@ -87,7 +88,7 @@ class SyncPulseEngineSmokeTests {
     @AfterAll
     void cleanup() {
         SyncPulseSupport.resetHooks()
-        AutomationExecutionSupport.setRunAdmission(null)
+        AutomationScheduler.setRunAdmission(null)
         ReconciliationSmokeTestSupport.cleanupMoqui(ec)
     }
 
@@ -112,14 +113,14 @@ class SyncPulseEngineSmokeTests {
             return [ok: true, present: (keys.findAll { arrived.contains(it) } as Set<String>), unasked: [] as Set<String>,
                     errors: [], warnings: []]
         })
-        AutomationExecutionSupport.setRunAdmission(admission(false))
+        AutomationScheduler.setRunAdmission(admission(false))
     }
 
     @AfterEach
     void resetHooks() {
         SyncPulseSupport.resetHooks()
         SyncPulseSupport.resetForTests()
-        AutomationExecutionSupport.setRunAdmission(null)
+        AutomationScheduler.setRunAdmission(null)
     }
 
     // ------------------------------------------------------------------------------------------------ engine
@@ -581,7 +582,7 @@ class SyncPulseEngineSmokeTests {
 
     @Test
     void admissionRefusedWritesSkipped() {
-        AutomationExecutionSupport.setRunAdmission(admission(true))
+        AutomationScheduler.setRunAdmission(admission(true))
         Map out = runJob(T0)
 
         assertEquals([], out.errors)
@@ -595,7 +596,7 @@ class SyncPulseEngineSmokeTests {
         assertEquals(["SPS_SKIPPED", Timestamp.from(T0)], [p.lastPulseStatusEnumId, p.lastPulseStamp])
 
         // a pulse already in flight is skipped silently: no second sample
-        AutomationExecutionSupport.setRunAdmission(admission(false, true))
+        AutomationScheduler.setRunAdmission(admission(false, true))
         pair(SP, AUTO, 60, 60)
         assertEquals([], runJob(T0.plus(Duration.ofHours(1))).errors)
         assertEquals(1, samples().size())
@@ -619,7 +620,7 @@ class SyncPulseEngineSmokeTests {
         try {
             full.submit(A, "month close check", { -> release.await(60, java.util.concurrent.TimeUnit.SECONDS) } as Runnable)
             assertFalse(full.canStartNow(A), "test precondition: the tenant is at its share and the instance at its cap")
-            AutomationExecutionSupport.setRunAdmission(full)
+            AutomationScheduler.setRunAdmission(full)
 
             Map out = runJob(T0)
             assertEquals([], out.errors)
@@ -807,11 +808,11 @@ class SyncPulseEngineSmokeTests {
         assertNotNull(upstreamCalls[0].thread)
         assertTrue(upstreamCalls[0].thread != Thread.currentThread().name, "a pulse runs on its own thread")
 
-        AutomationExecutionSupport.setRunAdmission(admission(true))
+        AutomationScheduler.setRunAdmission(admission(true))
         assertEquals([], runJob(T0.plus(Duration.ofMinutes(60))).errors)
         assertEquals("SPS_SKIPPED", latestSample().statusEnumId)
 
-        AutomationExecutionSupport.setRunAdmission(admission(false))
+        AutomationScheduler.setRunAdmission(admission(false))
         Instant third = T0.plus(Duration.ofMinutes(120))
         assertEquals([], runJob(third).errors)
         assertEquals(third.minus(Duration.ofMinutes(60 + 127)), upstreamCalls.last().from, "allowance + 2 x cadence back")

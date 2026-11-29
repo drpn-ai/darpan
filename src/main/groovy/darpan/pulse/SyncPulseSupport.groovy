@@ -7,7 +7,7 @@ import darpan.peak.AllowanceSpec
 import darpan.peak.PeakPeriodLoader
 import darpan.peak.PeakPeriodSupport
 import darpan.peak.PeakWindow
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.RunAdmission
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import darpan.reconciliation.notification.TenantNotificationSupport
@@ -324,7 +324,7 @@ class SyncPulseSupport {
         Instant now = (nowTimestamp ?: (ec.user?.nowTimestamp as Timestamp) ?: new Timestamp(System.currentTimeMillis())).toInstant()
         Map out = [scanTimestamp: Timestamp.from(now), pairCount: 0, dueCount: 0, submittedCount: 0, skippedCount: 0]
         try {
-            RunAdmission admission = AutomationExecutionSupport.getRunAdmission()
+            RunAdmission admission = AutomationScheduler.getRunAdmission()
             List pairs = (TenantScopedFinder.findGlobalUnscopedPerRequest(ec, "darpan.pulse.SyncPair", SCAN_WHY)
                     .useCache(false).list() ?: []).findAll { (normalize(it.get("isActive")) ?: "Y") == "Y" }
             out.pairCount = pairs.size()

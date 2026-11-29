@@ -1,7 +1,7 @@
 package darpan.admin
 
 import darpan.config.DarpanSettings
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
@@ -94,7 +94,7 @@ class SettingAdminServicesSmokeTests {
         assertEquals("4", out.rowValue)
         assertEquals("load test", out.note)
         assertEquals(SUPER_ID, out.lastChangedByUserId)
-        assertEquals(4, AutomationExecutionSupport.maxConcurrentExecutions(), "no restart, no wait")
+        assertEquals(4, AutomationScheduler.maxConcurrentExecutions(), "no restart, no wait")
         assertEquals(["${MAX}: 8 -> 4 (load test)".toString()], auditRows()*.detailText)
         assertEquals("DarpanSetting", auditRows()[0].targetType)
         assertEquals(MAX, auditRows()[0].targetId)
@@ -108,7 +108,7 @@ class SettingAdminServicesSmokeTests {
         Map reset = ok(svc("reset#Setting", [settingKey: MAX])).result.setting
         assertEquals("DEFAULT", reset.source)
         assertNull(reset.rowValue)
-        assertEquals(8, AutomationExecutionSupport.maxConcurrentExecutions())
+        assertEquals(8, AutomationScheduler.maxConcurrentExecutions())
         assertEquals("${MAX}: 8 -> default 8".toString(), auditRows()[2].detailText)
         assertEquals(S + "reset#Setting", auditRows()[2].serviceName)
 
@@ -195,7 +195,7 @@ class SettingAdminServicesSmokeTests {
         assertTrue(svc("update#Setting", [settingKey: "darpan.nope", value: "1"]).errors.any { it.contains("Unknown setting") })
         assertEquals(0, ec.entity.find("darpan.config.DarpanSetting").disableAuthz().useCache(false).count())
         assertEquals([], auditRows())
-        assertEquals(8, AutomationExecutionSupport.maxConcurrentExecutions())
+        assertEquals(8, AutomationScheduler.maxConcurrentExecutions())
     }
 
     @Test

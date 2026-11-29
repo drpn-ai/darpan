@@ -198,22 +198,10 @@ class AutomationExecutionSupport {
     // DAR-OPS-029 S06: the scan, the in-flight cap, admission, retry pickup and the operator re-drives moved to AutomationScheduler.
     // These delegates serve callers in other slices (service XML, admin, audit, pulse, RunAdmission and their tests); each owner
     // repoints, then S99 deletes them.
-    @Deprecated static int maxConcurrentExecutions() { return AutomationScheduler.maxConcurrentExecutions() }
-    @Deprecated static String admissionLabel(String automationId) { return AutomationScheduler.admissionLabel(automationId) }
-    @Deprecated static RunAdmission getRunAdmission() { return AutomationScheduler.getRunAdmission() }
-    @Deprecated static void setRunAdmission(RunAdmission admission) { AutomationScheduler.setRunAdmission(admission) }
-    @Deprecated static Map<String, Object> scanDueAutomations(def ec, Map params) { return AutomationScheduler.scanDueAutomations(ec, params) }
     @Deprecated static int remainingSubmissionBudget(int inFlightCount) { return AutomationScheduler.remainingSubmissionBudget(inFlightCount) }
     @Deprecated static List<Map<String, Object>> reprocessDueRetries(def ec, Timestamp now, int limit, Map<String, Object> input,
                                                                      Integer submissionBudget = null, Map<String, Object> peakTick = null) {
         return AutomationScheduler.reprocessDueRetries(ec, now, limit, input, submissionBudget, peakTick)
-    }
-    @Deprecated static Map<String, Object> retryFromExtracts(def ec, Map params) { return AutomationScheduler.retryFromExtracts(ec, params) }
-    @Deprecated static Map<String, Object> reprocessAutomationExecution(def ec, Map params) {
-        return AutomationScheduler.reprocessAutomationExecution(ec, params)
-    }
-    @Deprecated static Map<String, Object> submitExecuteAutomationService(def ec, Map<String, Object> executeParams, String tenantId = null) {
-        return AutomationScheduler.submitExecuteAutomationService(ec, executeParams, tenantId)
     }
     @Deprecated static List loadActiveAutomations(def ec) { return AutomationScheduler.loadActiveAutomations(ec) }
 

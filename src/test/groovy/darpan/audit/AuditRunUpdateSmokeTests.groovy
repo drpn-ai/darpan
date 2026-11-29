@@ -4,6 +4,7 @@ import darpan.reconciliation.support.SharedMoqui
 import darpan.config.DarpanSettings
 import darpan.peak.PeakWindow
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.RunAdmission
 import darpan.reconciliation.notification.TenantNotificationSupport
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
@@ -142,7 +143,7 @@ class AuditRunUpdateSmokeTests {
         TenantNotificationSupport.resetDeliveryHook()
         AuditRunUpdateSupport.sendEmail = realSendEmail
         AuditRunUpdateSupport.dispatch = realDispatch
-        AutomationExecutionSupport.setRunAdmission(null)
+        AutomationScheduler.setRunAdmission(null)
         DarpanSettings.resetForTests()
         ReconciliationSmokeTestSupport.cleanupMoqui(ec)
     }
@@ -163,7 +164,7 @@ class AuditRunUpdateSmokeTests {
     @AfterEach
     void restore() {
         TenantNotificationSupport.resetDeliveryHook()
-        AutomationExecutionSupport.setRunAdmission(null)
+        AutomationScheduler.setRunAdmission(null)
         AutomationExecutionSupport.peakWindowsLoader = null
         AutomationExecutionSupport.tenantZoneLoader = null
         removePeakAudit()
@@ -280,8 +281,8 @@ class AuditRunUpdateSmokeTests {
     void anAutomationStillWaitingForASlotKeepsTheRunOpenButTheFinishingOneDoesNot() {
         // An executor that never runs: the run holds its slot, as one does between admission and its execution row.
         RunAdmission admission = new RunAdmission(4, 4, 100, { -> 0 }, { Runnable ignored -> } as Executor)
-        AutomationExecutionSupport.setRunAdmission(admission)
-        admission.submit(GORJANA, AutomationExecutionSupport.admissionLabel(AUTO), { -> } as Runnable)
+        AutomationScheduler.setRunAdmission(admission)
+        admission.submit(GORJANA, AutomationScheduler.admissionLabel(AUTO), { -> } as Runnable)
         assertEquals("RUN_NOT_DONE", send("TRU_OTHER")[0].reason)
         assertEquals(true, send(AUTO)[0].sent, "the execution that just finished does not wait for itself")
     }

@@ -160,4 +160,16 @@
                 a column already exact. Schema only. Idempotent. Not in the release that carries DAR-BE-401's migration. Ships
                 disabled (a seed load keeps it so): enable it to run it."/>
 
+    <darpan.migration.DarpanMigration migrationId="ORPHAN_KEPT_DATA" componentName="darpan"
+            serviceName="migration.MigrationServices.migrate#OrphanKeptData"
+            sequenceNum="260" supportsDryRun="Y" enabled="N"
+            description="Drop the kept data that connection deletes left behind before the bin (DAR-BE-420 D19): a deleted HotWax,
+                NetSuite or database connection, or a Shopify store deleted before OC232, left its kept copies and ID index rows
+                for good. A tenant's copies and index rows for one connection id on one system are dropped only when the entity
+                that system's connector names holds no row with that id in any tenant; a binned connection still has its row
+                (retention's CONNECTION_BIN purges it), and a system with no connection entity is only listed. Drops through
+                drop#ConnectionKeptData, one group per transaction; a refreshing copy is skipped and listed, so run it again
+                later. The dry run lists every group with its copies and index rows: read it on UAT, prod and SM first.
+                Idempotent. Ships disabled (a seed load keeps it so): dry-run it, then enable and run it on Aditi's go."/>
+
 </entity-facade-xml>

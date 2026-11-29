@@ -1,5 +1,6 @@
 package darpan.reconciliation.notification
 
+import darpan.reconciliation.core.RunCounts
 import java.time.DayOfWeek
 import java.time.ZonedDateTime
 import java.util.concurrent.ConcurrentHashMap
@@ -38,11 +39,15 @@ class RunNotificationVoice {
         // onlyInFile1Count == "present only in file 1" == "missing from file 2's system".
         // The names below pair with the label of the same number, so a mismatched pairing is
         // visible at the call site. See AutomationExecutionSupport.groovy:1743.
-        int missingFromFile2Count = toCount(safeCounts.get("onlyInFile1Count"))
-        int missingFromFile1Count = toCount(safeCounts.get("onlyInFile2Count"))
-        int mismatchCount = toCount(safeCounts.get("ruleDifferenceCount"))
-        int duplicateCount = duplicateCountOf(safeCounts, missingFromFile1Count + missingFromFile2Count + mismatchCount)
-        int totalCount = missingFromFile1Count + missingFromFile2Count + mismatchCount + duplicateCount
+        // DAR-BE-404: the counts as the one record reads them (RunCounts.ofStored): a given duplicate count, else what
+        // differenceCount holds beyond the missing and rule counts (OC54); a payload with no side counts is single-sided (an
+        // evaluate), its findings value differences, never repeated keys (OC-1).
+        RunCounts record = RunCounts.ofStored(safeCounts, null)
+        int missingFromFile2Count = (int) record.missingInFile2
+        int missingFromFile1Count = (int) record.missingInFile1
+        int mismatchCount = (int) record.rule
+        int duplicateCount = (int) record.duplicate
+        int totalCount = (int) record.total
 
         String bucket = resolveBucket(safeCounts, missingFromFile1Count, missingFromFile2Count, mismatchCount, duplicateCount)
 
@@ -54,17 +59,6 @@ class RunNotificationVoice {
                 duplicateCount       : duplicateCount,
                 totalCount           : totalCount,
         ] as Map<String, Object>
-    }
-
-    /**
-     * OC54. Missing, duplicate and rule differences are three disjoint counts, and differenceCount holds all three
-     * (ReconciliationCoreServices). The duplicate count is duplicateDifferenceCount when the caller gives it, else what
-     * differenceCount holds beyond the missing and rule counts; a legacy differenceCount of the missing records alone
-     * reads no duplicates.
-     */
-    private static int duplicateCountOf(Map<String, Object> counts, int missingAndRuleCount) {
-        if (((counts.get("duplicateDifferenceCount"))?.toString()?.trim())) return toCount(counts.get("duplicateDifferenceCount"))
-        return Math.max(0, toCount(counts.get("differenceCount")) - missingAndRuleCount)
     }
 
     private static String resolveBucket(Map<String, Object> counts, int missingFromFile1Count,

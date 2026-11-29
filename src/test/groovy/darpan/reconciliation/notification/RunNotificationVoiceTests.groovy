@@ -53,6 +53,21 @@ class RunNotificationVoiceTests {
         assertEquals(RunNotificationVoice.BUCKET_MIXED, legacy.bucket)
     }
 
+    /**
+     * DAR-BE-404 OC-1: an evaluate (single-sided: no side counts) reports its findings as value differences. Its payload
+     * carries only differenceCount, which used to read as that many repeated keys.
+     */
+    @Test
+    void anEvaluatesFindingsAreValueDifferencesNeverRepeatedKeys() {
+        Map evaluate = RunNotificationVoice.classify([differenceCount: 12])
+        assertEquals([RunNotificationVoice.BUCKET_VALUE_DRIFT, 12, 0, 12],
+                [evaluate.bucket, evaluate.mismatchCount, evaluate.duplicateCount, evaluate.totalCount])
+        // the automation path's payload names the side counts but leaves them empty for an evaluate
+        Map automation = RunNotificationVoice.classify([differenceCount: 5, onlyInFile1Count: null, onlyInFile2Count: null, ruleDifferenceCount: null])
+        assertEquals([RunNotificationVoice.BUCKET_VALUE_DRIFT, 5, 0], [automation.bucket, automation.mismatchCount, automation.duplicateCount])
+        assertEquals(RunNotificationVoice.BUCKET_CLEAN, RunNotificationVoice.classify([differenceCount: 0]).bucket)
+    }
+
     @Test
     void aRepeatedKeyRunNamesItsShapeAndListsTheRepeats() {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }

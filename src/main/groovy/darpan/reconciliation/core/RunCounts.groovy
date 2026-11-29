@@ -92,11 +92,12 @@ final class RunCounts {
      * moved here). {@code row} and {@code summary} may be null.
      */
     static RunCounts ofStored(Map row, Map summary) {
-        Long m1 = longOrNull(first(row, "onlyInFile2Count")) ?: longOrNull(first(summary, "missingInFile1Count", "onlyInFile2Count"))
-        Long m2 = longOrNull(first(row, "onlyInFile1Count")) ?: longOrNull(first(summary, "missingInFile2Count", "onlyInFile1Count"))
-        Long total = longOrNull(first(row, "differenceCount")) ?: longOrNull(first(summary, "totalDifferences", "differenceCount"))
-        Long rule = longOrNull(first(row, "ruleDifferenceCount")) ?: longOrNull(first(summary, "ruleDifferenceCount"))
-        Long duplicate = longOrNull(first(row, "duplicateDifferenceCount")) ?: longOrNull(first(summary, "duplicateDifferenceCount"))
+        // a stored 0 is a count: each value falls back to the summary only when the row has none (never `?:`)
+        Long m1 = firstLong(longOrNull(first(row, "onlyInFile2Count")), longOrNull(first(summary, "missingInFile1Count", "onlyInFile2Count")))
+        Long m2 = firstLong(longOrNull(first(row, "onlyInFile1Count")), longOrNull(first(summary, "missingInFile2Count", "onlyInFile1Count")))
+        Long total = firstLong(longOrNull(first(row, "differenceCount")), longOrNull(first(summary, "totalDifferences", "differenceCount")))
+        Long rule = firstLong(longOrNull(first(row, "ruleDifferenceCount")), longOrNull(first(summary, "ruleDifferenceCount")))
+        Long duplicate = firstLong(longOrNull(first(row, "duplicateDifferenceCount")), longOrNull(first(summary, "duplicateDifferenceCount")))
         boolean twoSided = m1 != null || m2 != null
         long missing = (m1 ?: 0L) + (m2 ?: 0L)
         if (!twoSided && rule == null) rule = Math.max(0L, (total ?: 0L) - (duplicate ?: 0L))
@@ -238,6 +239,8 @@ final class RunCounts {
         logger.warn(message)
         return message
     }
+
+    private static Long firstLong(Long stored, Long fallback) { return stored != null ? stored : fallback }
 
     private static Object first(Map m, String... keys) {
         if (m == null) return null

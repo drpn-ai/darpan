@@ -85,5 +85,9 @@ class RunCountsTests {
                 [conclusions: [hiddenByBucket: [MISSING_FROM_FILE_1: 2]]]).hiddenByBucket)
         // nothing at all
         assertEquals(RunCounts.of(false, 0, 0, 0, 0), RunCounts.ofStored(null, null))
+        // a stored 0 is a count: a clean two-sided row stays two-sided, and its 0 is never replaced by the summary's
+        assertEquals(RunCounts.of(true, 0, 0, 0, 6), RunCounts.ofStored([differenceCount: 6, onlyInFile1Count: 0, onlyInFile2Count: 0], null))
+        assertEquals(RunCounts.of(true, 0, 0, 0, 0), RunCounts.ofStored([differenceCount: 0, onlyInFile1Count: 0, onlyInFile2Count: 0,
+                ruleDifferenceCount: 0], [ruleDifferenceCount: 9, totalDifferences: 9]))
     }
 }

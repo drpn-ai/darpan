@@ -135,6 +135,20 @@ class CliAuthSupport {
         return terminateDate == null || terminateDate.time > System.currentTimeMillis()
     }
 
+    /**
+     * OC207c/OC207d (Aditi 2026-11-29, "keep sessions"): whether a sign-in the person already holds (a live web session,
+     * a live CLI key) lives on. As canSignIn, except that a temporary lockout (wrong guesses: disabled with a
+     * disabledDateTime) ends nothing, so anyone who knows a username cannot sign its person out by guessing. Fails
+     * closed: a permanent disable, a termination, and anything canSignIn refuses later still end the sign-in, however
+     * the account got that way. The password stays refused while locked (AuthFacadeSupport.ownPasswordMatches).
+     */
+    static boolean keepsSignIn(def ec, def account) {
+        if (canSignIn(ec, account)) return true
+        if (account == null || "Y" != account.disabled || account.disabledDateTime == null) return false
+        Timestamp terminateDate = (Timestamp) account.terminateDate
+        return terminateDate == null || terminateDate.time > System.currentTimeMillis()
+    }
+
     // ---- who may use the CLI (DAR-BE-195) ----
 
     static final String CLI_ACCESS_REFUSED = "The Darpan CLI is not turned on for this account. A Darpan admin turns it on."
@@ -369,7 +383,8 @@ class CliAuthSupport {
         if (AuthSessionSupport.predatesSessionsEnd(cliSession.createdDate, account?.sessionsEndedDate) ||
                 AuthSessionSupport.predatesSessionsEnd(loginKey.fromDate, account?.sessionsEndedDate)) return expired
         if (TwoFactorPolicy.requiredButNotEnrolled(ec, (String) cliSession.userId)) return CLI_TWO_FACTOR_NEEDED
-        if (!canSignIn(ec, account)) return "This account can no longer sign in."
+        // OC207d: a temporary lockout pauses no live key (keepsSignIn); the framework's key login lets it through too.
+        if (!keepsSignIn(ec, account)) return "This account can no longer sign in."
         if (!cliAccessAllowed(ec, (String) cliSession.userId)) return CLI_ACCESS_REFUSED
         return null
     }

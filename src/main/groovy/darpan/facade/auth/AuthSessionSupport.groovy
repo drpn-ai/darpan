@@ -226,9 +226,11 @@ class AuthSessionSupport {
         // OC79: a person whose two-factor is required now and who has no factor keeps no web sign-in, as a CLI key keeps
         // none (CliAuthSupport.cliSessionProblem): login#Session would answer them with the setup challenge only.
         if (!ended && TwoFactorPolicy.requiredButNotEnrolled(ec, userId)) ended = true
-        // OC207c (Aditi 2026-11-29, "keep sessions"): a lockout ends no live web session, so anyone who knows a username
-        // cannot sign its person out with wrong guesses. The session still cannot verify or change the password while the
-        // account is locked (AuthFacadeSupport.ownPasswordMatches); an admin disable ends every sign-in itself (OC84).
+        // OC207: an account that can no longer sign in keeps no web sign-in, as a CLI key keeps none (cliSessionProblem).
+        // OC207c (Aditi 2026-11-29, "keep sessions"): except a temporary lockout (CliAuthSupport.keepsSignIn), so anyone who
+        // knows a username cannot sign its person out with wrong guesses; the password stays refused while locked.
+        def account = ec.user.userAccount
+        if (!ended && account != null && !CliAuthSupport.keepsSignIn(ec, account)) ended = true
         if (ended) endWebSignIn(ec, request)
         return ended
     }

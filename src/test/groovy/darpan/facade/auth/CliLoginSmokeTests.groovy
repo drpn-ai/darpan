@@ -438,6 +438,52 @@ class CliLoginSmokeTests {
     }
 
     @Test
+    @DisplayName("OC207d: wrong sign-ins that lock the account leave the person's live CLI key working, as OC207c leaves their web session; the key login neither counts nor lifts the lockout, the password stays refused, revoked or deleted keys stay refused, and a permanent disable ends the key")
+    void aCliKeyOutlivesItsAccountsLockout() {
+        String password = "Oc207d-start-Aa1!"
+        setPassword(OTHER_ID, password)
+        String raw = signInByCli(OTHER_USERNAME)
+        String hash = AuthSessionSupport.hashLoginKey(ec, raw)
+        String revokedKey = signInByCli(OTHER_USERNAME)
+        assertEquals([], signedIn(OTHER_USERNAME, "revoke#CliSession", [cliSessionId: AuthSessionSupport.hashLoginKey(ec, revokedKey).take(12)]).errors)
+        String deletedKey = signInByCli(OTHER_USERNAME)
+        ec.entity.find("moqui.security.UserLoginKey").condition("loginKey", AuthSessionSupport.hashLoginKey(ec, deletedKey)).disableAuthz().deleteAll()
+
+        int guesses = 0
+        while (account(OTHER_ID).disabled != "Y" && guesses < 20) {
+            assertFalse(anonAuth("login#Session", [username: OTHER_USERNAME, password: "Wrong-guess-${guesses}!".toString()]).out.authenticated as boolean)
+            guesses++
+        }
+        assertEquals("Y", account(OTHER_ID).disabled, "anonymous wrong sign-ins lock the account")
+        long failures = account(OTHER_ID).successiveFailedLogins as long
+
+        // darpan-cli keeps no cookies: every call is a fresh key login, then Darpan's per-request re-check.
+        ec.user.logoutUser()
+        ec.message.clearAll()
+        assertTrue(ec.user.loginUserKey(raw), "the framework lets a live key through a temporary lockout: ${ec.message.errors}")
+        assertNull(CliAuthSupport.cliSessionProblem(ec, hash, cliSessionOf(raw)), "and Darpan's re-check keeps the key")
+        assertEquals(failures, account(OTHER_ID).successiveFailedLogins as long, "a key login is no guess, so it counts nothing")
+        assertEquals("Y", account(OTHER_ID).disabled, "and proves no password, so it does not lift the lockout")
+        assertFalse(callService("facade.AuthFacadeServices.verify#OwnPassword", [currentPassword: password]).out.passwordVerified as boolean,
+                "the key's session cannot use the password while the account is locked (OC207)")
+        assertFalse(anonAuth("login#Session", [username: OTHER_USERNAME, password: password]).out.authenticated as boolean,
+                "after the key login the account is still locked to password sign-ins")
+
+        ec.user.logoutUser()
+        ec.message.clearAll()
+        assertFalse(ec.user.loginUserKey(revokedKey), "only live keys pass: a revoked key does not log in")
+        ec.message.clearAll()
+        assertFalse(ec.user.loginUserKey(deletedKey), "only live keys pass: a deleted key does not log in")
+
+        def disabledForGood = account(OTHER_ID)
+        disabledForGood.disabledDateTime = null
+        disabledForGood.update()
+        ec.message.clearAll()
+        assertFalse(ec.user.loginUserKey(raw), "a permanently disabled account's key does not log in")
+        assertEquals("This account can no longer sign in.", CliAuthSupport.cliSessionProblem(ec, hash, cliSessionOf(raw)))
+    }
+
+    @Test
     @DisplayName("an approval by a user disabled before the poll issues nothing")
     void anApprovalByAUserDisabledBeforeThePollIssuesNothing() {
         Map started = anon("start#CliLogin", [hostLabel: HOST]).out
@@ -498,6 +544,18 @@ class CliLoginSmokeTests {
         }
         assertEquals("Y", account(APPROVER_ID).disabled, "anonymous wrong sign-ins lock the account")
         assertFalse(webSignInEnds(raw, started), "someone else's wrong guesses do not sign the person out")
+
+        // Only a temporary lockout is let through: every other account that cannot sign in still ends the session, however
+        // it got that way (not only through admin.UserAdminServices.disable#UserAccount, which ends sign-ins itself).
+        Closure setAccount = { Map fields ->
+            ec.entity.find("moqui.security.UserAccount").condition("userId", APPROVER_ID).disableAuthz().updateAll(fields)
+        }
+        setAccount([disabledDateTime: null])
+        assertTrue(webSignInEnds(raw, started), "a permanently disabled account keeps no web session")
+        setAccount([disabled: "N", terminateDate: new Timestamp(System.currentTimeMillis() - 60_000L)])
+        assertTrue(webSignInEnds(raw, started), "nor does a terminated one")
+        setAccount([disabled: "Y", disabledDateTime: new Timestamp(System.currentTimeMillis())])
+        assertTrue(webSignInEnds(raw, started), "nor a terminated one that is also locked out")
     }
 
     @Test
@@ -970,7 +1028,7 @@ class CliLoginSmokeTests {
         ec.entity.makeValue("moqui.security.UserAccount").setAll([userId: userId, username: username,
                 userFullName: username, emailAddress: "${username}@example.com".toString(), disabled: "N",
                 disabledDateTime: null, requirePasswordChange: "N", currentPassword: null, passwordSalt: null,
-                hasLoggedOut: "N", successiveFailedLogins: 0]).createOrUpdate()
+                hasLoggedOut: "N", successiveFailedLogins: 0, terminateDate: null]).createOrUpdate()
         ec.entity.find("moqui.security.UserLoginKey").condition("userId", userId).disableAuthz().deleteAll()
     }
 

@@ -2099,7 +2099,7 @@
                 <order-by field-name="createdDate"/>
             </entity-find>
             <set field="results" from="executionRows.collect { r -> ['reconciliationRunResultId', 'reconciliationRunId', 'parentRunResultId', 'statusEnumId', 'yesCount',
-                    'noCount', 'unaskedCount', 'differenceCount', 'errorMessage', 'resultDataManagerPath'].collectEntries { [(it): r.get(it)] } }"/>
+                    'noCount', 'unaskedCount', 'differenceCount', 'errorMessage', 'resultDataManagerPath'].collectEntries { [(it): it == 'errorMessage' ? darpan.common.SecretRedactor.redact(r.errorMessage as String) : r.get(it)] } }"/>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
             <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
@@ -3893,10 +3893,12 @@
                 <set field="startedDate" from="runRow.startedDate"/>
                 <set field="lastHeartbeatDate" from="runRow.lastHeartbeatDate"/>
                 <set field="completedDate" from="runRow.completedDate"/>
-                <set field="errorMessage" from="runRow.errorMessage"/>
-                <set field="errorDetail" from="runRow.errorDetail"/>
+                <!-- DAR-OPS-029 GAP-23 (OC239): rows written before 707fa4e2 hold a run's error unmasked, so it is masked on
+                     read too (idempotent on rows already masked at write). -->
+                <set field="errorMessage" from="darpan.common.SecretRedactor.redact(runRow.errorMessage as String)"/>
+                <set field="errorDetail" from="darpan.common.SecretRedactor.redact(runRow.errorDetail as String)"/>
                 <set field="stepRows" from="ec.entity.find('darpan.reconciliation.ReconciliationRunStep').condition('reconciliationRunResultId', runIdValue).orderBy('stageSequence').disableAuthz().useCache(false).list() ?: []"/>
-                <set field="steps" from="stepRows.collect { row -> [stageCode: row.stageCode, stageSequence: row.stageSequence, statusEnumId: row.statusEnumId, startedDate: row.startedDate, completedDate: row.completedDate, recordCount: row.recordCount, errorMessage: row.errorMessage, metricsJson: row.metricsJson] }"/>
+                <set field="steps" from="stepRows.collect { row -> [stageCode: row.stageCode, stageSequence: row.stageSequence, statusEnumId: row.statusEnumId, startedDate: row.startedDate, completedDate: row.completedDate, recordCount: row.recordCount, errorMessage: darpan.common.SecretRedactor.redact(row.errorMessage as String), metricsJson: row.metricsJson] }"/>
                 <set field="subscriptionRow" from="ec.entity.find('darpan.reconciliation.ReconciliationRunNotifySubscription').condition('reconciliationRunResultId', runIdValue).condition('userId', ec.user.userId).disableAuthz().useCache(false).one()"/>
                 <set field="mySubscription" from="subscriptionRow != null"/>
                 <set field="mySubscriptionSpaceName" from="subscriptionRow ? darpan.facade.common.TenantScopedFinder.findOneOwnedByTenant(ec, 'darpan.reconciliation.TenantChatSpace', 'chatSpaceId', subscriptionRow.chatSpaceId, runRow.companyUserGroupId, 'subscription space name verified against the run tenant after a primary-key read')?.spaceName : null"/>

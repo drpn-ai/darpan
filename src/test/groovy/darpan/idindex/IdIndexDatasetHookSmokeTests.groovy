@@ -104,6 +104,14 @@ class IdIndexDatasetHookSmokeTests {
         assertEquals(["OK", datasetRow(id).currentVersion], [cursor(id).lastStatus, cursor(id).indexedVersion])
     }
 
+    /** DAR-OPS-029 GAP-23 (OC239): get#IdIndexStatus serves lastError to the tenant, so a failure's secrets are stored masked. */
+    @Test
+    void "an index failure's error is stored with its secrets masked"() {
+        String id = dataset("idx-secret")
+        IdIndexDatasetHook.recordFailure(ec, datasetRow(id), new IllegalStateException("read https://svc:p4ss@h.example.com/x?sig=abc failed"))
+        assertEquals(["FAILED", "read https://svc:***@h.example.com/x?sig=*** failed"], [cursor(id).lastStatus, cursor(id).lastError])
+    }
+
     @Test
     void "an incremental read over a copy never indexed in full leaves the copy behind for the catch-up"() {
         String id = dataset("idx-incr")

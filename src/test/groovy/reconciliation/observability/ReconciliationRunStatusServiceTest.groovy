@@ -74,6 +74,36 @@ class ReconciliationRunStatusServiceTest {
         assertEquals(5, ((Map) steps[0]).recordCount)
     }
 
+    /**
+     * DAR-OPS-029 GAP-23 (OC239): rows written before 707fa4e2 hold a run's error unmasked, so the run status and the
+     * execution's run list mask on read; a value already masked reads the same.
+     */
+    @Test
+    void anOldRowsUnmaskedErrorIsServedMasked() {
+        String runId = RunObservability.beginRun(ec, [savedRunId: "SRX", companyUserGroupId: "KREWE"])
+        def step = RunObservability.beginStep(ec, runId, [companyUserGroupId: "KREWE"], RunObservability.STAGE_EXTRACT_FILE1)
+        RunObservability.endStep(ec, step, RunObservability.STATUS_FAILED, [:])
+        String raw = "GET https://svc:p4ss@h.example.com/x?token=t0k failed: Authorization: Bearer abc.def"
+        String masked = "GET https://svc:***@h.example.com/x?token=*** failed: Authorization: ***"
+        ec.entity.find(RunObservability.RUN_RESULT_ENTITY).condition("reconciliationRunResultId", runId).useCache(false).disableAuthz().one()
+                .setAll([errorMessage: raw, errorDetail: raw + "\n\tat x.y(Z.java:1)", reconciliationExecutionId: "EX_GAP23"]).update()
+        ec.entity.find("darpan.reconciliation.ReconciliationRunStep").condition("reconciliationRunResultId", runId).useCache(false)
+                .disableAuthz().list().each { it.set("errorMessage", raw); it.update() }
+
+        Map res = (Map) ec.service.sync()
+                .name("facade.ReconciliationFacadeServices.get#ReconciliationRunStatus")
+                .parameters([reconciliationRunResultId: runId]).disableAuthz().call()
+        assertEquals(true, res.ok)
+        assertEquals(masked, res.errorMessage)
+        assertEquals(masked + "\n\tat x.y(Z.java:1)", res.errorDetail)
+        assertEquals([masked], ((List<Map>) res.steps)*.errorMessage)
+
+        Map execution = (Map) ec.service.sync()
+                .name("facade.ReconciliationFacadeServices.get#ReconciliationExecution")
+                .parameters([reconciliationExecutionId: "EX_GAP23"]).disableAuthz().call()
+        assertEquals([masked], ((List<Map>) execution.results)*.errorMessage)
+    }
+
     @Test
     void midRunSourceFilesAndResultFileNameTrackTheRunRow() {
         String runId = RunObservability.beginRun(ec, [savedRunId: "SRX", companyUserGroupId: "KREWE"])

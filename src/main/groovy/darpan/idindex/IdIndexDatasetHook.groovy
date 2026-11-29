@@ -1,5 +1,6 @@
 package darpan.idindex
 
+import darpan.common.SecretRedactor
 import darpan.facade.common.TenantScopedFinder
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -47,7 +48,8 @@ class IdIndexDatasetHook {
     }
 
     static void recordFailure(def ec, Map dataset, Throwable t) {
-        String error = t.message ?: t.toString()
+        // DAR-OPS-029 GAP-23 (OC239): get#IdIndexStatus serves lastError to the tenant, so a failure's secrets are masked.
+        String error = SecretRedactor.redact(t.message ?: t.toString())
         try {
             writeCursor(ec, dataset, [lastStatus: "FAILED", lastError: error.length() > 4000 ? error.substring(0, 4000) : error])
         } catch (Throwable inner) {

@@ -16,6 +16,7 @@ import static darpan.reconciliation.automation.AutomationRuntimeSupport.runInTra
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.safeMetadataJson
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.sanitizeErrorDetail
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.sanitizeErrorMessage
+import static darpan.reconciliation.automation.AutomationRuntimeSupport.sanitizeText
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.truncate
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.updateAutomationExecution
 import static darpan.reconciliation.automation.AutomationWindows.toTimestamp
@@ -412,10 +413,10 @@ class AutomationRunRecords {
             ].each { key, value -> if (value != null) runResultValue.set(key as String, value) }
             // Explicit terminal status (the row was minted RUNNING). DAR-OPS-029 F-E4 (Aditi 2026-11-28): a run whose rules did not
             // fully evaluate ends FAILED here too, as its execution row and the interactive path do, so run history never shows a
-            // success; the rule's reason is the row's error (text-medium, 255).
+            // success; the rule's reason is the row's error (text-medium, 255), masked (GAP-23, OC239: run status serves it).
             boolean rulesFailed = reconcileResult?.ruleExecutionFailed == true
             runResultValue.set("statusEnumId", rulesFailed ? AutomationExecutionSupport.STATUS_FAILED : AutomationExecutionSupport.STATUS_SUCCEEDED)
-            if (rulesFailed) runResultValue.set("errorMessage", truncate(AutomationRunNotifier.ruleFailureReason(reconcileResult) ?: "A rule failed to build or evaluate.", 255))
+            if (rulesFailed) runResultValue.set("errorMessage", truncate(sanitizeText(AutomationRunNotifier.ruleFailureReason(reconcileResult) ?: "A rule failed to build or evaluate."), 255))
             runResultValue.set("completedDate", completedTimestamp)
             runResultValue.set("lastHeartbeatDate", completedTimestamp)
             runResultValue.set("lastUpdatedDate", completedTimestamp)

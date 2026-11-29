@@ -4227,6 +4227,35 @@ class AutomationExecutionSupportTests {
         }
     }
 
+    // DAR-OPS-029 GAP-23 (OC239): a rule's reason can carry a secret (a JDBC URL's password, a signed URL); the run result and
+    // the execution row, both served to the tenant, store it masked.
+    @Test
+    void aRulesFailedRunStoresItsReasonMaskedOnTheRunResultAndTheExecution() {
+        FakeEc ec = fakeEc()
+        seedApiAutomation(ec)
+        String ruleError = "Rule 'price-matches' failed: lookup https://svc:p4ssw0rd@db.example.com/x?token=t0k3n refused"
+        ec.service.responder = { FakeServiceCall call ->
+            if (call.serviceName == AutomationExecutionSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+                return [dataAvailable: true, fileLocation: "runtime://tmp/${call.params.fileSide}.json".toString(),
+                        fileName: "${call.params.fileSide}.json".toString(), recordCount: 5]
+            }
+            if (call.serviceName == "reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope") {
+                return [reconciliationType: "ORDER", diffLocation: "reconciliation-runs/AUTO_API/20260501/result.json",
+                        diffFileName: "result.json", differenceCount: 4, ruleExecutionFailed: true, ruleErrors: [ruleError]]
+            }
+            return [:]
+        }
+        captureErrorCards()
+        try {
+            AutomationExecutionSupport.executeAutomation(ec, [automationId: "AUTO_API", scheduledFireTime: NOW])
+            String masked = "Rule 'price-matches' failed: lookup https://svc:***@db.example.com/x?token=*** refused"
+            assertEquals(masked, ec.entity.rows["darpan.reconciliation.ReconciliationRunResult"].last().errorMessage)
+            assertEquals(masked, ec.entity.rows["darpan.reconciliation.ReconciliationAutomationExecution"].last().errorMessage)
+        } finally {
+            resetRunErrorSeams()
+        }
+    }
+
     // DAR-OPS-029 F-E2: a queued (PENDING) execution is claimed by exactly one caller, and a new one is claimed by its creator, so
     // two executions reaching the same window never both run it.
     @Test

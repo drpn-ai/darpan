@@ -78,8 +78,10 @@ class AutomationRuntimeSupport {
     static void updateAutomationExecution(def ec, def execution, Map<String, Object> fields) {
         if (!execution) return
         runInTransaction(ec, "Error updating reconciliation automation execution", {
+            // DAR-OPS-029 GAP-23 (OC239): the row's error reaches the tenant (AutomationRowSupport.buildExecutionRow) and the
+            // digest, so it is masked here for every caller; text a caller already masked reads the same.
             fields.findAll { it.value != null }.each { entry ->
-                execution.set(entry.key as String, entry.value)
+                execution.set(entry.key as String, entry.key == "errorMessage" ? sanitizeText(entry.value.toString()) : entry.value)
             }
             execution.update()
             return null

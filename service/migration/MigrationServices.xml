@@ -409,4 +409,29 @@
         </actions>
     </service>
 
+    <!-- DAR-UI-167: registered migration REKEY_MASCOT_ACTIONS (data/MigrationRegistrySeedData.xml). -->
+    <service verb="migrate" noun="RekeyMascotActions" authenticate="false" allow-remote="false">
+        <description>One-time, re-runnable (DAR-UI-167): mascot control entries are keyed by a stable id now, not the control's
+            name. Carries each admin edit (title, body, aliases, hidden, who and when) from a retired name row to its id row, then
+            deletes the name row; the table is darpan.migration.RekeyMascotActions.KEYS. Only after the release with the ids has
+            loaded. Never overwrites words: a pair edited on both rows is kept and listed. The dry run names each pair and
+            counts. Idempotent. No schema change. Not remote.</description>
+        <in-parameters>
+            <parameter name="dryRun" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+            <parameter name="rowsUpdated" type="Integer"/>
+        </out-parameters>
+        <actions>
+            <set field="result" from="darpan.migration.RekeyMascotActions.run(ec, dryRun as boolean)"/>
+            <set field="rowsUpdated" from="(result.carried + result.deleted)" type="Integer"/>
+            <set field="messages" from="result.messages"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="errors" from="ec.message.errors ?: []"/>
+        </actions>
+    </service>
+
 </services>

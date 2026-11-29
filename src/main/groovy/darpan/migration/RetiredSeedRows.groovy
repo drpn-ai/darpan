@@ -105,8 +105,8 @@ class RetiredSeedRows {
     /** The connection's entity group: every listed table lives in Darpan's own database. */
     static final String GROUP_ENTITY = "darpan.reconciliation.ReconciliationRun"
 
-    /** Columns an admin edit writes on a SEED mascot entry (AppContentEntry: title, body, aliases). */
-    private static final List<String> EDIT_COLUMNS = ["TITLE", "BODY", "ALIASES"].asImmutable()
+    /** Columns an admin edit writes on a SEED mascot entry (AppContentEntry: title, body, aliases, hidden). */
+    private static final List<String> EDIT_COLUMNS = ["TITLE", "BODY", "ALIASES", "HIDDEN"].asImmutable()
 
     /**
      * The registered migration. The statements run on their own connection with the caller's transaction suspended, as
@@ -190,7 +190,8 @@ class RetiredSeedRows {
                 if (seedMark == null || found.SEED_MARK == seedMark) {
                     keepWhy = "still in this database's current seed (${seedMark ?: 'none recorded'}); the release that drops it has not loaded"
                 } else if (table == "APP_CONTENT_ENTRY") {
-                    List<String> edits = EDIT_COLUMNS.findAll { found[it] }
+                    // DAR-UI-167: hiding a seed entry is an edit too (HIDDEN Y; N is the default).
+                    List<String> edits = EDIT_COLUMNS.findAll { it == "HIDDEN" ? found[it] == "Y" : found[it] }
                     if (edits) keepWhy = "edited in the admin app (${edits*.toLowerCase().join(', ')}); delete it there if it should go"
                 }
             } else if (row.guard == "serviceGone" && serviceDefined.call(found.SERVICE_NAME as String)) {
@@ -243,14 +244,15 @@ class RetiredSeedRows {
         return table + "|" + new TreeMap<String, Object>(key).collect { "${it.key}=${it.value}" }.join("|")
     }
 
-    private static String currentSeedMark(Connection conn) {
+    /** Shared with RekeyMascotActions. */
+    static String currentSeedMark(Connection conn) {
         String table = OrphanSchemaDrops.storedName(conn, "APP_CONTENT_SEED", null)
         if (table == null) return null
         return readRow(conn, table, [SEED_ID: "CURRENT"])?.SEED_MARK as String
     }
 
     /** The row with this key, every column by its upper-case name; null when absent. */
-    private static Map<String, Object> readRow(Connection conn, String table, Map<String, ?> key) {
+    static Map<String, Object> readRow(Connection conn, String table, Map<String, ?> key) {
         List<Map<String, Object>> found = readRows(conn, table, null, key)
         return found ? found[0] : null
     }
@@ -274,7 +276,7 @@ class RetiredSeedRows {
         } finally { ps.close() }
     }
 
-    private static void deleteRow(Connection conn, String table, Map<String, ?> key) {
+    static void deleteRow(Connection conn, String table, Map<String, ?> key) {
         PreparedStatement ps = conn.prepareStatement("DELETE FROM ${table} WHERE ${key.keySet().collect { "${it} = ?" }.join(' AND ')}".toString())
         try {
             key.values().eachWithIndex { Object v, int i -> ps.setObject(i + 1, v) }

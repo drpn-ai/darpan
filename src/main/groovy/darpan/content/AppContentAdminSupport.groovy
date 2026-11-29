@@ -116,9 +116,12 @@ class AppContentAdminSupport {
         String kind = str(ctx.kind)
         String key = str(ctx.key)
         Map row = storedRow(ec, kind, key)
-        if (row == null) return [error: "No entry ${kind} ${key}.".toString()]
+        if (row == null) return [error: "No entry ${kind} ${key}.${renamedHint(kind, key)}".toString()]
         boolean seed = str(row.source) == AppContentRules.SEED
         if (AppContentRules.retired(row, AppContentRules.currentSeedMark(ec))) {
+            String id = renamedTo(kind, key)
+            // DAR-UI-167: a renamed control entry is not dropped; deleting it would throw its edit away.
+            if (id) return [error: "${key} is ${id} now; edit ${id}. REKEY_MASCOT_ACTIONS carries this row's edit there.".toString()]
             return [error: "${key} was dropped by a release; delete it.".toString()]
         }
         Map proposed = [:]
@@ -147,7 +150,7 @@ class AppContentAdminSupport {
 
     static Map prepareReset(def ec, String kind, String key) {
         Map row = storedRow(ec, kind, key)
-        if (row == null) return [error: "No entry ${kind} ${key}.".toString()]
+        if (row == null) return [error: "No entry ${kind} ${key}.${renamedHint(kind, key)}".toString()]
         if (str(row.source) != AppContentRules.SEED) return [error: "${key} is an admin entry with no default; delete it instead.".toString()]
         Map fields = [:]
         ["title", "body", "aliases", "hidden"].each { String f -> if (row.get(f) != null) fields.put(f, null) }
@@ -157,14 +160,31 @@ class AppContentAdminSupport {
 
     static Map prepareDelete(def ec, String kind, String key) {
         Map row = storedRow(ec, kind, key)
-        if (row == null) return [error: "No entry ${kind} ${key}.".toString()]
+        if (row == null) return [error: "No entry ${kind} ${key}.${renamedHint(kind, key)}".toString()]
         if (str(row.source) == AppContentRules.SEED && !AppContentRules.retired(row, AppContentRules.currentSeedMark(ec))) {
             return [error: "${key} is a seed entry: hide it instead (or reset it to its default).".toString()]
+        }
+        String id = renamedTo(kind, key)
+        if (id && !darpan.migration.RekeyMascotActions.edits(row.collectEntries { k, v -> [(camelToColumn(k as String)): v] }).isEmpty()) {
+            return [error: "${key} is ${id} now and still holds an edit: run REKEY_MASCOT_ACTIONS to carry it to ${id}, then delete this.".toString()]
         }
         String detail = "deleted ${kind} ${key}: ".toString() + ["title", "body", "aliases", "matchPattern", "hidden", "routeName", "conditionKind", "anchorTestId", "sequence"]
                 .collect { String f -> "${f}: ${clip(row.get(f) != null ? row.get(f) : (f == 'title' ? row.defaultTitle : f == 'body' ? row.defaultBody : null))}".toString() }.join("; ")
         return [key: key, detail: detail]
     }
+
+    /** DAR-UI-167: the id a renamed control entry's old name key became (the migration's frozen table), or null. */
+    static String renamedTo(String kind, String key) {
+        return kind == AppContentRules.ACTION ? darpan.migration.RekeyMascotActions.KEYS.get(key) : null
+    }
+
+    private static String renamedHint(String kind, String key) {
+        String id = renamedTo(kind, key)
+        return id ? " Control entries are keyed by id now: it is ${id}.".toString() : ""
+    }
+
+    /** title -> TITLE, lastChangedDate -> LAST_CHANGED_DATE: the migration reads rows by column name. */
+    private static String camelToColumn(String field) { field.replaceAll(/([A-Z])/, '_$1').toUpperCase() }
 
     /** The stored entry as a Map, or null. */
     private static Map storedRow(def ec, String kind, String key) {

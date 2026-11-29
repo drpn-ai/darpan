@@ -158,6 +158,21 @@ class RetiredSeedRowsTests {
         assertEquals(1L, count("SELECT COUNT(*) FROM APP_CONTENT_ENTRY WHERE CONTENT_KEY = 'httpMethod'"))
     }
 
+    // DAR-UI-167 (Coordinator: a hidden-only edit is an edit). A retired seed entry an admin only hid is kept like an edited one.
+    @Test
+    void aRetiredEntryAnAdminOnlyHidIsKept() {
+        sql("ALTER TABLE APP_CONTENT_ENTRY ADD COLUMN HIDDEN CHAR(1)")
+        sql("UPDATE APP_CONTENT_ENTRY SET HIDDEN = 'Y' WHERE CONTENT_KEY = 'httpMethod'")
+        Map out = run(false)
+        List<String> words = out.messages as List<String>
+        assertTrue(words.contains("APP_CONTENT_ENTRY MASCOT_GLOSSARY/httpMethod: kept, edited in the admin app (hidden); delete it there if it should go."), "${words}")
+        assertEquals(1L, count("SELECT COUNT(*) FROM APP_CONTENT_ENTRY WHERE CONTENT_KEY = 'httpMethod'"))
+        // Hidden N is the default, not an edit: that row still goes.
+        sql("UPDATE APP_CONTENT_ENTRY SET HIDDEN = 'N' WHERE CONTENT_KEY = 'httpMethod'")
+        run(false)
+        assertEquals(0L, count("SELECT COUNT(*) FROM APP_CONTENT_ENTRY WHERE CONTENT_KEY = 'httpMethod'"))
+    }
+
     @Test
     void aDatabaseWithoutATableSaysSo() {
         sql("DROP TABLE APP_ROUTE_ANCHOR")

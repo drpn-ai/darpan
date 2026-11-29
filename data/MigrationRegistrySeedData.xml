@@ -137,4 +137,15 @@
                 NSRESTLET_DROP owns the RESTlet enumeration and filter rows. The dry run names each row and counts each table.
                 Idempotent. Ships disabled (a seed load keeps it so): dry-run it, then enable and run it."/>
 
+    <darpan.migration.DarpanMigration migrationId="REKEY_MASCOT_ACTIONS" componentName="darpan"
+            serviceName="migration.MigrationServices.migrate#RekeyMascotActions"
+            sequenceNum="241" supportsDryRun="Y" enabled="N"
+            description="Carry admin edits of mascot control entries to their new keys (DAR-UI-167): an entry is keyed by a stable id
+                now (stop-run), not the control's name (stop run), and the seed load leaves each name row behind, retired and no
+                longer served. Moves each edit (title, body, aliases, hidden, who and when) to the id row and deletes the name row;
+                an unedited name row is deleted. Waits until the release with the ids has loaded. Never overwrites words: a pair
+                edited on both rows is kept and listed for a person to settle in the admin app. The dry run names each pair and
+                counts. Idempotent. No schema change. Ships disabled (a seed load keeps it so): load the seed, dry-run it, then
+                enable and run it."/>
+
 </entity-facade-xml>

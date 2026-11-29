@@ -461,6 +461,26 @@ class AppContentServicesSmokeTests {
         assertTrue(adm("delete#AppContentEntry", [kind: GLOSSARY, key: "admin:nope"]).hasError as boolean)
     }
 
+    // DAR-UI-167. A control entry's old name key (retired by the re-key) points at its id, and is not deleted while it holds an edit.
+    @Test
+    void anOldControlNameKeyPointsAtItsIdAndKeepsItsEditUntilCarried() {
+        loadSeed()
+        assertNotNull(row("MASCOT_ACTION", "stop-run"))
+        ec.entity.makeValue("darpan.content.AppContentEntry").setAll([contentKind: "MASCOT_ACTION", contentKey: "stop run", source: "SEED",
+                seedMark: "0000000000000000", defaultTitle: "Stop run", defaultBody: "confirms it.", body: "ends the run and keeps nothing."]).create()
+        Map set = adm("update#AppContentEntry", [kind: "MASCOT_ACTION", key: "stop run", body: "halts it."])
+        assertTrue((set.errors as List).any { it.toString().contains("stop run is stop-run now; edit stop-run.") }, "${set.errors}")
+        Map del = adm("delete#AppContentEntry", [kind: "MASCOT_ACTION", key: "stop run"])
+        assertTrue((del.errors as List).any { it.toString().contains("still holds an edit: run REKEY_MASCOT_ACTIONS") }, "${del.errors}")
+        assertNotNull(row("MASCOT_ACTION", "stop run"), "the edit is not thrown away")
+        // Once the migration carried it (no edit left), the old row deletes like any retired row; a missing one names the id.
+        ec.entity.find("darpan.content.AppContentEntry").condition("contentKind", "MASCOT_ACTION").condition("contentKey", "stop run").disableAuthz().one()
+                .setAll([body: null]).update()
+        admOk("delete#AppContentEntry", [kind: "MASCOT_ACTION", key: "stop run"])
+        Map gone = adm("update#AppContentEntry", [kind: "MASCOT_ACTION", key: "stop run", body: "halts it."])
+        assertTrue((gone.errors as List).any { it.toString().contains("No entry MASCOT_ACTION stop run. Control entries are keyed by id now: it is stop-run.") }, "${gone.errors}")
+    }
+
     @Test
     void theListFlagsRetiredAndShadowedRows() {
         loadSeed()
@@ -509,10 +529,10 @@ class AppContentServicesSmokeTests {
     void theListFlagsAShadowedSeedAlias() {
         loadSeed()
         // an alias written around the rules onto SEED rows: one the bundle's regex answers, one that is free, one a row's own aliases
-        edit("MASCOT_ACTION", "stop run", [aliases: "download results.csv|halt it"])
+        edit("MASCOT_ACTION", "stop-run", [aliases: "download results.csv|halt it"])
         edit(GLOSSARY, "differenceCount", [aliases: "ledger tally"])
         Map byKey = (admOk("list#AppContent", [:]).entries as List<Map>).collectEntries { [(it.kind + "/" + it.key): it] }
-        assertEquals("pattern:^download .+\$", byKey["MASCOT_ACTION/stop run"].shadowedBy)
+        assertEquals("pattern:^download .+\$", byKey["MASCOT_ACTION/stop-run"].shadowedBy)
         assertNull(byKey[GLOSSARY + "/differenceCount"].shadowedBy, "a SEED row is not shadowed by its own free alias")
         assertNull(byKey[GLOSSARY + "/missingInSource"].shadowedBy)
         edit(GLOSSARY, "differenceCount", [aliases: "differences"])

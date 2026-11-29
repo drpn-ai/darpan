@@ -1,5 +1,6 @@
 package darpan.facade.common
 
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import darpan.reconciliation.support.SharedMoqui
 import org.junit.jupiter.api.AfterAll
@@ -8,15 +9,20 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.moqui.context.ExecutionContext
+import org.moqui.impl.context.ExecutionContextFactoryImpl
 
 import java.sql.Timestamp
+import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicReference
 
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertNull
+import static org.junit.jupiter.api.Assertions.assertTrue
 
 /**
- * DAR-BE-417 wiring that needs Moqui: AccessScope.eecas.xml drops the scope on every write that can change an answer (R4).
+ * DAR-BE-417 wiring that needs Moqui: AccessScope.eecas.xml drops the scope on every write that can change an answer
+ * (R4), and AutomationWindows leaves no execution context on a thread it made one on (R5).
  */
 @SharedMoqui
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -90,6 +96,51 @@ class AccessScopeSmokeTests {
             ec.message.clearErrors()
             ec.user.setPreference(TenantAccessSupport.ACTIVE_TENANT_PREFERENCE_KEY, TENANT)
         }
+    }
+
+    @Test
+    void aThreadThatHadNoExecutionContextKeepsNone() {
+        ExecutionContextFactoryImpl ecfi = (ExecutionContextFactoryImpl) ec.factory
+        AtomicReference<Object> zone = new AtomicReference<>()
+        AtomicReference<Object> left = new AtomicReference<>("unset")
+        AtomicReference<Throwable> failed = new AtomicReference<>()
+        Thread worker = new Thread({
+            try {
+                zone.set(AutomationWindows.automationZone(null, [companyUserGroupId: TENANT]))
+                left.set(ecfi.activeContext.get())
+            } catch (Throwable t) {
+                failed.set(t)
+            }
+        } as Runnable, "access-scope-smoke-bare")
+        worker.start()
+        worker.join(60_000L)
+
+        assertNull(failed.get())
+        assertTrue(zone.get() instanceof ZoneId)
+        assertNull(left.get(), "the ec made for the read was destroyed, so a pooled thread carries no user or scope")
+    }
+
+    @Test
+    void aThreadThatHadAnExecutionContextKeepsItsOwn() {
+        ExecutionContextFactoryImpl ecfi = (ExecutionContextFactoryImpl) ec.factory
+        AtomicReference<Boolean> same = new AtomicReference<>(false)
+        AtomicReference<Throwable> failed = new AtomicReference<>()
+        Thread worker = new Thread({
+            def own = ecfi.getExecutionContext()
+            try {
+                AutomationWindows.automationZone(null, [companyUserGroupId: TENANT])
+                same.set(ecfi.activeContext.get().is(own))
+            } catch (Throwable t) {
+                failed.set(t)
+            } finally {
+                ecfi.destroyActiveExecutionContext()
+            }
+        } as Runnable, "access-scope-smoke-owned")
+        worker.start()
+        worker.join(60_000L)
+
+        assertNull(failed.get())
+        assertTrue(same.get(), "an ec the thread already had is used and left in place")
     }
 
     private Object memo() { return ec.user.context.get(AccessScope.MEMO_KEY) }

@@ -297,9 +297,8 @@ class ReconciliationServices {
      * execution context gives the server's spark.master when there is one, else local[*]. The one builder in darpan.
      */
     static SparkSession embeddedSparkSession(String appName) {
-        // Moqui.getExecutionContext() throws when no factory is running (a unit test, a plain JVM), so ask for the factory first
-        def factory = org.moqui.Moqui.getExecutionContextFactory()
-        return embeddedSparkSession(factory != null ? factory.getExecutionContext() : null, appName)
+        // The ec only gives spark.master; one made for it is destroyed after, so a pooled thread keeps none (review S2).
+        return darpan.common.ThreadExecutionContexts.withThreadExecutionContext({ def ec -> embeddedSparkSession(ec, appName) })
     }
 
     // --- Private Helpers ---

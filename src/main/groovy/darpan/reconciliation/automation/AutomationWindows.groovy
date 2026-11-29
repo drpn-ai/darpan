@@ -65,7 +65,7 @@ class AutomationWindows {
     static List<Map<String, Object>> resolveWindows(def automation, Map params = [:]) {
         Map<String, Object> input = params ?: [:]
         Timestamp scheduledFireTime = toTimestamp(input.scheduledFireTime ?: input.scheduledDate ?: input.nowTimestamp) ?:
-                nowTimestamp(threadExecutionContext())
+                threadNow()
         ZoneId zone = automationZone(null, automation)
         ZonedDateTime scheduledLocal = scheduledFireTime.toInstant().atZone(zone)
         String windowType = normalize(readField(automation, "relativeWindowTypeEnumId")) ?: WINDOW_LAST_DAYS
@@ -188,7 +188,7 @@ class AutomationWindows {
         String scheduleExpr = normalize(readField(automation, "scheduleExpr"))
         if (!scheduleExpr) return null
         ZoneId zone = automationZone(null, automation)
-        Timestamp base = scheduledFireTime ?: now ?: nowTimestamp(threadExecutionContext())
+        Timestamp base = scheduledFireTime ?: now ?: threadNow()
 
         try {
             ZonedDateTime cursor = base.toInstant().atZone(zone).plusNanos(1)
@@ -213,7 +213,7 @@ class AutomationWindows {
      * cron or duration fire not yet run. A peak-period move may start it before it is due.
      */
     static Timestamp resolveCandidateFireTime(def automation, Timestamp now) {
-        Timestamp nowValue = now ?: nowTimestamp(threadExecutionContext())
+        Timestamp nowValue = now ?: threadNow()
         Timestamp nextFire = toTimestamp(readField(automation, "nextScheduledFireTime"))
         if (nextFire != null) return nextFire
 
@@ -295,18 +295,17 @@ class AutomationWindows {
             try { return ZoneId.of(raw) } catch (Exception ignored) { }
         }
         String tenantId = normalize(readField(automation, "companyUserGroupId"))
-        def context = ec ?: threadExecutionContext()
-        return tenantId && context != null ? darpan.facade.common.TenantAccessSupport.tenantTimeZoneFor(context, tenantId) : ZoneId.of("UTC")
+        if (!tenantId) return ZoneId.of("UTC")
+        if (ec != null) return darpan.facade.common.TenantAccessSupport.tenantTimeZoneFor(ec, tenantId)
+        return darpan.common.ThreadExecutionContexts.withThreadExecutionContext({ def context ->
+            context != null ? darpan.facade.common.TenantAccessSupport.tenantTimeZoneFor(context, tenantId) : ZoneId.of("UTC")
+        })
     }
 
-    /** The thread's ec when a Moqui factory runs; null otherwise (Moqui.getExecutionContext throws with no factory). */
-    private static def threadExecutionContext() {
-        try {
-            def factory = org.moqui.Moqui.getExecutionContextFactory()
-            return factory != null ? factory.getExecutionContext() : null
-        } catch (Throwable ignored) {
-            return null
-        }
+    /** Now, by the thread's ec: one that the thread already has (an effective time included), or one made only for this
+     *  read and destroyed after (DAR-BE-417 R5), as automationZone does. */
+    private static Timestamp threadNow() {
+        return darpan.common.ThreadExecutionContexts.withThreadExecutionContext({ def ec -> nowTimestamp(ec) })
     }
 
     /** S99-068: a stored zone id, blank or unknown → UTC, read one way (ValueSupport.zoneOrUtc). */

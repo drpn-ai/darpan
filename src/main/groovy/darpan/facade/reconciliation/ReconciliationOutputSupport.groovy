@@ -341,10 +341,10 @@ class ReconciliationOutputSupport {
     private static Map<String, Object> describeListedOutput(def ec, Map<String, Object> outputFile) {
         if (outputFile.descriptor == null) {
             File file = (File) outputFile.file
-            Map<String, Object> outputDocument = file != null ? OutputDescriptorSupport.readOutputDocumentHeader(file) : [:]
             outputFile.descriptor = outputFile.runResult ?
-                    OutputDescriptorSupport.buildRunResultDescriptor(ec, outputFile.runResult, file, outputDocument) :
-                    OutputDescriptorSupport.buildGeneratedOutputDescriptor(outputFile.fileName as String, outputDocument, file.length(), new Timestamp(file.lastModified()))
+                    OutputDescriptorSupport.buildRunResultDescriptor(ec, outputFile.runResult, file,
+                            file != null ? OutputDescriptorSupport.readOutputDocumentHeader(file) : [:]) :
+                    OutputDescriptorSupport.describeGeneratedOutput(file, outputFile.fileName as String, null)
         }
         return (Map<String, Object>) outputFile.descriptor
     }

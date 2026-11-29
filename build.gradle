@@ -148,6 +148,23 @@ dependencies {
     // moqui-atomikos retired: Moqui 4 embeds Bitronix (TransactionInternalBitronix) as the default JTA TM.
 }
 
+// sshj 0.40.0 (darpan's SFTP client above, and moqui-sftp, built unmodified from upstream) depends on bcpkix-jdk18on
+// 1.80, which asks for bcutil-jdk18on as the range [1.80,1.81). A range makes every resolution list versions on Maven
+// Central, so a Central blip fails the build (429 on bcutil, Security Gate run 46278939571). The range holds 1.80 and
+// 1.80.2, and resolved to 1.80.2 (bcprov follows bcutil to 1.80.2): pin that, in every project of the assembly, so
+// the jars stay the same and nothing is listed. darpan is in every assembly (CI, Security Gate, both images); the
+// fork's root build.gradle carries the images' patch. A no-op to delete once sshj stops reaching a range.
+rootProject.allprojects {
+    configurations.configureEach {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'org.bouncycastle' && details.requested.version == '[1.80,1.81)') {
+                details.useVersion '1.80.2'
+                details.because 'highest release in [1.80,1.81); a fixed version needs no Maven Central listing'
+            }
+        }
+    }
+}
+
 // by default the Java plugin runs test on build, change to not do that (only run test if explicit task)
 check.dependsOn.clear()
 

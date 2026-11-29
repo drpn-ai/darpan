@@ -4,7 +4,6 @@ import darpan.dataset.DatasetRefreshSupport
 import darpan.dataset.KeptCopyStore
 import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.TenantAccessSupport
-import darpan.facade.reconciliation.RunVerificationSupport
 import darpan.reconciliation.conclusion.ExcludedRecordsSidecar
 import darpan.reconciliation.source.KeepArtifacts
 import darpan.reconciliation.source.KeepPlanSupport
@@ -421,7 +420,8 @@ class AutomationKeepParityTests {
         assertEquals(AutomationExecutionSupport.STATUS_NO_DATA, execution.statusEnumId, executed.result.toString())
         assertEquals([0, 1], [executed.result.executedCount, executed.result.noDataCount])
         assertEquals(0, execution.file1RecordCount as int, "the recorded count is what Keep kept")
-        File extract = RunVerificationSupport.resolveLocationFile(ec, execution.file1DataManagerPath as String)
+        // DAR-BE-409: the stamp is data-manager relative; read it through the one resolver, never as a Moqui location
+        File extract = (File) DataManagerSupport.landedFile(ec, execution.file1DataManagerPath)?.file
         assertEquals(ORDERS.size(), records(extract).size(), "the read held every record")
         assertEquals(0, KeepArtifacts.readSummary(extract).keptCount as int)
     }
@@ -433,7 +433,8 @@ class AutomationKeepParityTests {
         Map executed = execute(automationId, calls, extra, root)
         assertEquals(1, executed.result.executedCount, executed.result.toString())
         Map execution = (Map) executed.execution
-        File extract = RunVerificationSupport.resolveLocationFile(ec, execution.file1DataManagerPath as String)
+        // DAR-BE-409: the stamp is data-manager relative; read it through the one resolver, never as a Moqui location
+        File extract = (File) DataManagerSupport.landedFile(ec, execution.file1DataManagerPath)?.file
         File document = DataManagerSupport.resolveDataManagerFile(ec, execution.resultDataManagerPath as String, false)
         assertTrue(document?.isFile(), "result document of ${automationId}: ${execution.resultDataManagerPath}")
         // read now: two runs in one second share the result path, and the next run would overwrite it

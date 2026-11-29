@@ -772,7 +772,9 @@ class AutomationFacadeSmokeTests {
         def succeeded = waitFor { executionsOf(automationId).find { it.statusEnumId == "AUT_STAT_SUCCESS" } }
         assertNotNull(succeeded, "the retry ran: ${executionsOf(automationId)*.statusEnumId}")
         assertEquals(0, reads, "nothing was read again")
-        assertEquals([failed.file1DataManagerPath, failed.file2DataManagerPath], compared.takeRight(2), "the failed attempt's files were compared")
+        // DAR-BE-409: the stamps are data-manager relative; the compare opens each one's location under the data manager
+        assertEquals([failed.file1DataManagerPath, failed.file2DataManagerPath].collect { DataManagerSupport.landedFile(ec, it)?.fileLocation },
+                compared.takeRight(2), "the failed attempt's files were compared")
 
         // Refused in words: a window that did not fail, and one whose file is gone.
         ec.message.clearErrors()
@@ -781,7 +783,7 @@ class AutomationFacadeSmokeTests {
         assertEquals(false, notFailed.ok)
         assertTrue(notFailed.errors.toString().contains("only a failed window"), notFailed.errors?.toString())
         ec.message.clearErrors()
-        DataManagerSupport.resolveDirectoryFile(ec, failed.file1DataManagerPath as String, false).delete()
+        assertTrue((DataManagerSupport.landedFile(ec, failed.file1DataManagerPath)?.file as File)?.delete(), "the failed attempt's file 1 was deleted")
         Map gone = callFacade("facade.ReconciliationFacadeServices.retry#AutomationExecutionFromExtracts",
                 [automationExecutionId: failed.automationExecutionId])
         assertEquals(false, gone.ok)

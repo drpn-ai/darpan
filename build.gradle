@@ -477,6 +477,7 @@ tasks.register('mysqlTest', Test) {
     include '**/AgentTurnConversationNullableMoquiMysqlTests.class'
     include '**/NsRestletDropMoquiMysqlTests.class'
     include '**/SettingValueWideningMysqlTests.class'
+    include '**/RetiredSeedRowsMoquiMysqlTests.class'
     filter {
         includeTestsMatching '*LoginDeadlockRegressionTests'
         includeTestsMatching '*XaDeadlockPoolRegressionTests'
@@ -487,6 +488,7 @@ tasks.register('mysqlTest', Test) {
         includeTestsMatching '*AgentTurnConversationNullableMoquiMysqlTests'
         includeTestsMatching '*NsRestletDropMoquiMysqlTests'
         includeTestsMatching '*SettingValueWideningMysqlTests'
+        includeTestsMatching '*RetiredSeedRowsMoquiMysqlTests'
         failOnNoMatchingTests = true
     }
     // Cap at 1, matching `test` above; this task is the only guard for MySQL-only defects (InnoDB

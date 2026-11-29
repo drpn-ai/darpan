@@ -384,4 +384,29 @@
         </actions>
     </service>
 
+    <!-- DAR-OPS-029: registered migration RETIRED_SEED_ROWS (data/MigrationRegistrySeedData.xml). -->
+    <service verb="migrate" noun="RetiredSeedRows" authenticate="false" allow-remote="false">
+        <description>One-time, re-runnable (DAR-OPS-029): deletes the seed rows the sweep removed from data/*.xml, the list in
+            darpan.migration.RetiredSeedRows (a seed load never deletes). Only the retired row itself; a mascot row only once
+            the release that drops it has loaded (its seed mark is stale), never one an admin edited; a migration registry row
+            only once its service is gone; never a row another stored row still references (kept and named). The dry run
+            names each row and counts each table. Idempotent. Not remote.</description>
+        <in-parameters>
+            <parameter name="dryRun" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+            <parameter name="rowsUpdated" type="Integer"/>
+        </out-parameters>
+        <actions>
+            <set field="result" from="darpan.migration.RetiredSeedRows.run(ec, dryRun as boolean)"/>
+            <set field="rowsUpdated" from="result.deleted" type="Integer"/>
+            <set field="messages" from="result.messages"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="errors" from="ec.message.errors ?: []"/>
+        </actions>
+    </service>
+
 </services>

@@ -125,4 +125,16 @@
                 run it again with darpan-admin migrations run ORPHAN_SCHEMA_DROPS --force (a SUCCESS row stops the sweep, not force).
                 Entries still in the model wait, so running it early is safe."/>
 
+    <darpan.migration.DarpanMigration migrationId="RETIRED_SEED_ROWS" componentName="darpan"
+            serviceName="migration.MigrationServices.migrate#RetiredSeedRows"
+            sequenceNum="240" supportsDryRun="Y" enabled="N"
+            description="Delete the seed rows the sweep removed from data/*.xml (DAR-OPS-029; a seed load never deletes): the retired
+                mascot hints, glossary entries, routes and anchors (the NetSuite RESTlet endpoint pages, the /roadmap/reconciliation
+                route, phantom list anchors), the registry rows of five migrations whose code is gone, and the AUT_WIN_STATE and
+                CDS_KEEP_FILE_1/2 enumerations. A mascot row goes only after the release that drops it has loaded, never one an
+                admin edited; a registry row only once its service is gone; a row another stored row still uses (an automation
+                saved with the state window, a Keep-stage check decision) is kept and named: fix it, then re-run with --force.
+                NSRESTLET_DROP owns the RESTlet enumeration and filter rows. The dry run names each row and counts each table.
+                Idempotent. Ships disabled (a seed load keeps it so): dry-run it, then enable and run it."/>
+
 </entity-facade-xml>

@@ -12,6 +12,7 @@ import darpan.facade.reconciliation.RunRetrySupport
 import darpan.facade.reconciliation.RunVerificationSupport
 import darpan.facade.reconciliation.RunObservability
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationRunNotifier
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import darpan.reconciliation.core.ReconciliationServices
 import darpan.reconciliation.core.RuleSetCompareScopeAdapter
@@ -161,7 +162,7 @@ if (!ec.message.hasError()) {
     // DAR-BE-362 still holds without a row: Darpan's alerts room gets the FAILED card (savedRun:<id>). No client is told: with no
     // run row there is no notify-me subscription to answer (its key is the run row's id). Never throws.
     if (ec.message.hasError()) {
-        AutomationExecutionSupport.notifySavedRunError(ec, [
+        AutomationRunNotifier.notifySavedRunError(ec, [
                 reconciliationRunResultId: null,
                 companyUserGroupId       : TenantAccessSupport.currentActiveTenantUserGroupId(ec),
                 savedRunId               : savedRunIdValue,
@@ -220,7 +221,7 @@ def savedRunNoticeName = { ->
 // DAR-BE-362: the one error path of a failed run: Darpan's card gets the error, notify-me subscribers the neutral line, and the
 // run is claimed so nothing notifies it twice. Never throws, so it never masks the run's own failure.
 def notifySavedRunFailure = { String reason ->
-    AutomationExecutionSupport.notifySavedRunError(ec, [
+    AutomationRunNotifier.notifySavedRunError(ec, [
             reconciliationRunResultId: obsRunId,
             companyUserGroupId       : normalize(runResult?.companyUserGroupId) ?: normalize(obsCtx?.companyUserGroupId),
             runName                  : savedRunNoticeName(),
@@ -1093,7 +1094,7 @@ try {
             // DAR-BE-362: a run whose rules did not fully evaluate takes the error path (card for Darpan, neutral line for
             // subscribers), never the completion message with its raw warnings.
             boolean rulesFailed = obsRuleExecutionFailed || RunObservability.STATUS_FAILED == readObsRowStatus()
-            AutomationExecutionSupport.notifySavedRunCompleted(ec, (Map<String, Object>) runResult, rulesFailed)
+            AutomationRunNotifier.notifySavedRunCompleted(ec, (Map<String, Object>) runResult, rulesFailed)
             RunObservability.endStep(ec, obsStep, RunObservability.STATUS_SUCCESS, [:])
         } catch (Throwable notifyError) {
             RunObservability.endStep(ec, obsStep, RunObservability.STATUS_FAILED,
@@ -1130,7 +1131,7 @@ try {
                 // OC19 (DAR-BE-390/393): closed NO_DATA first, then told like the scheduled path: a quiet day's line, or a run error
                 // (card to Darpan, neutral line to subscribers) for an empty side or a side that kept nothing. Never throws.
                 if (obsNoData) {
-                    AutomationExecutionSupport.notifySavedRunNoData(ec, [
+                    AutomationRunNotifier.notifySavedRunNoData(ec, [
                             reconciliationRunResultId: obsRunId,
                             companyUserGroupId       : normalize(runResult?.companyUserGroupId) ?: normalize(obsCtx?.companyUserGroupId),
                             savedRunId               : normalize(runResult?.savedRunId) ?: savedRunIdValue,

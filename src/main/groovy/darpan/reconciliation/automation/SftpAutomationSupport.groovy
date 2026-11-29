@@ -224,7 +224,7 @@ class SftpAutomationSupport {
             // OC215 (security): the run and execution rows are tenant-visible; a poll error's secrets are masked.
             String failureReason = SecretRedactor.redact(normalize(serviceErrors.join("; ")) ?: normalize(pollResult.statusMessage) ?: "SFTP automation run failed")
             // DAR-BE-015: a run whose rules failed is told (to Darpan, and in the row the daily error email reads) by the rule's error.
-            String errorReason = ruleExecutionFailed ? (SecretRedactor.redact(AutomationExecutionSupport.ruleFailureReason(pollResult)) ?: failureReason) : failureReason
+            String errorReason = ruleExecutionFailed ? (SecretRedactor.redact(AutomationRunNotifier.ruleFailureReason(pollResult)) ?: failureReason) : failureReason
             Timestamp completedTimestamp = nowTimestamp(ec)
             String reconciliationRunResultId = mintedRunResultId
             if (outputProduced) {
@@ -315,7 +315,7 @@ class SftpAutomationSupport {
                 // reachable for SFTP runs and then deleted the subscriber without telling them anything.
                 // DAR-BE-015: notifyRunError is the API path's own run error path: the card goes to Darpan's
                 // error space, a client destination gets only the neutral line, and it purges.
-                AutomationExecutionSupport.notifyRunError(ec, automation,
+                AutomationRunNotifier.notifyRunError(ec, automation,
                         AutomationExecutionSupport.executionMap(execution) + updateFields, reconciliationRunResultId, errorReason)
             } else {
                 // NO_DATA only, and it stays silent — that is the API path's behaviour too, so parity
@@ -374,7 +374,7 @@ class SftpAutomationSupport {
                 // failure. The `?:` fallback mirrors AutomationExecutionSupport.groovy:402-403 — when the
                 // mint itself failed there is no anchor, so one is created purely so the failure is
                 // notifiable at all. notifyRunError (DAR-BE-015) is best-effort internally and cannot mask t.
-                AutomationExecutionSupport.notifyRunError(ec, automation,
+                AutomationRunNotifier.notifyRunError(ec, automation,
                         AutomationExecutionSupport.executionMap(execution) + [statusEnumId: AUTOMATION_STATUS_FAILED,
                                 completedDate: completedTimestamp, errorMessage: truncate(sanitizeErrorMessage(t), 3900)],
                         mintedRunResultId ?: AutomationExecutionSupport.persistFailureRunResult(ec, automation, t, completedTimestamp),

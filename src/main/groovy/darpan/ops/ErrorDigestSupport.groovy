@@ -6,6 +6,7 @@ import darpan.config.DarpanSettings
 import darpan.email.EmailCopyReader
 import darpan.facade.common.TenantScopedFinder
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationRunNotifier
 import darpan.reconciliation.notification.TenantNotificationSupport
 import org.moqui.entity.EntityCondition
 import org.slf4j.Logger
@@ -287,7 +288,7 @@ class ErrorDigestSupport {
             row.zoneId = automation?.windowTimeZone
             Timestamp end = ex.completedDate as Timestamp
             if (automation != null && RunErrorKinds.of(ex) != null && end != null && end.after(since)) {
-                row.runUrl = AutomationExecutionSupport.runErrorUrl(ec, automation, ex, ex.reconciliationRunResultId as String)
+                row.runUrl = AutomationRunNotifier.runErrorUrl(ec, automation, ex, ex.reconciliationRunResultId as String)
             }
             row
         }

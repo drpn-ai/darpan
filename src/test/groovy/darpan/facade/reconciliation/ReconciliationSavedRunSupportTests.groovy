@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertNull
 import static org.junit.jupiter.api.Assertions.assertTrue
+import darpan.reconciliation.automation.AutomationRunNotifier
 
 /**
  * Characterization tests for the pure/branch-heavy helpers of ReconciliationSavedRunSupport
@@ -399,7 +400,7 @@ class ReconciliationSavedRunSupportTests {
                 .resolve("runtime/component/darpan/src/main/groovy/darpan/facade/reconciliation/runSavedRunDiff.groovy").toFile().text
                 .replaceAll(/(?s)\/\*.*?\*\//, " ").split("\n").findAll { !it.trim().startsWith("//") }.join("\n")
         int complete = code.indexOf("RunObservability.STATUS_NO_DATA")
-        int notify = code.indexOf("AutomationExecutionSupport.notifySavedRunNoData(")
+        int notify = code.indexOf("AutomationRunNotifier.notifySavedRunNoData(")
         assertTrue(complete > 0 && notify > complete, "completeRun(NO_DATA) comes before notifySavedRunNoData")
         assertTrue((code =~ /ReconciliationSavedRunSupport\.manualNoDataClose\(/).size() >= 2, "the API and evaluate branches both ask the judge")
         assertTrue(code.contains("!obsNoData || obsNoDataRulesFailed"), "the completion notify skips a no-data run whose rules did not fail")

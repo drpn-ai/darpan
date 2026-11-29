@@ -168,23 +168,6 @@ class AutomationExecutionSupport {
 
     // DAR-OPS-029 S06: run-error and quiet-day notices moved to AutomationRunNotifier. These delegates serve callers in other
     // slices (and the notify seams their tests assign); each owner repoints, then S99 deletes them.
-    @Deprecated static void notifyRunError(def ec, def automation, Map execution, String runResultId, String reason) {
-        AutomationRunNotifier.notifyRunError(ec, automation, execution, runResultId, reason)
-    }
-    @Deprecated static void notifySavedRunError(def ec, Map run, String reason) { AutomationRunNotifier.notifySavedRunError(ec, run, reason) }
-    @Deprecated static void notifySavedRunCompleted(def ec, Map<String, Object> runResult, boolean rulesFailed) {
-        AutomationRunNotifier.notifySavedRunCompleted(ec, runResult, rulesFailed)
-    }
-    @Deprecated static void notifySavedRunNoData(def ec, Map run, Map<String, String> finding, def file1Source, def file2Source,
-                                                 Map file1Result, Map file2Result, boolean evaluateMode,
-                                                 Timestamp windowStart, Timestamp windowEnd, String windowTimeZone) {
-        AutomationRunNotifier.notifySavedRunNoData(ec, run, finding, file1Source, file2Source, file1Result, file2Result, evaluateMode,
-                windowStart, windowEnd, windowTimeZone)
-    }
-    @Deprecated static String runErrorUrl(def ec, def automation, Map execution, String runResultId) {
-        return AutomationRunNotifier.runErrorUrl(ec, automation, execution, runResultId)
-    }
-    @Deprecated static String ruleFailureReason(Map result) { return AutomationRunNotifier.ruleFailureReason(result) }
     @Deprecated static Closure getErrorCardPoster() { return AutomationRunNotifier.errorCardPoster }
     @Deprecated static void setErrorCardPoster(Closure poster) { AutomationRunNotifier.errorCardPoster = poster }
     @Deprecated static Closure getErrorNoticeCopy() { return AutomationRunNotifier.errorNoticeCopy }
@@ -1038,7 +1021,7 @@ class AutomationExecutionSupport {
                         lastUpdatedDate           : completedTimestamp,
                 ]
                 // DAR-BE-015: the rule's error is the row's error, so the daily error email shows why the run FAILED.
-                String ruleError = ruleExecutionFailed ? (ruleFailureReason(reconcileResult) ?: "A rule failed to build or evaluate.") : null
+                String ruleError = ruleExecutionFailed ? (AutomationRunNotifier.ruleFailureReason(reconcileResult) ?: "A rule failed to build or evaluate.") : null
                 if (ruleError) successFields.errorMessage = truncate(ruleError, 3900)
                 updateAutomationExecution(ec, execution, successFields)
                 // DAR-BE-092: health, findings, closings, before anyone is told the run finished. A rule failure
@@ -1050,7 +1033,7 @@ class AutomationExecutionSupport {
                 // DAR-BE-015: a rule that failed to build or evaluate is a run error: the rule's error goes to Darpan's card,
                 // a client destination gets only the neutral line, never the run's payload (it carries the raw rule error).
                 if (ruleExecutionFailed) {
-                    notifyRunError(ec, automation, executionMap(execution) + successFields, mintedRunResultId, ruleError)
+                    AutomationRunNotifier.notifyRunError(ec, automation, executionMap(execution) + successFields, mintedRunResultId, ruleError)
                 // DAR-BE-123: a verify answers the person who asked, on the finding; the run's space is not told.
                 // S99-047: the payload is AutomationRuntimeSupport's, shared with the SFTP poller.
                 } else if (!window?.auditVerifyKeys) notifyRunCompletedWithStage(ec, mintedRunResultId, stepCtx,
@@ -1122,7 +1105,7 @@ class AutomationExecutionSupport {
                     // DAR-BE-015: the error goes to Darpan's error space; a client destination gets only the neutral
                     // line (notifyRunError). It purges this run's subscriptions itself, so nothing may delete them
                     // ahead of this call — that would drop the subscriber destinations it is about to resolve.
-                    notifyRunError(ec, automation, executionMap(execution) + failureFields,
+                    AutomationRunNotifier.notifyRunError(ec, automation, executionMap(execution) + failureFields,
                             mintedRunResultId ?: persistFailureRunResult(ec, automation, t, completedTimestamp),
                             sanitizeErrorMessage(t))
                 }

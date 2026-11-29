@@ -3,6 +3,7 @@ package darpan.facade.reconciliation
 import darpan.config.DarpanSettings
 import darpan.ops.ErrorChatSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationRunNotifier
 import darpan.reconciliation.notification.TenantNotificationSupport
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import darpan.reconciliation.support.SharedMoqui
@@ -347,7 +348,7 @@ class RunNotificationSubscriptionSmokeTests {
         AutomationExecutionSupport.errorCardPoster = { def postEc, Map event -> cards << event; true }
         TenantNotificationSupport.setDeliveryHook { String url, Map payload -> deliveries << payload; [ok: true, statusCode: 200] }
         try {
-            AutomationExecutionSupport.notifySavedRunCompleted(ec, [reconciliationRunResultId: runId, companyUserGroupId: TENANT_ID,
+            AutomationRunNotifier.notifySavedRunCompleted(ec, [reconciliationRunResultId: runId, companyUserGroupId: TENANT_ID,
                     savedRunId: "BE362_RULES", runName: "Rules run", statusEnumId: "AUT_STAT_FAILED", processingWarnings: [rawWarning]], false)
         } finally {
             AutomationExecutionSupport.errorCardPoster = null
@@ -377,7 +378,7 @@ class RunNotificationSubscriptionSmokeTests {
         AutomationExecutionSupport.errorCardPoster = { def postEc, Map event -> cards << event; true }
         TenantNotificationSupport.setDeliveryHook { String url, Map payload -> deliveries << payload; [ok: true, statusCode: 200] }
         try {
-            AutomationExecutionSupport.notifySavedRunCompleted(ec, [reconciliationRunResultId: runId, companyUserGroupId: TENANT_ID,
+            AutomationRunNotifier.notifySavedRunCompleted(ec, [reconciliationRunResultId: runId, companyUserGroupId: TENANT_ID,
                     savedRunId: "BE362_CANCEL", runName: "Cancelled run", processingWarnings: ["RuleSet RS_1 rule stage failed"]], true)
         } finally {
             AutomationExecutionSupport.errorCardPoster = null
@@ -401,7 +402,7 @@ class RunNotificationSubscriptionSmokeTests {
         AutomationExecutionSupport.errorCardPoster = { def postEc, Map event -> cards << event; true }
         TenantNotificationSupport.setDeliveryHook { String url, Map payload -> deliveries << payload; [ok: true, statusCode: 200] }
         try {
-            AutomationExecutionSupport.notifySavedRunCompleted(ec, [reconciliationRunResultId: runId, companyUserGroupId: TENANT_ID,
+            AutomationRunNotifier.notifySavedRunCompleted(ec, [reconciliationRunResultId: runId, companyUserGroupId: TENANT_ID,
                     savedRunId: "BE362_CLEAN", runName: "Clean run", statusEnumId: "AUT_STAT_SUCCESS", processingWarnings: []], false)
         } finally {
             AutomationExecutionSupport.errorCardPoster = null
@@ -430,7 +431,7 @@ class RunNotificationSubscriptionSmokeTests {
         AutomationExecutionSupport.errorCardPoster = { def postEc, Map event -> cards << event; true }
         TenantNotificationSupport.setDeliveryHook { String url, Map payload -> deliveries << payload; [ok: true, statusCode: 200] }
         try {
-            AutomationExecutionSupport.notifySavedRunError(ec, [reconciliationRunResultId: runId, companyUserGroupId: TENANT_ID,
+            AutomationRunNotifier.notifySavedRunError(ec, [reconciliationRunResultId: runId, companyUserGroupId: TENANT_ID,
                     runName: "Nightly orders", savedRunId: "BE362_SR"], rawError)
             Map again = TenantNotificationSupport.notifyRunCompleted(ec, [reconciliationRunResultId: runId,
                     companyUserGroupId: TENANT_ID, statusEnumId: "AUT_STAT_FAILED", processingWarnings: [rawError]])

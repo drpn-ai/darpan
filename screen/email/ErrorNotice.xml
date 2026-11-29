@@ -2,7 +2,7 @@
 <!-- DAR-BE-015 the run error notice: the one line a client's chat space or a notify-me subscriber gets when a run did not run
      (client.notrun, a scheduled run) or did not finish (client.runfailed, DAR-BE-362: an interactive saved run), and the line a
      quiet day posts to the run's own destinations (client.nothing, DAR-BE-390: both sides read nothing)
-     (AutomationExecutionSupport.notifyRunError / notifySavedRunError post it as chat text; it is never sent as an email). This screen exists so the
+     (AutomationRunNotifier.notifyRunError / notifySavedRunError post it as chat text; it is never sent as an email). This screen exists so the
      admin email editor can show, preview and edit the line like any other copy; the preview shows the line as it posts. -->
 <screen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/xml-screen-3.xsd"
         require-authentication="false">

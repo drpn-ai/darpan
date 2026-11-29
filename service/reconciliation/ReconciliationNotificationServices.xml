@@ -34,7 +34,7 @@
             <parameter name="ruleDifferenceFields" type="List"/>
             <!-- Audit 2026-06-11 #5: a run with processing warnings does not read as a normal "completed" alert. A run
                  whose rules failed, or that produced no output, never comes here: every caller sends it down the error
-                 path (AutomationExecutionSupport.notifyRunError / notifySavedRunError, DAR-BE-015/362). -->
+                 path (AutomationRunNotifier.notifyRunError / notifySavedRunError, DAR-BE-015/362). -->
             <parameter name="processingWarnings" type="List"/>
         </in-parameters>
         <out-parameters>

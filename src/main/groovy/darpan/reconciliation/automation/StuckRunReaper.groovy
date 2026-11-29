@@ -118,7 +118,7 @@ class StuckRunReaper {
     private static void afterRunResultReaped(ExecutionContext ec, EntityValue row) {
         if (row.get("notifiedDate") != null) return
         if (ownedByAnExecution(ec, row.get("reconciliationRunResultId"))) return
-        AutomationExecutionSupport.notifySavedRunError(ec, [
+        AutomationRunNotifier.notifySavedRunError(ec, [
                 reconciliationRunResultId: row.get("reconciliationRunResultId"),
                 companyUserGroupId       : row.get("companyUserGroupId"),
                 savedRunId               : row.get("savedRunId"),
@@ -150,6 +150,6 @@ class StuckRunReaper {
         Map<String, Object> execution = new LinkedHashMap<String, Object>()
         for (Map.Entry<String, Object> field : ((Map<String, Object>) row).entrySet()) execution.put(field.key, field.value)
         Object runResultId = row.get("reconciliationRunResultId")
-        AutomationExecutionSupport.notifyRunError(ec, automation, execution, runResultId != null ? runResultId.toString() : null, REAPED_REASON)
+        AutomationRunNotifier.notifyRunError(ec, automation, execution, runResultId != null ? runResultId.toString() : null, REAPED_REASON)
     }
 }

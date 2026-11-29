@@ -4,6 +4,8 @@ import darpan.facade.common.FacadeSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.facade.reconciliation.ReconciliationApiWindowSupport
+import darpan.facade.reconciliation.OutputPathSupport
+import darpan.facade.reconciliation.OutputDescriptorSupport
 import darpan.facade.reconciliation.ReconciliationOutputSupport
 import darpan.facade.reconciliation.ReconciliationSavedRunSupport
 import darpan.facade.reconciliation.RunConclusionStep
@@ -78,8 +80,8 @@ String file1KeysOutLocationValue = normalize(ec.context.get("file1KeysOutLocatio
 String reconciliationExecutionIdValue = normalize(ec.context.get("reconciliationExecutionId"))
 String reconciliationRunIdValue = normalize(ec.context.get("reconciliationRunId"))
 String parentRunResultIdValue = normalize(ec.context.get("parentRunResultId"))
-String inputFile1Name = file1Name != null ? ReconciliationOutputSupport.sanitizeUploadFileName(file1Name as String, "file1") : null
-String inputFile2Name = file2Name != null ? ReconciliationOutputSupport.sanitizeUploadFileName(file2Name as String, "file2") : null
+String inputFile1Name = file1Name != null ? OutputPathSupport.sanitizeUploadFileName(file1Name as String, "file1") : null
+String inputFile2Name = file2Name != null ? OutputPathSupport.sanitizeUploadFileName(file2Name as String, "file2") : null
 String file1TextValue = file1Text?.toString()
 String file2TextValue = file2Text?.toString()
 String requestedFile1SystemEnumId = normalize(file1SystemEnumId)
@@ -291,16 +293,16 @@ def buildGeneratedOutputDescriptor = { Map serviceResult ->
             new Timestamp(outputFile.lastModified()) :
             (Timestamp) ec.user.nowTimestamp
     Map<String, Object> outputDocument = [:]
-    if (outputFile?.exists() && ReconciliationOutputSupport.sourceFormatForFile(outputFile.name) == "json") {
+    if (outputFile?.exists() && OutputPathSupport.sourceFormatForFile(outputFile.name) == "json") {
         try {
-            outputDocument = ReconciliationOutputSupport.parseGeneratedOutputText(outputFile.getText("UTF-8"))
+            outputDocument = OutputDescriptorSupport.parseGeneratedOutputText(outputFile.getText("UTF-8"))
         } catch (Exception parseError) {
             // The descriptor then carries no counts, and run history reads a missing total as 0: say so in the log.
             logger.warn("run#SavedRunDiff could not parse its own diff document ${outputFile.name}; its descriptor has no counts: ${parseError.getClass().name}")
             outputDocument = [:]
         }
     }
-    Map descriptor = ReconciliationOutputSupport.buildGeneratedOutputDescriptor(
+    Map descriptor = OutputDescriptorSupport.buildGeneratedOutputDescriptor(
             serviceResult?.diffFileName as String,
             outputDocument,
             sizeBytes,

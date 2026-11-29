@@ -757,22 +757,12 @@ class ReconciliationOutputSupport {
     }
 
     // ==================================================================================================
-    // Compatibility delegates: these moved to OutputPathSupport / OutputDescriptorSupport in the MACH P1 decomposition and
-    // are kept only for callers in other slices (runSavedRunDiff.groovy, NavigationSearchSupport.groovy,
-    // ReconciliationFacadeServices.xml, KeptCopySupportTests). DAR-OPS-029 S21a: the ones only this class's tests called are
-    // gone; S99 points the rest at their real homes and deletes these.
+    // Compatibility delegates: these moved to OutputPathSupport in the MACH P1 decomposition. DAR-OPS-029 S99-048: every
+    // other delegate is gone; these two stay only for ReconciliationFacadeServices.xml's get#GeneratedOutputFile, until its
+    // two expressions read OutputPathSupport (Session 008 owns that file), then they go too.
     // ==================================================================================================
 
     static boolean isSafeOutputPath(Object rawFileName) { return OutputPathSupport.isSafeOutputPath(rawFileName) }
 
-    static String sourceFormatForFile(String fileName) { return OutputPathSupport.sourceFormatForFile(fileName) }
-
     static File resolveGeneratedOutputFile(def ec, Object rawFileName) { return OutputPathSupport.resolveGeneratedOutputFile(ec, rawFileName) }
-
-    static String sanitizeUploadFileName(String rawName, String fallbackBase = "file") { return OutputPathSupport.sanitizeUploadFileName(rawName, fallbackBase) }
-
-    static Map<String, Object> parseGeneratedOutputText(String rawText) { return OutputDescriptorSupport.parseGeneratedOutputText(rawText) }
-
-    static Map<String, Object> buildGeneratedOutputDescriptor(String fileName, Map<String, Object> diffDocument,
-            long sizeBytes, Timestamp createdDate) { return OutputDescriptorSupport.buildGeneratedOutputDescriptor(fileName, diffDocument, sizeBytes, createdDate) }
 }

@@ -303,7 +303,7 @@ class NavigationSearchSupport {
                     // parsing every result whole made one search read GBs.
                     Map outputDocument = OutputDescriptorSupport.readOutputDocumentHeader(file)
 
-                    Map<String, Object> descriptor = ReconciliationOutputSupport.buildGeneratedOutputDescriptor(
+                    Map<String, Object> descriptor = OutputDescriptorSupport.buildGeneratedOutputDescriptor(
                             outputFileName,
                             outputDocument,
                             file.length(),

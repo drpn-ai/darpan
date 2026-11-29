@@ -112,7 +112,7 @@ class ReconciliationOutputSupportTests {
                 ]
         ]
 
-        Map<String, Object> row = ReconciliationOutputSupport.buildGeneratedOutputDescriptor(
+        Map<String, Object> row = OutputDescriptorSupport.buildGeneratedOutputDescriptor(
                 "order-id-diff-20260330.json",
                 diffDocument,
                 2048L,
@@ -254,13 +254,13 @@ class ReconciliationOutputSupportTests {
 
     @Test
     void generatedOutputPathsAllowSafeDataManagerRelativePathsOnly() {
-        assertTrue(ReconciliationOutputSupport.isSafeOutputPath(
+        assertTrue(OutputPathSupport.isSafeOutputPath(
                 "reconciliation-runs/OrderId/20260428-120000000/OrderId_result.json"
         ))
-        assertFalse(ReconciliationOutputSupport.isSafeOutputPath("../OrderId_result.json"))
-        assertFalse(ReconciliationOutputSupport.isSafeOutputPath("/tmp/OrderId_result.json"))
-        assertFalse(ReconciliationOutputSupport.isSafeOutputPath("reconciliation-runs/OrderId/20260428-120000000/OrderId_file1.csv"))
-        assertFalse(ReconciliationOutputSupport.isSafeOutputPath("reconciliation-runs/RS_CSV_TENANT_SHARED_RESULT/20260428-120000000/RS_CSV_TENANT_SHARED_RESULT_file1.csv"))
+        assertFalse(OutputPathSupport.isSafeOutputPath("../OrderId_result.json"))
+        assertFalse(OutputPathSupport.isSafeOutputPath("/tmp/OrderId_result.json"))
+        assertFalse(OutputPathSupport.isSafeOutputPath("reconciliation-runs/OrderId/20260428-120000000/OrderId_file1.csv"))
+        assertFalse(OutputPathSupport.isSafeOutputPath("reconciliation-runs/RS_CSV_TENANT_SHARED_RESULT/20260428-120000000/RS_CSV_TENANT_SHARED_RESULT_file1.csv"))
     }
 
     @Test

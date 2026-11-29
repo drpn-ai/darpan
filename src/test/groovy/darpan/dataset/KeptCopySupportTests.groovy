@@ -4,7 +4,7 @@ import darpan.reconciliation.support.SharedMoqui
 import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.reconciliation.ReconciliationApiWindowSupport
-import darpan.facade.reconciliation.ReconciliationOutputSupport
+import darpan.facade.reconciliation.OutputPathSupport
 import darpan.facade.reconciliation.RunExtractSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
 import darpan.reconciliation.automation.AutomationWindows
@@ -114,7 +114,7 @@ class KeptCopySupportTests {
         assertEquals(1, calls.size(), "the live extractor is called once")
 
         Map connector = SourceSystemConnectorSupport.resolve(ec, "KC_ISO")
-        String fileNameValue = ReconciliationOutputSupport.sanitizeUploadFileName("File 1-orders-api.json", "file1-api.json")
+        String fileNameValue = OutputPathSupport.sanitizeUploadFileName("File 1-orders-api.json", "file1-api.json")
         Map expected = RunExtractSupport.buildExtractParams(connector, "FILE_1", "conn-none", run.artifact as Map, START, END,
                 fileNameValue, null, null, null, "UTC")
         assertEquals(expected, calls[0].params, "the live call's parameters are today's, exactly")
@@ -155,7 +155,7 @@ class KeptCopySupportTests {
         // the same file the live extract would have written for this side
         Map connector = SourceSystemConnectorSupport.resolve(ec, "KC_ISO")
         Map live = RunExtractSupport.buildExtractParams(connector, "FILE_1", "conn-window", run.artifact as Map, START, END,
-                ReconciliationOutputSupport.sanitizeUploadFileName("File 1-orders-api.json", "file1-api.json"), null, null, null, "UTC")
+                OutputPathSupport.sanitizeUploadFileName("File 1-orders-api.json", "file1-api.json"), null, null, null, "UTC")
         assertEquals(locationFile(DataManagerSupport.childLocation(live.outputLocation as String, live.fileName as String)).canonicalPath,
                 new File(run.result.fileLocation as String).canonicalPath)
         assertFalse(new File(locationFile(run.result.fileLocation as String).parentFile,

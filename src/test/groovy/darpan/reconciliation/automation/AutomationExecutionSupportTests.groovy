@@ -4955,34 +4955,28 @@ class AutomationExecutionSupportTests {
         String resultUrl = TenantNotificationSupport.buildRunResultUrl(ec, params)
         String file1SystemLabel = TenantNotificationSupport.resolveFileSystemLabel(ec, params, "file1", null)
         String file2SystemLabel = TenantNotificationSupport.resolveFileSystemLabel(ec, params, "file2", null)
-        Closure<String> displayCount = { Object value ->
-            value == null ? "0" :
-                    value instanceof Number ? ((Number) value).intValue().toString() :
-                            (((value)?.toString()?.trim()) ?: "0")
-        }
         // Delegates to the real renderer instead of reimplementing it. This fake previously built its
         // own line stack, so these suites stayed green against their own copy no matter what
         // build#RunCompletedPayload actually produced — hollow green that hid a whole redesign.
-        List<String> warningList = (params.processingWarnings instanceof List ? (List) params.processingWarnings : [])
-                .collect { ((it)?.toString()?.trim()) }.findAll { it }
-        boolean runFailed = ((params.statusEnumId)?.toString()?.trim()) == AutomationExecutionSupport.STATUS_FAILED
+        // DAR-OPS-029 S99-207: and it follows that service step for step (ReconciliationNotificationServices.xml): audit
+        // notes split out of the warnings, the voice's counts as the service passes them, no status/terminationReason
+        // line (a failed run takes the error path, never this message), and the warnings as a count only (OC48).
+        List<String> warningList = TenantNotificationSupport.partitionAuditNotes(params.processingWarnings).warnings
         Map<String, Object> voiceModel = RunNotificationVoice.classify([
-                onlyInFile1Count   : params.onlyInFile1Count,
-                onlyInFile2Count   : params.onlyInFile2Count,
-                ruleDifferenceCount: params.ruleDifferenceCount,
-                runFailed          : runFailed,
-                hasWarnings        : (warningList ? true : false),
+                onlyInFile1Count        : params.onlyInFile1Count,
+                onlyInFile2Count        : params.onlyInFile2Count,
+                ruleDifferenceCount     : params.ruleDifferenceCount,
+                differenceCount         : params.differenceCount,
+                duplicateDifferenceCount: params.duplicateDifferenceCount,
+                hasWarnings             : (warningList ? true : false),
         ]) + [runName         : runName, file1SystemLabel: file1SystemLabel,
-              file2SystemLabel: file2SystemLabel, completedMoment: null]
+              file2SystemLabel: file2SystemLabel, mismatchFields: params.ruleDifferenceFields, completedMoment: null]
         List<String> lines = RunNotificationVoice.renderLines(voiceModel)
-        if (runFailed) lines << "⚠ Status: FAILED — the ruleset did not fully evaluate; results may be incomplete.".toString()
-        String terminationReasonValue = ((params.terminationReason)?.toString()?.trim())
-        if (terminationReasonValue) lines << "⚠ ${terminationReasonValue}".toString()
         if (tenantLabel) lines << "Tenant: ${tenantLabel}".toString()
         // DAR-BE-121, as the XML service: the id only when no link can be built.
         if (resultId && !resultUrl) lines << "Result ID: ${resultId}".toString()
         if (resultUrl) lines << "Run result: <${resultUrl}|Open run result>".toString()
-        if (warningList) lines << "Warnings (${warningList.size()}): ${warningList.take(3).join('; ')}${warningList.size() > 3 ? ' …' : ''}".toString()
+        if (warningList) lines << "Warnings (${warningList.size()}): details on the run result.".toString()
         return [payload: [text: lines.join("\n")]]
     }
 

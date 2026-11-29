@@ -5,8 +5,8 @@
     <service verb="reconcile" noun="GenericFiles" type="script" transaction="ignore"
             location="component://darpan/src/main/groovy/darpan/reconciliation/generic/reconcileGenericFiles.groovy">
         <description>
-            Generic file reconciliation that stages uploads and routes through either the RuleSet compare-scope pipeline
-            or the legacy mapping bridge during the RuleSet cutover.
+            Legacy mapping-bridge file reconciliation (DAR-BE-421 retires it). DAR-BE-400b: a rule-set run of uploads takes
+            run#SavedRunDiff's staged pipeline, so the rule-set mode is gone from here.
         </description>
         <in-parameters>
             <parameter name="file1" type="org.apache.commons.fileupload.FileItem">
@@ -28,20 +28,14 @@
                 <description>Optional UTF-8 file text payload for remote facade callers that cannot send FileItem uploads.</description>
             </parameter>
 
-            <parameter name="ruleSetId">
-                <description>Preferred RuleSet input for the Generic backend cutover. When present, Generic routing uses the RuleSet compare-scope pipeline.</description>
-            </parameter>
-            <parameter name="compareScopeId">
-                <description>Optional compare-scope override. Required only when the RuleSet exposes more than one compare scope.</description>
-            </parameter>
             <parameter name="file1SystemEnumId">
-                <description>Optional file 1 system identifier. In RuleSet mode this is used only for file-side validation; in mapping mode it remains required.</description>
+                <description>File 1 system identifier (required).</description>
             </parameter>
             <parameter name="file2SystemEnumId">
-                <description>Optional file 2 system identifier. In RuleSet mode this is used only for file-side validation; in mapping mode it remains required.</description>
+                <description>File 2 system identifier (required).</description>
             </parameter>
             <parameter name="reconciliationMappingId">
-                <description>Legacy mapping bridge input. Still supported temporarily when RuleSet inputs are not yet provided.</description>
+                <description>The legacy mapping to reconcile by (required).</description>
             </parameter>
             <parameter name="reconciliationRunResultId">
                 <description>Optional caller-created run result manifest ID to update after reconciliation completes.</description>
@@ -53,9 +47,6 @@
 
             <parameter name="sparkMaster" default-value="local[*]"><description>Ignored: the server's spark.master property decides (a caller must not redirect a tenant's data to another cluster).</description></parameter>
             <parameter name="sparkAppName" default-value="GenericReconciliation"/>
-            <!-- DAR-UI-048: flowchart-only, internal; passed through to reconcile#RuleSetCompareScope. -->
-            <parameter name="file1IncludeIdsLocation"/>
-            <parameter name="file1KeysOutLocation"/>
         </in-parameters>
         <out-parameters>
             <parameter name="file1Type">
@@ -88,10 +79,6 @@
             <parameter name="validationErrors" type="List"/>
             <parameter name="processingWarnings" type="List"/>
             <!-- DAR-OPS-029 S02 (OC20): the rule stage's counts, as reconcile#RuleSetCompareScope gives them (RuleSet path only). -->
-            <parameter name="ruleDifferenceCount" type="Long"><description>Value differences raised by the rule set's rules.</description></parameter>
-            <parameter name="ruleDifferenceFields" type="List"><description>Rule differences per rule, busiest first (RuleDiffSupport.fieldTally).</description></parameter>
-            <parameter name="duplicateDifferenceCount" type="Long"><description>Records under a key repeated on either side, counted in differenceCount (DAR-BE-165).</description></parameter>
-            <parameter name="ruleExecutionFailed" type="Boolean"><description>True when the rules did not fully evaluate: the run is FAILED, never zero differences.</description></parameter>
         </out-parameters>
     </service>
 

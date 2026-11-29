@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.moqui.context.ExecutionContext
 
-import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Timestamp
 
@@ -48,81 +47,6 @@ class GenericReconciliationServiceSmokeTests {
     }
 
     @Test
-    void genericServiceRoutesRuleSetCompareScopeAndWritesUnifiedOutput() {
-        Map<String, Object> result = ec.service.sync()
-                .name("reconciliation.ReconciliationGenericServices.reconcile#GenericFiles")
-                .parameters([
-                        ruleSetId    : "DARPAN_TEST_PRODUCT_COMPARE_RS",
-                        file1Name    : "products-1.json",
-                        file1Text    : readFixtureText("data/test/test-products-1.json"),
-                        file2Name    : "products-2.json",
-                        file2Text    : readFixtureText("data/test/test-products-2.json"),
-                        sparkMaster  : "local[1]",
-                        sparkAppName : "GenericReconciliationServiceSmokeTests"
-                ])
-                .disableAuthz()
-                .call()
-
-        assertEquals("JSON", result.reconciliationType)
-        assertEquals(4L, result.differenceCount)
-        assertEquals(1L, result.onlyInFile1Count)
-        assertEquals(1L, result.onlyInFile2Count)
-        assertTrue(((List) result.validationErrors).isEmpty())
-        assertTrue(((List) result.processingWarnings).isEmpty())
-        assertFalse(ec.message.hasError())
-        assertNotNull(result.diffLocation)
-        assertNotNull(result.diffFileName)
-        assertNotNull(result.reconciliationRunResultId)
-        assertRunArtifacts(result, "DARPAN_TEST_PRODUCT_COMPARE_RS", ".json", ".json")
-        assertRunResultManifest(result, [
-                savedRunId     : "DARPAN_TEST_PRODUCT_COMPARE_RS",
-                savedRunType   : "ruleset",
-                ruleSetId      : "DARPAN_TEST_PRODUCT_COMPARE_RS",
-                compareScopeId : "DARPAN_TEST_PRODUCT_JSON_SCOPE",
-                file1Name      : "products-1.json",
-                file2Name      : "products-2.json",
-        ])
-        assertGeneratedOutputListIncludesManifest(result, "DARPAN_TEST_PRODUCT_COMPARE_RS")
-
-        Map<String, Object> diffDocument = parseOutputFile(result.diffLocation as String)
-        assertEquals("DARPAN_TEST_PRODUCT_COMPARE_RS", diffDocument.metadata.ruleSetId)
-        assertEquals("DARPAN_TEST_PRODUCT_JSON_SCOPE", diffDocument.metadata.compareScopeId)
-        assertEquals("Smoke-test compare scope for product field mismatches.", diffDocument.metadata.compareScopeDescription)
-        assertEquals("PRODUCT", diffDocument.metadata.objectType)
-        assertEquals("JSON", diffDocument.metadata.reconciliation)
-        assertEquals(4, diffDocument.summary.totalDifferences)
-        assertEquals(1, diffDocument.summary.onlyInFile1Count)
-        assertEquals(1, diffDocument.summary.onlyInFile2Count)
-        assertEquals(2, diffDocument.summary.missingObjectDifferenceCount)
-        assertEquals(2, diffDocument.summary.ruleDifferenceCount)
-        assertTrue(((List) diffDocument.validationErrors).isEmpty())
-        assertTrue(((List) diffDocument.processingWarnings).isEmpty())
-
-        List<Map<String, Object>> differences = ((List) diffDocument.differences).collect { it as Map<String, Object> }
-        assertEquals(4, differences.size())
-        assertTrue(differences.any { Map<String, Object> row ->
-            row.diffType == "MISSING_IN_FILE_2" && row.primaryId == "P300"
-        })
-        assertTrue(differences.any { Map<String, Object> row ->
-            row.diffType == "MISSING_IN_FILE_1" && row.primaryId == "P500"
-        })
-        assertTrue(differences.any { Map<String, Object> row ->
-            row.diffType == "FIELD_MISMATCH" &&
-                    row.primaryId == "P200" &&
-                    row.field == "sku = sku" &&
-                    row.file1Value == "SKU-B" &&
-                    row.file2Value == "SKU-B-ALT"
-        })
-        assertTrue(differences.any { Map<String, Object> row ->
-            row.diffType == "FIELD_MISMATCH" &&
-                    row.primaryId == "P400" &&
-                    row.field == "price = price" &&
-                    row.file1Value == "49.99" &&
-                    row.file2Value == "59.99"
-        })
-    }
-
-    @Test
     void genericServiceUpdatesCallerCreatedRunningManifest() {
         String precreatedRunResultId = "RUN_RESULT_GENERIC_PRECREATED"
         ec.entity.find("darpan.reconciliation.ReconciliationRunResult")
@@ -133,10 +57,9 @@ class GenericReconciliationServiceSmokeTests {
 
         def runningManifest = ec.entity.makeValue("darpan.reconciliation.ReconciliationRunResult")
         runningManifest.reconciliationRunResultId = precreatedRunResultId
-        runningManifest.savedRunId = "DARPAN_TEST_PRODUCT_COMPARE_RS"
-        runningManifest.savedRunType = "ruleset"
-        runningManifest.ruleSetId = "DARPAN_TEST_PRODUCT_COMPARE_RS"
-        runningManifest.compareScopeId = "DARPAN_TEST_PRODUCT_JSON_SCOPE"
+        runningManifest.savedRunId = "OrderIdSchemaMap"
+        runningManifest.savedRunType = "mapping"
+        runningManifest.reconciliationMappingId = "OrderIdSchemaMap"
         runningManifest.companyUserGroupId = "KREWE"
         runningManifest.createdByUserId = "TEST_CUSTOMER_USER"
         runningManifest.statusEnumId = "AUT_STAT_RUNNING"
@@ -149,11 +72,15 @@ class GenericReconciliationServiceSmokeTests {
                 .name("reconciliation.ReconciliationGenericServices.reconcile#GenericFiles")
                 .parameters([
                         reconciliationRunResultId: precreatedRunResultId,
-                        ruleSetId                : "DARPAN_TEST_PRODUCT_COMPARE_RS",
-                        file1Name                : "products-1.json",
-                        file1Text                : readFixtureText("data/test/test-products-1.json"),
-                        file2Name                : "products-2.json",
-                        file2Text                : readFixtureText("data/test/test-products-2.json"),
+                        // DAR-BE-400b: the mapping bridge is the service's only mode left
+                        reconciliationMappingId  : "OrderIdSchemaMap",
+                        file1SystemEnumId        : "SHOPIFY",
+                        file2SystemEnumId        : "OMS",
+                        file1Name                : "orders-1.csv",
+                        file1Text                : "order_id\nA100\nA200\nA300\n",
+                        file2Name                : "orders-2.csv",
+                        file2Text                : "order_id\nA200\nA300\nA400\n",
+                        hasHeader                : true,
                         sparkMaster              : "local[1]",
                         sparkAppName             : "GenericReconciliationServiceSmokeTests"
                 ])
@@ -232,10 +159,9 @@ class GenericReconciliationServiceSmokeTests {
         ])
         def foreignManifest = ec.entity.makeValue("darpan.reconciliation.ReconciliationRunResult")
         foreignManifest.reconciliationRunResultId = foreignRunResultId
-        foreignManifest.savedRunId = "DARPAN_TEST_PRODUCT_COMPARE_RS"
-        foreignManifest.savedRunType = "ruleset"
-        foreignManifest.ruleSetId = "DARPAN_TEST_PRODUCT_COMPARE_RS"
-        foreignManifest.compareScopeId = "DARPAN_TEST_PRODUCT_JSON_SCOPE"
+        foreignManifest.savedRunId = "OrderIdSchemaMap"
+        foreignManifest.savedRunType = "mapping"
+        foreignManifest.reconciliationMappingId = "OrderIdSchemaMap"
         foreignManifest.companyUserGroupId = "GORJANA_DENIAL_TEST"
         foreignManifest.createdByUserId = "TEST_CUSTOMER_USER"
         foreignManifest.statusEnumId = "AUT_STAT_RUNNING"
@@ -250,11 +176,15 @@ class GenericReconciliationServiceSmokeTests {
                 .name("reconciliation.ReconciliationGenericServices.reconcile#GenericFiles")
                 .parameters([
                         reconciliationRunResultId: foreignRunResultId,
-                        ruleSetId                : "DARPAN_TEST_PRODUCT_COMPARE_RS",
-                        file1Name                : "products-1.json",
-                        file1Text                : readFixtureText("data/test/test-products-1.json"),
-                        file2Name                : "products-2.json",
-                        file2Text                : readFixtureText("data/test/test-products-2.json"),
+                        // DAR-BE-400b: the mapping bridge is the service's only mode left
+                        reconciliationMappingId  : "OrderIdSchemaMap",
+                        file1SystemEnumId        : "SHOPIFY",
+                        file2SystemEnumId        : "OMS",
+                        file1Name                : "orders-1.csv",
+                        file1Text                : "order_id\nA100\nA200\nA300\n",
+                        file2Name                : "orders-2.csv",
+                        file2Text                : "order_id\nA200\nA300\nA400\n",
+                        hasHeader                : true,
                         sparkMaster              : "local[1]",
                         sparkAppName             : "GenericReconciliationServiceSmokeTests"
                 ])
@@ -404,10 +334,6 @@ class GenericReconciliationServiceSmokeTests {
             ReconciliationSmokeTestSupport.seedCompanyScope(ec)
             ec.message.clearErrors()
         }
-    }
-
-    private String readFixtureText(String relativePath) {
-        return Files.readString(backendRoot.resolve("runtime/component/darpan").resolve(relativePath))
     }
 
     private static void assertRunArtifacts(Map<String, Object> result, String runId, String file1Extension, String file2Extension) {

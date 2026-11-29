@@ -1,10 +1,8 @@
 import darpan.common.DarpanEntityConstants
 import darpan.facade.common.DataManagerSupport
-import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.facade.reconciliation.ReconciliationOutputSupport
 import darpan.reconciliation.core.ReconciliationServices
-import org.apache.spark.sql.Dataset
 import org.slf4j.LoggerFactory
 
 import java.io.ByteArrayInputStream
@@ -66,13 +64,6 @@ def resolveMappingName = { String mappingId ->
             ec, DarpanEntityConstants.RECONCILIATION_MAPPING, "reconciliationMappingId", normalized)
     return normalize(mapping?.mappingName)
 }
-def resolveRuleSet = { String ruleSetId ->
-    String normalized = normalize(ruleSetId)
-    if (!normalized) return null
-    // Directly-owned: gate via findTenantScopedByIdQuiet (null on denial, no ec.message error).
-    return TenantScopedFinder.findTenantScopedByIdQuiet(
-            ec, DarpanEntityConstants.RULE_SET, "ruleSetId", normalized)
-}
 // DAR-OPS-029 S99-046: the run-result writer is ReconciliationOutputSupport's, shared with runSavedRunDiff; a foreign or
 // missing pre-created id fails closed (P0 #4), and every call here states its status.
 def persistRunResult = { Map<String, Object> fields -> ReconciliationOutputSupport.persistRunResult(ec, fields) }
@@ -81,8 +72,6 @@ String providedFile1Name = normalize(file1Name)
 String providedFile2Name = normalize(file2Name)
 String file1TextValue = file1Text?.toString()
 String file2TextValue = file2Text?.toString()
-String ruleSetIdValue = normalize(ruleSetId)
-String compareScopeIdValue = normalize(compareScopeId)
 String mappingIdValue = normalize(reconciliationMappingId)
 String requestedRunResultId = normalize(reconciliationRunResultId)
 String requestedFile1SystemEnumId = normalize(file1SystemEnumId)
@@ -94,14 +83,16 @@ if (!file1 && !file1TextValue) {
 if (!file2 && !file2TextValue) {
     throw new IllegalArgumentException("Either file2 or file2Text is required")
 }
-if (!ruleSetIdValue && !mappingIdValue) {
-    throw new IllegalArgumentException("Either ruleSetId or reconciliationMappingId is required")
+// DAR-BE-400b: the rule-set mode is gone (a rule-set run of uploads takes runSavedRunDiff's staged pipeline); only the
+// legacy mapping bridge is left here, and DAR-BE-421 retires it.
+if (!mappingIdValue) {
+    throw new IllegalArgumentException("reconciliationMappingId is required")
 }
-if (!ruleSetIdValue && (!requestedFile1SystemEnumId || !requestedFile2SystemEnumId)) {
+if (!requestedFile1SystemEnumId || !requestedFile2SystemEnumId) {
     throw new IllegalArgumentException("file1SystemEnumId and file2SystemEnumId are required when using reconciliationMappingId")
 }
 
-String runIdValue = ruleSetIdValue ?: mappingIdValue
+String runIdValue = mappingIdValue
 String runToken = DataManagerSupport.safeToken(runIdValue, "run")
 String timestamp = DataManagerSupport.formatRunTimestamp(ec)
 String runArtifactLocation = DataManagerSupport.resolveReconciliationRunLocation(ec, runToken, timestamp)
@@ -140,159 +131,6 @@ String outputLocationValue = runArtifactLocation
 String sparkMasterToUse = (ec.resource.properties["spark.master"] ?: "local[*]")
 String sparkAppNameToUse = sparkAppName ?: "GenericReconciliation"
 String mappingNameValue = resolveMappingName(mappingIdValue)
-def ruleSetValue = resolveRuleSet(ruleSetIdValue)
-String ruleSetNameValue = normalize(ruleSetValue?.ruleSetName) ?: ruleSetIdValue
-
-if (ruleSetIdValue) {
-    Map compareScopeConfig = ReconciliationServices.resolveRuleSetCompareScopeConfig(
-            ec,
-            ruleSetIdValue,
-            compareScopeIdValue,
-            requestedFile1SystemEnumId,
-            requestedFile2SystemEnumId
-    )
-    String activeRunResultId = persistRunResult([
-            reconciliationRunResultId: requestedRunResultId,
-            savedRunId               : ruleSetIdValue,
-            savedRunType             : "ruleset",
-            reconciliationMappingId  : mappingIdValue,
-            ruleSetId                : ruleSetIdValue,
-            compareScopeId           : compareScopeConfig.compareScopeId,
-            companyUserGroupId       : ruleSetValue?.companyUserGroupId,
-            file1Name                : file1SafeName,
-            file1DataManagerPath     : file1DataManagerPath,
-            file2Name                : file2SafeName,
-            file2DataManagerPath     : file2DataManagerPath,
-            statusEnumId             : ReconciliationOutputSupport.STATUS_RUNNING,
-            createdDate              : ec.user.nowTimestamp,
-            startedDate              : ec.user.nowTimestamp,
-    ])
-
-    // Audit 2026-06-11 #16: hold the persisted Spark Datasets so they are unpersisted in the finally
-    // below on every exit path (success or failure) — no persisted block survives the run.
-    List ruleSetPersistedSources = []
-    try {
-        Map reconcileResult = ec.service.sync()
-                .name("reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope")
-                .parameters([
-                        ruleSetId     : ruleSetIdValue,
-                        compareScopeId: compareScopeConfig.compareScopeId,
-                        file1Location : file1Location,
-                        file2Location : file2Location,
-                        file1Name     : file1SafeName,
-                        file2Name     : file2SafeName,
-                        file1Label    : compareScopeConfig.file1Label,
-                        file2Label    : compareScopeConfig.file2Label,
-                        hasHeader     : hasHeader,
-                        sparkMaster   : sparkMasterToUse,
-                        sparkAppName  : sparkAppNameToUse,
-                        // DAR-UI-048: a flowchart question's parent keys and key output, when the walker sent them.
-                        file1IncludeIdsLocation: normalize(ec.context.get("file1IncludeIdsLocation")),
-                        file1KeysOutLocation   : normalize(ec.context.get("file1KeysOutLocation"))
-                ].findAll { it.value != null })
-                .call()
-        ruleSetPersistedSources = (reconcileResult.persistedSources ?: []) as List
-
-        file1Type = reconcileResult.file1Type
-        file2Type = reconcileResult.file2Type
-        reconciliationType = ReconciliationServices.determineReconciliationType(file1Type as String, file2Type as String)
-        differenceCount = reconcileResult.differenceCount
-        onlyInFile1Count = reconcileResult.missingInFile2Count
-        onlyInFile2Count = reconcileResult.missingInFile1Count
-        validationErrors = (reconcileResult.validationErrors ?: []) as List
-        processingWarnings = (reconcileResult.processingWarnings ?: []) as List
-        // DAR-OPS-029 S02 (OC20): the rule stage's own counts reach the caller as out-parameters (script bindings, not
-        // typed locals, or Moqui never returns them). Without them run#SavedRunDiff read null and called an upload run
-        // with only value mismatches CLEAN.
-        ruleDifferenceCount = reconcileResult.ruleDifferenceCount
-        ruleDifferenceFields = (reconcileResult.ruleDifferenceFields ?: []) as List
-        duplicateDifferenceCount = reconcileResult.duplicateDifferenceCount
-        // Audit 2026-06-11 #4: a rule build/eval failure does not throw (it is caught and returned as
-        // an error flag), so without this the run would persist as SUCCEEDED despite the ruleset not
-        // fully evaluating. Record the run as FAILED so the status and completion alert reflect it.
-        ruleExecutionFailed = reconcileResult.ruleExecutionFailed == true
-
-        Map outputMetadata = [
-            timestamp                : ReconciliationServices.formatMetadataTimestamp(ec.user.nowTimestamp),
-            companyUserGroupId       : normalize(ruleSetValue?.companyUserGroupId),
-            savedRunId               : ruleSetIdValue,
-            savedRunName             : ruleSetNameValue,
-            savedRunType             : "ruleset",
-            file1Label               : compareScopeConfig.file1Label,
-            file2Label               : compareScopeConfig.file2Label,
-            file1Type                : file1Type,
-            file2Type                : file2Type,
-            reconciliation           : reconciliationType,
-            reconciliationMappingId  : mappingIdValue,
-            reconciliationMappingName: mappingNameValue,
-            ruleSetId                : ruleSetIdValue,
-            ruleSetName              : ruleSetNameValue,
-            compareScopeId           : compareScopeConfig.compareScopeId,
-            compareScopeDescription  : compareScopeConfig.compareScopeDescription,
-            objectType               : reconcileResult.objectType
-        ]
-        Map outputSummary = [
-            totalDifferences           : differenceCount,
-            onlyInFile1Count           : onlyInFile1Count,
-            onlyInFile2Count           : onlyInFile2Count,
-            missingObjectDifferenceCount: reconcileResult.missingObjectDifferenceCount,
-            ruleDifferenceCount        : reconcileResult.ruleDifferenceCount,
-            // DAR-OPS-029 S02: records under a repeated key, counted in totalDifferences (DAR-BE-165, OC14).
-            duplicateDifferenceCount   : reconcileResult.duplicateDifferenceCount
-        ]
-        Map outputInfo = ReconciliationServices.writeDiffDatasetOutput(
-            ec,
-            (Dataset) reconcileResult.diffDf,
-            outputLocationValue,
-            null,
-            resultFileName,
-            outputMetadata,
-            outputSummary,
-            validationErrors,
-            processingWarnings
-        )
-
-        diffLocation = outputInfo.diffLocation
-        diffFileName = DataManagerSupport.relativeDataManagerPath(ec, new File(diffLocation as String)) ?: outputInfo.diffFileName
-        reconciliationRunResultId = persistRunResult([
-                reconciliationRunResultId: activeRunResultId,
-                savedRunId               : ruleSetIdValue,
-                savedRunType             : "ruleset",
-                reconciliationMappingId  : mappingIdValue,
-                ruleSetId                : ruleSetIdValue,
-                compareScopeId           : compareScopeConfig.compareScopeId,
-                companyUserGroupId       : ruleSetValue?.companyUserGroupId,
-                file1Name                : file1SafeName,
-                file1DataManagerPath     : file1DataManagerPath,
-                file2Name                : file2SafeName,
-                file2DataManagerPath     : file2DataManagerPath,
-                resultDataManagerPath    : diffFileName,
-                statusEnumId             : ruleExecutionFailed ? ReconciliationOutputSupport.STATUS_FAILED : ReconciliationOutputSupport.STATUS_SUCCEEDED,
-                completedDate            : ec.user.nowTimestamp,
-                reconciliationType       : reconciliationType,
-        ] + darpan.reconciliation.core.RunCounts.ofCompareResult(reconcileResult, activeRunResultId as String, "WRITE_OUTPUT").toRunRowFields())
-        if (ruleExecutionFailed) {
-            logger.error("Generic reconciliation via RuleSet path recorded FAILED — ruleset did not fully evaluate: ruleSet={} compareScope={} errors={}",
-                    ruleSetIdValue, compareScopeConfig.compareScopeId, (reconcileResult.ruleErrors ?: []))
-        } else {
-            logger.info("Generic reconciliation complete via RuleSet path: ruleSet={} compareScope={} diff={} differences={}",
-                    ruleSetIdValue, compareScopeConfig.compareScopeId, diffFileName, differenceCount)
-        }
-        return
-    } catch (Throwable t) {
-        if (activeRunResultId) {
-            persistRunResult([
-                    reconciliationRunResultId: activeRunResultId,
-                    statusEnumId             : ReconciliationOutputSupport.STATUS_FAILED,
-                    completedDate            : ec.user.nowTimestamp,
-            ])
-        }
-        throw t
-    } finally {
-        ReconciliationServices.unpersistDatasets(ruleSetPersistedSources)
-    }
-}
-
 String system1Label = ReconciliationServices.resolveEnumLabel(ec, requestedFile1SystemEnumId, requestedFile1SystemEnumId)
 String system2Label = ReconciliationServices.resolveEnumLabel(ec, requestedFile2SystemEnumId, requestedFile2SystemEnumId)
 String activeMappingRunResultId = persistRunResult([

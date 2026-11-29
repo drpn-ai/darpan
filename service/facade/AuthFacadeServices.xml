@@ -4,6 +4,7 @@
 
     <service verb="login" noun="Session" allow-remote="true" authenticate="anonymous-all">
         <description>Create an authenticated session from username/password and return the explicit Moqui login-key token darpan-ui sends on later requests.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="username" required="true">
                 <description>Account username used for login.</description>
@@ -260,6 +261,7 @@
 
     <service verb="verify" noun="OwnPassword" authz-action="view" allow-remote="true" authenticate="true">
         <description>Verify the authenticated user's current password without mutating the password or issuing a new login token.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="currentPassword" required="true">
                 <description>The authenticated user's current password to verify before a self-service password change proceeds.</description>
@@ -333,6 +335,7 @@
 
     <service verb="change" noun="OwnPassword" allow-remote="true" authenticate="true">
         <description>Change the authenticated user's own password using Moqui's standard password policy checks.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="currentPassword" required="true">
                 <description>The authenticated user's current password.</description>
@@ -439,6 +442,7 @@
         <description>Change the password of an account that cannot sign in until it is changed, without a session.
             Requires the account's current password, so it grants nothing to a caller who does not already hold
             valid credentials. Issues no token: darpan-ui calls login#Session afterwards with the new password.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="username" required="true">
                 <description>Account whose password is being changed. Matched exactly first, then case-insensitively,
@@ -485,6 +489,7 @@
         <description>DAR-BE-028. Email a 6-digit password reset code to the account's email on file, and say what
             happened in outcome (DAR-UI-084). This reveals which usernames exist and have an email, by choice. The
             code expires in 15 minutes; requesting again replaces it.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="usernameOrEmail" required="true">
                 <description>Username (matched exactly, then case-insensitively, as login does) or the account's email.</description>
@@ -523,6 +528,7 @@
     <service verb="verify" noun="PasswordResetCode" allow-remote="true" authenticate="anonymous-all">
         <description>DAR-BE-028. Check an emailed reset code without using it up, so darpan-ui can confirm it before
             asking for the new password. Five wrong guesses end the code. Wrong guesses never count as failed logins.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="usernameOrEmail" required="true">
                 <description>The same value the code was requested with.</description>
@@ -560,6 +566,7 @@
         <description>DAR-BE-028. Set a new password with an emailed reset code, then sign the account out on every
             device and email it that the password changed. Issues no token: darpan-ui calls login#Session afterwards
             with the new password. A disabled account is refused and stays disabled.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="usernameOrEmail" required="true">
                 <description>The same value the code was requested with.</description>
@@ -605,6 +612,7 @@
             typed (trimmed, lower-cased) with no confirmation code; the new address, and the previous one when it
             changes, get a notice. An address already used by another account is refused as already in use.
             Requires the current password.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="emailAddress" required="true">
                 <description>The recovery email address.</description>
@@ -696,6 +704,7 @@
         <description>Revoke the login-key token from the current request (header or cookie) and end the caller's own session only.
             Other active sessions on the same UserAccount — including other people on a shared login — are not affected;
             use logout#AllSessions to revoke every session.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
             <parameter name="ok" type="Boolean">
                 <description>True when logout cleanup completed without facade errors.</description>
@@ -730,10 +739,8 @@
          window. This service deletes every UserLoginKey row for the current authenticated user. -->
     <service verb="logout" noun="AllSessions" allow-remote="true" authenticate="true">
         <description>Revoke every active UserLoginKey for the authenticated user (sign out on every device).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="authenticated" type="Boolean"/>
             <parameter name="authTokenRevoked" type="Boolean"/>
             <parameter name="allSessionsRevoked" type="Integer">
@@ -763,6 +770,7 @@
             Every refusal is "That code didn't work."; 5 wrong codes end the challenge (challengeEnded), and each wrong code
             also counts as a failed login. A used recovery code emails the person. A refusal is a completed call with
             ok false and the reason in errors (not a JSON-RPC error), so challengeEnded reaches the caller.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="challengeToken" required="true"><description>From login#Session.</description></parameter>
             <parameter name="code"><description>The 6-digit code from the authenticator app; spaces ignored.</description></parameter>
@@ -849,6 +857,7 @@
             code from it), or with a setup challengeToken from login#Session (twoFactorSetupRequired). Finish within 15
             minutes with confirm#TwoFactorSetup. A refusal is a completed call with ok false and the reason in errors (not a
             JSON-RPC error); through a challenge it carries challengeEnded.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="challengeToken"><description>A setup challenge from login#Session; leave out when signed in.</description></parameter>
             <parameter name="currentPassword"><description>Signed in, first setup: the account's password (a wrong one counts as a failed login).</description></parameter>
@@ -895,6 +904,7 @@
             factor was on before, returns 10 recovery codes, once; an app added beside a passkey or replacing the old app
             keeps the person's codes (none returned). A refusal is a completed call with ok false and the reason in errors
             (not a JSON-RPC error), so challengeEnded reaches the caller.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="code" required="true"><description>The 6-digit code the new app shows.</description></parameter>
             <parameter name="challengeToken"><description>The setup challenge from login#Session; leave out when signed in.</description></parameter>
@@ -975,6 +985,7 @@
 
     <service verb="get" noun="TwoFactorStatus" allow-remote="true" authenticate="true" authz-action="view">
         <description>DAR-BE-264. The signed-in person's two-factor state, for User Settings. Never the secret.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
             <parameter name="ok" type="Boolean"><description>True when the call completed without facade errors.</description></parameter>
             <parameter name="messages" type="List"><description>Informational messages.</description><parameter name="message"/></parameter>
@@ -1019,6 +1030,7 @@
     <service verb="create" noun="RecoveryCodes" allow-remote="true" authenticate="true">
         <description>DAR-BE-264. Ten new recovery codes for the signed-in person, replacing every old one. Needs a current
             authenticator code or (DAR-BE-270) a passkey assertion.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="code"><description>A current code from the authenticator app.</description></parameter>
             <parameter name="passkeyAssertion"><description>DAR-BE-270. Instead of code: a passkey assertion over begin#PasskeyProof's options.</description></parameter>
@@ -1045,6 +1057,7 @@
             or (DAR-BE-270) a passkey assertion. Refused when a role of theirs requires it. Every other session and CLI key
             ends, this tab's key too: the reply carries a fresh one (authToken) to send from now on. With appOnly and a
             passkey left: removes just the authenticator app (allowed when required too), sessions unchanged, no key.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="code"><description>A current code from the authenticator app.</description></parameter>
             <parameter name="passkeyAssertion"><description>DAR-BE-270. Instead of code: a passkey assertion over begin#PasskeyProof's options.</description></parameter>
@@ -1090,6 +1103,7 @@
         <description>DAR-BE-270. Request options for a sign-in login#Session answered with twoFactorRequired and
             twoFactorMethods containing "passkey". Each call replaces the previous challenge; send the assertion to
             verify#SignInCode (passkeyAssertion) with the same challengeToken.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="challengeToken" required="true"><description>From login#Session.</description></parameter>
         </in-parameters>
@@ -1127,6 +1141,7 @@
             navigator.credentials.get() and a challengeToken for finish#PasskeyFirstSignIn. Discoverable only (DAR-OPS-029 OC77,
             Aditi 2026-11-28): allowCredentials is always empty and no account is read, so the browser offers its own passkeys
             for this site and every begin answers alike. At most 10 begins a minute from one address (TOO_MANY_ATTEMPTS).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
             <parameter name="ok" type="Boolean"><description>True when the call completed without facade errors.</description></parameter>
             <parameter name="messages" type="List"><description>Informational messages.</description><parameter name="message"/></parameter>
@@ -1156,6 +1171,7 @@
         <description>DAR-BE-301. Finish a sign-in with a passkey alone: begin#PasskeyFirstSignIn's challengeToken and the
             assertion. Success answers as a completed verify#SignInCode does (a session and its key). The token is used by
             this call whatever happens: after any refusal, start again with begin#PasskeyFirstSignIn.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="challengeToken" required="true"><description>From begin#PasskeyFirstSignIn.</description></parameter>
             <parameter name="passkeyAssertion"><description>JSON.stringify(credential.toJSON()) of the
@@ -1234,6 +1250,7 @@
             begin#PasskeyRegistration, delete#Passkey, and the admin app's /transfer export and handoff, two-factor reset and
             key rotation). The assertion is single-use and lives 5 minutes. A refusal (not signed in, passkeys unavailable,
             no passkey) is a JSON-RPC error.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
             <parameter name="ok" type="Boolean"><description>True when the call completed without facade errors.</description></parameter>
             <parameter name="messages" type="List"><description>Informational messages.</description><parameter name="message"/></parameter>
@@ -1260,6 +1277,7 @@
             (verify#SignInCode, finish#PasskeyFirstSignIn), on the session it made, the code or passkey assertion may be
             left out: that sign-in is the proof. For adding a passkey only. Finish within 5 minutes with
             finish#PasskeyRegistration. Up to 10 passkeys.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="challengeToken"><description>A setup challenge from login#Session; leave out when signed in.</description></parameter>
             <parameter name="currentPassword"><description>Signed in, no two-factor yet: the account's password (a wrong one counts as a failed login).</description></parameter>
@@ -1298,6 +1316,7 @@
             email the person. When it is their first factor two-factor turns on as confirm#TwoFactorSetup does: every other
             session and CLI key ends, the reply carries a fresh authToken (swap to it; with a setup challenge it is the
             sign-in) and 10 recovery codes, once. An added passkey changes no session: no authToken.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="credential" required="true"><description>JSON.stringify(credential.toJSON()) of navigator.credentials.create().</description></parameter>
             <parameter name="name"><description>The person's label, e.g. MacBook Touch ID (60 characters; default Passkey).</description></parameter>
@@ -1380,6 +1399,7 @@
 
     <service verb="rename" noun="Passkey" allow-remote="true" authenticate="true">
         <description>DAR-BE-270. Rename one of the signed-in person's passkeys (no fresh proof: a label weakens nothing).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="passkeyId" required="true"><description>From get#TwoFactorStatus passkeys.</description></parameter>
             <parameter name="name" required="true"><description>The new label (60 characters at most).</description></parameter>
@@ -1403,6 +1423,7 @@
             (it may come from the passkey being removed). Removing the last factor is refused when a role of theirs
             requires two-factor; for anyone else it turns two-factor off as disable#TwoFactor does (every key ends, this
             tab gets a fresh authToken).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="passkeyId" required="true"><description>From get#TwoFactorStatus passkeys.</description></parameter>
             <parameter name="code"><description>A current code from the authenticator app.</description></parameter>

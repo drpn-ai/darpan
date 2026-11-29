@@ -3987,11 +3987,11 @@
             <if condition="!fileNameValue">
                 <message error="true">fileName is required</message>
             </if>
-            <if condition="!ec.message.hasError() &amp;&amp; !darpan.facade.reconciliation.ReconciliationOutputSupport.isSafeOutputPath(fileNameValue)">
+            <if condition="!ec.message.hasError() &amp;&amp; !darpan.facade.reconciliation.OutputPathSupport.isSafeOutputPath(fileNameValue)">
                 <message error="true">fileName is invalid</message>
             </if>
             <if condition="!ec.message.hasError()">
-                <set field="generatedOutputFile" from="darpan.facade.reconciliation.ReconciliationOutputSupport.resolveGeneratedOutputFile(ec, fileNameValue)"/>
+                <set field="generatedOutputFile" from="darpan.facade.reconciliation.OutputPathSupport.resolveGeneratedOutputFile(ec, fileNameValue)"/>
                 <!-- DAR-BE-135: a missing file and another tenant's file answer alike. -->
                 <if condition="generatedOutputFile == null || !generatedOutputFile.exists() || !generatedOutputFile.isFile() || !darpan.facade.reconciliation.ReconciliationOutputSupport.canAccessGeneratedOutputFile(ec, generatedOutputFile, fileNameValue)">
                     <message error="true">Generated output '${fileNameValue}' was not found.</message>

@@ -68,6 +68,15 @@ class AutomationZoneTests {
                 AutomationWindows.resolveNextScheduledFireTime(hourly, beforeFallBack, beforeFallBack).toInstant(), "hourly stays exact")
     }
 
+    /** DAR-OPS-029 S99-068: AutomationWindows reads a stored zone id the one way ValueSupport.zoneOrUtc does. */
+    @Test
+    void aStoredZoneIdReadsAsValueSupportReadsIt() {
+        [" Asia/Kolkata ", "", null, "Not/AZone", "UTC", "+05:30"].each { raw ->
+            assertEquals(darpan.common.ValueSupport.zoneOrUtc(raw), AutomationWindows.resolveZoneId(raw), "for ${raw}")
+        }
+        assertEquals(ZoneId.of("UTC"), AutomationWindows.resolveZoneId("Not/AZone"))
+    }
+
     /**
      * DAR-OPS-029 S99-235 (S06 F-C9): with no fire time passed, every reader falls back to nowTimestamp(ec) — the request's
      * effective time when one is set — never the raw wall clock, as resolveScheduledFireTime already did.

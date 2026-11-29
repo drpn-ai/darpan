@@ -335,13 +335,9 @@ class AutomationWindows {
         }
     }
 
+    /** S99-068: a stored zone id, blank or unknown → UTC, read one way (ValueSupport.zoneOrUtc). */
     protected static ZoneId resolveZoneId(Object rawZoneId) {
-        String normalized = normalize(rawZoneId) ?: "UTC"
-        try {
-            return ZoneId.of(normalized)
-        } catch (Exception ignored) {
-            return ZoneId.of("UTC")
-        }
+        return darpan.common.ValueSupport.zoneOrUtc(rawZoneId)
     }
 
     /**

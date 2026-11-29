@@ -177,14 +177,6 @@ class ExtractReplaySupport {
         return [dataManagerPath: landed.dataManagerPath, fileName: normalize(readField(row, nameField)) ?: onDisk.name, file: onDisk] as Map<String, Object>
     }
 
-    /**
-     * DAR-BE-409: kept only for ReconciliationOutputSupport.purgeExtractFiles until lane B repoints it; every reader here uses
-     * DataManagerSupport.landedFile, the one resolver.
-     */
-    static Map<String, Object> resolveStamped(String stamped, String dataManagerLocation, File root) {
-        return DataManagerSupport.landedFile(stamped, dataManagerLocation, root)
-    }
-
     /** Record counts of the read steps that finished; a side missing here was not read in full. */
     private static Map<String, Integer> readCounts(def ec, String tenantId, String runResultId) {
         if (!runResultId) return [:]

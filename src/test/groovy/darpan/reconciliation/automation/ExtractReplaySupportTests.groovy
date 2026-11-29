@@ -1,5 +1,6 @@
 package darpan.reconciliation.automation
 
+import darpan.facade.common.DataManagerSupport
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -93,16 +94,16 @@ class ExtractReplaySupportTests {
         String rel = "reconciliation-runs/101793/20261027-152223914/oms.json"
         write("reconciliation-runs/101793/20261027-152223914", "oms.json")
 
-        Map relative = ExtractReplaySupport.resolveStamped(rel, dm, runDir)
+        Map relative = DataManagerSupport.landedFile(rel, dm, runDir)
         assertEquals(rel, relative.dataManagerPath)
         assertEquals("${dm}/${rel}".toString(), relative.fileLocation)
         assertTrue((relative.file as File).isFile())
-        assertEquals(rel, ExtractReplaySupport.resolveStamped("${dm}/${rel}".toString(), dm, runDir).dataManagerPath)
+        assertEquals(rel, DataManagerSupport.landedFile("${dm}/${rel}".toString(), dm, runDir).dataManagerPath)
 
-        assertNull(ExtractReplaySupport.resolveStamped("../outside.json", dm, runDir))
-        assertNull(ExtractReplaySupport.resolveStamped("runtime://elsewhere/x.json", dm, runDir))
-        assertNull(ExtractReplaySupport.resolveStamped("/etc/passwd", dm, runDir))
-        assertNull(ExtractReplaySupport.resolveStamped(" ", dm, runDir))
+        assertNull(DataManagerSupport.landedFile("../outside.json", dm, runDir))
+        assertNull(DataManagerSupport.landedFile("runtime://elsewhere/x.json", dm, runDir))
+        assertNull(DataManagerSupport.landedFile("/etc/passwd", dm, runDir))
+        assertNull(DataManagerSupport.landedFile(" ", dm, runDir))
     }
 
     /**
@@ -116,7 +117,7 @@ class ExtractReplaySupportTests {
         write("reconciliation-runs/101793/20261027-152223914", "oms.json")
         File onDisk = new File(runDir, rel)
         [onDisk.absolutePath, "runtime://data-manager/${rel}".toString(), "/datamanager/${rel}".toString()].each { String stamped ->
-            Map landed = ExtractReplaySupport.resolveStamped(stamped, dm, runDir)
+            Map landed = DataManagerSupport.landedFile(stamped, dm, runDir)
             assertEquals(rel, landed?.dataManagerPath, stamped)
             assertEquals(onDisk.canonicalFile, (landed?.file as File)?.canonicalFile, stamped)
         }

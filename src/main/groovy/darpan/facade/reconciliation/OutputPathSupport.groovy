@@ -136,14 +136,6 @@ class OutputPathSupport {
         return parent
     }
 
-    /**
-     * DAR-BE-409: kept only for ReconciliationOutputSupport until lane B repoints it; the one resolver is
-     * DataManagerSupport.relativeStamp.
-     */
-    protected static String normalizeDataManagerRelativePath(def ec, Object rawPath) {
-        return DataManagerSupport.relativeStamp(ec, rawPath)
-    }
-
     // The path segment immediately under reconciliation-runs/ is the run-id token used to name the run
     // folder (see DataManagerSupport.resolveReconciliationRunLocation).
     protected static String extractRunFolderToken(String safePath) {

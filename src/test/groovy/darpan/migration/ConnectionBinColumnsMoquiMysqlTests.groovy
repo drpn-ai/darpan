@@ -22,12 +22,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse
  */
 @Tag("mysql")
 class ConnectionBinColumnsMoquiMysqlTests {
+    /** MySQL enforces the foreign key to USER_GROUP, so the old rows belong to a real tenant group made here. */
+    static final String TENANT = "BIN_COLS_TENANT"
     /** Entity, primary key field, a row's other required fields. */
     static final List<List> CONNECTIONS = [
-            ["darpan.reconciliation.NsAuthConfig", "nsAuthConfigId", [description: "pre-bin", companyUserGroupId: "DARPAN_TEST_TENANT"]],
-            ["darpan.reconciliation.SftpServer", "sftpServerId", [description: "pre-bin", companyUserGroupId: "DARPAN_TEST_TENANT",
+            ["darpan.reconciliation.NsAuthConfig", "nsAuthConfigId", [description: "pre-bin", companyUserGroupId: TENANT]],
+            ["darpan.reconciliation.SftpServer", "sftpServerId", [description: "pre-bin", companyUserGroupId: TENANT,
                     host: "sftp.example.test", username: "pre-bin"]],
-            ["darpan.shopify.ShopifyAuthConfig", "shopifyAuthConfigId", [description: "pre-bin", companyUserGroupId: "DARPAN_TEST_TENANT",
+            ["darpan.shopify.ShopifyAuthConfig", "shopifyAuthConfigId", [description: "pre-bin", companyUserGroupId: TENANT,
                     shopApiUrl: "https://pre-bin.myshopify.com", apiVersion: "2026-01"]],
     ].asImmutable()
 
@@ -36,10 +38,19 @@ class ConnectionBinColumnsMoquiMysqlTests {
     @BeforeAll
     static void setup() {
         ec = MysqlLoginTestSupport.initMoqui(Paths.get(System.getProperty("user.dir")).parent.parent.parent, "connection-bin-columns")
+        boolean wasDisabled = ec.artifactExecution.disableAuthz()
+        try {
+            ec.entity.makeValue("moqui.security.UserGroup").setAll([userGroupId: TENANT, description: "connection bin columns proof"]).createOrUpdate()
+        } finally {
+            if (!wasDisabled) ec.artifactExecution.enableAuthz()
+        }
     }
 
     @AfterAll
     static void teardown() {
+        boolean wasDisabled = ec.artifactExecution.disableAuthz()
+        try { ec.entity.find("moqui.security.UserGroup").condition("userGroupId", TENANT).deleteAll() }
+        finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         MysqlLoginTestSupport.cleanupMoqui(ec)
     }
 
@@ -60,16 +71,24 @@ class ConnectionBinColumnsMoquiMysqlTests {
                         "${((Map) c[2]).values().collect { "'${it}'" }.join(', ')})")
             }
 
-            ((EntityFacadeImpl) ec.entity).getEntityDbMeta().forceCheckTableRuntime(ed)   // add-missing, as at startup
+            try {
+                // Add-missing as a deploy runs it: at startup (the test datasource leaves runtime add-missing off).
+                def meta = ((EntityFacadeImpl) ec.entity).getEntityDbMeta()
+                meta.forceCheckTableRuntime(ed)   // forgets this table was checked
+                meta.checkTableStartup(ed)
 
-            withConnection(entity) { Connection con ->
-                assertEquals("YES", columnNullable(con, table, ed.getColumnName("isArchived")), "${entity}.isArchived")
-                assertEquals("YES", columnNullable(con, table, ed.getColumnName("archivedDate")), "${entity}.archivedDate")
+                withConnection(entity) { Connection con ->
+                    assertEquals("YES", columnNullable(con, table, ed.getColumnName("isArchived")), "${entity}.isArchived")
+                    assertEquals("YES", columnNullable(con, table, ed.getColumnName("archivedDate")), "${entity}.archivedDate")
+                }
+                def old = ec.entity.find(entity).condition(c[1] as String, "BIN_COLS_OLD").disableAuthz().useCache(false).one()
+                assertFalse(ConnectionBin.isBinned(old), "${entity}: a row from before the bin is live")
+                assertEquals(null, old.archivedDate, "${entity}: no archivedDate, so retention can never take it")
+            } finally {
+                withConnection(entity) { Connection con ->
+                    con.createStatement().execute("DELETE FROM ${table} WHERE ${ed.getColumnName(c[1] as String)} = 'BIN_COLS_OLD'")
+                }
             }
-            def old = ec.entity.find(entity).condition(c[1] as String, "BIN_COLS_OLD").disableAuthz().useCache(false).one()
-            assertFalse(ConnectionBin.isBinned(old), "${entity}: a row from before the bin is live")
-            assertEquals(null, old.archivedDate, "${entity}: no archivedDate, so retention can never take it")
-            old.delete()
         }
     }
 

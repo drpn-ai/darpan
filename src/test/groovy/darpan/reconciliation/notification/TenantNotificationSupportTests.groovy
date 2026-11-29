@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertNull
+import static org.junit.jupiter.api.Assertions.assertThrows
 import static org.junit.jupiter.api.Assertions.assertTrue
 
 /**
@@ -202,5 +203,27 @@ class TenantNotificationSupportTests {
         assertEquals(TenantNotificationSupport.PROVIDER_SLACK, TenantNotificationSupport.providerForWebhookUrl("https://hooks.slack.com/services/T/B/x"))
         assertEquals(TenantNotificationSupport.PROVIDER_GOOGLE, TenantNotificationSupport.providerForWebhookUrl("https://chat.googleapis.com/v1/spaces/A/messages?key=k"))
         assertEquals(TenantNotificationSupport.PROVIDER_GOOGLE, TenantNotificationSupport.providerForWebhookUrl("not a url"))
+    }
+
+    // DAR-OPS-029 S99-067 (OC234): a stored webhook URL is checked again at send time, so a row that skipped the save-time
+    // check (a config transfer copies webhookUrl as it is) can never send a request off its provider's host.
+    @Test
+    void aStoredWebhookOffItsProvidersHostOrNotHttpsIsRefusedInsteadOfSent() {
+        TenantNotificationSupport.resetForTests()
+        ["https://chat.googleapis.com.example.invalid/v1/spaces/A/messages?key=k&token=t",
+         "http://chat.googleapis.com/v1/spaces/A/messages?key=k&token=t",
+         "https://user@chat.googleapis.com/v1/spaces/A/messages?key=k&token=t"].each { String url ->
+            IllegalArgumentException refused = assertThrows(IllegalArgumentException) { TenantNotificationSupport.deliverGoogleChat(url, [text: "x"]) }
+            assertEquals("Refused: this request may go only over https to chat.googleapis.com.", refused.message)
+        }
+        ["https://hooks.slack.com.example.invalid/services/T/B/x", "https://chat.googleapis.com/services/T/B/x"].each { String url ->
+            IllegalArgumentException refused = assertThrows(IllegalArgumentException) { TenantNotificationSupport.deliverSlack(url, [text: "x"]) }
+            assertEquals("Refused: this request may go only over https to hooks.slack.com.", refused.message)
+        }
+        // Darpan's own error space: a host that is not Slack's is read as Google Chat, so it too must be Google's host.
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException) {
+            TenantNotificationSupport.deliverToWebhook("https://example.invalid/hook", [text: "x"])
+        }
+        assertTrue(!refused.message.contains("example.invalid"), "a refusal never repeats the URL: ${refused.message}")
     }
 }

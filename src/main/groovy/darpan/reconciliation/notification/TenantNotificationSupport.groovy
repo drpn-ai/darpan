@@ -17,11 +17,8 @@ import java.net.URI
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.net.URLEncoder
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
-import java.time.Duration
 
 class TenantNotificationSupport {
     static final String GOOGLE_CHAT_HOST = "chat.googleapis.com"
@@ -825,7 +822,7 @@ class TenantNotificationSupport {
     protected static Map<String, Object> deliverGoogleChat(String webhookUrl, Map<String, Object> payload) {
         if (deliveryHook != null) return (deliveryHook.call(webhookUrl, payload) ?: [:]) as Map<String, Object>
 
-        Map<String, Object> response = postJson(webhookUrl, payload)
+        Map<String, Object> response = postJson(webhookUrl, GOOGLE_CHAT_HOST, payload)
         int statusCode = (int) response.statusCode
         return [
                 ok        : statusCode >= 200 && statusCode < 300,
@@ -836,7 +833,7 @@ class TenantNotificationSupport {
     protected static Map<String, Object> deliverSlack(String webhookUrl, Map<String, Object> payload) {
         if (deliveryHook != null) return (deliveryHook.call(webhookUrl, payload) ?: [:]) as Map<String, Object>
 
-        Map<String, Object> response = postJson(webhookUrl, payload)
+        Map<String, Object> response = postJson(webhookUrl, SLACK_WEBHOOK_HOST, payload)
         return interpretSlackResponse((int) response.statusCode, response.body)
     }
 
@@ -871,17 +868,14 @@ class TenantNotificationSupport {
         ]
     }
 
-    private static Map<String, Object> postJson(String webhookUrl, Map<String, Object> payload) {
-        String body = JsonOutput.toJson(payload)
-        HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .build()
-        HttpRequest request = HttpRequest.newBuilder(URI.create(webhookUrl))
-                .timeout(Duration.ofSeconds(10))
-                .header("Content-Type", "application/json; charset=utf-8")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build()
-        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString())
+    /**
+     * DAR-OPS-029 S99-067 (OC234): the stored URL is checked again here, not only when it was saved, because a config transfer
+     * copies webhookUrl as it is. Off its provider's host or not https, it is refused (IllegalArgumentException, which every
+     * delivery loop counts as a failed delivery) instead of sent.
+     */
+    private static Map<String, Object> postJson(String webhookUrl, String providerHost, Map<String, Object> payload) {
+        HttpResponse<String> response = NotificationHttp.post(webhookUrl, providerHost, "application/json; charset=utf-8",
+                JsonOutput.toJson(payload), 10)
         return [statusCode: response.statusCode(), body: response.body()]
     }
 

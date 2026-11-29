@@ -6,7 +6,7 @@ import java.net.http.HttpResponse
 import java.time.Duration
 
 /**
- * S99-067. The notification package's one way out (the Slack Web API, Slack's OAuth exchange). Each caller names the
+ * S99-067. The notification package's one way out (chat webhooks, the Slack Web API, Slack's OAuth exchange). Each caller names the
  * one host its request may go to; the request leaves only over https to exactly that host, so a URL built from stored
  * or transferred data can never point a request elsewhere. A refusal never repeats the URL: a webhook's path is its
  * secret.

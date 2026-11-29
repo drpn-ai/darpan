@@ -33894,7 +33894,8 @@
                         "type": "boolean"
                     },
                     "sparkMaster": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Ignored: the server's spark.master property decides (a caller must not redirect a tenant's data to another cluster)."
                     },
                     "sparkAppName": {
                         "type": "string"

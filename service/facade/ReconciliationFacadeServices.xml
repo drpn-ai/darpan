@@ -2452,7 +2452,7 @@
             <set field="runsByAutomationId" from="darpan.facade.reconciliation.AutomationRowSupport.executionSummaries(ec, automationIds)"/>
             <set field="sourcesByAutomationId" from="sourceRows.groupBy { sourceRow -> ((sourceRow.automationId)?.toString()?.trim()) }"/>
             <!-- DAR-BE-328: one peak tick for the page, so a tenant's peak periods are read once, not once per row. -->
-            <set field="peakTick" from="darpan.reconciliation.automation.AutomationExecutionSupport.newPeakTick(ec.user.nowTimestamp)"/>
+            <set field="peakTick" from="darpan.reconciliation.automation.AutomationPeakGate.newPeakTick(ec.user.nowTimestamp)"/>
             <set field="automationRows" from="automationRecords.collect { automationRecord -> darpan.facade.reconciliation.AutomationRowSupport.buildAutomationRow(ec, automationRecord, false, sourcesByAutomationId[((automationRecord.automationId)?.toString()?.trim())] ?: [], runsByAutomationId[((automationRecord.automationId)?.toString()?.trim())], peakTick) }"/>
             <if condition="search">
                 <set field="automationRows" from="automationRows.findAll { row -> [row.automationId, row.automationName, row.description, row.savedRunId, row.savedRunName, row.inputModeLabel, row.sourceSummary, row.scheduleSummary, row.timezone, row.lastExecution?.statusLabel].any { value -> value?.toString()?.toLowerCase()?.contains(search) } }"/>

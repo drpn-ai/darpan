@@ -4,15 +4,13 @@
 
     <service verb="list" noun="JsonSchemas" authz-action="view" allow-remote="true" authenticate="true">
         <description>List active JSON schemas with pagination for darpan-ui browse page.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="query"/>
             <parameter name="pageIndex" type="Integer" default-value="0"/>
             <parameter name="pageSize" type="Integer" default-value="20"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="pagination" type="Map">
                 <parameter name="pageIndex" type="Integer"/>
                 <parameter name="pageSize" type="Integer"/>
@@ -58,14 +56,12 @@
 
     <service verb="get" noun="JsonSchema" authz-action="view" allow-remote="true" authenticate="true">
         <description>Get a single JSON schema including schemaText.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="jsonSchemaId"/>
             <parameter name="schemaName"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="schemaData" type="Map">
                 <parameter name="jsonSchemaId"/>
                 <parameter name="schemaName"/>
@@ -104,6 +100,7 @@
 
     <service verb="save" noun="JsonSchemaText" allow-remote="true" authenticate="true">
         <description>Save schema text directly from darpan-ui (no backend screen transition dependency).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="jsonSchemaId"/>
             <parameter name="schemaName"/>
@@ -113,9 +110,6 @@
             <parameter name="overwrite" type="Boolean" default-value="false"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedSchema" type="Map">
                 <parameter name="jsonSchemaId"/>
                 <parameter name="schemaName"/>
@@ -217,13 +211,11 @@
 
     <service verb="infer" noun="JsonSchemaFromText" authz-action="view" allow-remote="true" authenticate="true">
         <description>Infer schema from JSON text and return flattened editor field rows.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="jsonText" required="true" allow-html="any"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="jsonSchemaString" allow-html="any"/>
             <parameter name="fieldList" type="List"><parameter name="fieldPath"/></parameter>
         </out-parameters>
@@ -241,14 +233,12 @@
         <description>Infer a flat schema from a CSV header row and return flattened editor field rows.
             csvText is the head slice of the upload; isCompleteFile says whether that slice is the whole file,
             which is the only thing separating a truncated header from a complete header-only file.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="csvText" required="true" allow-html="any"/>
             <parameter name="isCompleteFile" type="Boolean" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="jsonSchemaString" allow-html="any"/>
             <parameter name="fieldList" type="List"><parameter name="fieldPath"/></parameter>
         </out-parameters>
@@ -264,15 +254,13 @@
 
     <service verb="validate" noun="JsonTextAgainstSchema" authz-action="view" allow-remote="true" authenticate="true">
         <description>Validate JSON text against a saved schema.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="jsonText" required="true" allow-html="any"/>
             <parameter name="jsonSchemaId"/>
             <parameter name="schemaName"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="valid" type="Boolean"/>
             <parameter name="errorCount" type="Integer"/>
             <parameter name="errorMessages" type="List"><parameter name="errorMessage"/></parameter>
@@ -290,14 +278,12 @@
 
     <service verb="flatten" noun="JsonSchema" authz-action="view" allow-remote="true" authenticate="true">
         <description>Flatten a saved schema to editor field rows.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="jsonSchemaId"/>
             <parameter name="schemaName"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="jsonSchemaString" allow-html="any"/>
             <parameter name="fieldList" type="List"><parameter name="fieldPath"/></parameter>
         </out-parameters>
@@ -325,6 +311,7 @@
 
     <service verb="save" noun="RefinedSchema" allow-remote="true" authenticate="true">
         <description>Save refined schema field rows from editor in darpan-ui.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="jsonSchemaId"/>
             <parameter name="schemaName"/>
@@ -333,9 +320,6 @@
             <parameter name="fieldList" type="List" required="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedSchema" type="Map">
                 <parameter name="jsonSchemaId"/>
                 <parameter name="schemaName"/>
@@ -387,14 +371,12 @@
 
     <service verb="delete" noun="JsonSchema" allow-remote="true" authenticate="true">
         <description>Delete a saved JSON schema by id or schemaName.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="jsonSchemaId"/>
             <parameter name="schemaName"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="deleted" type="Boolean"/>
         </out-parameters>
         <actions>

@@ -25,6 +25,8 @@ import java.util.regex.Pattern
  * "totalDifferences", side misses under "onlyInFile1Count"/"onlyInFile2Count".
  */
 class ExchangePairVerificationSupport {
+    // OC250 (S99-233): a provider's or an exception's own words go to this log only, never into the stored warnings.
+    private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(ExchangePairVerificationSupport)
     static final String TYPE_MISSING_IN_OMS = "EXCHANGE_MISSING_IN_OMS"
     // Product rule (2026-07-31): exchanges/returns within 3 hours of creation may still be syncing
     // into OMS — held as pending, never flagged. Sync itself completes in minutes (observed ~38min);
@@ -142,7 +144,8 @@ class ExchangePairVerificationSupport {
                 appendDiffRows(diffFile, rows, auditNote,
                         [totalDifferences: rows.size(), (omsSummaryCountKey): rows.size(), missingObjectDifferenceCount: rows.size()])
             } catch (Exception e) {
-                warnings.add("Exchange presence check could not write diff rows: ${e.message}".toString())
+                logger.warn("Exchange presence check could not write diff rows", e)
+                warnings.add("Exchange presence check could not write diff rows.")
                 result.lookupFailed = true
                 return result
             }
@@ -170,7 +173,8 @@ class ExchangePairVerificationSupport {
             return externalIds
         } catch (Exception e) {
             // "could not", never the AUDIT_NOTE_PREFIX colon: this is a warning, not the all-clear note.
-            warnings.add("Exchange presence check could not use the OMS exchange manifest (unreadable: ${e.message}); every Shopify exchange was looked up in OMS instead.".toString())
+            logger.warn("Exchange presence check: the OMS exchange manifest is unreadable", e)
+            warnings.add("Exchange presence check could not use the OMS exchange manifest (unreadable); every Shopify exchange was looked up in OMS instead.")
             return new HashSet<String>()
         }
     }
@@ -190,11 +194,13 @@ class ExchangePairVerificationSupport {
         try {
             sweepResult = (Map) shopifySweep.call(windowStartMillis, windowEndMillis)
         } catch (Exception e) {
-            warnings.add("Shopify exchange sweep failed: ${e.message}".toString())
+            logger.warn("Shopify exchange sweep failed", e)
+            warnings.add("Shopify exchange sweep failed, so exchange presence was not checked.")
             return null
         }
         if (sweepResult?.ok != true) {
-            warnings.add("Shopify exchange sweep unavailable: ${(sweepResult?.errors ?: ['no result']).join('; ')}".toString())
+            logger.warn("Shopify exchange sweep unavailable: {}", (sweepResult?.errors ?: ['no result']).join('; '))
+            warnings.add("Shopify exchange sweep unavailable, so exchange presence was not checked.")
             return null
         }
         return sweepResult
@@ -212,11 +218,13 @@ class ExchangePairVerificationSupport {
             try {
                 chunkResult = (Map) omsPairLookup.call(chunk)
             } catch (Exception e) {
-                warnings.add("OMS pair lookup failed: ${e.message}".toString())
+                logger.warn("OMS pair lookup failed", e)
+                warnings.add("OMS pair lookup failed for some exchanges; they are left as reported.")
                 return null
             }
             if (chunkResult?.ok != true) {
-                warnings.add("OMS pair lookup unavailable: ${(chunkResult?.errors ?: ['no result']).join('; ')}".toString())
+                logger.warn("OMS pair lookup unavailable: {}", (chunkResult?.errors ?: ['no result']).join('; '))
+                warnings.add("OMS pair lookup unavailable for some exchanges; they are left as reported.")
                 return null
             }
             mergedOrdersByExternalId.putAll((Map) (chunkResult.ordersByExternalId ?: [:]))

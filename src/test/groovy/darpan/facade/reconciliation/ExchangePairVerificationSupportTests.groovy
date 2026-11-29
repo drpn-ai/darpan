@@ -323,6 +323,32 @@ class ExchangePairVerificationSupportTests {
         assertFalse(result.auditNote.toString().contains("deferred"))
     }
 
+    /**
+     * OC250 (S99-233): a provider's or an exception's own words never reach the stored document's warnings (which the
+     * app shows and safeMetadataJson keeps); the warning says what did not happen, the detail goes to the server log.
+     */
+    @Test
+    void aFailedSweepOrPairLookupLeavesANeutralWarningWithoutTheProvidersWords() {
+        Map sweepThrew = runCheck([manifestFile: manifestFile([]),
+                shopifySweep: { long s, long e -> throw new IllegalStateException("401 for acme.myshopify.com token=shpat_SECRET") },
+                omsPairLookup: { List ids -> omsLookupWithoutExchange(ids as List<String>) }])
+        Map sweepRefused = runCheck([manifestFile: manifestFile([]),
+                shopifySweep: { long s, long e -> [ok: false, errors: ["throttled: key shpat_SECRET"]] },
+                omsPairLookup: { List ids -> omsLookupWithoutExchange(ids as List<String>) }])
+        Map lookupThrew = runCheck([manifestFile: manifestFile([]),
+                shopifySweep: { long s, long e -> sweepOk([sweepExchange("999")]) },
+                omsPairLookup: { List ids -> throw new IllegalStateException("oms.example.com apiKey=SECRET refused") }])
+        Map lookupRefused = runCheck([manifestFile: manifestFile([]),
+                shopifySweep: { long s, long e -> sweepOk([sweepExchange("999")]) },
+                omsPairLookup: { List ids -> [ok: false, errors: ["401 apiKey=SECRET"]] }])
+        [[sweepThrew, "Shopify exchange sweep failed"], [sweepRefused, "Shopify exchange sweep unavailable"],
+         [lookupThrew, "OMS pair lookup failed"], [lookupRefused, "OMS pair lookup unavailable"]].each { List pair ->
+            List<String> warnings = ((Map) pair[0]).warnings as List<String>
+            assertTrue(warnings.any { it.startsWith(pair[1] as String) }, "${pair[1]}: ${warnings}")
+            assertFalse(warnings.any { it.contains("SECRET") || it.contains("myshopify") || it.contains("example.com") }, "${warnings}")
+        }
+    }
+
     @Test
     void diffDocumentWithoutDifferencesSectionIsInertWithWarning() {
         File diff = tempDir.resolve("no-diffs-section.json").toFile()

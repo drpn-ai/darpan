@@ -126,6 +126,8 @@ import static darpan.common.ValueSupport.normalizeInt
  * grading one already-written row, not joining two full record sets.
  */
 class ReturnPresenceVerificationSupport {
+    // OC250 (S99-233): a provider's or an exception's own words go to this log only, never into the stored warnings.
+    private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(ReturnPresenceVerificationSupport)
 
     static final int DEFAULT_GRACE_HOURS = 3
     static final String DEFAULT_OMS_SIDE_LABEL = "OMS"
@@ -646,7 +648,8 @@ class ReturnPresenceVerificationSupport {
             }
         } catch (Exception e) {
             // Fail open: an unreadable extract must not suppress anything, and must not fail the run.
-            warnings?.add("Return presence check could not read the OMS extract (${normalize(e.message) ?: e.class.simpleName}); the superseded-return rule did not run, so those returns are left as reported.".toString())
+            logger.warn("Return presence check could not read the OMS extract", e)
+            warnings?.add("Return presence check could not read the OMS extract; the superseded-return rule did not run, so those returns are left as reported.")
             return new HashSet<String>()
         }
         return ids

@@ -54,6 +54,10 @@ class ConnectionBin {
             [type: "HOTWAX_OMS", entity: "darpan.hotwax.HotWaxOmsRestSourceConfig", pk: "omsRestSourceConfigId", name: "description",
              restoreMethod: "facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig",
              configType: "SCFG_HOTWAX_OMS", extraSystems: ["OMS_GQL", "OMS_ORDER_ITEMS_GQL", "OMS_PRODUCTS_GQL", "OMS_RETURNS_GQL"]],
+            // Not a shared config, and its delete refuses while a query uses it: a binned database connection has no query,
+            // so no kept data (keyed by query ids) and no reader. database-darpan is not on the published API yet.
+            [type: "DATABASE", entity: "darpan.database.DatabaseSourceConfig", pk: "databaseSourceConfigId", name: "description",
+             restoreMethod: "facade.DatabaseFacadeServices.restore#DatabaseSourceConfig"],
     ].collect { it.asImmutable() }.asImmutable()
 
     /** Every field a {@link #listBinned} entry carries: ids, name, date, type. Never a credential or a credential's name. */

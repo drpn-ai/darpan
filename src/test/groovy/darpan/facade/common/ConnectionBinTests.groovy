@@ -17,6 +17,7 @@ class ConnectionBinTests {
     private static final String SFTP = "darpan.reconciliation.SftpServer"
     private static final String SHOPIFY = "darpan.shopify.ShopifyAuthConfig"
     private static final String HOTWAX = "darpan.hotwax.HotWaxOmsRestSourceConfig"
+    private static final String DATABASE = "darpan.database.DatabaseSourceConfig"
     private static final List<String> NS_SYSTEMS = ["NETSUITE"]
 
     @AfterEach
@@ -211,6 +212,28 @@ class ConnectionBinTests {
         assertEquals("Y", entity.rows(HOTWAX)[0].isArchived)
     }
 
+    /**
+     * A database connection is binned only once no query uses it, so nothing reads it: its bin names no system, and an
+     * automation reading a database QUERY whose id equals the connection's (per-entity sequences) is never paused.
+     */
+    @Test
+    void binningADatabaseConnectionPausesNothingEvenWhenAQueryHasTheSameId() {
+        FakeEntityFacade entity = new FakeEntityFacade()
+        entity.table(DATABASE, [[databaseSourceConfigId: "D1", companyUserGroupId: "KREWE", host: "h", databaseName: "d", username: "u"] as Map])
+        entity.table("darpan.rule.RuleSetCompareSource", [[compareScopeId: "CSD", fileSide: "FILE_1", systemEnumId: "DATABASE", sourceConfigId: "D1",
+                companyUserGroupId: "KREWE"] as Map])
+        entity.table("darpan.rule.RuleSetCompareScope", [[compareScopeId: "CSD", ruleSetId: "RSD", companyUserGroupId: "KREWE"] as Map])
+        entity.table("darpan.reconciliation.ReconciliationAutomationSource", [[automationId: "A_DBQ", fileSide: "FILE_2", databaseSourceQueryId: "D1",
+                companyUserGroupId: "KREWE"] as Map])
+        entity.table(AUTOMATION, [[automationId: "A_DB", savedRunId: "RSD", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "N"] as Map,
+                                  [automationId: "A_DBQ", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "N"] as Map])
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+
+        assertEquals([], ConnectionBin.binConnection(ec, DATABASE, "databaseSourceConfigId", "D1", "KREWE", []))
+        assertEquals(["Y", "Y"], entity.rows(AUTOMATION)*.isActive, "query D1's automations are another connection's")
+        assertEquals("Y", entity.rows(DATABASE)[0].isArchived)
+    }
+
     @Test
     void theBinnedListShowsOnlyTheTenantsBinnedConnectionsAndNoCredential() {
         FakeEntityFacade entity = new FakeEntityFacade()
@@ -243,9 +266,12 @@ class ConnectionBinTests {
         ConnectionBin.LISTED_FIELDS.each { String f ->
             assertFalse((f =~ /(?i)password|token|secret|key|pem|cert|client|user/).find(), "a credential-like field: ${f}")
         }
-        ConnectionBin.CONNECTIONS.each { Map<String, String> c ->
-            assertTrue(CliMethodAllowlist.ALLOWED.contains(c.restoreMethod), "the CLI can restore what it lists: ${c.restoreMethod}")
-            assertFalse((c.name =~ /(?i)password|token|secret|key|pem|cert|client|user/).find(), "${c.type} names a connection by ${c.name}")
+        // A restore on the published API is on the CLI (database-darpan is not on that API yet).
+        Set<String> published = java.nio.file.Files.readAllLines(darpan.reconciliation.support.ReconciliationSmokeTestSupport.resolveBackendRoot()
+                .resolve("runtime/component/darpan/docs/api-contract/methods.txt")).collect { it.trim() } as Set
+        ConnectionBin.CONNECTIONS.each { Map<String, Object> c ->
+            if (published.contains(c.restoreMethod)) assertTrue(CliMethodAllowlist.ALLOWED.contains(c.restoreMethod), "the CLI can restore what it lists: ${c.restoreMethod}")
+            assertFalse(((c.name as String) =~ /(?i)password|token|secret|key|pem|cert|client|user/).find(), "${c.type} names a connection by ${c.name}")
         }
         assertTrue(CliMethodAllowlist.ALLOWED.contains("facade.SettingsFacadeServices.list#BinnedConnections"))
     }

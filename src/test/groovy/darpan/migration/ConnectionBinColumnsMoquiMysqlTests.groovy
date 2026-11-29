@@ -33,6 +33,8 @@ class ConnectionBinColumnsMoquiMysqlTests {
                     shopApiUrl: "https://pre-bin.myshopify.com", apiVersion: "2026-01"]],
             ["darpan.hotwax.HotWaxOmsRestSourceConfig", "omsRestSourceConfigId", [description: "pre-bin", companyUserGroupId: TENANT,
                     baseUrl: "https://pre-bin.hotwax.io"]],
+            ["darpan.database.DatabaseSourceConfig", "databaseSourceConfigId", [description: "pre-bin", companyUserGroupId: TENANT,
+                    host: "db.example.test", databaseName: "orders", username: "pre-bin"]],
     ].asImmutable()
 
     static ExecutionContext ec

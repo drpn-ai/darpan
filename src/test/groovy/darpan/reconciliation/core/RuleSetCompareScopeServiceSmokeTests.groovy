@@ -896,7 +896,8 @@ class RuleSetCompareScopeServiceSmokeTests {
             assertEquals(3L, summary.keptCount)
             assertEquals(2L, summary.setAsideCount)
             assertEquals(groovy.json.JsonOutput.toJson(summary),
-                    groovy.json.JsonOutput.toJson(darpan.reconciliation.source.KeepArtifacts.forExtract(extracts.file1)), "the summary written")
+                    groovy.json.JsonOutput.toJson(darpan.reconciliation.source.KeepArtifacts.forExtract(extracts.file1)
+                            .findAll { k, v -> k != darpan.reconciliation.source.KeepArtifacts.IDENTITY }), "the summary written, less its extract identity (DAR-BE-418)")
             assertTrue(((List<Dataset>) result.persistedSources).any { Dataset frame ->
                 (frame.columns() as List).contains(darpan.reconciliation.source.KeepRules.REASON_COLUMN)
             }, "the Keep step's persisted frame goes back to the caller")

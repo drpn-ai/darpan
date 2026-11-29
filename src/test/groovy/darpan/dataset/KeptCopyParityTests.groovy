@@ -180,7 +180,9 @@ class KeptCopyParityTests {
         File servedExtract = new File(served.result.fileLocation as String), liveExtract = new File(live.result.fileLocation as String)
         Map servedKeep = KeepArtifacts.forExtract(servedExtract)
         assertEquals([17L, 2L], [servedKeep.keptCount as long, servedKeep.setAsideCount as long], "${servedKeep}")
-        assertEquals(KeepArtifacts.forExtract(liveExtract), servedKeep)
+        // DAR-BE-418: the same Keep; each file also records its own extract, and the copy's metadata differs from the live read's
+        Closure<Map> withoutIdentity = { Map keep -> keep.findAll { k, v -> k != KeepArtifacts.IDENTITY } }
+        assertEquals(withoutIdentity(KeepArtifacts.forExtract(liveExtract)), withoutIdentity(servedKeep))
         assertEquals(KeepArtifacts.rowsFile(liveExtract).getText("UTF-8"), KeepArtifacts.rowsFile(servedExtract).getText("UTF-8"))
         List<String> keptIds = []
         KeepArtifacts.forEachKeptRecord(servedExtract) { Map r -> keptIds << (r.legacyResourceId as String) }

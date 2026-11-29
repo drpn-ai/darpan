@@ -39,6 +39,8 @@ class ConnectionBin {
     static final List<Map<String, String>> CONNECTIONS = [
             [type: "NETSUITE_AUTH", entity: "darpan.reconciliation.NsAuthConfig", pk: "nsAuthConfigId", name: "description",
              restoreMethod: "facade.SettingsFacadeServices.restore#NsAuthConfig"],
+            [type: "SFTP_SERVER", entity: "darpan.reconciliation.SftpServer", pk: "sftpServerId", name: "description",
+             restoreMethod: "facade.SettingsFacadeServices.restore#SftpServer"],
     ].collect { it.asImmutable() }.asImmutable()
 
     /** Every field a {@link #listBinned} entry carries: ids, name, date, type. Never a credential or a credential's name. */

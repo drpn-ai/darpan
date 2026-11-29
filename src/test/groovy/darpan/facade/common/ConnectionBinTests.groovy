@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue
 class ConnectionBinTests {
     private static final String NS = "darpan.reconciliation.NsAuthConfig"
     private static final String AUTOMATION = "darpan.reconciliation.ReconciliationAutomation"
+    private static final String SFTP = "darpan.reconciliation.SftpServer"
     private static final List<String> NS_SYSTEMS = ["NETSUITE"]
 
     @AfterEach
@@ -103,6 +104,45 @@ class ConnectionBinTests {
     }
 
     @Test
+    void binningAnSftpServerPausesTheAutomationsWhoseSourcesReadIt() {
+        FakeEntityFacade entity = sftpAutomationsOn(new FakeEntityFacade())
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+
+        assertEquals(["S_A"], ConnectionBin.binConnection(ec, SFTP, "sftpServerId", "SF1", "KREWE", [], "sftpServerId"))
+
+        assertEquals([S_A: "N", S_OTHER_SERVER: "Y", SB_SAME_ID: "Y"], entity.rows(AUTOMATION).collectEntries { [(it.automationId): it.isActive] },
+                "another server's automation and another tenant's on the same id are untouched")
+        assertEquals("Y", entity.rows(SFTP)[0].isArchived)
+    }
+
+    @Test
+    void anSftpServerThatFeedsAnAuditIsNeverBinned() {
+        FakeEntityFacade entity = sftpAutomationsOn(new FakeEntityFacade())
+        auditOver(entity, "AUD1", "Month close", "S_A")
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+
+        assertNull(ConnectionBin.binConnection(ec, SFTP, "sftpServerId", "SF1", "KREWE", [], "sftpServerId"))
+
+        assertEquals(["This connection feeds audit Month close; take it out of the audit first."], ec.message.errors)
+        assertNull(entity.rows(SFTP)[0].isArchived)
+        assertEquals("Y", entity.rows(AUTOMATION).find { it.automationId == "S_A" }.isActive, "refused: nothing paused")
+    }
+
+    @Test
+    void anSftpServerThatFeedsTwoAuditsNamesBoth() {
+        FakeEntityFacade entity = sftpAutomationsOn(new FakeEntityFacade())
+        entity.rows("darpan.reconciliation.ReconciliationAutomationSource") <<
+                ([automationId: "S_B", fileSide: "FILE_1", sftpServerId: "SF1", companyUserGroupId: "KREWE"] as Map)
+        entity.rows(AUTOMATION) << ([automationId: "S_B", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "N"] as Map)
+        auditOver(entity, "AUD1", "Month close", "S_A")
+        auditOver(entity, "AUD2", "Daily orders", "S_B")
+        def ec = FakeTenantEc.ec("U1", "KREWE", entity)
+
+        assertNull(ConnectionBin.binConnection(ec, SFTP, "sftpServerId", "SF1", "KREWE", [], "sftpServerId"))
+        assertEquals(["This connection feeds audits Daily orders and Month close; take it out of those audits first."], ec.message.errors)
+    }
+
+    @Test
     void theBinnedListShowsOnlyTheTenantsBinnedConnectionsAndNoCredential() {
         FakeEntityFacade entity = new FakeEntityFacade()
         java.sql.Timestamp older = java.sql.Timestamp.valueOf("2026-11-20 10:00:00")
@@ -164,6 +204,22 @@ class ConnectionBinTests {
                 [automationId: "A_ARCHIVED", savedRunId: "RS1", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "Y"] as Map,
                 [automationId: "A_OTHER_SYSTEM", savedRunId: "RS2", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "N"] as Map,
                 [automationId: "B_SAME_ID", savedRunId: "RSB", companyUserGroupId: "GORJANA", isActive: "Y", isArchived: "N"] as Map,
+        ])
+        return entity
+    }
+
+    /** SF1 (KREWE), read through an automation source by S_A; S_OTHER_SERVER reads SF2; GORJANA's SB_SAME_ID names SF1. */
+    private static FakeEntityFacade sftpAutomationsOn(FakeEntityFacade entity) {
+        entity.table(SFTP, [[sftpServerId: "SF1", companyUserGroupId: "KREWE", host: "h", username: "u"] as Map])
+        entity.table("darpan.reconciliation.ReconciliationAutomationSource", [
+                [automationId: "S_A", fileSide: "FILE_1", sftpServerId: "SF1", companyUserGroupId: "KREWE"] as Map,
+                [automationId: "S_OTHER_SERVER", fileSide: "FILE_1", sftpServerId: "SF2", companyUserGroupId: "KREWE"] as Map,
+                [automationId: "SB_SAME_ID", fileSide: "FILE_1", sftpServerId: "SF1", companyUserGroupId: "GORJANA"] as Map,
+        ])
+        entity.table(AUTOMATION, [
+                [automationId: "S_A", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "N"] as Map,
+                [automationId: "S_OTHER_SERVER", companyUserGroupId: "KREWE", isActive: "Y", isArchived: "N"] as Map,
+                [automationId: "SB_SAME_ID", companyUserGroupId: "GORJANA", isActive: "Y", isArchived: "N"] as Map,
         ])
         return entity
     }

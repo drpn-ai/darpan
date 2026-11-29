@@ -2,6 +2,7 @@ package darpan.reconciliation.automation
 
 import darpan.common.DarpanEntityConstants
 import darpan.common.SecretRedactor
+import darpan.facade.common.ConnectionBin
 import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.FacadeSupport
 import darpan.facade.common.TenantAccessSupport
@@ -471,6 +472,8 @@ class SftpAutomationSupport {
 
     static void requireSftpServerAccess(def ec, def server, Map<String, Object> runScope, String label) {
         String sftpServerId = normalize(readField(server, "sftpServerId"))
+        // DAR-BE-420: a binned server is gone for every run and every save, answered as a missing one.
+        if (ConnectionBin.isBinned(server)) throw new IllegalArgumentException("SFTP Server ${sftpServerId} not found for ${label}")
         String serverScopeEnumId = resolveServerScopeEnumId(server)
         String runTenantUserGroupId = normalize(runScope?.runTenantUserGroupId)
 

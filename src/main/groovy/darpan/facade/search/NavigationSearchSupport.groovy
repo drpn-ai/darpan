@@ -102,6 +102,7 @@ class NavigationSearchSupport {
                 .orderBy("description,sftpServerId")
                 .useCache(false)
                 .list() ?: []
+        rows = ConnectionBin.withoutBinned(rows)  // DAR-BE-420: a binned server is not a search target
 
         return rows.collect { item ->
             String id = normalize(item.sftpServerId)

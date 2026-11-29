@@ -216,6 +216,7 @@ class CliMethodAllowlist {
             "facade.ReconciliationFacadeServices.subscribe#RunNotification",
             "facade.ReconciliationFacadeServices.unsubscribe#RunNotification",
             "facade.SettingsFacadeServices.restore#NsAuthConfig", // DAR-BE-420 P3: the CLI restores from the bin; binning stays app-only
+            "facade.SettingsFacadeServices.restore#SftpServer", // DAR-BE-420 P3, as restore#NsAuthConfig
             "facade.SettingsFacadeServices.save#TenantSettings",
             "facade.SettingsFacadeServices.save#UserNotificationDefault",
             "facade.SettingsFacadeServices.send#ChatSpaceTest",
@@ -438,6 +439,7 @@ class CliMethodAllowlist {
             "facade.ReconciliationFacadeServices.list#AutomationSourceOptions", // sftpServers carry each SFTP login username
 
             "facade.SettingsFacadeServices.delete#NsAuthConfig",
+            "facade.SettingsFacadeServices.delete#SftpServer", // DAR-BE-420 P3: binning stays app-only
             "facade.SettingsFacadeServices.delete#TenantChatSpace",
             "facade.SettingsFacadeServices.list#NsAuthConfigs", // returns the NetSuite login username, clientId and certId
             "facade.SettingsFacadeServices.list#SftpServers", // returns the SFTP login username

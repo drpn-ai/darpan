@@ -1,6 +1,7 @@
 package darpan.facade.reconciliation
 
 import darpan.common.DarpanEntityConstants
+import darpan.facade.common.ConnectionBin
 import darpan.facade.common.FacadeSupport
 import darpan.facade.common.SharedConfigAccessSupport
 import darpan.facade.common.TenantAccessSupport
@@ -82,7 +83,7 @@ class AutomationSourceOptionsSupport {
                 .useCache(true)
                 .list() ?: []
         Set<String> tenantGroupServerIds = accessibleTenantGroupSftpServerIds(ec, activeTenantUserGroupId)
-        return servers.findAll { server ->
+        return ConnectionBin.withoutBinned(servers).findAll { server ->   // DAR-BE-420: a binned server is not a choice
             isSftpServerOptionVisible(server, activeTenantUserGroupId, tenantGroupServerIds)
         }.collect { server ->
             String sftpServerId = readString(server, "sftpServerId")

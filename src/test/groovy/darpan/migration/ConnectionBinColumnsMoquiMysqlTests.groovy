@@ -25,6 +25,8 @@ class ConnectionBinColumnsMoquiMysqlTests {
     /** Entity, primary key field, a row's other required fields. */
     static final List<List> CONNECTIONS = [
             ["darpan.reconciliation.NsAuthConfig", "nsAuthConfigId", [description: "pre-bin", companyUserGroupId: "DARPAN_TEST_TENANT"]],
+            ["darpan.reconciliation.SftpServer", "sftpServerId", [description: "pre-bin", companyUserGroupId: "DARPAN_TEST_TENANT",
+                    host: "sftp.example.test", username: "pre-bin"]],
     ].asImmutable()
 
     static ExecutionContext ec

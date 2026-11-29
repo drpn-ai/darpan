@@ -573,6 +573,8 @@
     <service verb="list" noun="SftpServers" authz-action="view" allow-remote="true" authenticate="true">
         <description>List SFTP server configs with secret redaction indicators.</description>
         <in-parameters>
+            <parameter name="includeArchived" type="Boolean" default="false"><description>DAR-BE-420: also list the binned
+                servers (Show archived).</description></parameter>
             <parameter name="query"/>
             <parameter name="pageIndex" type="Integer" default-value="0"/>
             <parameter name="pageSize" type="Integer" default-value="20"/>
@@ -600,6 +602,8 @@
                 <parameter name="hasPrivateKey" type="Boolean"/>
                 <parameter name="hostKeyFingerprint"><description>DAR-BE-082: the server's key saved on first connection (OpenSSH SHA256); empty until then.</description></parameter>
                 <parameter name="hostKeyPinnedDate" type="Timestamp"/>
+                <parameter name="isArchived"/>
+                <parameter name="archivedDate" type="Timestamp"/>
             </parameter>
         </out-parameters>
         <actions>
@@ -608,7 +612,7 @@
             <set field="searchLower" from="((query)?.toString()?.trim())?.toLowerCase()"/>
             <set field="activeTenantUserGroupId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <set field="sftpServerFinder" from="ec.entity.find('darpan.reconciliation.SftpServer').orderBy('description,sftpServerId').useCache(false)"/>
-            <set field="rows" from="(activeTenantUserGroupId ? sftpServerFinder.condition('companyUserGroupId', activeTenantUserGroupId).list() : []).collect { item -> [sftpServerId: item.sftpServerId, description: item.description, companyUserGroupId: item.companyUserGroupId, companyLabel: darpan.facade.common.TenantAccessSupport.resolveTenantLabelForUserGroupId(ec, item.companyUserGroupId), host: item.host, port: item.port, username: item.username, remoteAttributes: item.remoteAttributes ?: 'Y', hasPassword: item.password ? true : false, hasPrivateKey: item.privateKey ? true : false, hostKeyFingerprint: item.hostKeyFingerprint, hostKeyPinnedDate: item.hostKeyPinnedDate] }"/>
+            <set field="rows" from="darpan.facade.common.ConnectionBin.withoutBinned(activeTenantUserGroupId ? sftpServerFinder.condition('companyUserGroupId', activeTenantUserGroupId).list() : [], includeArchived == true).collect { item -> [sftpServerId: item.sftpServerId, description: item.description, companyUserGroupId: item.companyUserGroupId, companyLabel: darpan.facade.common.TenantAccessSupport.resolveTenantLabelForUserGroupId(ec, item.companyUserGroupId), host: item.host, port: item.port, username: item.username, remoteAttributes: item.remoteAttributes ?: 'Y', hasPassword: item.password ? true : false, hasPrivateKey: item.privateKey ? true : false, hostKeyFingerprint: item.hostKeyFingerprint, hostKeyPinnedDate: item.hostKeyPinnedDate, isArchived: item.isArchived ?: 'N', archivedDate: item.archivedDate] }"/>
             <set field="filteredRows" from="searchLower ? rows.findAll { row -> [row.sftpServerId, row.description, row.host, row.username].any { it?.toString()?.toLowerCase()?.contains(searchLower) } } : rows"/>
             <set field="servers" from="darpan.facade.common.PaginationSupport.pageRows(filteredRows, pageIndexSafe, pageSizeSafe)"/>
             <set field="pagination" from="darpan.facade.common.PaginationSupport.pagination(pageIndexSafe, pageSizeSafe, filteredRows.size())"/>
@@ -688,7 +692,8 @@
                      Read unscoped, then gate. Do not revert this to a bare ec.entity.find. -->
                 <set field="existingServer" from="darpan.facade.common.TenantScopedFinder.findGlobalUnscoped(ec, 'darpan.reconciliation.SftpServer', 'save#SftpServer existence check; the requireTenantRecordAccess gate below refuses a foreign row (DAR-BE-079)').condition('sftpServerId', sftpServerIdValue).useCache(false).one()"/>
                 <!-- DAR-BE-135: a named id only updates. A foreign row and a missing one get the same answer. -->
-                <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, existingServer)">
+                <!-- DAR-BE-420: a binned server answers as a missing one; Restore is the only way back. -->
+                <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, existingServer) || darpan.facade.common.ConnectionBin.isBinned(existingServer)">
                     <message error="true">SFTP server '${sftpServerIdValue}' was not found.</message>
                 </if>
             </if>
@@ -722,6 +727,96 @@
                         <message>Saved SFTP server ${sftpServerIdValue}.</message>
                     </if>
                 </if>
+            </if>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
+            <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
+        </actions>
+    </service>
+
+    <service verb="delete" noun="SftpServer" allow-remote="true" authenticate="true">
+        <description>DAR-BE-420: move one tenant-owned SFTP server to the bin (restore#SftpServer brings it back;
+            retention's CONNECTION_BIN window purges it). Owner only; refused while another tenant still has access to it
+            (SftpServerTenantAccess) and while it feeds an audit. The automations that read it are paused.</description>
+        <in-parameters>
+            <parameter name="sftpServerId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+            <parameter name="deleted" type="Boolean"/>
+            <parameter name="deletedSftpServerId"/>
+            <parameter name="binned" type="Boolean"/>
+            <parameter name="pausedAutomationIds" type="List"/>
+        </out-parameters>
+        <actions>
+            <set field="deleted" from="false"/>
+            <set field="sftpServerIdValue" from="((sftpServerId)?.toString()?.trim())"/>
+            <if condition="!sftpServerIdValue">
+                <message error="true">SFTP Server ID is required.</message>
+            </if>
+            <if condition="!ec.message.hasError()">
+                <set field="existingServer" from="darpan.facade.common.TenantScopedFinder.findGlobalUnscoped(ec, 'darpan.reconciliation.SftpServer', 'delete#SftpServer existence check; TenantAccessSupport.canAccessTenantRecord gates owner-only access on the next line (DAR-BE-420)').condition('sftpServerId', sftpServerIdValue).useCache(false).one()"/>
+                <!-- One message for missing, foreign and already binned: no cross-tenant existence oracle, and binning
+                     again would push its window out. -->
+                <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, existingServer) || darpan.facade.common.ConnectionBin.isBinned(existingServer)">
+                    <message error="true">SFTP server '${sftpServerIdValue}' was not found.</message>
+                    <else-if condition="darpan.facade.common.TenantScopedFinder.findGlobalUnscoped(ec, 'darpan.reconciliation.SftpServerTenantAccess', 'delete#SftpServer: other tenants with access; owner gate above (DAR-BE-420)').condition('sftpServerId', sftpServerIdValue).useCache(false).list().any { it.tenantUserGroupId != existingServer.companyUserGroupId }">
+                        <message error="true">SFTP server '${sftpServerIdValue}' is shared with other tenants, so it stays while they can use it.</message>
+                    </else-if>
+                </if>
+            </if>
+            <if condition="!ec.message.hasError()">
+                <set field="ignoreWriteAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantRunAccess(ec, 'Your active tenant only has view access for SFTP settings.')"/>
+            </if>
+            <if condition="!ec.message.hasError()">
+                <!-- An SFTP server feeds automations only through their sources (sftpServerId), never a run's compare source. -->
+                <set field="pausedAutomationIds" from="darpan.facade.common.ConnectionBin.binConnection(ec, 'darpan.reconciliation.SftpServer', 'sftpServerId', sftpServerIdValue, existingServer.companyUserGroupId, [], 'sftpServerId')"/>
+            </if>
+            <if condition="!ec.message.hasError()">
+                <set field="deleted" from="true"/>
+                <set field="binned" from="true"/>
+                <set field="deletedSftpServerId" from="sftpServerIdValue"/>
+                <message>Moved SFTP server ${sftpServerIdValue} to the bin. Restore it from Show archived.</message>
+            </if>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
+            <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
+        </actions>
+    </service>
+
+    <service verb="restore" noun="SftpServer" allow-remote="true" authenticate="true">
+        <description>DAR-BE-420: bring a binned SFTP server back from the bin. Owner only. The automations its delete
+            paused stay paused, so a restore never fires a run.</description>
+        <in-parameters>
+            <parameter name="sftpServerId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+            <parameter name="restored" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <set field="restored" from="false"/>
+            <set field="sftpServerIdValue" from="((sftpServerId)?.toString()?.trim())"/>
+            <if condition="!sftpServerIdValue">
+                <message error="true">SFTP Server ID is required.</message>
+            </if>
+            <if condition="!ec.message.hasError()">
+                <set field="existingServer" from="darpan.facade.common.TenantScopedFinder.findGlobalUnscoped(ec, 'darpan.reconciliation.SftpServer', 'restore#SftpServer existence check; TenantAccessSupport.canAccessTenantRecord gates owner-only access on the next line (DAR-BE-420)').condition('sftpServerId', sftpServerIdValue).useCache(false).one()"/>
+                <!-- One message for missing, foreign and not binned: no cross-tenant existence oracle. -->
+                <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, existingServer) || !darpan.facade.common.ConnectionBin.isBinned(existingServer)">
+                    <message error="true">SFTP server '${sftpServerIdValue}' was not found in the bin.</message>
+                </if>
+            </if>
+            <if condition="!ec.message.hasError()">
+                <set field="ignoreWriteAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantRunAccess(ec, 'Your active tenant only has view access for SFTP settings.')"/>
+            </if>
+            <if condition="!ec.message.hasError()">
+                <set field="restored" from="darpan.facade.common.ConnectionBin.binRow(ec, 'darpan.reconciliation.SftpServer', 'sftpServerId', sftpServerIdValue, existingServer.companyUserGroupId, false)"/>
+                <message>Restored SFTP server ${sftpServerIdValue}. Its automations stay paused until you resume them.</message>
             </if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>

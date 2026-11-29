@@ -285,6 +285,7 @@ facade.RunConclusionFacadeServices.get#RunConclusions
 facade.RunConclusionFacadeServices.save#RunConclusions
 facade.SearchFacadeServices.search#NavigationTargets
 facade.SettingsFacadeServices.delete#NsAuthConfig
+facade.SettingsFacadeServices.delete#SftpServer
 facade.SettingsFacadeServices.delete#TenantChatSpace
 facade.SettingsFacadeServices.get#NotificationRoutes
 facade.SettingsFacadeServices.get#TenantSettings
@@ -295,6 +296,7 @@ facade.SettingsFacadeServices.list#NsAuthConfigs
 facade.SettingsFacadeServices.list#SftpServers
 facade.SettingsFacadeServices.list#TenantChatSpaces
 facade.SettingsFacadeServices.restore#NsAuthConfig
+facade.SettingsFacadeServices.restore#SftpServer
 facade.SettingsFacadeServices.save#NsAuthConfig
 facade.SettingsFacadeServices.save#SftpServer
 facade.SettingsFacadeServices.save#TenantChatSpace

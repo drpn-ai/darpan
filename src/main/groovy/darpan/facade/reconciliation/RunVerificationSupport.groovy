@@ -238,6 +238,7 @@ class RunVerificationSupport {
         Map<String, Closure> sideLookups = [:]
         Map<String, Long> sideCheckedCounts = [:]
         Map<String, Integer> sideMaxShares = [:]
+        Map<String, String> sideIdNormalizers = [:]
         List<String> blockers = []
         String compareScopeId = normalize(args.get("compareScopeId"))
         // A side with nothing missing needs no lookup and is not a blocker — only the sides this run
@@ -261,6 +262,9 @@ class RunVerificationSupport {
             if (side[4] instanceof Number) sideCheckedCounts.put((String) side[3], ((Number) side[4]).longValue())
             Integer share = buildVerificationLookupShare(ec, side[1])
             if (share != null) sideMaxShares.put((String) side[3], share)
+            // OC248: a CASE_FOLD side's diff ids are lowercased, so its lookup answers are matched folded.
+            String idNormalizer = compareScopeId ? normalize(RunConclusionStep.keySpecFor(ec, compareScopeId, (String) side[3])?.idNormalizer) : null
+            if (idNormalizer) sideIdNormalizers.put((String) side[3], idNormalizer)
         }
         // No lookups AND no blocker means verification never applied to this run — a diff between
         // two uploaded files has no source of record to recheck against. Silent, or every such run
@@ -278,6 +282,7 @@ class RunVerificationSupport {
                             sideLookups      : sideLookups,
                             sideCheckedCounts: sideCheckedCounts,
                             sideMaxShares    : sideMaxShares,
+                            sideIdNormalizers: sideIdNormalizers,
                             auditRun         : args?.get("auditRun") == true])
                 }] as Map<String, Object>
     }

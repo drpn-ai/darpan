@@ -147,6 +147,31 @@ class MissingDiffVerificationSupportTests {
         assertEquals([], document.validationErrors)
     }
 
+    /**
+     * OC248 (S99-031): on a CASE_FOLD side the diff holds lowercased ids, and a lookup that answers in its own case
+     * ("ABC-1" for "abc-1") is matched folded, so a row present there leaves the missing list instead of reading
+     * "confirmed missing". A side without CASE_FOLD still matches exactly: "ABC-2" there is a different id.
+     */
+    @Test
+    void aCaseFoldSideMatchesTheLookupsAnswerFolded() {
+        Closure doc = {
+            writeDiffDocument([missingRow("abc-1", FILE1, FILE2), missingRow("abc-2", FILE1, FILE2)],
+                    [totalDifferences: 2, onlyInFile1Count: 2, onlyInFile2Count: 0, missingObjectDifferenceCount: 2, ruleDifferenceCount: 0])
+        }
+        Closure lookup = { List<String> ids -> [ok: true, foundIds: ["ABC-1"], missingIds: [], unresolvedIds: ["ABC-2"], errors: []] }
+
+        Map folded = MissingDiffVerificationSupport.verifyMissingDiffs([diffFile: doc(), file1Label: FILE1, file2Label: FILE2,
+                sideCheckedCounts: PLENTY, sideLookups: [(SIDE2): lookup], sideIdNormalizers: [(SIDE2): "CASE_FOLD"]])
+        assertEquals(1, folded.removedCount)
+        assertEquals(1, folded.unresolvedCount, "abc-2 was not checked, so it is left as reported, not confirmed missing")
+        assertEquals(0, folded.confirmedMissingCount)
+
+        Map exact = MissingDiffVerificationSupport.verifyMissingDiffs([diffFile: doc(), file1Label: FILE1, file2Label: FILE2,
+                sideCheckedCounts: PLENTY, sideLookups: [(SIDE2): lookup]])
+        assertEquals(0, exact.removedCount)
+        assertEquals(2, exact.confirmedMissingCount)
+    }
+
     @Test
     void lookupFailureLeavesFileUntouchedAndWarns() {
         File file = writeDiffDocument([missingRow("1001", FILE1, FILE2)])

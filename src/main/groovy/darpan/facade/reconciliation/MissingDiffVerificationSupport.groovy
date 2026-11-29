@@ -64,6 +64,9 @@ class MissingDiffVerificationSupport {
      *   sideMaxShares : optional Map side -> percent gate, default {@link #DEFAULT_MAX_LOOKUP_SHARE}.
      *                  A side over ITS OWN gate contributes nothing and must never disable a sibling
      *                  side that is under its.
+     *   sideIdNormalizers : optional Map side -> the compare's id normalizer for that side. On a CASE_FOLD side the
+     *                  diff holds lowercased ids, so the lookup's found and unresolved ids are folded before they are
+     *                  matched (OC248): a source that answers in its own case ("ABC-1" for "abc-1") still settles the row.
      *   auditRun     : true for an audit's window (DAR-BE-351): only there does the gate skip a side. Any
      *                  other run looks up every row its read left missing and says the share as a note.
      *
@@ -74,6 +77,12 @@ class MissingDiffVerificationSupport {
      * returns [performed, rewritten, checkedCount, removedCount, confirmedMissingCount, unresolvedCount,
      *          removedMissingInFile1, removedMissingInFile2, warnings, auditNote, sideOutcomes (side -> outcome)]
      */
+    /** An id a lookup answered, as the diff spells it: trimmed, and lowercased on a CASE_FOLD side (OC248). */
+    private static String answeredId(Map<String, Object> sideInfo, Object id) {
+        String value = id?.toString()?.trim()
+        return value && sideInfo.caseFold == true ? value.toLowerCase(Locale.ROOT) : value
+    }
+
     static Map<String, Object> verifyMissingDiffs(Map<String, Object> args) {
         File diffFile = (File) args.diffFile
         Map<String, Long> checkedCountBySide = positiveNumbersBySide(args.sideCheckedCounts)
@@ -91,7 +100,8 @@ class MissingDiffVerificationSupport {
             String key = side?.toString()
             if (key in SIDES && lookup instanceof Closure) {
                 String label = (key == DiffDocumentStreamSupport.FILE_1 ? args.file1Label : args.file2Label)?.toString() ?: key
-                sides.put(key, [label: label, lookup: lookup] as Map<String, Object>)
+                boolean caseFold = "CASE_FOLD" == ((Map) (args.sideIdNormalizers ?: [:])).get(key)?.toString()
+                sides.put(key, [label: label, lookup: lookup, caseFold: caseFold] as Map<String, Object>)
             }
         }
         if (!sides || diffFile == null || !diffFile.isFile()) return inert
@@ -171,7 +181,7 @@ class MissingDiffVerificationSupport {
             }
             Set<String> found = new LinkedHashSet<String>()
             (lookupResult.foundIds instanceof List ? (List) lookupResult.foundIds : []).each { Object id ->
-                String value = id?.toString()?.trim()
+                String value = answeredId(sideInfo, id)
                 if (value) found.add(value)
             }
             // DAR-BE-036: a lookup may now answer for only SOME of the ids it was handed — one
@@ -181,7 +191,7 @@ class MissingDiffVerificationSupport {
             // report unresolvedIds strands nothing, so this stays inert for every other side.
             Set<String> unresolved = new LinkedHashSet<String>()
             (lookupResult.unresolvedIds instanceof List ? (List) lookupResult.unresolvedIds : []).each { Object id ->
-                String value = id?.toString()?.trim()
+                String value = answeredId(sideInfo, id)
                 if (value && ids.contains(value)) unresolved.add(value)
             }
             Set<String> removable = ids.findAll { found.contains(it) } as Set<String>

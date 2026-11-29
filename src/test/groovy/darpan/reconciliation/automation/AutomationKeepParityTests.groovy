@@ -136,8 +136,8 @@ class AutomationKeepParityTests {
         assertEquals(ORDERS.size(), records(after.extract).size())
         assertEquals(["K1", "K7", "K8"], records(before.extract)*.id)
         assertEquals(JsonOutput.toJson(records(before.extract)), JsonOutput.toJson(kept(after.extract)))
-        assertNotNull(KeepArtifacts.readSummary(after.extract))
-        assertNull(KeepArtifacts.readSummary(before.extract), "Spark runs nothing over a gated side")
+        assertNotNull(KeepArtifacts.forExtract(after.extract))
+        assertNull(KeepArtifacts.forExtract(before.extract), "Spark runs nothing over a gated side")
 
         // counts and status
         ["statusEnumId", "differenceCount", "onlyInFile1Count", "onlyInFile2Count", "file1RecordCount", "file2RecordCount"].each { String f ->
@@ -179,9 +179,9 @@ class AutomationKeepParityTests {
         assertEquals(["status", "region", "total"], sparkSent.keepRuleFields)
 
         assertEquals(["K1", "K7", "K8"], records(before.extract)*.id)
-        assertNull(KeepArtifacts.readSummary(before.extract), "no .keep.json beside the gated side")
+        assertNull(KeepArtifacts.forExtract(before.extract), "no .keep.json beside the gated side")
         assertEquals(ORDERS.size(), records(after.extract).size())
-        assertNotNull(KeepArtifacts.readSummary(after.extract))
+        assertNotNull(KeepArtifacts.forExtract(after.extract))
         assertEquals(JsonOutput.toJson(records(before.extract)), JsonOutput.toJson(kept(after.extract)))
 
         ["statusEnumId", "differenceCount", "file1RecordCount"].each { String f -> assertEquals(before.execution[f], after.execution[f], f) }
@@ -193,8 +193,8 @@ class AutomationKeepParityTests {
 
         // the compare run with Spark Keep over the same side keeps the same records and writes the same summary
         assertEquals(JsonOutput.toJson(kept(compared.extract)), JsonOutput.toJson(kept(after.extract)))
-        assertEquals(KeepArtifacts.readSummary(compared.extract).findAll { it.key != "sourceFileName" },
-                KeepArtifacts.readSummary(after.extract).findAll { it.key != "sourceFileName" })
+        assertEquals(KeepArtifacts.forExtract(compared.extract).findAll { it.key != "sourceFileName" },
+                KeepArtifacts.forExtract(after.extract).findAll { it.key != "sourceFileName" })
     }
 
     @Test
@@ -259,7 +259,7 @@ class AutomationKeepParityTests {
         assertFalse(gatedCalls.any { it.service == READ_COPY_EXTRACT }, "a served side never calls its live extract")
         assertEquals(true, json(gated.extract).metadata?.servedFromCopy)
         assertEquals(["K1", "K7", "K8"], records(gated.extract)*.id, "the slice filters as it always has")
-        assertNull(KeepArtifacts.readSummary(gated.extract), "no .keep.json on a gated side")
+        assertNull(KeepArtifacts.forExtract(gated.extract), "no .keep.json on a gated side")
         assertEquals(["K2", "K3", "K4", "K5", "K6"], ((List<Map>) sideFile(gated.extract).records)*.id)
 
         List<Map> sparkCalls = []
@@ -312,7 +312,7 @@ class AutomationKeepParityTests {
 
         assertEquals([], calls, "a retry reads nothing")
         assertEquals(first.extract, retried.extract, "the retry compares the landed file")
-        assertNull(KeepArtifacts.readSummary(retried.extract), "no Spark Keep over a file its read filtered")
+        assertNull(KeepArtifacts.forExtract(retried.extract), "no Spark Keep over a file its read filtered")
         assertSameRun(first, retried, ["statusEnumId", "differenceCount", "onlyInFile1Count", "onlyInFile2Count", "file1RecordCount",
                                        "file2RecordCount"])
         assertEquals(JsonOutput.toJson(first.document.summary), JsonOutput.toJson(retried.document.summary))
@@ -332,7 +332,7 @@ class AutomationKeepParityTests {
 
         assertEquals([], calls)
         assertEquals(first.extract, retried.extract)
-        assertNull(KeepArtifacts.readSummary(retried.extract), "no Spark Keep over a file its read filtered")
+        assertNull(KeepArtifacts.forExtract(retried.extract), "no Spark Keep over a file its read filtered")
         assertSameRun(first, retried, ["statusEnumId", "differenceCount", "file1RecordCount"])
         assertEquals(["K1", "K7", "K8"] as Set, ((List<Map>) retried.document.differences)*.id as Set)
         assertEquals(exclusionsFirst, concludedExclusions(retried.extract))
@@ -385,7 +385,7 @@ class AutomationKeepParityTests {
 
         Map retried = run("KAP_RETRY_NEST", [], retryOf(first), "orders")
 
-        assertNull(KeepArtifacts.readSummary(retried.extract))
+        assertNull(KeepArtifacts.forExtract(retried.extract))
         assertSameRun(first, retried, ["statusEnumId", "differenceCount", "onlyInFile1Count", "onlyInFile2Count", "file1RecordCount",
                                        "file2RecordCount"])
     }
@@ -404,7 +404,7 @@ class AutomationKeepParityTests {
 
         Map retried = run("KAP_RETRY_BUILT_IN", [], retryOf(first), "orders")
 
-        assertNull(KeepArtifacts.readSummary(retried.extract))
+        assertNull(KeepArtifacts.forExtract(retried.extract))
         assertSameRun(first, retried, ["statusEnumId", "differenceCount", "onlyInFile1Count", "onlyInFile2Count", "file1RecordCount",
                                        "file2RecordCount"])
     }
@@ -423,7 +423,7 @@ class AutomationKeepParityTests {
         // DAR-BE-409: the stamp is data-manager relative; read it through the one resolver, never as a Moqui location
         File extract = (File) DataManagerSupport.landedFile(ec, execution.file1DataManagerPath)?.file
         assertEquals(ORDERS.size(), records(extract).size(), "the read held every record")
-        assertEquals(0, KeepArtifacts.readSummary(extract).keptCount as int)
+        assertEquals(0, KeepArtifacts.forExtract(extract).keptCount as int)
     }
 
     // ---------------------------------------------------------------------------------------------------------- the run
@@ -501,7 +501,7 @@ class AutomationKeepParityTests {
         File extract = (File) retried.extract
         assertEquals([], calls, "a retry reads nothing")
         assertEquals(first.extract, extract, "the retry compares the landed file")
-        assertNotNull(KeepArtifacts.readSummary(extract), "the retry's Spark Keep wrote its summary: the side was not read as filtered")
+        assertNotNull(KeepArtifacts.forExtract(extract), "the retry's Spark Keep wrote its summary: the side was not read as filtered")
         assertEquals(before.kept, kept(extract)*.id)
         assertEquals(3, ((Map) retried.execution).file1RecordCount as int, "the recorded count is what Keep kept, not all 8")
         assertEquals(before.exclusions, concludedExclusions(extract))
@@ -513,7 +513,7 @@ class AutomationKeepParityTests {
      * where Spark kept the side, else the read's own metadata (top level, else under filters).
      */
     private static List concludedExclusions(File extract) {
-        Map keep = KeepArtifacts.readSummary(extract)
+        Map keep = KeepArtifacts.forExtract(extract)
         if (keep != null) return (List) (keep.configuredExclusions ?: [])
         Map metadata = (Map) (json(extract).metadata ?: [:])
         if (metadata.configuredExclusions instanceof List && metadata.configuredExclusions) return (List) metadata.configuredExclusions

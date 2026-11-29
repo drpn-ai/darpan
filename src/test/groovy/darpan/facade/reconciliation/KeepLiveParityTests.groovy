@@ -199,7 +199,7 @@ class KeepLiveParityTests {
 
         File after1 = extractOf(sent1), after2 = extractOf(sent2)
         assertEquals(10, json(after1).records.size(), "the read kept every record but the extractor's own drop")
-        Map keep1 = KeepArtifacts.readSummary(after1), keep2 = KeepArtifacts.readSummary(after2)
+        Map keep1 = KeepArtifacts.forExtract(after1), keep2 = KeepArtifacts.forExtract(after2)
         assertTrue(keep1 != null && keep2 != null, "Spark Keep ran on both sides at the run's ingest")
 
         // before: the same reads sent today's filters
@@ -274,7 +274,7 @@ class KeepLiveParityTests {
         File after1 = extractOf(sent1), after2 = extractOf(sent2)
         assertEquals(["O1", "O6", "O10", "O12"], json(after1).records*.orderId, "the read dropped what the filters reject")
         assertFalse(KeepArtifacts.keepFile(after1).exists(), "no Spark Keep artifact beside it")
-        assertNotNull(KeepArtifacts.readSummary(after2), "the side whose extract no longer filters keeps in Spark")
+        assertNotNull(KeepArtifacts.forExtract(after2), "the side whose extract no longer filters keeps in Spark")
 
         // today: both reads sent the filters
         File before1 = beforeRead("kl-1", "KL_FILTERING", source("KL_RS_REAL", "FILE_1"), "real-" + after1.name)
@@ -330,11 +330,11 @@ class KeepLiveParityTests {
         assertNull(sent.readFields, "no rule reads a field on it, so it is sent no readFields, as today")
         File extract = extractOf(sent)
         assertEquals(["D1"], json(extract).records*.orderId, "the read dropped what they reject")
-        assertNull(KeepArtifacts.readSummary(extract), "Spark Keep ran nothing for it")
+        assertNull(KeepArtifacts.forExtract(extract), "Spark Keep ran nothing for it")
         assertTrue(sideFile(extract).isFile(), "the read wrote its own side file")
         assertEquals(["D2"], json(sideFile(extract)).records*.orderId)
         assertEquals(0L, run.differenceCount as long, "D2 is set aside on both sides: by the read on side 1, by Spark on side 2")
-        assertNotNull(KeepArtifacts.readSummary(extractOf(call("kl-select"))), "the other side, a coded connector, keeps in Spark")
+        assertNotNull(KeepArtifacts.forExtract(extractOf(call("kl-select"))), "the other side, a coded connector, keeps in Spark")
     }
 
     /** Review Focus 1: a side read by the other side's keys is asked only for the keys that side keeps. */
@@ -376,7 +376,7 @@ class KeepLiveParityTests {
         assertEquals(["channel", "orderName", "total"] as Set, sent.keepRuleFields as Set)
         File after = extractOf(sent)
         assertEquals(10, json(after).records.size(), "the read kept every record but the extractor's own drop")
-        Map keep = KeepArtifacts.readSummary(after)
+        Map keep = KeepArtifacts.forExtract(after)
         assertNotNull(keep, "Spark Keep ran at the evaluate run's ingest")
 
         // before: the read sent today's filters, evaluated with no Keep
@@ -400,7 +400,7 @@ class KeepLiveParityTests {
         File other = beforeRead("kl-2", "KL_QUIET", source("KL_RS", "FILE_2"), "eval-reconciled-file2.json")
         Map compared = compareAndWrite("KL_RS", reconciled, other,
                 [FILE_1: RunExtractSupport.sideKeep(ec, source("KL_RS", "FILE_1"), "FILE_1", connectorOf("KL_SPARK"))], labels, "eval-reconciled")
-        Map reconciledKeep = KeepArtifacts.readSummary(reconciled)
+        Map reconciledKeep = KeepArtifacts.forExtract(reconciled)
         // the copy is the extract alone: the extractor's own side file (its built-in drop, extractorSideFile) is not beside it
         Closure keepOnly = { Map summary -> summary.findAll { !(it.key in ["sourceFileName", "extractorSideFile"]) } }
         assertEquals(keepOnly(keep), keepOnly(reconciledKeep))
@@ -458,7 +458,7 @@ class KeepLiveParityTests {
         Map run = runSaved("KL_RS_UP", [file2Name: "upload.json", file2Text: upload])
         File uploaded = DataManagerSupport.resolveDataManagerFile(ec, run.file2DataManagerPath, false)
         assertTrue(uploaded?.isFile(), "${run.file2DataManagerPath}")
-        assertNull(KeepArtifacts.readSummary(uploaded), "no Keep beside an upload")
+        assertNull(KeepArtifacts.forExtract(uploaded), "no Keep beside an upload")
         assertNull(call("kl-up").sourceFilters)
         assertEquals(1L, run.onlyInFile2Count as long, "U2: set aside on the API side, kept in the upload, as before")
         assertEquals(1L, run.differenceCount as long)
@@ -484,7 +484,7 @@ class KeepLiveParityTests {
         Map run = runSaved("KL_RS_EVAL_NONE")
         File extract = extractOf(call("kl-eval-none"))
         assertEquals(2, json(extract).records.size(), "the read kept every record; Spark sets them aside")
-        assertEquals(0, KeepArtifacts.readSummary(extract).keptCount as int)
+        assertEquals(0, KeepArtifacts.forExtract(extract).keptCount as int)
         def row = ec.entity.find("darpan.reconciliation.ReconciliationRunResult")
                 .condition("reconciliationRunResultId", run.reconciliationRunResultId).useCache(false).one()
         assertEquals(RunObservability.STATUS_NO_DATA, row.statusEnumId)
@@ -515,7 +515,7 @@ class KeepLiveParityTests {
                                         file2Text: JsonOutput.toJson([records: [[orderId: "U1", channel: "WEB"]]])])
         assertEquals([], KeepLiveTestExtracts.CALLS, "the landed side is not read again")
         assertEquals(path, run.file1DataManagerPath, "side 1 is the file the failed run read")
-        assertEquals([1L, 1L], [KeepArtifacts.readSummary(landed)?.keptCount as Long, KeepArtifacts.readSummary(landed)?.setAsideCount as Long],
+        assertEquals([1L, 1L], [KeepArtifacts.forExtract(landed)?.keptCount as Long, KeepArtifacts.forExtract(landed)?.setAsideCount as Long],
                 "Spark Keep set U2 aside on the handed-back side")
         assertEquals(0L, run.differenceCount as long, "U2 is set aside, so the upload's lack of it is no difference")
     }
@@ -536,7 +536,7 @@ class KeepLiveParityTests {
                                         file2Text: JsonOutput.toJson([records: [[orderId: "U1", channel: "WEB"]]])])
         assertEquals([], KeepLiveTestExtracts.CALLS, "the landed side is not read again")
         assertEquals(path, run.file1DataManagerPath)
-        assertNull(KeepArtifacts.readSummary(landed), "no Spark Keep over a file its read filtered: no zero-count summary")
+        assertNull(KeepArtifacts.forExtract(landed), "no Spark Keep over a file its read filtered: no zero-count summary")
         assertEquals(0L, run.differenceCount as long)
     }
 
@@ -558,7 +558,7 @@ class KeepLiveParityTests {
                                              file2Text: JsonOutput.toJson([records: [[orderId: "N1"]]])])
         assertEquals([], KeepLiveTestExtracts.CALLS, "the landed side is not read again")
         assertEquals(path, run.file1DataManagerPath)
-        assertNull(KeepArtifacts.readSummary(landed), "no Spark Keep over a file its read filtered")
+        assertNull(KeepArtifacts.forExtract(landed), "no Spark Keep over a file its read filtered")
         assertEquals(0L, run.differenceCount as long)
     }
 

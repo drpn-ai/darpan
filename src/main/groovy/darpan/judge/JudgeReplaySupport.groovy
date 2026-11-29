@@ -210,7 +210,7 @@ class JudgeReplaySupport {
             }
         }
         if (promiseSide) KeepArtifacts.forEachSetAsideRecord(extractFile) { Map record, String ruleId -> take(record) }
-        Map mark = (Map) KeepArtifacts.readSummary(extractFile)?.get(KeepStepSupport.EXTRACTOR_SIDE_FILE)
+        Map mark = KeepStepSupport.extractorSideFileMark(extractFile)
         Integer extractorEntries = mark != null ? ((mark.kept ?: 0) as Integer) : null
         int seen = 0
         Map head = ExcludedRecordsSidecar.forEachRecord(extractFile) { Map record ->
@@ -534,7 +534,7 @@ class JudgeReplaySupport {
         File side = new File(extract.parentFile, ExcludedRecordsSidecar.fileNameFor(extract.name))
         if (!side.isFile()) return
         File target = new File(dir, side.name)
-        Map mark = (Map) KeepArtifacts.readSummary(extract)?.get(KeepStepSupport.EXTRACTOR_SIDE_FILE)
+        Map mark = KeepStepSupport.extractorSideFileMark(extract)
         if (mark == null) {
             Files.copy(side.toPath(), target.toPath())
             return

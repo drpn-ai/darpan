@@ -13,7 +13,6 @@ import darpan.reconciliation.automation.AutomationExecutionSupport
 import darpan.reconciliation.automation.ExtractReplaySupport
 import darpan.reconciliation.conclusion.ConclusionCatalogSupport
 import darpan.reconciliation.conclusion.ConclusionKeySupport
-import darpan.reconciliation.conclusion.JsonRecordStream
 import darpan.reconciliation.conclusion.RunConclusionAuthoringSupport
 import darpan.reconciliation.conclusion.ConclusionTreeSupport
 import darpan.reconciliation.conclusion.RunConclusionSupport
@@ -468,12 +467,11 @@ class AuditChangeBacktest {
     }
 
     /**
-     * DAR-BE-318 (Ruling 3b2b-11): the records of a landed extract its run kept. With a .keep.json beside it (the side kept in
-     * Spark) the set-aside records are skipped (KeepArtifacts.forEachKeptRecord); with none every record, as before.
+     * DAR-BE-318 (Ruling 3b2b-11): the records of a landed extract its run kept. With a Keep artifact for it (the side kept in
+     * Spark) the set-aside records are skipped; with none (DAR-BE-418: or one for another extract) every record, as before.
      */
     private static void forEachKeptRecord(File extract, Closure visit) {
-        if (KeepArtifacts.keepFile(extract).isFile()) KeepArtifacts.forEachKeptRecord(extract, visit)
-        else JsonRecordStream.forEachRecord(extract, "records", visit)
+        KeepArtifacts.forEachKeptRecord(extract, visit)
     }
 
     /**
@@ -504,7 +502,7 @@ class AuditChangeBacktest {
 
     /** OC169. A Spark Keep summary that set records aside, with its rows file gone (RunConclusionSupport reads it as rows lost). */
     private static boolean keepRowsLost(File extract) {
-        Map keep = KeepArtifacts.readSummary(extract)
+        Map keep = KeepArtifacts.forExtract(extract)
         return keep != null && ((keep.get("setAsideCount") ?: 0) as long) > 0 && !KeepArtifacts.rowsFile(extract).isFile()
     }
 

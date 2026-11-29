@@ -178,9 +178,9 @@ class KeptCopyParityTests {
 
         // Spark Keep kept and set aside the same records on both: the Keep summary, the set-aside rows and the side file
         File servedExtract = new File(served.result.fileLocation as String), liveExtract = new File(live.result.fileLocation as String)
-        Map servedKeep = KeepArtifacts.readSummary(servedExtract)
+        Map servedKeep = KeepArtifacts.forExtract(servedExtract)
         assertEquals([17L, 2L], [servedKeep.keptCount as long, servedKeep.setAsideCount as long], "${servedKeep}")
-        assertEquals(KeepArtifacts.readSummary(liveExtract), servedKeep)
+        assertEquals(KeepArtifacts.forExtract(liveExtract), servedKeep)
         assertEquals(KeepArtifacts.rowsFile(liveExtract).getText("UTF-8"), KeepArtifacts.rowsFile(servedExtract).getText("UTF-8"))
         List<String> keptIds = []
         KeepArtifacts.forEachKeptRecord(servedExtract) { Map r -> keptIds << (r.legacyResourceId as String) }

@@ -766,7 +766,7 @@ class RuleSetCompareScopeServiceSmokeTests {
             assertEquals(["3"], collectCompareIds((Dataset) out.idDf))
             assertEquals(["1", "2"], collectCompareIds((Dataset) out.asideIdDf))
             assertEquals(["0\tB:LIKE", "1\tB:NORM"], darpan.reconciliation.source.KeepArtifacts.rowsFile(extract).readLines("UTF-8"))
-            assertEquals(2, darpan.reconciliation.source.KeepArtifacts.readSummary(extract).setAsideCount)
+            assertEquals(2, darpan.reconciliation.source.KeepArtifacts.forExtract(extract).setAsideCount)
             ((List<Dataset>) out.persisted).each { it.unpersist() }
         } finally {
             folder.deleteDir()
@@ -896,11 +896,11 @@ class RuleSetCompareScopeServiceSmokeTests {
             assertEquals(3L, summary.keptCount)
             assertEquals(2L, summary.setAsideCount)
             assertEquals(groovy.json.JsonOutput.toJson(summary),
-                    groovy.json.JsonOutput.toJson(darpan.reconciliation.source.KeepArtifacts.readSummary(extracts.file1)), "the summary written")
+                    groovy.json.JsonOutput.toJson(darpan.reconciliation.source.KeepArtifacts.forExtract(extracts.file1)), "the summary written")
             assertTrue(((List<Dataset>) result.persistedSources).any { Dataset frame ->
                 (frame.columns() as List).contains(darpan.reconciliation.source.KeepRules.REASON_COLUMN)
             }, "the Keep step's persisted frame goes back to the caller")
-            assertNull(darpan.reconciliation.source.KeepArtifacts.readSummary(extracts.file2), "FILE_2 had no Keep")
+            assertNull(darpan.reconciliation.source.KeepArtifacts.forExtract(extracts.file2), "FILE_2 had no Keep")
         } finally {
             release(result)
             folder.deleteDir()

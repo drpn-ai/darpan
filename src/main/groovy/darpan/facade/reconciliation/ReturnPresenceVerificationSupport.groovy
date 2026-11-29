@@ -628,7 +628,7 @@ class ReturnPresenceVerificationSupport {
         Set<String> ids = new HashSet<String>()
         if (omsExtractFile == null || !omsExtractFile.isFile()) return ids
         try {
-            if (KeepArtifacts.keepFile(omsExtractFile).isFile()) {
+            if (KeepArtifacts.forExtract(omsExtractFile) != null) {
                 Map head = KeepArtifacts.forEachKeptRecord(omsExtractFile) { Map record -> addOrderExternalIds(record, ids) }
                 addOrderExternalIds(head, ids)
                 return ids

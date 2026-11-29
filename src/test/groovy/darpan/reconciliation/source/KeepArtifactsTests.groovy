@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir
 
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertFalse
+import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertNull
 import static org.junit.jupiter.api.Assertions.assertThrows
 import static org.junit.jupiter.api.Assertions.assertTrue
@@ -15,6 +16,15 @@ class KeepArtifactsTests {
 
     @TempDir
     File dir
+
+    @org.junit.jupiter.api.AfterEach
+    void forgetFingerprints() { ExtractFingerprint.resetForTests() }
+
+    /** A Keep's whole artifact for file: its rows and a summary recording the file's identity, as KeepStepSupport writes them. */
+    private static void keep(File file, List<List> rows, long records) {
+        KeepArtifacts.writeRows(file, rows.iterator())
+        KeepArtifacts.writeSummary(file, summary() + [(KeepArtifacts.IDENTITY): KeepArtifacts.identityOf(file, records)])
+    }
 
     private File extract(List records, String name = "acme-orders.json") {
         File file = new File(dir, name)
@@ -33,14 +43,14 @@ class KeepArtifactsTests {
     @Test
     void theSummaryRoundTrips() {
         File file = extract([[n: 0]])
-        assertNull(KeepArtifacts.readSummary(file))
+        assertNull(KeepArtifacts.forExtract(file))
 
         KeepArtifacts.writeSummary(file, summary())
 
         assertEquals("acme-orders.keep.json", KeepArtifacts.keepFile(file).name)
-        assertEquals(summary(), KeepArtifacts.readSummary(file))
+        assertEquals(summary(), KeepArtifacts.forExtract(file))
         KeepArtifacts.writeSummary(file, summary() + [configuredExclusions: []])
-        assertEquals([], KeepArtifacts.readSummary(file).configuredExclusions)
+        assertEquals([], KeepArtifacts.forExtract(file).configuredExclusions)
     }
 
     /**
@@ -69,7 +79,7 @@ class KeepArtifactsTests {
         // A non-object entry in records takes no ordinal: rows count objects only.
         File file = new File(dir, "acme-orders.json")
         file.text = '{"records":[{"n":0},7,{"n":1},{"n":2},"x",{"n":3},{"n":4},{"n":5}],"metadata":{"k":1}}'
-        KeepArtifacts.writeRows(file, [[0, "A:1"], [3, "A:1"], [4, "A:2"]].iterator())
+        keep(file, [[0, "A:1"], [3, "A:1"], [4, "A:2"]], 6)
 
         List seen = []
         Map head = KeepArtifacts.forEachKeptRecord(file) { Map record -> seen.add(record.n) }
@@ -90,7 +100,7 @@ class KeepArtifactsTests {
     @Test
     void forEachSetAsideRecordNamesEachRecordsRule() {
         File file = extract((0..5).collect { [n: it] })
-        KeepArtifacts.writeRows(file, [[1, "A:1"], [2, "B:9"], [5, "A:1"]].iterator())
+        keep(file, [[1, "A:1"], [2, "B:9"], [5, "A:1"]], 6)
 
         List seen = []
         KeepArtifacts.forEachSetAsideRecord(file) { Map record, String ruleId -> seen.add([record.n, ruleId]) }
@@ -122,7 +132,9 @@ class KeepArtifactsTests {
     void theRowsReaderIsClosedWhenVisitThrowsAndWhenRowsRunPastTheRecords() {
         File file = extract((0..2).collect { [n: it] })
         int before = KeepArtifacts.OPEN_ROW_READERS.get()
+        // a legacy summary (no identity): the only way rows past the end still reach a reader (DAR-BE-418)
         KeepArtifacts.writeRows(file, [[0, "A:1"], [1, "A:1"], [9, "A:1"]].iterator())
+        KeepArtifacts.writeSummary(file, summary())
         assertThrows(IllegalStateException) { KeepArtifacts.forEachKeptRecord(file) { Map r -> throw new IllegalStateException("boom") } }
         assertThrows(IllegalStateException) { KeepArtifacts.forEachSetAsideRecord(file) { Map r, String id -> throw new IllegalStateException("boom") } }
         assertThrows(IllegalStateException) { KeepArtifacts.forEachKeptRecord(file) { Map r -> } }
@@ -138,8 +150,11 @@ class KeepArtifactsTests {
      */
     @Test
     void setAsideRowsPastTheLastRecordAreRefused() {
+        // DAR-BE-418: an artifact with an identity never gets here (another extract fails forExtract first); a legacy one can,
+        // for the one release it is accepted.
         File file = extract((0..2).collect { [n: it] })
         KeepArtifacts.writeRows(file, [[1, "A:1"], [3, "A:1"]].iterator())
+        KeepArtifacts.writeSummary(file, summary())
 
         List kept = []
         IllegalStateException keptRead = assertThrows(IllegalStateException) { KeepArtifacts.forEachKeptRecord(file) { Map r -> kept.add(r.n) } }
@@ -153,6 +168,76 @@ class KeepArtifactsTests {
         List seen = []
         KeepArtifacts.forEachSetAsideRecord(file) { Map r, String id -> seen.add(r.n) }
         assertEquals([0, 2], seen, "the last record can still be set aside")
+    }
+
+    /**
+     * DAR-BE-418. The case no other guard caught: the extract is read again under the same name, as long as before, with its
+     * rows all in range. The artifact describes the earlier file, so it is not this extract's: every record reads as kept,
+     * none as set aside, and a read-time filter is judged on the file's own signals again.
+     */
+    @Test
+    void anArtifactAnswersOnlyForTheExtractItWasWrittenOver() {
+        File file = extract((0..3).collect { [n: it, status: "A"] })
+        keep(file, [[1, "A:1"], [2, "A:1"]], 4)
+        assertNotNull(KeepArtifacts.forExtract(file))
+        assertEquals([records: 4L, bytes: file.length(), sha256: ExtractFingerprint.of(file)],
+                (KeepArtifacts.forExtract(file).get(KeepArtifacts.IDENTITY) as Map).collectEntries { k, v -> [k, k == "sha256" ? v : (v as long)] })
+        List skipped = []
+        KeepArtifacts.forEachKeptRecord(file) { Map r -> skipped.add(r.n) }
+        assertEquals([0, 3], skipped, "precondition: the rows apply to their own extract")
+
+        long length = file.length()
+        file.text = JsonOutput.toJson([records: (0..3).collect { [n: it + 4, status: "B"] }, metadata: [system: "ACME"]])
+        file.setLastModified(file.lastModified() + 2_000L)
+        assertEquals(length, file.length(), "test precondition: a rewrite of the same length")
+
+        assertNull(KeepArtifacts.forExtract(file))
+        List kept = []
+        KeepArtifacts.forEachKeptRecord(file) { Map r -> kept.add(r.n) }
+        assertEquals([4, 5, 6, 7], kept)
+        List aside = []
+        KeepArtifacts.forEachSetAsideRecord(file) { Map r, String id -> aside.add(r.n) }
+        assertEquals([], aside)
+        assertTrue(KeepArtifacts.filteredAtRead(file, ["isTest"]), "a stale summary no longer says Keep ran over this file")
+    }
+
+    @Test
+    void anExtractOfAnotherSizeIsStaleWithoutBeingHashed() {
+        File file = extract([[n: 0], [n: 1]])
+        keep(file, [[0, "A:1"]], 2)
+        file.text = JsonOutput.toJson([records: [[n: 0]], metadata: [system: "ACME"]])
+        int hashed = ExtractFingerprint.HASHED.get()
+        assertNull(KeepArtifacts.forExtract(file))
+        assertEquals(hashed, ExtractFingerprint.HASHED.get())
+    }
+
+    /** Aditi 2026-11-29 10:04: a summary from before identities were recorded is answered for one release (then DAR-REL-007). */
+    @Test
+    void aSummaryWithNoIdentityIsAcceptedThisRelease() {
+        assertTrue(KeepArtifacts.ACCEPT_UNIDENTIFIED, "flipping this is the DAR-REL-007 box, not a silent change")
+        File file = extract([[n: 0], [n: 1]])
+        KeepArtifacts.writeRows(file, [[1, "A:1"]].iterator())
+        KeepArtifacts.writeSummary(file, summary())
+        assertEquals(summary(), KeepArtifacts.forExtract(file))
+        List kept = []
+        KeepArtifacts.forEachKeptRecord(file) { Map r -> kept.add(r.n) }
+        assertEquals([0], kept)
+    }
+
+    /** One version of a file is hashed once; a changed file is hashed again; the stream never holds the file. */
+    @Test
+    void anExtractIsHashedOncePerVersion() {
+        File file = extract((0..50).collect { [n: it] })
+        String first = ExtractFingerprint.of(file)
+        assertEquals(first, ExtractFingerprint.of(file))
+        assertEquals(1, ExtractFingerprint.HASHED.get())
+        assertEquals(java.security.MessageDigest.getInstance("SHA-256").digest(file.bytes).encodeHex().toString(), first)
+
+        file.text = JsonOutput.toJson([records: [[n: 99]], metadata: [system: "ACME"]])
+        file.setLastModified(file.lastModified() + 2_000L)
+        String second = ExtractFingerprint.of(file)
+        assertTrue(first != second)
+        assertEquals(2, ExtractFingerprint.HASHED.get())
     }
 
     @Test

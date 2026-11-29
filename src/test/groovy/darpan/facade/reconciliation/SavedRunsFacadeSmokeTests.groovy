@@ -3285,7 +3285,7 @@ class SavedRunsFacadeSmokeTests {
         assertNull(sent.sourceFilters, "the read is sent no filters: Keep runs in Spark")
         File extract = new File(darpan.facade.common.DataManagerSupport.resolveDirectoryFile(ec, sent.outputLocation as String, false),
                 sent.fileName as String)
-        Map summary = darpan.reconciliation.source.KeepArtifacts.readSummary(extract)
+        Map summary = darpan.reconciliation.source.KeepArtifacts.forExtract(extract)
         assertEquals([1L, 1L], [summary.keptCount as long, summary.setAsideCount as long], "the Keep step ran inside the run: ${summary}")
         assertEquals(["S2"], ((Map) new groovy.json.JsonSlurper().parse(new File(extract.parentFile,
                 darpan.reconciliation.conclusion.ExcludedRecordsSidecar.fileNameFor(extract.name)))).records*.orderId)

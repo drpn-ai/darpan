@@ -12,7 +12,6 @@ import darpan.reconciliation.automation.AutomationSourceConfig
 import darpan.reconciliation.automation.AutomationRuntimeSupport
 import darpan.reconciliation.conclusion.ConclusionKeySupport
 import darpan.reconciliation.conclusion.ExcludedRecordsSidecar
-import darpan.reconciliation.conclusion.JsonRecordStream
 import darpan.reconciliation.source.KeepArtifacts
 import darpan.reconciliation.source.KeepStepSupport
 import org.slf4j.Logger
@@ -235,13 +234,12 @@ class SyncPulseReader {
     }
 
     /**
-     * DAR-BE-318 (Ruling 3b2b-11): the records of an extract the check's run reads as present. Where Keep ran in Spark (a
-     * .keep.json beside the file) the extract also holds the records Keep set aside, and only the kept ones are visited
-     * (KeepArtifacts.forEachKeptRecord); with no .keep.json every record, as before.
+     * DAR-BE-318 (Ruling 3b2b-11): the records of an extract the check's run reads as present. Where Keep ran in Spark over this
+     * file the extract also holds the records Keep set aside, and only the kept ones are visited; with no Keep artifact for it
+     * (DAR-BE-418: none, or one for another extract) every record, as before. KeepArtifacts.forEachKeptRecord decides.
      */
     private static void forEachPresentRecord(File file, Closure visit) {
-        if (KeepArtifacts.keepFile(file).isFile()) KeepArtifacts.forEachKeptRecord(file, visit)
-        else JsonRecordStream.forEachRecord(file, "records", visit)
+        KeepArtifacts.forEachKeptRecord(file, visit)
     }
 
     /**
@@ -380,7 +378,7 @@ class SyncPulseReader {
 
     /** The rows the side's Keep set aside in file (its set-aside rows file, one row per line); none without a Keep. */
     private static long setAsideRows(File file) {
-        if (file == null || !KeepArtifacts.keepFile(file).isFile()) return 0L
+        if (file == null || KeepArtifacts.forExtract(file) == null) return 0L
         File rows = KeepArtifacts.rowsFile(file)
         if (!rows.isFile()) return 0L
         long count = 0L

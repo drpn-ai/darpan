@@ -121,9 +121,14 @@ class KeepStepSupportTests {
         assertEquals(["2", "3", "4", "5"], ids(out.asideIdDf))
         assertEquals(["1\tA:1", "2\tA:2", "3\tA:2", "4\tBUILT_IN:1"], rowLines(file))
 
-        Map summary = KeepArtifacts.readSummary(file)
-        assertEquals(KeepArtifacts.keepFile(file).getText("UTF-8"), JsonOutput.toJson(out.keepSummary))
+        Map summary = KeepArtifacts.forExtract(file)
+        // DAR-BE-418: the file is the reported summary plus the extract's identity, which the run's result never carries
+        assertFalse(out.keepSummary.containsKey(KeepArtifacts.IDENTITY))
+        assertEquals(JsonOutput.toJson(out.keepSummary), JsonOutput.toJson(summary.findAll { k, v -> k != KeepArtifacts.IDENTITY }))
         assertEquals("acme-orders.json", summary.sourceFileName)
+        // DAR-BE-418: the summary records the extract it was computed over: every record, kept or set aside
+        Map identity = summary.get(KeepArtifacts.IDENTITY) as Map
+        assertEquals([6L, file.length(), ExtractFingerprint.of(file)], [identity.records as long, identity.bytes as long, identity.sha256])
         assertEquals([[id: "BUILT_IN:1", sequenceNum: 1, label: "Acme payment lines", source: "BUILT_IN"],
                       [id: "A:1", sequenceNum: 1, label: "status", source: "TENANT"],
                       [id: "A:2", sequenceNum: 2, label: "channel", source: "TENANT"],
@@ -169,7 +174,7 @@ class KeepStepSupportTests {
 
         Map out = ingest(file, sideKeep([rules()[0]] + SourceFilterSupport.toKeepRules(parsed)))
 
-        Map summary = KeepArtifacts.readSummary(file)
+        Map summary = KeepArtifacts.forExtract(file)
         long kept = summary.keptCount as long
         long aside = summary.setAsideCount as long
         assertEquals(records.size() as long, kept + aside)
@@ -203,7 +208,7 @@ class KeepStepSupportTests {
 
         Map today = SourceFilterSupport.applyToRecords(sixRecords(), parsed)
         ExcludedRecordsSidecar.discard((Map) today.excludedCollector)
-        assertEquals(JsonOutput.toJson(today.configuredExclusions), JsonOutput.toJson(KeepArtifacts.readSummary(file).configuredExclusions))
+        assertEquals(JsonOutput.toJson(today.configuredExclusions), JsonOutput.toJson(KeepArtifacts.forExtract(file).configuredExclusions))
     }
 
     @Test
@@ -211,7 +216,7 @@ class KeepStepSupportTests {
         File file = extract(sixRecords())
         ingest(file, sideKeep([rules()[0]]))
 
-        Map summary = KeepArtifacts.readSummary(file)
+        Map summary = KeepArtifacts.forExtract(file)
         assertTrue(summary.containsKey("configuredExclusions"))
         assertEquals([], summary.configuredExclusions)
         assertEquals(1, summary.setAsideCount)
@@ -226,7 +231,7 @@ class KeepStepSupportTests {
         assertEquals([], ids(out.asideIdDf))
         assertNull(rowLines(file))
         assertFalse(sidecarOf(file).exists())
-        Map summary = KeepArtifacts.readSummary(file)
+        Map summary = KeepArtifacts.forExtract(file)
         assertEquals(2, summary.keptCount)
         assertEquals(0, summary.setAsideCount)
         assertEquals([0, 0, 0], summary.configuredExclusions*.excludedCount)
@@ -252,7 +257,7 @@ class KeepStepSupportTests {
         assertEquals(ExcludedRecordsSidecar.MAX_ENTRIES, ((List) sidecar.records).size())
         assertEquals("1:status", ((List<Map>) sidecar.records)[0]._excludedBy)
         assertEquals("c0", ((List<Map>) sidecar.records)[0].id)
-        assertEquals(aside, KeepArtifacts.readSummary(file).setAsideCount)
+        assertEquals(aside, KeepArtifacts.forExtract(file).setAsideCount)
     }
 
     @Test
@@ -299,7 +304,7 @@ class KeepStepSupportTests {
         assertEquals(false, sidecar.truncated)
         // the extractor's records are copied as written, numbers included
         assertTrue(side.getText("UTF-8").contains('"amount":24.00') && side.getText("UTF-8").contains('"amount":1.0E+7'), side.getText("UTF-8"))
-        assertEquals([total: 2, kept: 2, truncated: false], KeepArtifacts.readSummary(file).get(KeepStepSupport.EXTRACTOR_SIDE_FILE))
+        assertEquals([total: 2, kept: 2, truncated: false], KeepArtifacts.forExtract(file).get(KeepStepSupport.EXTRACTOR_SIDE_FILE))
     }
 
     @Test
@@ -321,7 +326,7 @@ class KeepStepSupportTests {
         Map sidecar = new groovy.json.JsonSlurper().parse(side, "UTF-8") as Map
         assertEquals(["x1", "x2"], ((List<Map>) sidecar.records)*.id)
         assertEquals(2, sidecar.total)
-        assertFalse(KeepArtifacts.readSummary(file).containsKey(KeepStepSupport.EXTRACTOR_SIDE_FILE))
+        assertFalse(KeepArtifacts.forExtract(file).containsKey(KeepStepSupport.EXTRACTOR_SIDE_FILE))
         assertTrue(side.getText("UTF-8").contains('"amount":24.00'))
     }
 
@@ -334,7 +339,7 @@ class KeepStepSupportTests {
 
         assertEquals(once, sidecarOf(file).getText("UTF-8"))
         assertEquals(4, (ExcludedRecordsSidecar.read(file).records as List).size())
-        assertEquals([total: 0, kept: 0, truncated: false], KeepArtifacts.readSummary(file).get(KeepStepSupport.EXTRACTOR_SIDE_FILE))
+        assertEquals([total: 0, kept: 0, truncated: false], KeepArtifacts.forExtract(file).get(KeepStepSupport.EXTRACTOR_SIDE_FILE))
 
         List<Map> never = [[id: "A:1", sequenceNum: 1, label: "status", source: "TENANT", operator: "EXCLUDE_IN", values: ["nope"],
                             tests: [[test: cmp("status", "IN", ["nope"]), reason: "VALUE"]]]]
@@ -393,7 +398,7 @@ class KeepStepSupportTests {
         assertEquals(60004, sidecar.total)
         assertEquals(true, sidecar.truncated)
         assertEquals(6, ((List) sidecar.records).size())
-        assertEquals([total: 60000, kept: 2, truncated: true], KeepArtifacts.readSummary(file).get(KeepStepSupport.EXTRACTOR_SIDE_FILE))
+        assertEquals([total: 60000, kept: 2, truncated: true], KeepArtifacts.forExtract(file).get(KeepStepSupport.EXTRACTOR_SIDE_FILE))
     }
 
     @Test
@@ -463,7 +468,7 @@ class KeepStepSupportTests {
         assertEquals([], ids(out.idDf))
         assertEquals(["1", "2", "3"], ids(out.asideIdDf))
         assertEquals(["0\tB:R1", "1\tB:R1", "2\tB:R1"], rowLines(file))
-        assertEquals([], KeepArtifacts.readSummary(file).configuredExclusions)
+        assertEquals([], KeepArtifacts.forExtract(file).configuredExclusions)
     }
 
     @Test
@@ -501,7 +506,7 @@ class KeepStepSupportTests {
 
         assertEquals(["1", "6"], ids(out.idDf))
         assertEquals(["2", "3", "4", "5"], ids(out.asideIdDf))
-        assertEquals(2, KeepArtifacts.readSummary(file).keptCount)
+        assertEquals(2, KeepArtifacts.forExtract(file).keptCount)
     }
 
     @Test
@@ -521,7 +526,7 @@ class KeepStepSupportTests {
 
         assertEquals([], ids(out.idDf))
         assertEquals([], ids(out.asideIdDf))
-        Map summary = KeepArtifacts.readSummary(file)
+        Map summary = KeepArtifacts.forExtract(file)
         assertEquals(0, summary.keptCount)
         assertEquals(0, summary.setAsideCount)
         assertEquals([1, 2, 3], summary.configuredExclusions*.sequenceNum)

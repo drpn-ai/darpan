@@ -508,8 +508,8 @@ class RunConclusionSupport {
         Map<String, Integer> byFirstOmitted = byFirst != null ? [:] : null
         boolean readable = extractFile?.exists() && spec.keyReliable != false
         // DAR-BE-318: where a Spark Keep ran, its summary decides what was set aside and extract metadata is ignored for it;
-        // with no .keep.json the metadata counts are read as before.
-        Map keep = readable ? KeepArtifacts.readSummary(extractFile) : null
+        // with no .keep.json the metadata counts are read as before. DAR-BE-418: a summary for another extract is none.
+        Map keep = readable ? KeepArtifacts.forExtract(extractFile) : null
         // A summary that reports set-aside records with no rows file lost its rows. Kept can then not be told from set aside,
         // so no record is claimed kept, excluded or absent (DAR-OPS-029 S03a: before, every record read KEPT).
         boolean rowsLost = keep != null && ((keep.get("setAsideCount") ?: 0) as long) > 0 && !KeepArtifacts.rowsFile(extractFile).isFile()

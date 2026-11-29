@@ -35,6 +35,11 @@ import static org.apache.spark.sql.functions.col
  * already wrote is kept and Spark's records are merged into it (writeArtifact).</li>
  * </ul>
  * Set-aside records are the extract's own records, so they carry exactly the projection kept ones do. No system name here.
+ *
+ * DAR-BE-418: the .keep.json records the extract's identity (KeepArtifacts.IDENTITY); the summary returned to the run (its
+ * result's keepSummary) is unchanged and carries none, so a served and a live run still report alike. The side-file mark is read as written
+ * (extractorSideFileMark), identity or not: it describes the side file, which an extract read again may or may not have
+ * replaced, so the extract's identity cannot say whether it still holds.
  */
 class KeepStepSupport {
 
@@ -79,7 +84,7 @@ class KeepStepSupport {
     static Map apply(Dataset df, Map sideKeep, File extract) {
         List<Map> rules = (List<Map>) sideKeep.get("rules")
         Map<String, String> ruleIdOf = ruleIdsByReason(rules)
-        Map previous = KeepArtifacts.readSummary(extract)
+        Map ownedBefore = extractorSideFileMark(extract)
         Dataset annotated = KeepColumnSupport.annotate(df, rules).persist(StorageLevel.DISK_ONLY())
         try {
             if (!(annotated.columns() as List).contains(KeepRules.ROW_COLUMN)) {
@@ -100,7 +105,7 @@ class KeepStepSupport {
                 counts.put(row.isNullAt(0) ? null : row.getString(0), ((Number) row.get(1)).longValue())
             }
             Map summary = summary(extract, rules, counts)
-            writeArtifact(extract, sideKeep, summary, previous)
+            writeArtifact(extract, sideKeep, summary, ownedBefore)
             List<String> dropped = (annotated.columns() as List<String>).findAll { String name ->
                 name.startsWith(KeepRules.INJECTED_PREFIX) || name == KeepRules.ROW_COLUMN || name == KeepRules.REASON_COLUMN
             }
@@ -120,10 +125,10 @@ class KeepStepSupport {
      * and no Spark side-file entries (an extractor's side file is left as the extractor wrote it). Returns the summary.
      */
     static Map applyToNoRecords(Map sideKeep, File extract) {
-        Map previous = KeepArtifacts.readSummary(extract)
+        Map ownedBefore = extractorSideFileMark(extract)
         Map summary = summary(extract, (List<Map>) sideKeep.get("rules"), [:])
         KeepArtifacts.writeRows(extract, Collections.<List> emptyIterator())
-        writeArtifact(extract, sideKeep, summary, previous)
+        writeArtifact(extract, sideKeep, summary, ownedBefore)
         return summary
     }
 
@@ -137,13 +142,14 @@ class KeepStepSupport {
      * So a later Keep over the same extract (keptValues then ingest, a replay) takes back only that part: Spark's records are never
      * doubled, and a pass that now sets nothing aside puts the extractor's file back as it was (or removes a file only Keep wrote).
      */
-    private static void writeArtifact(File extract, Map sideKeep, Map summary, Map previous) {
+    private static void writeArtifact(File extract, Map sideKeep, Map summary, Map ownedBefore) {
         boolean sparkWrites = sideKeep.get("writeSidecar") == true && KeepArtifacts.rowsFile(extract).isFile()
-        Map ownedBefore = previous?.get(EXTRACTOR_SIDE_FILE) as Map
         Map part = (sparkWrites || ownedBefore != null) ? extractorPart(extract, ownedBefore) : null
         try {
             if (sparkWrites) summary.put(EXTRACTOR_SIDE_FILE, [total: part?.total ?: 0, kept: part?.kept ?: 0, truncated: part?.truncated == true])
-            KeepArtifacts.writeSummary(extract, summary)
+            // DAR-BE-418: the file records the extract it describes; the summary the run reports (its result) does not carry it
+            long records = ((summary.get("keptCount") ?: 0L) as long) + ((summary.get("setAsideCount") ?: 0L) as long)
+            KeepArtifacts.writeSummary(extract, summary + [(KeepArtifacts.IDENTITY): KeepArtifacts.identityOf(extract, records)])
             if (!sparkWrites && ownedBefore == null) return
             rewriteSideFile(extract, part, sparkWrites ? setAsideCollector(extract, summary) : null)
         } finally {
@@ -160,8 +166,7 @@ class KeepStepSupport {
      */
     static void forgetKeep(File extract) {
         if (extract == null) return
-        Map previous = KeepArtifacts.readSummary(extract)
-        Map ownedBefore = previous?.get(EXTRACTOR_SIDE_FILE) as Map
+        Map ownedBefore = extractorSideFileMark(extract)
         if (ownedBefore != null) {
             Map part = extractorPart(extract, ownedBefore)
             try {
@@ -172,6 +177,16 @@ class KeepStepSupport {
         }
         KeepArtifacts.rowsFile(extract).delete()
         KeepArtifacts.keepFile(extract).delete()
+    }
+
+    /**
+     * DAR-BE-418. The EXTRACTOR_SIDE_FILE mark of the Keep summary beside the extract, as written ([total, kept, truncated]; the
+     * extractor's part is the side file's first `kept` entries), or null. Read whether or not the summary is still this extract's
+     * (KeepArtifacts.forExtract): the mark is about the side file, and an extractor that set nothing aside on a re-read leaves the
+     * old side file in place, so dropping a stale mark would hand Spark's old entries to the extractor's part.
+     */
+    static Map extractorSideFileMark(File extract) {
+        return KeepArtifacts.summaryAsWritten(extract)?.get(EXTRACTOR_SIDE_FILE) as Map
     }
 
     /** The side file as the extractor's part (first) and Spark's set-aside records (after), each collector released here. */

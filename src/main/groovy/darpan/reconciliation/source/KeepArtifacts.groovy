@@ -8,6 +8,8 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 
 import groovy.transform.PackageScope
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -19,11 +21,25 @@ import java.util.concurrent.atomic.AtomicInteger
  * ascending) and, where the connector asks for it, the {@code .excluded.json} side file (written by KeepStepSupport, which
  * merges into a side file the extractor already wrote). The extract keeps every
  * record; these files say which were set aside. Everything streams: the records file is never held.
+ *
+ * DAR-BE-418: the summary records the identity of the extract it was computed over ({@link #IDENTITY}: record count, byte size,
+ * SHA-256), and {@link #forExtract} answers it only while the extract is still that file. Every read of the artifact goes
+ * through it, so an artifact left beside an extract read again under the same name reads as no Keep (every record kept, none
+ * set aside), whichever reader meets it.
  */
 class KeepArtifacts {
 
     static final String KEEP_SUFFIX = ".keep.json"
     static final String ROWS_SUFFIX = ".set-aside.rows"
+    /** The summary key holding the extract's identity: [records, bytes, sha256]. */
+    static final String IDENTITY = "extractIdentity"
+    /**
+     * DAR-BE-418 (Aditi 2026-11-29 10:04): a summary written before identities were recorded is accepted, and logged, for one
+     * release; after it, such a summary is stale like a mismatched one. Flipping this to false is a DAR-REL-007 box.
+     */
+    static final boolean ACCEPT_UNIDENTIFIED = true
+
+    private static final Logger logger = LoggerFactory.getLogger(KeepArtifacts.class)
 
     static File keepFile(File extract) {
         return new File(extract.getParentFile(), baseName(extract) + KEEP_SUFFIX)
@@ -64,8 +80,8 @@ class KeepArtifacts {
      * Records are streamed token by token; the metadata object's own keys are not records. A missing or unreadable extract also
      * answers true, so the side keeps today's read and the compare reports the problem.
      *
-     * A Keep summary beside the extract ({@code .keep.json}, final review m3) answers false before either signal: only a Spark
-     * Keep writes one (a side with Spark rules), so Spark Keep ran over this file and its read did not filter it. Without this,
+     * A Keep summary for this extract ({@code .keep.json}, final review m3; forExtract, DAR-BE-418) answers false before either
+     * signal: only a Spark Keep writes one (a side with Spark rules), so Spark Keep ran over this file and its read did not filter it. Without this,
      * a retried file whose flags happen to be absent would read as filtered, skip Keep, and leave the earlier attempt's summary
      * and set-aside rows for the conclude pass to read against a compare that took every record.
      *
@@ -75,7 +91,7 @@ class KeepArtifacts {
     @PackageScope
     static boolean filteredAtRead(File extract, Collection<String> keepLineFields = null) {
         if (extract == null || !extract.isFile()) return true
-        if (keepFile(extract).isFile()) return false
+        if (forExtract(extract) != null) return false
         Set<String> flags = keepLineFields ? new HashSet<String>(keepLineFields) : Collections.<String>emptySet()
         try {
             JsonParser parser = FILTERED_MAPPER.getFactory().createParser(extract)
@@ -130,11 +146,48 @@ class KeepArtifacts {
         return found
     }
 
-    /** The summary, or null when there is none (a side that had no Spark Keep). */
-    static Map readSummary(File extract) {
+    /** The identity a summary records for the extract it describes: its record count, byte size and SHA-256 (streamed). */
+    static Map identityOf(File extract, long records) {
+        return [records: records, bytes: extract.length(), sha256: ExtractFingerprint.of(extract)]
+    }
+
+    /**
+     * DAR-BE-418. The Keep summary beside the extract, only while the extract is the file it was computed over (same byte size,
+     * same SHA-256); null when there is none or it describes another extract (one read again under the same name), which is
+     * logged. A summary from before identities were recorded is answered while ACCEPT_UNIDENTIFIED holds, and logged.
+     */
+    static Map forExtract(File extract) {
+        if (extract == null) return null
         File file = keepFile(extract)
-        if (!file.isFile()) return null
-        return (Map) new JsonSlurper().parse(file, "UTF-8")
+        Map summary = summaryAsWritten(extract)
+        if (summary == null) return null
+        Map identity = summary.get(IDENTITY) as Map
+        if (identity == null) {
+            if (ACCEPT_UNIDENTIFIED) {
+                logger.warn("Keep artifact {} records no extract identity (written before DAR-BE-418): accepted for this release only", file.name)
+                return summary
+            }
+            logger.warn("Keep artifact {} records no extract identity: ignored as stale, so every record of {} reads as kept", file.name, extract.name)
+            return null
+        }
+        if (!extract.isFile()) return null
+        long bytes = extract.length()
+        if (bytes != ((identity.get("bytes") ?: -1L) as long) || ExtractFingerprint.of(extract) != identity.get("sha256")) {
+            logger.warn("Keep artifact {} describes another extract than {} (size or content differs): ignored, so every record reads as kept",
+                    file.name, extract.name)
+            return null
+        }
+        return summary
+    }
+
+    /**
+     * The summary file as written, whether or not it still describes the extract; null when there is none. Only for what is not
+     * about the extract's records: KeepStepSupport.extractorSideFileMark. Every other read asks forExtract.
+     */
+    @PackageScope
+    static Map summaryAsWritten(File extract) {
+        File file = keepFile(extract)
+        return file.isFile() ? (Map) new JsonSlurper().parse(file, "UTF-8") : null
     }
 
     /**
@@ -169,11 +222,12 @@ class KeepArtifacts {
     }
 
     /**
-     * Calls visit(record) for every record the Keep did not set aside; returns the extract's other top-level fields. A set-aside
-     * row past the extract's last record throws once every record has been read (pastLastRecord).
+     * Calls visit(record) for every record the Keep did not set aside; returns the extract's other top-level fields. With no Keep
+     * artifact for this extract (forExtract) every record is visited. A set-aside row past the extract's last record throws once
+     * every record has been read (pastLastRecord).
      */
     static Map forEachKeptRecord(File extract, Closure visit) {
-        RowReader aside = rowIds(extract)
+        RowReader aside = forExtract(extract) != null ? rowIds(extract) : new RowReader(null)
         try {
             long nextAside = -1
             if (aside.hasNext()) nextAside = Long.parseLong(aside.next().split("\t", 2)[0])
@@ -193,9 +247,12 @@ class KeepArtifacts {
         }
     }
 
-    /** Calls visit(record, ruleId) for every set-aside record, in row order; a row past the last record throws (pastLastRecord). */
+    /**
+     * Calls visit(record, ruleId) for every set-aside record, in row order; none with no Keep artifact for this extract
+     * (forExtract). A row past the last record throws (pastLastRecord).
+     */
     static void forEachSetAsideRecord(File extract, Closure visit) {
-        RowReader aside = rowIds(extract)
+        RowReader aside = forExtract(extract) != null ? rowIds(extract) : new RowReader(null)
         try {
             if (!aside.hasNext()) return
             String[] next = aside.next().split("\t", 2)

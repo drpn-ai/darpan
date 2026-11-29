@@ -74,6 +74,16 @@ import static darpan.reconciliation.automation.AutomationRunRecords.executionUpd
 import static darpan.reconciliation.automation.AutomationRunRecords.onlyInCount
 import static darpan.reconciliation.automation.AutomationRunRecords.stampExtract
 import static darpan.reconciliation.automation.AutomationRunRecords.triggerOf
+import static darpan.reconciliation.automation.AutomationRunRecords.findOrCreateExecution
+import static darpan.reconciliation.automation.AutomationRunRecords.resolveSystemTenantId
+import static darpan.reconciliation.automation.AutomationRunRecords.beginAutomationRunResult
+import static darpan.reconciliation.automation.AutomationRunRecords.cancelAutomationExecution
+import static darpan.reconciliation.automation.AutomationRunRecords.completeAutomationRunResult
+import static darpan.reconciliation.automation.AutomationRunRecords.executionMap
+import static darpan.reconciliation.automation.AutomationRunRecords.heartbeatAutomationRun
+import static darpan.reconciliation.automation.AutomationRunRecords.persistAutomationRunResult
+import static darpan.reconciliation.automation.AutomationRunRecords.persistFailureRunResult
+import static darpan.reconciliation.automation.AutomationRunRecords.runTriggerOf
 import static darpan.reconciliation.automation.AutomationSourceConfig.sideConfigIds
 import static darpan.reconciliation.automation.AutomationSourceConfig.sourceLabel
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.currentUserId
@@ -176,40 +186,6 @@ class AutomationExecutionSupport {
     // DAR-OPS-029 S06: the run's rows (execution, run result, heartbeat, tenant assertion, trigger) moved to AutomationRunRecords.
     // These delegates serve callers in other slices (SftpAutomationSupport, StuckRunReaper, TenantAccessSupport); each owner
     // repoints, then S99 deletes them.
-    @Deprecated static Map<String, Object> findOrCreateExecution(def ec, def automation, Timestamp scheduledFireTime,
-                                                                 Map<String, Object> window, int sequenceNum, String triggerType = null) {
-        return AutomationRunRecords.findOrCreateExecution(ec, automation, scheduledFireTime, window, sequenceNum, triggerType)
-    }
-    @Deprecated static String assertSystemWriteTenant(def ec, def automation) { return AutomationRunRecords.assertSystemWriteTenant(ec, automation) }
-    @Deprecated static String resolveSystemTenantId(def ec, def automation) { return AutomationRunRecords.resolveSystemTenantId(ec, automation) }
-    @Deprecated static String beginAutomationRunResult(def ec, def automation, Timestamp startedAt) {
-        return AutomationRunRecords.beginAutomationRunResult(ec, automation, startedAt)
-    }
-    @Deprecated static Map<String, Object> cancelAutomationExecution(def ec, def automation, def execution, String runResultId,
-                                                                     Map<String, Object> metadata) {
-        return AutomationRunRecords.cancelAutomationExecution(ec, automation, execution, runResultId, metadata)
-    }
-    @Deprecated static void completeAutomationRunResult(def ec, def automation, String runResultId, String terminalStatusEnumId,
-                                                        Timestamp completedAt, Map<String, Object> extraFields) {
-        AutomationRunRecords.completeAutomationRunResult(ec, automation, runResultId, terminalStatusEnumId, completedAt, extraFields)
-    }
-    @Deprecated static Map<String, Object> executionMap(def execution) { return AutomationRunRecords.executionMap(execution) }
-    @Deprecated static def findAutomationRunResult(def ec, String runResultId, String expectedTenantId) {
-        return AutomationRunRecords.findAutomationRunResult(ec, runResultId, expectedTenantId)
-    }
-    @Deprecated static void heartbeatAutomationRun(def ec, def automation, def execution, String runResultId) {
-        AutomationRunRecords.heartbeatAutomationRun(ec, automation, execution, runResultId)
-    }
-    @Deprecated static String persistAutomationRunResult(def ec, def automation, String existingRunResultId, Map<String, Object> file1Result,
-                                                         Map<String, Object> file2Result, Map<String, Object> reconcileResult,
-                                                         String resultDataManagerPath) {
-        return AutomationRunRecords.persistAutomationRunResult(ec, automation, existingRunResultId, file1Result, file2Result,
-                reconcileResult, resultDataManagerPath)
-    }
-    @Deprecated static String persistFailureRunResult(def ec, def automation, Throwable t, Timestamp failedAt) {
-        return AutomationRunRecords.persistFailureRunResult(ec, automation, t, failedAt)
-    }
-    @Deprecated static String runTriggerOf(Map input) { return AutomationRunRecords.runTriggerOf(input) }
 
     // DAR-OPS-029 S06: which connection a side reads through moved to AutomationSourceConfig. These delegates serve callers in
     // other slices (AutomationSaveSupport, DatasetSupport, RunVerificationSupport, SyncPulseReader); each owner repoints, S99 deletes.

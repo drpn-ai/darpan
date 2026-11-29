@@ -365,7 +365,7 @@ class TenantAccessSupport {
      * the thread poisoned. Nesting is supported (inner value wins, outer is restored).</p>
      *
      * @param tenantUserGroupId an ALREADY-VALIDATED tenant id (see
-     *        {@code AutomationExecutionSupport.assertSystemWriteTenant}); blank clears the fallback
+     *        {@code AutomationRunRecords.assertSystemWriteTenant}); blank clears the fallback
      * @param work the work to run under that fallback
      */
     static <T> T withSystemTenant(String tenantUserGroupId, Closure<T> work) {

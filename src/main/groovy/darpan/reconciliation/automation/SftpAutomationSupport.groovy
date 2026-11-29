@@ -137,7 +137,7 @@ class SftpAutomationSupport {
         String automationId = requireNormalized(input.automationId, "automationId is required")
         def automation = loadAutomation(ec, automationId)
         return TenantAccessSupport.withSystemTenant(
-                AutomationExecutionSupport.resolveSystemTenantId(ec, automation)) {
+                AutomationRunRecords.resolveSystemTenantId(ec, automation)) {
             return runSftpFileAutomationForTenant(ec, input, automation)
         }
     }
@@ -154,7 +154,7 @@ class SftpAutomationSupport {
         // row is created and committed in its own short transaction first, so the execution row's
         // run-result FK is always satisfied. Same guarantee Task 2b gave the API-range path, one write
         // tighter: that path has to update the execution row it found, this one creates it.
-        String mintedRunResultId = AutomationExecutionSupport.beginAutomationRunResult(ec, automation, nowTimestamp(ec))
+        String mintedRunResultId = AutomationRunRecords.beginAutomationRunResult(ec, automation, nowTimestamp(ec))
         def execution
         try {
             execution = createAutomationExecution(ec, automation, input, mintedRunResultId)
@@ -188,7 +188,7 @@ class SftpAutomationSupport {
             // default, operator-configurable) of attempt/sleep cycles, and the row minted above is now
             // exposed to StuckRunReaper's lastUpdatedStamp sweep (setting darpan.reconciliation.runHealth.reaperStaleMinutes) for that whole time.
             Map<String, Object> pollResult = pollSftpUntilAvailable(ec, pollParams, {
-                AutomationExecutionSupport.heartbeatAutomationRun(ec, automation, execution, mintedRunResultId)
+                AutomationRunRecords.heartbeatAutomationRun(ec, automation, execution, mintedRunResultId)
                 // Task 6: the poll boundary is this path's cancel checkpoint, and it is the checkpoint
                 // that matters most anywhere in the runner — a poll runs pollTimeoutMinutes (60 by
                 // default) of attempt/sleep cycles, and since Task 2d the row is live on the progress
@@ -237,7 +237,7 @@ class SftpAutomationSupport {
                 // and neither may be left RUNNING. Closed here; who (if anyone) notifies them is decided
                 // below — the purge must never run ahead of a notification that still has to resolve its
                 // subscriber destinations.
-                AutomationExecutionSupport.completeAutomationRunResult(ec, automation, mintedRunResultId,
+                AutomationRunRecords.completeAutomationRunResult(ec, automation, mintedRunResultId,
                         statusEnumId, completedTimestamp,
                         statusEnumId == AUTOMATION_STATUS_FAILED ?
                                 // ReconciliationRunResult.errorMessage is text-medium = VARCHAR(255); a
@@ -316,7 +316,7 @@ class SftpAutomationSupport {
                 // DAR-BE-015: notifyRunError is the API path's own run error path: the card goes to Darpan's
                 // error space, a client destination gets only the neutral line, and it purges.
                 AutomationRunNotifier.notifyRunError(ec, automation,
-                        AutomationExecutionSupport.executionMap(execution) + updateFields, reconciliationRunResultId, errorReason)
+                        AutomationRunRecords.executionMap(execution) + updateFields, reconciliationRunResultId, errorReason)
             } else {
                 // NO_DATA only, and it stays silent — that is the API path's behaviour too, so parity
                 // means matching it rather than alerting on everything. Nothing will ever claim this row,
@@ -365,7 +365,7 @@ class SftpAutomationSupport {
                 // the outcome this close exists to prevent. An SFTP failure is terminal: this runner
                 // never requeues (its catch always writes FAILED), so there is no successor attempt to
                 // carry anything to and this is genuinely the end of the chain.
-                AutomationExecutionSupport.completeAutomationRunResult(ec, automation, mintedRunResultId,
+                AutomationRunRecords.completeAutomationRunResult(ec, automation, mintedRunResultId,
                         AUTOMATION_STATUS_FAILED, completedTimestamp, [
                                 errorMessage: truncate(sanitizeErrorMessage(t), 255),
                                 errorDetail : truncate(sanitizeErrorDetail(t), 12000),
@@ -375,9 +375,9 @@ class SftpAutomationSupport {
                 // mint itself failed there is no anchor, so one is created purely so the failure is
                 // notifiable at all. notifyRunError (DAR-BE-015) is best-effort internally and cannot mask t.
                 AutomationRunNotifier.notifyRunError(ec, automation,
-                        AutomationExecutionSupport.executionMap(execution) + [statusEnumId: AUTOMATION_STATUS_FAILED,
+                        AutomationRunRecords.executionMap(execution) + [statusEnumId: AUTOMATION_STATUS_FAILED,
                                 completedDate: completedTimestamp, errorMessage: truncate(sanitizeErrorMessage(t), 3900)],
-                        mintedRunResultId ?: AutomationExecutionSupport.persistFailureRunResult(ec, automation, t, completedTimestamp),
+                        mintedRunResultId ?: AutomationRunRecords.persistFailureRunResult(ec, automation, t, completedTimestamp),
                         sanitizeErrorMessage(t))
             } catch (Throwable ignored) {
             }
@@ -389,7 +389,7 @@ class SftpAutomationSupport {
      * Terminal CANCELLED close for an SFTP run an operator stopped, plus the result envelope the service
      * returns for it.
      *
-     * <p>Delegates to {@code AutomationExecutionSupport.cancelAutomationExecution} so both input modes
+     * <p>Delegates to {@code AutomationRunRecords.cancelAutomationExecution} so both input modes
      * cancel identically — both rows CANCELLED, subscriptions purged, nothing notified. See that method
      * for why a cancelled run is silent rather than alerting.</p>
      *
@@ -399,7 +399,7 @@ class SftpAutomationSupport {
      */
     private static Map<String, Object> cancelSftpAutomationRun(def ec, def automation, def execution,
             String automationExecutionId, String runResultId) {
-        AutomationExecutionSupport.cancelAutomationExecution(ec, automation, execution, runResultId,
+        AutomationRunRecords.cancelAutomationExecution(ec, automation, execution, runResultId,
                 [mode: "SFTP_FILES"])
         return [
                 automationExecutionId    : automationExecutionId,
@@ -438,7 +438,7 @@ class SftpAutomationSupport {
     protected static void closeUnnotifiedRunResult(def ec, def automation, String runResultId,
             String terminalStatusEnumId, Timestamp completedAt, Map<String, Object> extraFields) {
         if (!normalize(runResultId)) return
-        AutomationExecutionSupport.completeAutomationRunResult(ec, automation, runResultId,
+        AutomationRunRecords.completeAutomationRunResult(ec, automation, runResultId,
                 terminalStatusEnumId, completedAt, extraFields)
         TenantNotificationSupport.purgeSubscriptionsForUnnotifiedRun(ec, runResultId)
     }
@@ -632,8 +632,8 @@ class SftpAutomationSupport {
      */
     protected static def createAutomationExecution(def ec, def automation, Map input,
             String reconciliationRunResultId = null) {
-        // Fail-closed system-write tenant assertion — see AutomationExecutionSupport.assertSystemWriteTenant.
-        String assertedTenantId = AutomationExecutionSupport.assertSystemWriteTenant(ec, automation)
+        // Fail-closed system-write tenant assertion — see AutomationRunRecords.assertSystemWriteTenant.
+        String assertedTenantId = AutomationRunRecords.assertSystemWriteTenant(ec, automation)
         return runInTransaction(ec, "Error creating reconciliation automation execution", {
             def createdTimestamp = nowTimestamp(ec)
             def execution = ec.entity.makeValue(DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION)
@@ -646,7 +646,7 @@ class SftpAutomationSupport {
             }
             execution.set("scheduledDate", input.scheduledDate ?: createdTimestamp)
             // DAR-BE-015: what started it, as the API path records it (a scheduled run tells the client it did not run).
-            execution.set("triggerType", AutomationExecutionSupport.runTriggerOf(input))
+            execution.set("triggerType", AutomationRunRecords.runTriggerOf(input))
             execution.set("startedDate", createdTimestamp)
             execution.set("createdDate", createdTimestamp)
             execution.set("lastUpdatedDate", createdTimestamp)
@@ -663,7 +663,7 @@ class SftpAutomationSupport {
      * rather than creating a second one — one execution owns exactly one run-result row, and the id the
      * UI was handed at RUNNING is still the id at terminal. It still creates the row when no id was
      * minted (degenerate best-effort path), which is the original pre-2d behaviour. Mirrors
-     * {@code AutomationExecutionSupport.persistAutomationRunResult} field-for-field in shape; the field
+     * {@code AutomationRunRecords.persistAutomationRunResult} field-for-field in shape; the field
      * SET differs because the SFTP result comes from a poll result rather than an extract pair, and
      * unlike the API path this one records the computed status rather than always SUCCESS.</p>
      *
@@ -675,10 +675,10 @@ class SftpAutomationSupport {
             Map<String, Object> pollResult, String resultDataManagerPath, String statusEnumId) {
         if (!normalize(resultDataManagerPath) && !normalize(existingRunResultId)) return null
 
-        String assertedTenantId = AutomationExecutionSupport.assertSystemWriteTenant(ec, automation)
+        String assertedTenantId = AutomationRunRecords.assertSystemWriteTenant(ec, automation)
         return runInTransaction(ec, "Error saving reconciliation automation run result", {
             def runResultValue = normalize(existingRunResultId) ?
-                    AutomationExecutionSupport.findAutomationRunResult(ec, existingRunResultId, assertedTenantId) : null
+                    AutomationRunRecords.findAutomationRunResult(ec, existingRunResultId, assertedTenantId) : null
             boolean creating = runResultValue == null
             if (creating) runResultValue = ec.entity.makeValue(DarpanEntityConstants.RECONCILIATION_RUN_RESULT)
 

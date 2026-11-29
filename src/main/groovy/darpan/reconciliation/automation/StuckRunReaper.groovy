@@ -19,7 +19,7 @@ import java.sql.Timestamp
  * a crash. Without this, the row sits there forever:
  *   - ReconciliationOutputSupport.ACTIVE_STATUSES includes RUNNING, so the UI gates "in-flight"
  *     and refuses to let the user re-trigger.
- *   - AutomationExecutionSupport.findOrCreateExecution treats only PENDING as "reusable" so the
+ *   - AutomationRunRecords.findOrCreateExecution treats only PENDING as "reusable" so the
  *     scanner's duplicate check returns true and skips the same window forever.
  *
  * The reaper runs as a Moqui ServiceJob (see ReconciliationJobSeedData.xml) every 10 minutes,

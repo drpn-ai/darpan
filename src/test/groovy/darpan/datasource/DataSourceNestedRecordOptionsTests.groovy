@@ -194,7 +194,7 @@ class DataSourceNestedRecordOptionsTests {
     /** Runs one enrich join step (copy: got <- v) of `from` into `into`, both keyed on k; returns what each target got. */
     private static List enrich(List<Map> into, List<Map> from, Map options = [:]) {
         Map<String, List<Map>> ctx = [into: into, from: from]
-        DataSourceRunner.join([id: "pick", kind: "join", into: "into", from: "from", on: [[into: "k", from: "k"]], copy: [got: "v"]] + options, ctx)
+        DataSourceRunner.join([id: "pick", kind: "join", into: "into", from: "from", on: [[into: "k", from: "k"]], copy: [got: "v"]] + options, ctx, null)
         return into.collect { it.got }
     }
 

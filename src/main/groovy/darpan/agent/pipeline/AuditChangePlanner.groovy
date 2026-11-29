@@ -220,7 +220,7 @@ class AuditChangePlanner {
 
     /** A person applies a planned, provenance-PASS proposal whose plan still matches the config. Null (with an error) when refused. */
     static Map apply(def ec, String proposalId, String expectedHash, List<String> confirmedIds = null) {
-        def row = rowForAction(ec, proposalId, "Your active tenant only has view access, so it cannot apply a change.")
+        def row = lockedForApply(ec, rowForAction(ec, proposalId, "Your active tenant only has view access, so it cannot apply a change."))
         if (row == null) return null
         if (row.status != "PLANNED") { ec.message.addError("Proposal ${proposalId} is ${row.status}; only a planned proposal can be applied.".toString()); return null }
         boolean confirmed = false
@@ -536,6 +536,17 @@ class AuditChangePlanner {
         if (refuseInLoop && refusedInAgentLoop(ec)) return null
         if (!TenantAccessSupport.requireActiveTenantWriteAccess(ec, viewOnlyMessage)) return null
         return proposalFor(ec, proposalId)
+    }
+
+    /**
+     * S99-034: apply#AuditChange is remote (the app and the CLI), so the proposal is re-read FOR UPDATE: a second apply
+     * waits for the first to commit, then sees APPLIED and is refused, instead of both passing the PLANNED and hash checks.
+     * The row was already found as the active tenant's by rowForAction.
+     */
+    private static def lockedForApply(def ec, def row) {
+        if (row == null) return null
+        return TenantScopedFinder.findGlobalUnscoped(ec, ENTITY, WHY).condition("proposalId", row.proposalId)
+                .forUpdate(true).useCache(false).one()
     }
 
     private static def proposalFor(def ec, String proposalId) {

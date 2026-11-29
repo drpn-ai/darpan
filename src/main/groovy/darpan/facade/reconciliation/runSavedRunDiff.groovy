@@ -261,27 +261,9 @@ def resolveOutputFile = { Map serviceResult ->
     return outputFile
 }
 def buildGeneratedOutputDescriptor = { Map serviceResult ->
-    File outputFile = resolveOutputFile(serviceResult)
-    long sizeBytes = outputFile?.exists() ? outputFile.length() : 0L
-    Timestamp createdDate = outputFile?.exists() ?
-            new Timestamp(outputFile.lastModified()) :
-            (Timestamp) ec.user.nowTimestamp
-    Map<String, Object> outputDocument = [:]
-    if (outputFile?.exists() && OutputPathSupport.sourceFormatForFile(outputFile.name) == "json") {
-        try {
-            outputDocument = OutputDescriptorSupport.parseGeneratedOutputText(outputFile.getText("UTF-8"))
-        } catch (Exception parseError) {
-            // The descriptor then carries no counts, and run history reads a missing total as 0: say so in the log.
-            logger.warn("run#SavedRunDiff could not parse its own diff document ${outputFile.name}; its descriptor has no counts: ${parseError.getClass().name}")
-            outputDocument = [:]
-        }
-    }
-    Map descriptor = OutputDescriptorSupport.buildGeneratedOutputDescriptor(
-            serviceResult?.diffFileName as String,
-            outputDocument,
-            sizeBytes,
-            createdDate
-    )
+    // From the result document's bounded header, never the whole document (it may hold every difference of a month).
+    Map descriptor = OutputDescriptorSupport.describeGeneratedOutput(resolveOutputFile(serviceResult),
+            serviceResult?.diffFileName as String, (Timestamp) ec.user.nowTimestamp)
     if (serviceResult?.reconciliationRunResultId) {
         descriptor.reconciliationRunResultId = serviceResult.reconciliationRunResultId
     }

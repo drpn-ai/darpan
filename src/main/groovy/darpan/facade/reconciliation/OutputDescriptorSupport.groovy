@@ -21,6 +21,7 @@ import static darpan.common.ValueSupport.normalizeLong
  * here; path/file resolution helpers live in {@link OutputPathSupport}.
  */
 class OutputDescriptorSupport {
+    private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(OutputDescriptorSupport)
 
     static Map<String, Object> parseOutputDocument(File file) {
         if (file == null || !file.exists() || !file.isFile()) return [:]
@@ -382,6 +383,22 @@ class OutputDescriptorSupport {
             // the run result screen down with it.
             return null
         }
+    }
+
+    /**
+     * A run's own result document as a descriptor, from its bounded header (metadata and summary,
+     * {@link #readOutputDocumentHeader}), never the whole document: run#SavedRunDiff parsed every difference after every run
+     * only to fill these fields. A document it cannot read carries no counts (run history then reads a missing total as 0),
+     * so that is logged.
+     */
+    static Map<String, Object> describeGeneratedOutput(File outputFile, String fileName, Timestamp fallbackCreatedDate) {
+        boolean present = outputFile != null && outputFile.exists()
+        Map<String, Object> outputDocument = present ? readOutputDocumentHeader(outputFile) : [:]
+        if (present && !outputDocument && OutputPathSupport.sourceFormatForFile(outputFile.name) == "json") {
+            logger.warn("Could not read the metadata and summary of result document ${outputFile.name}; its descriptor has no counts")
+        }
+        return buildGeneratedOutputDescriptor(fileName, outputDocument, present ? outputFile.length() : 0L,
+                present ? new Timestamp(outputFile.lastModified()) : fallbackCreatedDate)
     }
 
     static Map<String, Object> buildGeneratedOutputDescriptor(String fileName, Map<String, Object> diffDocument,

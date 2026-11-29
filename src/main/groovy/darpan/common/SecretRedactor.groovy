@@ -2,6 +2,7 @@ package darpan.common
 
 import groovy.transform.CompileStatic
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
@@ -38,14 +39,13 @@ final class SecretRedactor {
 
     private static final Pattern PEM_BLOCK = ~/-----BEGIN ([A-Z0-9 ]+)-----[\s\S]*?(?:-----END \1-----|\z)/
     /**
-     * A URL's userinfo password. DAR-OPS-029 S99-230: tried once per run of scheme characters, from the run's start, not at
-     * every word start in it (a dotted run "a.a.a…" cost one scan per dot). A scheme always runs to the end of its run (':'
-     * is not a scheme character), and the replacement keeps the scheme text, so starting at the run's beginning masks the
-     * same text; the lookahead keeps the old rule that the scheme itself starts at a word boundary with a letter.
+     * A URL's userinfo password and its secret query values, per mask: a value that is exactly the mask stays (idempotent).
+     * DAR-OPS-029 S99-230: the userinfo rule is tried once per run of scheme characters, from the run's start, not at every
+     * word start in it (a dotted run "a.a.a…" cost one scan per dot). A scheme always runs to the end of its run (':' is not
+     * a scheme character), and the replacement keeps the scheme text, so starting at the run's beginning masks the same
+     * text; the lookahead keeps the old rule that the scheme itself starts at a word boundary with a letter.
      */
-    private static final Pattern URL_USERINFO = ~/(?i)(?<![a-z0-9+.-])((?=[a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*+:\/\/[^\/\s:@]*:)[^@\s]+@/
-    private static final Pattern URL_SECRET_PARAM =
-            ~/(?i)([?&](?:key|token|sig|signature|access_token|code|x-amz-signature|x-amz-credential|x-amz-security-token|oauth_[a-z_]+)=)[^&\s"'#]+/
+    private static final Map<String, List<Pattern>> URL_PATTERNS = new ConcurrentHashMap<>()
     /**
      * DAR-OPS-029 S99-230: a key's prefix starts only where a word does, so a long run of letters costs one try, not one per
      * letter (a 20000-character run took seconds). The matches are the same: a prefix starting inside a word could always
@@ -54,15 +54,15 @@ final class SecretRedactor {
     private static final Pattern SECRET_VALUE =
             ~/(?i)(\\?["']?)(?<![A-Za-z0-9_-])([A-Za-z0-9_-]*?)(password|passphrase|pwd|credentials?|login[_-]?key|privateKey|apiToken|api[_-]?key|clientSecret|secret[_-]?access[_-]?key|secret|oauth_[a-z_]+|token|webhookUrl|webhook)\1([ \t]*(?:=>|[:=])[ \t]*)("(?:\\.|[^"\\\r\n]){0,512}"|'(?:\\.|[^'\\\r\n]){0,512}'|["'][^\r\n]*|\S+)/
     /**
-     * OC83 (DAR-OPS-029 S29). An Authorization header's value, any scheme: quoted up to its closing quote on the line, else to
-     * the line's end (a Digest value holds spaces, commas and quotes, and a scheme cannot be told from a credential).
-     * NetSuite's record type "Return Authorization" (a status reads "Return Authorization : Pending Refund") is no header.
-     * S99-230: the prefix starts where a word does (as in SECRET_VALUE), or one letter in when the word starts right after
-     * "return ", which is where the guard alone used to move the match: "Return Authorization" stays unmasked and
-     * "return xAuthorization: v" stays masked.
+     * OC83: an Authorization header's value, any scheme ({@link #headerValue}). NetSuite's record type "Return
+     * Authorization" (a status reads "Return Authorization : Pending Refund") is no header. S99-230: the prefix starts where
+     * a word does (as in SECRET_VALUE), or one letter in when the word starts right after "return ", which is where the guard
+     * alone used to move the match: "Return Authorization" stays unmasked and "return xAuthorization: v" stays masked.
      */
-    private static final Pattern AUTHORIZATION_VALUE =
-            ~/(?i)(?<!return[ \t])(\\?["']?)(?:(?<![A-Za-z0-9_-])|(?<=return[ \t][A-Za-z0-9_-]))([A-Za-z0-9_-]*?)(authorization|cookie)\1([ \t]*(?:=>|[:=])[ \t]*)("(?:\\.|[^"\\\r\n]){0,512}"|'(?:\\.|[^'\\\r\n]){0,512}'|[^\r\n]+)/
+    private static final String HEADER_START = /(?<!return[ \t])(\\?["']?)(?:(?<![A-Za-z0-9_-])|(?<=return[ \t][A-Za-z0-9_-]))/
+    private static final Pattern AUTHORIZATION_VALUE = headerValue(HEADER_START, "authorization")
+    /** OC218: a Cookie or Set-Cookie header, by the same rule as Authorization (the same start and guard). */
+    private static final Pattern COOKIE_VALUE = headerValue(HEADER_START, "cookie")
     private static final Pattern BEARER_VALUE = ~/(?i)\b(Bearer)\s+[A-Za-z0-9._~+\/=-]+/
 
     private SecretRedactor() {}
@@ -70,16 +70,47 @@ final class SecretRedactor {
     /** The text with every secret it carries masked; null and empty come back as given. */
     static String redact(String text) {
         if (text == null || text.isEmpty()) return text
-        String out = PEM_BLOCK.matcher(text).replaceAll('-----BEGIN $1-----***-----END $1-----')
-        out = URL_USERINFO.matcher(out).replaceAll('$1***@')
-        out = URL_SECRET_PARAM.matcher(out).replaceAll('$1***')
-        out = maskKeyed(AUTHORIZATION_VALUE, out)
-        out = maskKeyed(SECRET_VALUE, out)
+        String out = redactLocations(text, MASK)
+        out = maskKeyed(AUTHORIZATION_VALUE, out, MASK)
+        out = maskKeyed(SECRET_VALUE, out, MASK)
         return BEARER_VALUE.matcher(out).replaceAll('$1 ***')
     }
 
+    /**
+     * DAR-OPS-029 S99-075. The secrets that sit where a value does not end at a word: a PEM block, a URL's password and
+     * secret query values, and a Cookie header, each replaced by {@code mask}. Run again over its own output it changes
+     * nothing. The agent's paste scrubber (darpan-agent PasteScrubber) runs this before its own rules, with its marker;
+     * redact adds the keyed values, Authorization and Bearer.
+     */
+    static String redactLocations(String text, String mask) {
+        if (text == null || text.isEmpty()) return text
+        String m = Matcher.quoteReplacement(mask)
+        List<Pattern> url = URL_PATTERNS.computeIfAbsent(mask, { String k -> urlPatterns(k) })
+        String out = PEM_BLOCK.matcher(text).replaceAll('-----BEGIN $1-----' + m + '-----END $1-----')
+        out = url[0].matcher(out).replaceAll('$1' + m + '@')
+        out = url[1].matcher(out).replaceAll('$1' + m)
+        return maskKeyed(COOKIE_VALUE, out, mask)
+    }
+
+    private static List<Pattern> urlPatterns(String mask) {
+        String own = Pattern.quote(mask)
+        return [Pattern.compile(/(?i)(?<![a-z0-9+.-])((?=[a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*+:\/\/[^\/\s:@]*:)(?:/ + own + /|[^@\s]+)@/),
+                Pattern.compile(/(?i)([?&](?:key|token|sig|signature|access_token|code|x-amz-signature|x-amz-credential|x-amz-security-token|oauth_[a-z_]+)=)(?:/ +
+                        own + /(?=[&\s"'#]|\z)|[^&\s"'#]+)/)].asImmutable()
+    }
+
+    /**
+     * OC83 (DAR-OPS-029 S29). A header's value ({@code words}: authorization, cookie), any scheme, after {@code start} (its
+     * guard, quote group and where its key may start): quoted up to its closing quote on the line, else to the line's end (a
+     * Digest value holds spaces, commas and quotes, and a scheme cannot be told from a credential).
+     */
+    private static Pattern headerValue(String start, String words) {
+        return Pattern.compile(/(?i)/ + start + /([A-Za-z0-9_-]*?)(/ + words +
+                /)\1([ \t]*(?:=>|[:=])[ \t]*)("(?:\\.|[^"\\\r\n]){0,512}"|'(?:\\.|[^'\\\r\n]){0,512}'|[^\r\n]+)/)
+    }
+
     /** Each keyed value masked, keeping its key, quotes and separator: groups are quote, key prefix, key word, separator, value. */
-    private static String maskKeyed(Pattern pattern, String text) {
+    private static String maskKeyed(Pattern pattern, String text, String mask) {
         Matcher keyed = pattern.matcher(text)
         StringBuffer masked = new StringBuffer(text.length() + 16)
         while (keyed.find()) {
@@ -87,7 +118,7 @@ final class SecretRedactor {
             String secret = keyed.group(5)
             String valueQuote = secret.startsWith('"') || secret.startsWith("'") ? secret.substring(0, 1) : ""
             keyed.appendReplacement(masked, Matcher.quoteReplacement(
-                    quote + keyed.group(2) + keyed.group(3) + quote + keyed.group(4) + valueQuote + MASK + valueQuote))
+                    quote + keyed.group(2) + keyed.group(3) + quote + keyed.group(4) + valueQuote + mask + valueQuote))
         }
         keyed.appendTail(masked)
         return masked.toString()

@@ -28,6 +28,7 @@ class StaticSeamResetGuardTests {
     private static final Map<String, String> ALLOWLIST = [
             "KnowledgeIndex.STOP_WORDS": "Lucene stop-word set built once at class load and never mutated",
             "RecordConditions.PATTERNS": "pure memo of compiled regexes keyed by source text; a stale entry is still correct",
+            "SecretRedactor.URL_PATTERNS": "pure memo of compiled URL patterns keyed by mask; a stale entry is still correct",
             "JobScheduleRules.PARSED": "pure memo of parsed cron expressions keyed by expression; a stale entry is still correct",
             "TenantConfigPendingSupport.MARK_LOCKS": "registry of lock objects per key; holds no test-observable state",
             "OutboundHttpClient.sharedByConnectTimeout": "pool of stateless HttpClients keyed by connect timeout; no test-observable state",

@@ -4281,6 +4281,60 @@ class AutomationExecutionSupportTests {
         }
     }
 
+    // DAR-OPS-029 QA (Q1): a retry from the last extract replays the window the failed attempt read, whatever the automation's
+    // relative window says today: the old files are recorded under their own window, never one counted back from now.
+    @Test
+    void aReplayRunsTheWindowItReplaysNotOneCountedBackFromNow() {
+        FakeEc ec = fakeEc()
+        seedApiAutomation(ec)
+        Timestamp oldStart = timestamp("2026-04-20T00:00:00Z"), oldEnd = timestamp("2026-04-21T00:00:00Z")
+        ExtractReplaySupport.metaClass.static.replayResults = { def e, String tenant, String exec, boolean twoSided ->
+            ["FILE_1", "FILE_2"].collectEntries { String side ->
+                [(side): [dataAvailable: true, fileLocation: "runtime://tmp/replay-${side}.json".toString(), fileName: "replay-${side}.json".toString(),
+                          recordCount: 5, replayedFromExecutionId: exec]]
+            }
+        }
+        ec.service.responder = { FakeServiceCall call ->
+            if (call.serviceName == "reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope") {
+                return [reconciliationType: "ORDER", diffLocation: "reconciliation-runs/AUTO_API/20260420/result.json",
+                        diffFileName: "result.json", differenceCount: 0]
+            }
+            return [:]
+        }
+        captureErrorCards()
+        try {
+            Map result = AutomationExecutionSupport.executeAutomation(ec, [automationId: "AUTO_API", scheduledFireTime: NOW,
+                    replayFromExecutionId: "EX_OLD", windowStartDate: oldStart, windowEndDate: oldEnd])
+            assertEquals(1, result.windowCount)
+            assertEquals([oldStart, oldEnd], [result.executionResults[0].childWindowStartDate, result.executionResults[0].childWindowEndDate],
+                    "the replayed window, not the previous day before now")
+        } finally {
+            GroovySystem.metaClassRegistry.removeMetaClass(ExtractReplaySupport)
+            resetRunErrorSeams()
+        }
+    }
+
+    // DAR-OPS-029 QA (Q2, conservation): a flowchart automation's envelope counts its windows as the API path's does.
+    @Test
+    void aFlowchartAutomationsEnvelopeCountsItsWindows() {
+        FakeEc ec = fakeEc()
+        seedApiAutomation(ec)
+        ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find { it.automationId == "AUTO_API" }
+                .put("savedRunType", darpan.reconciliation.flowchart.RunFlowchartSupport.SAVED_RUN_TYPE)
+        darpan.reconciliation.flowchart.RunFlowchartSupport.metaClass.static.runReconciliation = { def walkEc, Map params ->
+            [statusEnumId: AutomationExecutionSupport.STATUS_SUCCEEDED, firstRunResultId: "RR_FLOW"]
+        }
+        try {
+            Map result = AutomationExecutionSupport.executeAutomation(ec, [automationId: "AUTO_API", scheduledFireTime: NOW])
+            assertEquals(1, result.windowCount)
+            assertEquals(1, result.executedCount)
+            assertEquals(result.windowCount, ["executedCount", "noDataCount", "failedCount", "skippedDuplicateCount", "cancelledCount",
+                                               "retryQueuedCount"].sum { String bucket -> result[bucket] as int })
+        } finally {
+            GroovySystem.metaClassRegistry.removeMetaClass(darpan.reconciliation.flowchart.RunFlowchartSupport)
+        }
+    }
+
     // DAR-OPS-029 OC34 (S11, Aditi D8): a retry from the last extract over a window a later run of its checks already recorded is
     // refused up front, in words, instead of silently writing nothing.
     @Test

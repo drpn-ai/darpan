@@ -411,7 +411,37 @@ class AutomationExecutionSupport {
                     reconciliationRunResultId: firstRunResultId, errorMessage: error])
             executionResults << [automationExecutionId: automationExecutionId, statusEnumId: status]
         }
-        return [automationId: automationId, executionResults: executionResults]
+        return [automationId: automationId] + envelopeCounts(executionResults, windows.size()) + [executionResults: executionResults]
+    }
+
+    /**
+     * DAR-OPS-029 QA (Q1). A retry from the last extract (retryFromExtracts) names the window the failed attempt read; that exact
+     * window is the run's, whatever the automation's relative window resolves to today. Null for any other run.
+     */
+    private static List<Map<String, Object>> replayWindow(Map input) {
+        if (!normalize(input?.replayFromExecutionId)) return null
+        Timestamp start = toTimestamp(input.windowStartDate)
+        Timestamp end = toTimestamp(input.windowEndDate)
+        if (start == null || end == null) return null
+        return [[sequenceNum: 1, windowStartDate: start, windowEndDate: end, childWindowStartDate: start, childWindowEndDate: end]] as List<Map<String, Object>>
+    }
+
+    /**
+     * The envelope's buckets, one per terminal outcome, adding up to windowCount (DAR-OPS-029 F-E1 conservation; Q2: the flowchart
+     * path reports them too). Task 6: a cancelled window has its own bucket, or the scan log would read it as a run that did not
+     * happen; a window queued for retry (PENDING) is a bucket too.
+     */
+    private static Map<String, Object> envelopeCounts(List<Map<String, Object>> executionResults, int windowCount) {
+        Map statusCounts = executionResults.countBy { it.statusEnumId }
+        return [
+                executedCount        : statusCounts[STATUS_SUCCEEDED] ?: 0,
+                noDataCount          : statusCounts[STATUS_NO_DATA] ?: 0,
+                failedCount          : statusCounts[STATUS_FAILED] ?: 0,
+                skippedDuplicateCount: statusCounts[STATUS_SKIPPED_DUPLICATE] ?: 0,
+                cancelledCount       : statusCounts[STATUS_CANCELLED] ?: 0,
+                retryQueuedCount     : statusCounts[STATUS_PENDING] ?: 0,
+                windowCount          : windowCount,
+        ] as Map<String, Object>
     }
 
     /** DAR-BE-116: off in the admin app Settings (darpan.reconciliation.automation.parallelSourceExtracts), or with the system property of that name. */
@@ -584,7 +614,7 @@ class AutomationExecutionSupport {
         Map audit = auditChecks ? AuditAutomationSupport.auditFor(ec, normalize(readField(automation, "companyUserGroupId")), auditChecks) : null
         List<Map<String, Object>> windows = audit ?
                 AuditAutomationSupport.resolveWindows(ec, automation, audit, scheduledFireTime, input) :
-                resolveWindows(automation, input + [scheduledFireTime: scheduledFireTime])
+                (replayWindow(input) ?: resolveWindows(automation, input + [scheduledFireTime: scheduledFireTime]))
         Map<String, Object> sourcesBySide = loadAutomationSources(ec, automationId)
         // DAR-BE-093: an EVALUATE scope reads ONE source (DAR-BE-049), as runSavedRunDiff already runs it: no FILE_2
         // source, no second extract, evaluate#RuleSetCompareScope instead of the compare, and none of the three
@@ -1127,27 +1157,11 @@ class AutomationExecutionSupport {
             }
         }
 
-        Map statusCounts = executionResults.countBy { it.statusEnumId }
         // DAR-BE-207: the morning and period the audit's run update reports (a play's last window).
         Map<String, Object> auditRun = audit && windows ?
                 [auditId: audit.auditId, auditReportDate: windows.last().auditReportDate, auditPeriod: windows.last().auditPeriod] : [:]
-        return auditRun + [
-                automationId          : automationId,
-                scheduledFireTime     : scheduledFireTime,
-                executedCount         : statusCounts[STATUS_SUCCEEDED] ?: 0,
-                noDataCount           : statusCounts[STATUS_NO_DATA] ?: 0,
-                failedCount           : statusCounts[STATUS_FAILED] ?: 0,
-                skippedDuplicateCount : statusCounts[STATUS_SKIPPED_DUPLICATE] ?: 0,
-                // Task 6: without its own counter a cancelled window is absent from every count in this
-                // envelope — the scanner log and run#AutomationNow's response would report a run that
-                // simply did not happen, which is the shape of the bug this whole plan started from.
-                cancelledCount        : statusCounts[STATUS_CANCELLED] ?: 0,
-                // DAR-OPS-029 F-E1 (conservation): a window queued for retry (PENDING) is a bucket too, and the buckets add up to
-                // windowCount, so a requeued window never reads as a run that did not happen.
-                retryQueuedCount      : statusCounts[STATUS_PENDING] ?: 0,
-                windowCount           : windows.size(),
-                executionResults      : executionResults,
-        ]
+        return auditRun + [automationId: automationId, scheduledFireTime: scheduledFireTime] +
+                envelopeCounts(executionResults, windows.size()) + [executionResults: executionResults]
     }
 
     /**

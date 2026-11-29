@@ -276,11 +276,15 @@ class AutomationExecutionServiceSmokeTests {
         assertTrue(firstClaimed.await(30, java.util.concurrent.TimeUnit.SECONDS), "the first claim must land")
         Thread second = Thread.start { caller.call(false) }
         second.join(500L)
+        // QA: the second caller must still be waiting on the first's row lock here; had it already finished, it never met the
+        // uncommitted claim and this test would prove nothing about the lock.
+        boolean secondWasBlocked = second.isAlive()
         releaseFirst.countDown()
         first.join(30_000L)
         second.join(30_000L)
 
         assertTrue(failures.isEmpty(), "no claim may throw: ${failures*.toString()}")
+        assertTrue(secondWasBlocked, "the second caller waited on the first's lock")
         assertEquals(2, reused.size(), "both callers answered: ${reused}")
         assertEquals(1, reused.count { it }, "exactly one execution re-drives the queued window: ${reused}")
     }

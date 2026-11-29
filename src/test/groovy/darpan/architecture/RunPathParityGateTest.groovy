@@ -41,11 +41,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue
  *
  * <p>{@code SftpAutomationSupport} is deliberately out of scope — a third input mode with no
  * interactive counterpart (§4 of the same design).</p>
+ *
+ * <p>DAR-BE-400a: the scheduled path is a declared set of files ({@link #SCHEDULED_PATHS}), the orchestrator and the step
+ * classes it calls, so a step can leave AutomationExecutionSupport without leaving the gate. A file joins the set only if
+ * the orchestrator calls it ({@link #everyScheduledStepFileIsCalledByTheOrchestrator}).</p>
  */
 class RunPathParityGateTest {
 
     private static final String MANUAL_PATH = "facade/reconciliation/runSavedRunDiff.groovy"
-    private static final String SCHEDULED_PATH = "reconciliation/automation/AutomationExecutionSupport.groovy"
+    private static final String SCHEDULED_ORCHESTRATOR = "reconciliation/automation/AutomationExecutionSupport.groovy"
+    /** The scheduled run path: its orchestrator, then each step class the orchestrator hands a stage to. */
+    private static final List<String> SCHEDULED_PATHS = [SCHEDULED_ORCHESTRATOR]
 
     /**
      * The stage vocabulary of a reconciliation run. Both paths must draw from exactly this set — a
@@ -114,7 +120,7 @@ class RunPathParityGateTest {
     @Test
     void bothRunPathsOpenTheSameStages() {
         Set<String> manual = stagesOpenedBy(MANUAL_PATH)
-        Set<String> scheduledAll = stagesOpenedBy(SCHEDULED_PATH)
+        Set<String> scheduledAll = SCHEDULED_PATHS.collectMany { stagesOpenedBy(it) } as Set<String>
         assertTrue(scheduledAll.containsAll(SCHEDULED_ONLY_STAGES),
                 "SCHEDULED_ONLY_STAGES names a stage the scheduler no longer opens: ${SCHEDULED_ONLY_STAGES - scheduledAll}. Drop it from the list.")
         assertTrue(manual.intersect(SCHEDULED_ONLY_STAGES).isEmpty(),
@@ -135,7 +141,7 @@ class RunPathParityGateTest {
     @Test
     void everyVerificationPassIsReachableFromBothRunPaths() {
         String manual = codeOf(MANUAL_PATH)
-        String scheduled = codeOf(SCHEDULED_PATH)
+        String scheduled = scheduledCode()
 
         SHARED_PASS_SEAMS.each { String seam ->
             assertTrue(manual.contains(seam),
@@ -157,7 +163,7 @@ class RunPathParityGateTest {
     @Test
     void freeReturnsGradingRunsBeforeThePaidMissingLookup() {
         [[MANUAL_PATH, ~/runReturnPresenceVerificationPass\(serviceResult\b/, ~/runVerificationPass\(serviceResult\b/],
-         [SCHEDULED_PATH, ~/verifyReturnPresenceIfEnabled\(ec\b/, ~/verifyMissingDiffsIfEnabled\(ec\b/]].each { List row ->
+         [SCHEDULED_ORCHESTRATOR, ~/verifyReturnPresenceIfEnabled\(ec\b/, ~/verifyMissingDiffsIfEnabled\(ec\b/]].each { List row ->
             String rel = row[0]
             String code = codeOf(rel)
             Matcher grading = ((Pattern) row[1]).matcher(code)
@@ -174,9 +180,9 @@ class RunPathParityGateTest {
     void theLookupShareGateReachesOnlyAnAuditsWindows() {
         // DAR-BE-351 (Aditi: "The 5% rule is mainly for audits. Since they do large extracts"). The scheduled path says
         // whether the window is an audit's, the shared pass forwards it, and a manual run never claims to be one.
-        String scheduled = methodBody(codeOf(SCHEDULED_PATH), "verifyMissingDiffsIfEnabled")
+        String scheduled = scheduledMethodBody("verifyMissingDiffsIfEnabled")
         assertTrue((scheduled =~ /auditRun\s*:\s*window\?\.auditReportDate\s*!=\s*null/).find(),
-                "${SCHEDULED_PATH}: verifyMissingDiffsIfEnabled must pass auditRun from the window's audit date")
+                "The scheduled path's verifyMissingDiffsIfEnabled must pass auditRun from the window's audit date")
         assertTrue((codeOf("facade/reconciliation/RunVerificationSupport.groovy") =~ /auditRun\s*:\s*args\?\.get\("auditRun"\)\s*==\s*true/).find(),
                 "RunVerificationSupport must forward auditRun to MissingDiffVerificationSupport")
         assertFalse(codeOf(MANUAL_PATH).contains("auditRun"), "${MANUAL_PATH}: a manual run is never an audit's window")
@@ -189,7 +195,7 @@ class RunPathParityGateTest {
         // fixed number — the number may fall as passes move behind the shared seam, but it may
         // never fall on one side alone.
         int manual = countOf(MANUAL_PATH, STAGE_SITE) { String stage -> stage.startsWith("STAGE_VERIFY") }
-        int scheduled = countOf(SCHEDULED_PATH, STAGE_SITE) { String stage -> stage.startsWith("STAGE_VERIFY") }
+        int scheduled = SCHEDULED_PATHS.sum { String rel -> countOf(rel, STAGE_SITE) { String stage -> stage.startsWith("STAGE_VERIFY") } } as int
 
         assertEquals(manual, scheduled,
                 "The two paths open a different number of VERIFY steps (manual ${manual}, scheduled " +
@@ -198,7 +204,7 @@ class RunPathParityGateTest {
 
     @Test
     void neitherRunPathCallsAVerificationImplementationDirectly() {
-        [MANUAL_PATH, SCHEDULED_PATH].each { String rel ->
+        ([MANUAL_PATH] + SCHEDULED_PATHS).each { String rel ->
             String source = codeOf(rel)
             PASS_INTERNALS.each { String step ->
                 assertEquals(0, source.count(step), "${rel} calls ${step} directly; call its run...Pass instead")
@@ -224,9 +230,10 @@ class RunPathParityGateTest {
         // [file, the dispatcher method, its live call], each matched only inside that method's own body
         [["facade/reconciliation/RunExtractSupport.groovy", "extractApiSource",
           ~/serviceCaller\s*\.\s*call\s*\(\s*extractServiceName\s*,\s*extractParams\s*\)/],
-         [SCHEDULED_PATH, "callConfiguredSourceExtractor",
+         [null, "callConfiguredSourceExtractor",
           ~/def\s+call\s*=\s*ec\s*\.\s*service\s*\.\s*sync\s*\(\s*\)\s*\.\s*name\s*\(\s*serviceName\s*\)/]].each { List row ->
-            String rel = row[0], method = row[1]
+            String method = row[1]
+            String rel = row[0] ?: scheduledFileDeclaring(method)
             String body = methodBody(codeOf(rel), method)
             Matcher offered = seam.matcher(body)
             assertTrue(offered.find(), "${rel} ${method} must offer its side to the kept copy, through KeptCopySupport.sliceIfServed")
@@ -248,7 +255,7 @@ class RunPathParityGateTest {
     @Test
     void aRunThatComparedNothingClosesThroughTheSameJudgeOnBothPaths() {
         Pattern judge = ~/AutomationNoDataJudge\s*\.\s*closeFinding\s*\(/
-        assertTrue(judge.matcher(codeOf(SCHEDULED_PATH)).find(), "${SCHEDULED_PATH} must decide a no-data close with AutomationNoDataJudge.closeFinding")
+        assertTrue(judge.matcher(scheduledCode()).find(), "The scheduled path must decide a no-data close with AutomationNoDataJudge.closeFinding")
         String bridge = methodBody(codeOf("facade/reconciliation/ReconciliationSavedRunSupport.groovy"), "manualNoDataClose")
         assertTrue(judge.matcher(bridge).find(), "manualNoDataClose must ask the scheduler's AutomationNoDataJudge.closeFinding")
         String manual = codeOf(MANUAL_PATH)
@@ -257,6 +264,34 @@ class RunPathParityGateTest {
         assertFalse((manual =~ /obsNoData\s*=\s*[^\n]*recordCount\s*==\s*0/).find(),
                 "${MANUAL_PATH}: a bare recordCount check is the manual-only rule OC19 replaced")
         assertTrue((manual =~ /notifySavedRunNoData\s*\(/).find(), "${MANUAL_PATH} must tell a no-data run through notifySavedRunNoData")
+    }
+
+    /** DAR-BE-400a: a step file counts for the scheduled path only if the orchestrator calls it, so a dead copy cannot satisfy the gate. */
+    @Test
+    void everyScheduledStepFileIsCalledByTheOrchestrator() {
+        String orchestrator = codeOf(SCHEDULED_ORCHESTRATOR)
+        (SCHEDULED_PATHS - SCHEDULED_ORCHESTRATOR).each { String rel ->
+            String cls = rel.tokenize("/").last() - ".groovy"
+            assertTrue((orchestrator =~ /\b${cls}\s*\.\s*\w+\s*\(/).find(),
+                    "${rel} is in SCHEDULED_PATHS but ${SCHEDULED_ORCHESTRATOR} never calls ${cls}: drop it from the set or call it")
+        }
+    }
+
+    /** The scheduled path's code: every file in {@link #SCHEDULED_PATHS}, comments removed. */
+    private static String scheduledCode() {
+        return SCHEDULED_PATHS.collect { codeOf(it) }.join("\n")
+    }
+
+    /** The one scheduled-path file that declares {@code method}. */
+    private static String scheduledFileDeclaring(String method) {
+        Pattern decl = Pattern.compile(/(?m)^    (?:(?:public|protected|private|static)\s+)+[\w<>,\[\]\s]+\s+${method}\s*\(/)
+        List<String> declaring = SCHEDULED_PATHS.findAll { decl.matcher(codeOf(it)).find() }
+        assertEquals(1, declaring.size(), "${method} must be declared in exactly one of ${SCHEDULED_PATHS}, found ${declaring}")
+        return declaring[0]
+    }
+
+    private static String scheduledMethodBody(String method) {
+        return methodBody(codeOf(scheduledFileDeclaring(method)), method)
     }
 
     /** The text of {@code method}'s body: from its declaration to the next method declaration at class level. */

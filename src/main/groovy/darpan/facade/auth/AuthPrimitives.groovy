@@ -84,90 +84,78 @@ class AuthPrimitives {
     }
 
     private static final String INCREMENT = "org.moqui.impl.UserServices.increment#UserAccountFailedLogins"
+    private static final String REFUND = "org.moqui.impl.UserServices.refund#UserAccountFailedLogin"
 
     /**
-     * DAR-BE-399: counts one attempt for the person before its guess is compared, in a transaction of its own (so it stands
-     * when the caller's refusal rolls back): the framework's increment#UserAccountFailedLogins (its lock rule: the
-     * (max-failures+1)-th count locks, and locks again once a lockout has run out), with the row read under its lock just
-     * before and after, so it is known whether the account was open and whether this count started a lockout. A count that
-     * cannot be written is logged at ERROR (Darpan's error email keeps ERROR) and comes back uncounted: the caller refuses.
+     * DAR-BE-399: counts one attempt for the person before its guess is compared, with the framework's
+     * increment#UserAccountFailedLogins in a transaction of its own (so it stands when the caller's refusal rolls back). Its
+     * out-parameters say whether the account was already locked and whether this count started a lockout, as the realm
+     * reads them at sign-in. A count that cannot be written is logged at ERROR (Darpan's error email keeps ERROR) and comes
+     * back uncounted: the caller refuses.
      *
-     * A failed service call does not throw in Moqui: it adds its exception text to ec.message. So the work is isolated
+     * A failed service call does not throw in Moqui: it adds its exception text to ec.message. So the call is isolated
      * (MessageScope): the counter's errors (database text) never reach the caller's reply, and the caller's own messages
      * come back as they were.
      */
     @CompileDynamic
     static Attempt countAttempt(def ec, String userId) {
         if (!userId) return new Attempt(userId, false, false, null)
-        Object result = MessageScope.isolated(ec) {
-            try {
-                return ec.transaction.runRequireNew(null, "Could not count a sign-in attempt", {
-                    def before = accountForUpdate(ec, userId)
-                    if (before == null) throw new IllegalStateException("no account")
-                    boolean open = CliAuthSupport.canSignIn(ec, before)
-                    Timestamp lockBefore = (Timestamp) before.disabledDateTime
-                    ec.service.sync().name(INCREMENT).parameters([userId: userId]).call()
-                    if (ec.message.hasError()) throw new IllegalStateException(ec.message.errors.join("; ") as String)
-                    def after = accountForUpdate(ec, userId)
-                    Timestamp lockAfter = (Timestamp) after?.disabledDateTime
-                    boolean started = "Y" == after?.disabled && lockAfter != null && lockAfter.time != lockBefore?.time
-                    return new Attempt(userId, true, open, started ? lockAfter : null)
-                })
-            } catch (Exception e) {
-                return e.message ?: e.class.simpleName
-            }
+        Object out = attemptCall(ec, INCREMENT, [userId: userId], true, "counted")
+        if (!(out instanceof Map)) {
+            logger.error("A sign-in attempt for userId {} could not be counted, so it was refused: {}", userId, out)
+            return new Attempt(userId, false, false, null)
         }
-        if (result instanceof Attempt) return (Attempt) result
-        logger.error("A sign-in attempt for userId {} could not be counted, so it was refused: {}", userId, result)
-        return new Attempt(userId, false, false, null)
+        boolean open = out.lockedBefore != true && !terminated(ec, userId)
+        return new Attempt(userId, true, open, (Timestamp) out.lockedAt)
     }
 
     /**
-     * DAR-BE-399: a guess that matched takes its attempt's count back, and the lockout that count started, in a transaction
-     * of its own (the caller holds no lock on the account row). True when the match may stand. False, refusing the match,
-     * when a lockout another attempt started is in effect (the count stays: the attempt was made), or when the refund could
-     * not be written (logged at ERROR).
+     * DAR-BE-399: a guess that matched takes its attempt's count back, and the lockout that count started (the framework's
+     * refund#UserAccountFailedLogin), in a transaction of its own (the caller holds no lock on the account row). True when
+     * the match may stand. False, refusing the match, when a lockout another attempt started is in effect (the count stays:
+     * the attempt was made), or when the refund could not be written (logged at ERROR).
      */
-    @CompileDynamic
     static boolean settleMatch(def ec, Attempt attempt) {
-        Object result = MessageScope.isolated(ec) {
-            try {
-                return ec.transaction.runRequireNew(null, "Could not settle a sign-in attempt", {
-                    return settleMatchOn(ec, accountForUpdate(ec, attempt.userId), attempt)
-                })
-            } catch (Exception e) {
-                return e.message ?: e.class.simpleName
-            }
-        }
-        if (result instanceof Boolean) return (boolean) result
-        logger.error("A matched sign-in for userId {} could not take its count back, so it was refused: {}", attempt.userId, result)
+        return settle(ec, attempt, true)
+    }
+
+    /**
+     * settleMatch in the caller's own transaction, for a caller that already holds the account row (a forced password
+     * change: the new password and the refund commit or roll back together).
+     */
+    static boolean settleMatchInTransaction(def ec, Attempt attempt) {
+        return settle(ec, attempt, false)
+    }
+
+    @CompileDynamic
+    private static boolean settle(def ec, Attempt attempt, boolean ownTransaction) {
+        Object out = attemptCall(ec, REFUND, [userId: attempt.userId, lockedAt: attempt.lockedAt], ownTransaction, "open")
+        if (out instanceof Map) return out.open == true
+        logger.error("A matched sign-in for userId {} could not take its count back, so it was refused: {}", attempt.userId, out)
         return false
     }
 
-    /**
-     * settleMatch on the account row the caller already holds under its lock, in the caller's transaction (a forced password
-     * change: the new password and the refund commit or roll back together). Throws when the refund is not written.
-     * A refusal comes back before anything is written.
-     */
+    /** The call, isolated from the caller's messages: its out-parameters when it ran clean and set resultField, else why not. */
     @CompileDynamic
-    static boolean settleMatchOn(def ec, def account, Attempt attempt) {
-        if (account == null) return false
-        Timestamp since = (Timestamp) account.disabledDateTime
-        boolean ownLockout = attempt.lockedAt != null && since != null && since.time == attempt.lockedAt.time
-        if (!ownLockout && PasswordResetSupport.lockedOut(ec, account)) return false
-        account.successiveFailedLogins = Math.max(0, ((account.successiveFailedLogins ?: 0) as int) - 1)
-        if (ownLockout) {
-            account.disabled = "N"
-            account.disabledDateTime = null
+    private static Object attemptCall(def ec, String serviceName, Map parameters, boolean ownTransaction, String resultField) {
+        return MessageScope.isolated(ec) {
+            try {
+                Map out = ec.service.sync().name(serviceName).parameters(parameters).requireNewTransaction(ownTransaction).call()
+                if (ec.message.hasError()) return ec.message.errors.join("; ") as String
+                return out?.get(resultField) != null ? out : "no ${resultField}".toString()
+            } catch (Exception e) {
+                return e.message ?: e.class.simpleName
+            }
         }
-        account.update()
-        return true
     }
 
+    /** A terminated account takes no sign-in (CliAuthSupport.canSignIn's rule), so its guess is not compared either. */
     @CompileDynamic
-    private static def accountForUpdate(def ec, String userId) {
-        return TwoFactorRecords.find(ec, "moqui.security.UserAccount", "self-scoped auth: the person's account, locked to count a sign-in attempt")
-                .condition("userId", userId).forUpdate(true).useCache(false).one()
+    private static boolean terminated(def ec, String userId) {
+        def account = TwoFactorRecords.find(ec, "moqui.security.UserAccount", "self-scoped auth: the person's account, for its termination")
+                .condition("userId", userId).useCache(false).one()
+        Timestamp terminateDate = (Timestamp) account?.terminateDate
+        return account == null || (terminateDate != null && terminateDate.time <= System.currentTimeMillis())
     }
 
     /**

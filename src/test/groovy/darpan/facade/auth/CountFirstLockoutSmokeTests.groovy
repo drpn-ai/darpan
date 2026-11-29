@@ -1,14 +1,12 @@
 package darpan.facade.auth
 
 import darpan.facade.auth.support.TwoFactorTestSupport
-import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.moqui.Moqui
-import org.moqui.impl.util.MoquiShiroRealm
 
 import java.sql.Timestamp
 import java.util.concurrent.CountDownLatch
@@ -125,8 +123,6 @@ class CountFirstLockoutSmokeTests extends TwoFactorTestSupport {
     @Test
     @DisplayName("parallel wrong guesses at sign-in: every one is counted, and at most max-failures + 1 are compared")
     void parallelSignInGuessesAreCountedFirstAndBounded() {
-        Assumptions.assumeTrue(MoquiShiroRealm.declaredMethods.any { it.name == "countLoginAttempt" },
-                "this framework's realm compares before it counts (drpn-ai/moqui-framework before DAR-BE-399)")
         int guesses = 12
         Map<String, Object> outcomes = inParallel((1..guesses).collectEntries { int i ->
             [("g${i}".toString()): {
@@ -145,10 +141,6 @@ class CountFirstLockoutSmokeTests extends TwoFactorTestSupport {
     @Test
     @DisplayName("a password set that does not ask to enable the account keeps a lockout in effect (update#PasswordInternal)")
     void aPasswordSetKeepsALockoutItDidNotAskToLift() {
-        def disabledParameter = ec.ecfi.serviceFacade.getServiceDefinition("org.moqui.impl.UserServices.update#PasswordInternal")
-                .serviceNode.first("in-parameters").children("parameter").find { it.attribute("name") == "disabled" }
-        Assumptions.assumeTrue(disabledParameter?.attribute("default-value") == null,
-                "this framework writes disabled = N on every password set (drpn-ai/moqui-framework before DAR-BE-399)")
         // Every password set ends in update#PasswordInternal. It wrote disabled = N unless told otherwise, so a lockout a
         // burst of guesses started while change#ExpiredPassword hashed was wiped by the change, unseen by the read that
         // follows it; an admin reset re-enabled a user an admin had disabled.

@@ -396,10 +396,10 @@ class AuthFacadeSupport {
     /**
      * DAR-BE-399: the attempt is counted before update#Password compares the current password (AuthPrimitives.countAttempt),
      * so a count that cannot be written, or a lockout already in effect, refuses the change uncompared. A wrong current
-     * password, or any refusal that is not about the new password, keeps its count. A matched one takes it back: in the
-     * change's own transaction when the password changed (it holds the account row, so the refund and the new password
-     * commit or roll back together), in a transaction of its own when only the new password was refused
-     * (update#PasswordInternal returns before it writes, so no lock is held).
+     * password, or any refusal that is not about the new password, keeps its count. A matched one takes it back
+     * (refund#UserAccountFailedLogin): in the change's own transaction when the password changed (it holds the account row,
+     * so the refund and the new password commit or roll back together), in a transaction of its own when only the new
+     * password was refused (update#PasswordInternal returns before it writes, so no lock is held).
      */
     private static boolean runFrameworkPasswordChange(def ec, def userAccount, String currentPasswordValue,
                                                       String newPasswordValue, String newPasswordVerifyValue) {
@@ -416,20 +416,10 @@ class AuthFacadeSupport {
         ]).call()
 
         if (updateOut?.updateSuccessful == true && !ec.message.hasError()) {
-            // The row again, under the lock the change already holds: the refund is written on it, and refused (rolling the
-            // new password back, answered as a wrong password is) when another attempt locked the account meanwhile.
-            def lockedNow = TwoFactorRecords.find(ec, "moqui.security.UserAccount",
-                            "self-scoped auth: the account again after a forced password change matched, for its lockout")
-                    .condition("userId", userAccount.userId).forUpdate(true).useCache(false).one()
-            boolean settled
-            try {
-                settled = AuthPrimitives.settleMatchOn(ec, lockedNow, attempt)
-            } catch (Exception e) {
-                logger.error("A forced password change for userId {} matched but could not take its count back, so it was refused: {}",
-                        userAccount.userId, e.message)
-                settled = false
-            }
-            if (!settled) {
+            // The refund is written in this change's transaction, on the row it already holds, and refused (rolling the new
+            // password back, answered as a wrong password is) when another attempt locked the account meanwhile: since
+            // DAR-BE-399's framework half the change no longer lifts that lockout (update#PasswordInternal keeps disabled).
+            if (!AuthPrimitives.settleMatchInTransaction(ec, attempt)) {
                 rejectAnonymousPasswordChange(ec)
                 return false
             }

@@ -105,8 +105,9 @@ class NsAuthConfigDeleteSmokeTests {
         Map shown = list(true).authConfigs.find { it.nsAuthConfigId == "DEL_GONE" } as Map
         assertEquals("Y", shown?.isArchived, "Show archived lists it")
         // The CLI's masked list finds it: type, id, name, date, restore method; nothing else.
-        Map binnedEntry = ((List<Map>) ec.service.sync().name("facade.SettingsFacadeServices.list#BinnedConnections")
-                .disableAuthz().call().connections).find { it.connectionId == "DEL_GONE" } as Map
+        Map binnedList = (Map) ec.service.sync().name("facade.SettingsFacadeServices.list#BinnedConnections").disableAuthz().call()
+        assertEquals(14, binnedList.windowDays, "the tenant's bin window: the 14-day default")
+        Map binnedEntry = ((List<Map>) binnedList.connections).find { it.connectionId == "DEL_GONE" } as Map
         assertEquals(["archivedDate", "connectionId", "connectionType", "name", "restoreMethod"], (binnedEntry?.keySet() as List).sort())
         assertEquals("facade.SettingsFacadeServices.restore#NsAuthConfig", binnedEntry.restoreMethod)
 

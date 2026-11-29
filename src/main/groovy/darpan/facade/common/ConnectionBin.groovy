@@ -101,6 +101,16 @@ class ConnectionBin {
         return entries.sort { a, b -> (b.archivedDate <=> a.archivedDate) ?: (a.connectionId <=> b.connectionId) }
     }
 
+    /**
+     * How many days a deleted connection stays in this tenant's bin before retention's CONNECTION_BIN purge takes it: the
+     * tenant's own period, else the instance's (default 14). Null when the tenant keeps binned connections forever.
+     */
+    static Integer windowDays(def ec, String tenantId) {
+        String tenant = normalize(tenantId)
+        if (!tenant) return null
+        return darpan.retention.RetentionSupport.periods(ec, tenant)[darpan.retention.RetentionSupport.CONNECTION_BIN]?.periodDays as Integer
+    }
+
     /** {@code rows} without the binned ones, unless {@code includeArchived}. */
     static List withoutBinned(List rows, boolean includeArchived = false) {
         return includeArchived ? (rows ?: []) : (rows ?: []).findAll { !isBinned(it) }

@@ -3986,6 +3986,7 @@ SERVICE list BinnedConnections
     messages : List
     messages.message : String
     ok : Boolean
+    windowDays : Integer
 
 SERVICE list EnumOptions
   file        : SettingsFacadeServices.xml

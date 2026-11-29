@@ -1123,7 +1123,7 @@
 
     <service verb="list" noun="BinnedConnections" authz-action="view" allow-remote="true" authenticate="true">
         <description>DAR-BE-420: the active tenant's connections in the bin, across every connector, newest first, so a
-            CLI user can find one and restore it (P3). Masked: each entry is only its type, id, name, archivedDate and the
+            CLI user can find one and restore it (P3), and the tenant's bin window (the app's delete confirmation says it). Masked: each entry is only its type, id, name, archivedDate and the
             restore method; never a credential or a credential field's name (ConnectionBin.LISTED_FIELDS).</description>
         <out-parameters>
             <parameter name="ok" type="Boolean"/>
@@ -1136,9 +1136,14 @@
                 <parameter name="archivedDate" type="Timestamp"/>
                 <parameter name="restoreMethod"/>
             </parameter>
+            <parameter name="windowDays" type="Integer"><description>DAR-BE-420: how many days a deleted connection stays in this
+                tenant's bin before retention purges it (the tenant's own period, else the instance's
+                darpan.retention.connectionBin.days). Empty when the tenant keeps binned connections forever.</description></parameter>
         </out-parameters>
         <actions>
-            <set field="connections" from="darpan.facade.common.ConnectionBin.listBinned(ec, darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec))"/>
+            <set field="activeTenantUserGroupId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
+            <set field="connections" from="darpan.facade.common.ConnectionBin.listBinned(ec, activeTenantUserGroupId)"/>
+            <set field="windowDays" from="darpan.facade.common.ConnectionBin.windowDays(ec, activeTenantUserGroupId)" type="Integer"/>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
             <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>

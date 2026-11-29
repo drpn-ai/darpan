@@ -38077,7 +38077,7 @@
                 "properties": {
                     
                 },
-                "description": "DAR-BE-420: the active tenant's connections in the bin, across every connector, newest first, so a\n            CLI user can find one and restore it (P3). Masked: each entry is only its type, id, name, archivedDate and the\n            restore method; never a credential or a credential field's name (ConnectionBin.LISTED_FIELDS)."
+                "description": "DAR-BE-420: the active tenant's connections in the bin, across every connector, newest first, so a\n            CLI user can find one and restore it (P3), and the tenant's bin window (the app's delete confirmation says it). Masked: each entry is only its type, id, name, archivedDate and the\n            restore method; never a credential or a credential field's name (ConnectionBin.LISTED_FIELDS)."
             },
             "ListBinnedConnectionsResult": {
                 "type": "object",
@@ -38127,6 +38127,10 @@
                                 }
                             }
                         }
+                    },
+                    "windowDays": {
+                        "type": "integer",
+                        "description": "DAR-BE-420: how many days a deleted connection stays in this\n                tenant's bin before retention purges it (the tenant's own period, else the instance's\n                darpan.retention.connectionBin.days). Empty when the tenant keeps binned connections forever."
                     }
                 }
             },

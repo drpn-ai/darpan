@@ -1,13 +1,12 @@
 package darpan.facade.reconciliation
 
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import org.junit.jupiter.api.Test
 
 import java.sql.Timestamp
 import java.time.Instant
 
 import static org.junit.jupiter.api.Assertions.assertEquals
-import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertNull
 import static org.junit.jupiter.api.Assertions.assertTrue
@@ -81,15 +80,15 @@ class AutomationFacadeSupportTests {
         Map input = [scheduleExpr: "0 0 2 * * ?", windowTimeZone: "Asia/Kolkata"]
         Timestamp saved = AutomationSaveSupport.resolveNextFireTime(input, now)
         assertEquals(ts("2026-05-01T20:30:00Z"), saved)
-        assertEquals(AutomationExecutionSupport.resolveNextScheduledFireTime(input, null, now), saved,
+        assertEquals(AutomationWindows.resolveNextScheduledFireTime(input, null, now), saved,
                 "save and the scanner must agree on the next fire")
     }
 
     // ─── source-type gate widening (AUT_SRC_DB, MACH database-source epic Task 2) ─────
-    // validateSources/validateDatabaseSource only touch ec.message for a database-typed source
-    // (no entity lookups on this branch — those live behind validateApiSource), so a minimal
+    // A database-typed source with no query id is refused before any entity lookup, so a minimal
     // Expando + MessageStub ec double is enough here, mirroring the no-Moqui-bootstrap pattern in
-    // AutomationFacadeSupportExtractServiceAllowlistTests.groovy.
+    // AutomationFacadeSupportExtractServiceAllowlistTests.groovy. Accepting one reads the query row
+    // (OC241's ownership gate): RunSideOptionsSmokeTests.anAutomationSourceOnAnotherTenantsConfigIsRefused.
 
     private static Object stubEc(MessageStub message) {
         return new Expando(message: message)
@@ -105,21 +104,13 @@ class AutomationFacadeSupportTests {
     }
 
     @Test
-    void acceptsDatabaseSourceOnApiInputMode() {
-        MessageStub message = new MessageStub()
-        def ec = stubEc(message)
-        AutomationSaveSupport.validateSources(ec, "AUT_IN_API_RANGE", databaseSourceFixture(), null)
-        assertFalse(message.hasError(), "Unexpected errors: ${message.errors}")
-    }
-
-    @Test
     void rejectsDatabaseSourceMissingQueryId() {
         MessageStub message = new MessageStub()
         def ec = stubEc(message)
-        List<Map<String, Object>> sources = databaseSourceFixture([databaseSourceQueryId: null])
+        List<Map<String, Object>> sources = databaseSourceFixture([databaseSourceQueryId: null], [databaseSourceQueryId: "  "])
         AutomationSaveSupport.validateSources(ec, "AUT_IN_API_RANGE", sources, null)
-        assertTrue(message.hasError())
-        assertTrue(message.errors.any { it.contains("databaseSourceQueryId") }, "Unexpected errors: ${message.errors}")
+        assertEquals(["Database source (FILE_1) requires databaseSourceQueryId.",
+                      "Database source (FILE_2) requires databaseSourceQueryId."], message.errors*.toString())
     }
 
     @Test

@@ -1126,17 +1126,7 @@ class SavedRunsFacadeSmokeTests {
         // file1SourceConfigId against darpan.database.DatabaseSourceQuery via the row's
         // configEntityName. Seed the referenced query (and its parent config) so this exercises the
         // real registry path rather than the no-connector fallback it was originally written against.
-        ec.entity.makeValue("darpan.database.DatabaseSourceConfig")
-                .setAll([databaseSourceConfigId: "TEST_DB_CONFIG", companyUserGroupId: KREWE,
-                         description: "Smoke config", dialect: "MYSQL", host: "unresolvable-db.invalid",
-                         port: 3306, databaseName: "ofbiz", username: "reader", isActive: "Y"])
-                .create()
-        ec.entity.makeValue("darpan.database.DatabaseSourceQuery")
-                .setAll([databaseSourceQueryId: "TEST_DB_QUERY", databaseSourceConfigId: "TEST_DB_CONFIG",
-                         companyUserGroupId: KREWE, description: "Smoke query",
-                         sqlSelect: "SELECT order_id FROM order_header WHERE entry_date >= :windowStart AND entry_date < :windowEnd",
-                         isActive: "Y"])
-                .create()
+        seedDatabaseQuery("TEST_DB_CONFIG", "TEST_DB_QUERY", KREWE)
         Map<String, Object> createResult = ec.service.sync()
                 .name("facade.ReconciliationFacadeServices.create#RuleSetRun")
                 .parameters([
@@ -1201,6 +1191,68 @@ class SavedRunsFacadeSmokeTests {
         assertFalse(ec.message.errors.any { String message -> message.contains("file1Name is required") })
         assertFalse(ec.message.errors.any { String message -> message.contains("file1Text is required") })
         ec.message.clearErrors()
+    }
+
+    /**
+     * A DatabaseSourceQuery (and its config) owned by {@code tenant}. The host is a reserved .invalid name, so an extract
+     * fails fast and offline. Upserted: the tests that share TEST_DB_QUERY run in any order (OC241: the save now reads it).
+     */
+    private void seedDatabaseQuery(String configId, String queryId, String tenant) {
+        ec.entity.makeValue("darpan.database.DatabaseSourceConfig")
+                .setAll([databaseSourceConfigId: configId, companyUserGroupId: tenant,
+                         description: "Smoke config", dialect: "MYSQL", host: "unresolvable-db.invalid",
+                         port: 3306, databaseName: "ofbiz", username: "reader", isActive: "Y"])
+                .createOrUpdate()
+        ec.entity.makeValue("darpan.database.DatabaseSourceQuery")
+                .setAll([databaseSourceQueryId: queryId, databaseSourceConfigId: configId,
+                         companyUserGroupId: tenant, description: "Smoke query",
+                         sqlSelect: "SELECT order_id FROM order_header WHERE entry_date >= :windowStart AND entry_date < :windowEnd",
+                         isActive: "Y"])
+                .createOrUpdate()
+    }
+
+    /**
+     * OC241: a database side's sourceConfigId was only checked for presence (the ownership gate ran for API sides alone),
+     * so the active tenant could store a side on another tenant's DatabaseSourceQuery. create# and save# now refuse it
+     * as missing (no existence oracle), whatever system the side is labelled with, and store nothing.
+     */
+    @Test
+    void aDatabaseSideOnAnotherTenantsQueryIsRefused() {
+        seedDatabaseQuery("OC241_GORJANA_CFG", "OC241_GORJANA_Q", GORJANA)
+        Map<String, Object> foreignSide = [
+                file1SystemEnumId       : "DATABASE", file1SourceTypeEnumId: "AUT_SRC_DB",
+                file1SourceConfigId     : "OC241_GORJANA_Q", file1PrimaryIdExpression: "\$.records[*].orderId",
+                file2SystemEnumId       : "SHOPIFY", file2FileTypeEnumId: "DftCsv", file2PrimaryIdExpression: "order_id",
+        ]
+        Map<String, Object> created = ec.service.sync().name("facade.ReconciliationFacadeServices.create#RuleSetRun")
+                .parameters([runName: "OC241 foreign query", rules: []] + foreignSide).disableAuthz().call()
+        assertEquals(["file1 source config 'OC241_GORJANA_Q' was not found."], ec.message.errors)
+        assertFalse((Boolean) created.ok)
+        ec.message.clearErrors()
+
+        // labelled with another system, it is still a DatabaseSourceQuery id
+        ec.service.sync().name("facade.ReconciliationFacadeServices.create#RuleSetRun")
+                .parameters([runName: "OC241 foreign query as OMS", rules: []] + foreignSide + [file1SystemEnumId: "OMS"])
+                .disableAuthz().call()
+        assertEquals(["file1 source config 'OC241_GORJANA_Q' was not found."], ec.message.errors)
+        ec.message.clearErrors()
+
+        Map<String, Object> upload = ec.service.sync().name("facade.ReconciliationFacadeServices.create#RuleSetRun")
+                .parameters([runName: "OC241 upload run", file1SystemEnumId: "OMS", file1FileTypeEnumId: "DftCsv",
+                             file1PrimaryIdExpression: "order_id", file2SystemEnumId: "SHOPIFY", file2FileTypeEnumId: "DftCsv",
+                             file2PrimaryIdExpression: "order_id", rules: []])
+                .disableAuthz().call()
+        assertFalse(ec.message.hasError(), ec.message.errors?.toString())
+        ruleSetRunFixturesToCleanUp << [ruleSetId: upload.savedRun.ruleSetId, compareScopeId: upload.savedRun.compareScopeId]
+        Map<String, Object> saved = ec.service.sync().name("facade.ReconciliationFacadeServices.save#RuleSetRun")
+                .parameters([savedRunId: upload.savedRun.savedRunId, runName: "OC241 upload run"] + foreignSide)
+                .disableAuthz().call()
+        assertEquals(["file1 source config 'OC241_GORJANA_Q' was not found."], ec.message.errors)
+        assertFalse((Boolean) saved.ok)
+        ec.message.clearErrors()
+
+        assertEquals(0L, ec.entity.find("darpan.rule.RuleSetCompareSource").condition("sourceConfigId", "OC241_GORJANA_Q")
+                .disableAuthz().useCache(false).count(), "no side was stored on the other tenant's query")
     }
 
     @Test
@@ -1310,6 +1362,7 @@ class SavedRunsFacadeSmokeTests {
         // covered above): switching an upload source to AUT_SRC_DB via save# must persist the DB
         // locator (sourceConfigId/Type) and null the upload-only columns, and a DB source missing
         // sourceConfigId must be rejected by save#'s new DB check.
+        seedDatabaseQuery("TEST_DB_CONFIG", "TEST_DB_QUERY", KREWE)
         Map<String, Object> createResult = ec.service.sync()
                 .name("facade.ReconciliationFacadeServices.create#RuleSetRun")
                 .parameters([

@@ -155,8 +155,9 @@
             <set field="file1UsesApiSource" from="file1SourceTypeEnumIdValue == darpan.facade.reconciliation.ReconciliationSavedRunSupport.SOURCE_TYPE_API"/>
             <!-- AUT_SRC_DB is an extracted (non-upload) source just like AUT_SRC_API (MACH database-source
                  epic Task 2 follow-up): file1UsesApiSource stays narrow for API-payload-specific gates
-                 (endpoint requirement, resolveApiSourceConfig); file1UsesConnectorSource covers both for
-                 extract-vs-upload gates (fileType defaulting, schema/root nulling, sourceConfigId/Type). -->
+                 (endpoint requirement); file1UsesConnectorSource covers both for extract-vs-upload gates
+                 (fileType defaulting, schema/root nulling, sourceConfigId/Type) and for the source-config
+                 ownership gate, resolveSourceConfig (OC241: a database side's query is the tenant's own too). -->
             <set field="file1UsesConnectorSource" from="file1UsesApiSource || file1SourceTypeEnumIdValue == darpan.facade.reconciliation.ReconciliationSavedRunSupport.SOURCE_TYPE_DB"/>
             <set field="file1SystemMessageRemoteIdValue" from="((file1SystemMessageRemoteId)?.toString()?.trim())"/>
             <if condition="file1NsRestletConfigId || file2NsRestletConfigId">
@@ -215,13 +216,13 @@
                     <set field="file2SystemMessageRemote" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.ensureVirtualApiOrdersRemote(ec, file2SystemEnumIdValue, file2SystemMessageRemoteIdValue, file2SourceConfigTypeValue)"/>
                 </if>
                 <set field="ignoreLookupChecks" from="darpan.facade.reconciliation.RuleSetRunSourceChecks.addLookupErrors(ec, context, isSingleSidedRun, 'creating')"/>
-                <if condition="file1UsesApiSource">
-                    <set field="file1SourceConfigResolution" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveApiSourceConfig(ec, 'file1', file1SystemEnumIdValue, file1SourceConfigIdValue, file1SourceConfigTypeValue)"/>
+                <if condition="file1UsesConnectorSource">
+                    <set field="file1SourceConfigResolution" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveSourceConfig(ec, 'file1', file1SourceTypeEnumIdValue, file1SystemEnumIdValue, file1SourceConfigIdValue, file1SourceConfigTypeValue)"/>
                     <set field="file1SourceConfigIdValue" from="file1SourceConfigResolution.sourceConfigId"/>
                     <set field="file1SourceConfigTypeValue" from="file1SourceConfigResolution.sourceConfigType"/>
                 </if>
-                <if condition="file2UsesApiSource">
-                    <set field="file2SourceConfigResolution" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveApiSourceConfig(ec, 'file2', file2SystemEnumIdValue, file2SourceConfigIdValue, file2SourceConfigTypeValue)"/>
+                <if condition="file2UsesConnectorSource">
+                    <set field="file2SourceConfigResolution" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveSourceConfig(ec, 'file2', file2SourceTypeEnumIdValue, file2SystemEnumIdValue, file2SourceConfigIdValue, file2SourceConfigTypeValue)"/>
                     <set field="file2SourceConfigIdValue" from="file2SourceConfigResolution.sourceConfigId"/>
                     <set field="file2SourceConfigTypeValue" from="file2SourceConfigResolution.sourceConfigType"/>
                 </if>
@@ -770,8 +771,9 @@
             <set field="file1UsesApiSource" from="file1SourceTypeEnumIdValue == darpan.facade.reconciliation.ReconciliationSavedRunSupport.SOURCE_TYPE_API"/>
             <!-- AUT_SRC_DB is an extracted (non-upload) source just like AUT_SRC_API (MACH database-source
                  epic Task 2 follow-up): file1UsesApiSource stays narrow for API-payload-specific gates
-                 (endpoint requirement, resolveApiSourceConfig); file1UsesConnectorSource covers both for
-                 extract-vs-upload gates (fileType defaulting, schema/root nulling, sourceConfigId/Type). -->
+                 (endpoint requirement); file1UsesConnectorSource covers both for extract-vs-upload gates
+                 (fileType defaulting, schema/root nulling, sourceConfigId/Type) and for the source-config
+                 ownership gate, resolveSourceConfig (OC241: a database side's query is the tenant's own too). -->
             <set field="file1UsesConnectorSource" from="file1UsesApiSource || file1SourceTypeEnumIdValue == darpan.facade.reconciliation.ReconciliationSavedRunSupport.SOURCE_TYPE_DB"/>
             <set field="file1SystemMessageRemoteIdValue" from="((file1SystemMessageRemoteId)?.toString()?.trim())"/>
             <if condition="file1NsRestletConfigId || file2NsRestletConfigId">
@@ -844,13 +846,13 @@
                     <set field="file2SystemMessageRemote" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.ensureVirtualApiOrdersRemote(ec, file2SystemEnumIdValue, file2SystemMessageRemoteIdValue, file2SourceConfigTypeValue)"/>
                 </if>
                 <set field="ignoreLookupChecks" from="darpan.facade.reconciliation.RuleSetRunSourceChecks.addLookupErrors(ec, context, oneSystem, 'saving')"/>
-                <if condition="file1UsesApiSource">
-                    <set field="file1SourceConfigResolution" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveApiSourceConfig(ec, 'file1', file1SystemEnumIdValue, file1SourceConfigIdValue, file1SourceConfigTypeValue)"/>
+                <if condition="file1UsesConnectorSource">
+                    <set field="file1SourceConfigResolution" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveSourceConfig(ec, 'file1', file1SourceTypeEnumIdValue, file1SystemEnumIdValue, file1SourceConfigIdValue, file1SourceConfigTypeValue)"/>
                     <set field="file1SourceConfigIdValue" from="file1SourceConfigResolution.sourceConfigId"/>
                     <set field="file1SourceConfigTypeValue" from="file1SourceConfigResolution.sourceConfigType"/>
                 </if>
-                <if condition="file2UsesApiSource">
-                    <set field="file2SourceConfigResolution" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveApiSourceConfig(ec, 'file2', file2SystemEnumIdValue, file2SourceConfigIdValue, file2SourceConfigTypeValue)"/>
+                <if condition="file2UsesConnectorSource">
+                    <set field="file2SourceConfigResolution" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveSourceConfig(ec, 'file2', file2SourceTypeEnumIdValue, file2SystemEnumIdValue, file2SourceConfigIdValue, file2SourceConfigTypeValue)"/>
                     <set field="file2SourceConfigIdValue" from="file2SourceConfigResolution.sourceConfigId"/>
                     <set field="file2SourceConfigTypeValue" from="file2SourceConfigResolution.sourceConfigType"/>
                 </if>

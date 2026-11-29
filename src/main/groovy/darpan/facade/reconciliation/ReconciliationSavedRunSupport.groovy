@@ -119,6 +119,8 @@ class ReconciliationSavedRunSupport {
     static final String SYSTEM_HOTWAX_OMS = "OMS"
     static final String SYSTEM_NETSUITE = "NETSUITE"
     static final String SYSTEM_SAPI = "SAPI"
+    /** The connector every database side (AUT_SRC_DB) reads through: its config is a DatabaseSourceQuery. */
+    static final String SYSTEM_DATABASE = "DATABASE"
     static final String SOURCE_CONFIG_TYPE_SHOPIFY_AUTH = "SHOPIFY_AUTH"
     static final String SOURCE_CONFIG_TYPE_NETSUITE_AUTH = "NETSUITE_AUTH"
     /** DAR-BE-040 fix 3: HotWax returns over GraphQL, pending and settled alike. */
@@ -954,6 +956,18 @@ class ReconciliationSavedRunSupport {
             logger.warn("Failed to parse rule expression JSON", e)
             return [:]
         }
+    }
+
+    /**
+     * OC241: the ownership gate for every extracted side a saved run or an automation stores. An API side is checked
+     * through its own system's connector; a database side names a DatabaseSourceQuery whatever system it is labelled
+     * with, so it is checked through the DATABASE connector (the active tenant's own row, else refused as missing).
+     */
+    static Map<String, Object> resolveSourceConfig(def ec, String sourceLabel, Object rawSourceTypeEnumId,
+            Object rawSystemEnumId, Object rawSourceConfigId, Object rawSourceConfigType) {
+        boolean database = normalize(rawSourceTypeEnumId) == SOURCE_TYPE_DB
+        return resolveApiSourceConfig(ec, sourceLabel, database ? SYSTEM_DATABASE : rawSystemEnumId, rawSourceConfigId,
+                rawSourceConfigType)
     }
 
     static Map<String, Object> resolveApiSourceConfig(def ec, String sourceLabel, Object rawSystemEnumId,

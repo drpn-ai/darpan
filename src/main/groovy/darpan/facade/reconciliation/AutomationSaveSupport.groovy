@@ -5,6 +5,7 @@ import darpan.facade.common.FacadeSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.SftpAutomationSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import groovy.json.JsonOutput
@@ -359,9 +360,7 @@ class AutomationSaveSupport {
             if (!registryDriven) {
                 ec.message.addError("${source.fileSide} API source requires systemMessageRemoteId")
             } else {
-                Map metadata = parseJsonMap(source.safeMetadataJson)
-                Map parameters = metadata.parameters instanceof Map ? (Map) metadata.parameters : [:]
-                if (!normalize(parameters.get(configParam))) {
+                if (!normalize(apiSourceParameters(source).get(configParam))) {
                     ec.message.addError("${source.fileSide} ${connector.endpointLabel ?: source.systemEnumId} source requires its ${configParam}.")
                 }
             }
@@ -381,11 +380,29 @@ class AutomationSaveSupport {
             }
         }
         validateApiSourceMetadata(ec, source)
+        // OC241: the config id the extract will read passes the saved-run ownership gate (owner or shared, active, its
+        // endpoint enabled; a tenant-owned query the tenant's own), not just a presence check.
+        String configId = configParam ? normalize(apiSourceParameters(source).get(configParam)) : null
+        if (configId) {
+            ReconciliationSavedRunSupport.resolveSourceConfig(ec, source.fileSide as String, SOURCE_TYPE_API,
+                    source.systemEnumId, configId, null)
+        }
     }
 
     protected static void validateDatabaseSource(def ec, Map<String, Object> source) {
         String queryId = source.databaseSourceQueryId?.toString()?.trim()
-        if (!queryId) ec.message.addError("Database source (${source.fileSide}) requires databaseSourceQueryId.")
+        if (!queryId) {
+            ec.message.addError("Database source (${source.fileSide}) requires databaseSourceQueryId.")
+            return
+        }
+        // OC241: the active tenant's own DatabaseSourceQuery, else refused as missing.
+        ReconciliationSavedRunSupport.resolveSourceConfig(ec, source.fileSide as String, SOURCE_TYPE_DB,
+                source.systemEnumId, queryId, null)
+    }
+
+    private static Map apiSourceParameters(Map<String, Object> source) {
+        Map metadata = parseJsonMap(source.safeMetadataJson)
+        return metadata.parameters instanceof Map ? (Map) metadata.parameters : [:]
     }
 
     protected static void validateApiSourceMetadata(def ec, Map<String, Object> source) {
@@ -466,7 +483,7 @@ class AutomationSaveSupport {
                 windowTimeZone        : normalize(input.windowTimeZone),
                 lastScheduledFireTime : toTimestamp(input.lastScheduledFireTime),
         ]
-        return AutomationExecutionSupport.resolveNextScheduledFireTime(automationMap, automationMap.lastScheduledFireTime as Timestamp, now)
+        return AutomationWindows.resolveNextScheduledFireTime(automationMap, automationMap.lastScheduledFireTime as Timestamp, now)
     }
 
     protected static boolean isVirtualShopifyOrdersRemote(Map<String, Object> source) {

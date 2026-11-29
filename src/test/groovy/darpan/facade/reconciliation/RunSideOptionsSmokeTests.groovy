@@ -1,7 +1,10 @@
 package darpan.facade.reconciliation
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import darpan.reconciliation.support.SharedMoqui
+import darpan.reconciliation.support.TestHelpers
+import groovy.json.JsonOutput
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
@@ -159,12 +162,73 @@ class RunSideOptionsSmokeTests {
         assertNull(((Map) ((Map) derived.sourcesByFileSide).FILE_2).safeMetadataJson, "a side with no options derives none")
     }
 
+    /**
+     * A SuiteQL query and a database query of {@code tenant}, ids OC241_SUITEQL_&lt;tenant&gt; and OC241_DB_&lt;tenant&gt;: the
+     * tenant-owned source configs an automation side can name. KREWE is the active tenant here.
+     */
+    private void seedTenantOwnedSourceConfigs(String tenant) {
+        TestHelpers.asSystem(ec) {
+            if (ec.entity.find("moqui.security.UserGroup").condition("userGroupId", tenant).useCache(false).one() == null) {
+                TestHelpers.upsert(ec, "moqui.security.UserGroup", [userGroupId: tenant, description: tenant,
+                        groupTypeEnumId: TenantAccessSupport.DARPAN_COMPANY_GROUP_TYPE_ENUM_ID])
+            }
+            TestHelpers.upsert(ec, "darpan.reconciliation.NsAuthConfig", [nsAuthConfigId: "OC241_NS_${tenant}".toString(),
+                    companyUserGroupId: tenant, authType: "NONE", isActive: "Y"])
+            TestHelpers.upsert(ec, "darpan.reconciliation.NsSuiteQlSourceQuery", [nsSuiteQlSourceQueryId: "OC241_SUITEQL_${tenant}".toString(),
+                    nsAuthConfigId: "OC241_NS_${tenant}".toString(), recordType: "salesOrder", companyUserGroupId: tenant, isActive: "Y"])
+            TestHelpers.upsert(ec, "darpan.database.DatabaseSourceConfig", [databaseSourceConfigId: "OC241_DBCFG_${tenant}".toString(),
+                    companyUserGroupId: tenant, dialect: "MYSQL", host: "unresolvable-db.invalid", port: 3306,
+                    databaseName: "ofbiz", username: "reader", isActive: "Y"])
+            TestHelpers.upsert(ec, "darpan.database.DatabaseSourceQuery", [databaseSourceQueryId: "OC241_DB_${tenant}".toString(),
+                    databaseSourceConfigId: "OC241_DBCFG_${tenant}".toString(), companyUserGroupId: tenant,
+                    sqlSelect: "SELECT order_id FROM order_header", isActive: "Y"])
+        }
+    }
+
+    /** validateApiSource's or validateSources' errors for one call, cleared after. */
+    private List<String> errorsOf(Closure call) {
+        call()
+        List<String> errors = new ArrayList<>(ec.message.errors)
+        ec.message.clearErrors()
+        return errors
+    }
+
+    /**
+     * OC241: an automation's API config id and database query id were only checked for presence, so the active tenant
+     * could keep an automation reading another tenant's SuiteQL or database query (only the extractor refused, at run
+     * time). Both pass the saved-run ownership gate at save now: the tenant's own row, anyone else's refused as missing.
+     */
+    @Test
+    void anAutomationSourceOnAnotherTenantsConfigIsRefused() {
+        seedTenantOwnedSourceConfigs("KREWE")
+        seedTenantOwnedSourceConfigs("GORJANA")
+        String suiteQl = "reconciliation.NetSuiteOrderExtractionServices.extract#NetSuiteOrders"
+        Closure<List<String>> apiSide = { String queryId ->
+            errorsOf { AutomationSaveSupport.validateApiSource(ec, [fileSide: "FILE_2", systemEnumId: "NETSUITE_SUITEQL",
+                    sourceTypeEnumId: "AUT_SRC_API", safeMetadataJson: JsonOutput.toJson([extractServiceName: suiteQl,
+                    parameters: [nsSuiteQlSourceQueryId: queryId]])]) }
+        }
+        assertEquals(["FILE_2 source config 'OC241_SUITEQL_GORJANA' was not found."], apiSide("OC241_SUITEQL_GORJANA"))
+        assertEquals([], apiSide("OC241_SUITEQL_KREWE"), "the owner may")
+
+        // A database side names a DatabaseSourceQuery whatever system it is labelled with.
+        Closure<List<String>> dbSides = { String file1QueryId ->
+            errorsOf { AutomationSaveSupport.validateSources(ec, "AUT_IN_API_RANGE", [
+                    [fileSide: "FILE_1", sourceTypeEnumId: "AUT_SRC_DB", systemEnumId: "OMS", databaseSourceQueryId: file1QueryId],
+                    [fileSide: "FILE_2", sourceTypeEnumId: "AUT_SRC_DB", systemEnumId: "DATABASE", databaseSourceQueryId: "OC241_DB_KREWE"],
+            ], null) }
+        }
+        assertEquals(["FILE_1 source config 'OC241_DB_GORJANA' was not found."], dbSides("OC241_DB_GORJANA"))
+        assertEquals([], dbSides("OC241_DB_KREWE"), "the owner's queries, on both sides of an API-range automation")
+    }
+
     /** A registry-driven API side (SuiteQL, OMS GraphQL) has no remote and no RESTlet; its config id identifies it. */
     @Test
     void aRegistryDrivenSideSavesOnItsConfigIdAlone() {
+        seedTenantOwnedSourceConfigs("KREWE")
         String suiteQl = "reconciliation.NetSuiteOrderExtractionServices.extract#NetSuiteOrders"
         AutomationSaveSupport.validateApiSource(ec, [fileSide: "FILE_2", systemEnumId: "NETSUITE_SUITEQL", sourceTypeEnumId: "AUT_SRC_API",
-                safeMetadataJson: groovy.json.JsonOutput.toJson([extractServiceName: suiteQl, parameters: [nsSuiteQlSourceQueryId: "NS_OPEN_RMA"]])])
+                safeMetadataJson: groovy.json.JsonOutput.toJson([extractServiceName: suiteQl, parameters: [nsSuiteQlSourceQueryId: "OC241_SUITEQL_KREWE"]])])
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         AutomationSaveSupport.validateApiSource(ec, [fileSide: "FILE_2", systemEnumId: "NETSUITE_SUITEQL", sourceTypeEnumId: "AUT_SRC_API",
                 safeMetadataJson: groovy.json.JsonOutput.toJson([extractServiceName: suiteQl, parameters: [:]])])

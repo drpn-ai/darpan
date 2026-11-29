@@ -4,6 +4,7 @@ import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.FacadeSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.reconciliation.RunObservability
+import darpan.facade.reconciliation.RunResultDocument
 import darpan.facade.reconciliation.RunVerificationSupport
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import groovy.json.JsonOutput
@@ -132,6 +133,8 @@ class AutomationExecutionServiceSmokeTests {
         Map<String, Object> outputDocument = (Map<String, Object>) JSON_SLURPER.parseText(outputFile.getText("UTF-8"))
         assertEquals("AUTO_API_ARTIFACT", outputDocument.metadata.automationId)
         assertEquals("DARPAN_TEST_COMPARE_RS", outputDocument.metadata.savedRunId)
+        // DAR-BE-400 OC-B (Aditi 2026-11-29): a scheduled run's document names its saved run, as a manual run's does
+        assertEquals("Darpan Test Compare RuleSet", outputDocument.metadata.savedRunName)
         assertEquals(TEST_COMPANY_USER_GROUP_ID, outputDocument.metadata.companyUserGroupId)
         assertEquals(4, outputDocument.summary.totalDifferences)
         assertEquals(4, ((List) outputDocument.differences).size())
@@ -144,6 +147,25 @@ class AutomationExecutionServiceSmokeTests {
         assertNotNull(runResult)
         assertEquals(execution.resultDataManagerPath, runResult.resultDataManagerPath)
         assertEquals(TEST_COMPANY_USER_GROUP_ID, runResult.companyUserGroupId)
+
+        // OC-B: Cmd+K labels the scheduled run's result by the run's name and finds it by that name (it showed the file name)
+        ReconciliationSmokeTestSupport.seedCompanyScope(ec)
+        Map<String, Object> found = (Map<String, Object>) ec.service.sync().name("facade.SearchFacadeServices.search#NavigationTargets")
+                .parameters([query: "darpan test compare ruleset", types: ["run-result"], pageIndex: 0, pageSize: 50]).disableAuthz().call()
+        assertFalse(ec.message.hasError(), ec.message.errors?.toString())
+        Map<String, Object> target = ((List<Map<String, Object>>) (found.results ?: [])).find { it.sourceId == execution.resultDataManagerPath }
+        assertNotNull(target, "Cmd+K finds the scheduled run's result by its run's name: ${found.results*.sourceId}")
+        assertEquals("Open Result: Darpan Test Compare RuleSet", target.label, "labelled by the run's name, not its file name")
+    }
+
+    /** OC-B: the saved run's name is read as the automation's own tenant (a scheduled run has no active tenant to scope by). */
+    @Test
+    void aScheduledRunsSavedRunNameIsReadAsItsOwnTenantOnly() {
+        assertEquals("Darpan Test Compare RuleSet", RunResultDocument.savedRunName(ec, "DARPAN_TEST_COMPARE_RS", TEST_COMPANY_USER_GROUP_ID))
+        assertNull(RunResultDocument.savedRunName(ec, "DARPAN_TEST_COMPARE_RS", OTHER_TENANT_USER_GROUP_ID),
+                "another tenant's rule set is never named in a document")
+        assertNull(RunResultDocument.savedRunName(ec, "NO_SUCH_RULE_SET", TEST_COMPANY_USER_GROUP_ID))
+        assertNull(RunResultDocument.savedRunName(ec, "DARPAN_TEST_COMPARE_RS", null), "no tenant, no read")
     }
 
     /**

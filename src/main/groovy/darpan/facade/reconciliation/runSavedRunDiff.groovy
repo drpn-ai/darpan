@@ -11,6 +11,7 @@ import darpan.facade.reconciliation.ReconciliationSavedRunSupport
 import darpan.facade.reconciliation.RunCompareStep
 import darpan.facade.reconciliation.RunConclusionStep
 import darpan.facade.reconciliation.RunExtractSupport
+import darpan.facade.reconciliation.RunResultDocument
 import darpan.facade.reconciliation.RunRetrySupport
 import darpan.facade.reconciliation.RunVerificationSupport
 import darpan.facade.reconciliation.RunObservability
@@ -354,14 +355,13 @@ def otherSideKeys = { Map otherResult, String compareScopeId, String otherSide, 
 // uploadOnly (DAR-BE-400b): an all-upload run keeps the metadata reconcile#GenericFiles wrote for it (its CSV/JSON/MIXED
 // reconciliation, the rule set's name, the object type, the mapping keys) and always records its duplicate count.
 def writeRuleSetOutput = { Map serviceResult, Map savedRun, String file1Label, String file2Label, Map artifactContext, boolean uploadOnly = false ->
-    Map output = ReconciliationServices.writeDiffDatasetOutput(
+    // DAR-BE-400 OC-B: the document is RunResultDocument's, one writer for both run paths (empty base keys dropped)
+    Map output = RunResultDocument.write(
             ec,
             serviceResult.diffDf,
             artifactContext.location as String,
-            DataManagerSupport.runArtifactFileName(artifactContext.runToken, "result", "result.json"),
-            "${artifactContext.runToken}-diff.json",
+            artifactContext.runToken as String,
             [
-                    timestamp              : ReconciliationServices.formatMetadataTimestamp(ec.user.nowTimestamp),
                     file1Label             : file1Label,
                     file2Label             : file2Label,
                     file1Type              : serviceResult.file1Type,
@@ -375,8 +375,10 @@ def writeRuleSetOutput = { Map serviceResult, Map savedRun, String file1Label, S
                     ruleSetId              : savedRun.ruleSetId,
                     compareScopeId         : savedRun.compareScopeId,
                     compareScopeDescription: serviceResult.compareScopeDescription ?: savedRun.compareScopeDescription,
-            ] + (uploadOnly ? [reconciliationMappingId: null, reconciliationMappingName: null, ruleSetName: savedRun.runName,
-                               objectType: serviceResult.objectType] : [:]),
+                    objectType             : serviceResult.objectType,
+            ],
+            // DAR-BE-400b: an upload keeps the keys reconcile#GenericFiles wrote for it, as given
+            uploadOnly ? [reconciliationMappingId: null, reconciliationMappingName: null, ruleSetName: savedRun.runName] : null,
             [
                     totalDifferences             : serviceResult.differenceCount,
                     onlyInFile1Count             : serviceResult.missingInFile2Count,

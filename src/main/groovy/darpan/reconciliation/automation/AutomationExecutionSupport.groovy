@@ -14,6 +14,7 @@ import darpan.facade.reconciliation.RunCompareStep
 import darpan.facade.reconciliation.ReconciliationSavedRunSupport
 import darpan.facade.reconciliation.RunConclusionStep
 import darpan.facade.reconciliation.RunObservability
+import darpan.facade.reconciliation.RunResultDocument
 import darpan.facade.reconciliation.RunVerificationSupport
 import darpan.reconciliation.core.ReconciliationServices
 import darpan.reconciliation.core.RuleSetCompareScopeAdapter
@@ -1314,20 +1315,23 @@ class AutomationExecutionSupport {
         // No second source (EVALUATE): no second system to name, as runSavedRunDiff writes it.
         String file2Label = file2Source == null ? null : (normalize(reconcileResult.file2Label) ?:
                 sourceLabel(ec, normalize(readField(file2Source, "systemEnumId")), "File 2"))
-        Map<String, Object> output = ReconciliationServices.writeDiffDatasetOutput(
+        // DAR-BE-400 OC-B: the document is RunResultDocument's, one writer for both run paths; it now names the saved run,
+        // read as the automation's own tenant, so Cmd+K labels and finds a scheduled run's result by the run's name
+        String ruleSetId = normalize(reconcileResult.ruleSetId) ?: normalize(readField(automation, "ruleSetId"))
+        String tenantId = normalize(readField(automation, "companyUserGroupId"))
+        Map<String, Object> output = RunResultDocument.write(
                 ec,
                 diffDf,
                 runArtifactLocation,
-                DataManagerSupport.runArtifactFileName(runToken, "result", "result.json"),
-                "${runToken}-diff.json",
+                runToken,
                 [
-                        timestamp              : ReconciliationServices.formatMetadataTimestamp(nowTimestamp(ec)),
                         automationId           : normalize(readField(automation, "automationId")),
                         automationName         : normalize(readField(automation, "automationName")),
-                        companyUserGroupId     : normalize(readField(automation, "companyUserGroupId")),
+                        companyUserGroupId     : tenantId,
                         savedRunId             : normalize(readField(automation, "savedRunId")),
+                        savedRunName           : RunResultDocument.savedRunName(ec, ruleSetId, tenantId),
                         savedRunType           : normalize(readField(automation, "savedRunType")) ?: "ruleset",
-                        ruleSetId              : normalize(reconcileResult.ruleSetId) ?: normalize(readField(automation, "ruleSetId")),
+                        ruleSetId              : ruleSetId,
                         compareScopeId         : normalize(reconcileResult.compareScopeId) ?: normalize(readField(automation, "compareScopeId")),
                         compareScopeDescription: normalize(reconcileResult.compareScopeDescription),
                         file1Label             : file1Label,
@@ -1338,7 +1342,8 @@ class AutomationExecutionSupport {
                         objectType             : normalize(reconcileResult.objectType),
                         childWindowStart       : toTimestamp(window?.childWindowStartDate)?.toString(),
                         childWindowEnd         : toTimestamp(window?.childWindowEndDate)?.toString(),
-                ].findAll { it.value != null } as Map<String, Object>,
+                ],
+                null,
                 automationDiffSummary(reconcileResult),
                 (List) (reconcileResult.validationErrors ?: []),
                 (List) (reconcileResult.processingWarnings ?: [])

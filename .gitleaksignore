@@ -12,3 +12,7 @@ f33731ea672d40d96ea8a76967dade6ed118b182:.gitleaksignore:generic-api-key:7
 
 # A made-up PEM block: AutomationRuntimeSupportTests asserts a PEM block is masked whole (S07a, 646b366c). Not a key.
 646b366c27ca5b8aaf716e65a8364dd92cdd61d2:src/test/groovy/darpan/reconciliation/automation/AutomationRuntimeSupportTests.groovy:private-key:64
+
+# Made-up AWS-documentation example secret: SecretRedactorTests assert AWS_SECRET_ACCESS_KEY values are masked (OC218 8e5fe53e; S99-230 bf0bdab1). Not a key.
+8e5fe53e9bcc7dd11d227ec2978d9a9deb8083ab:src/test/groovy/darpan/common/SecretRedactorTests.groovy:generic-api-key:88
+bf0bdab1eee347e898a3819e1d9f8496c0d34f32:src/test/groovy/darpan/common/SecretRedactorTests.groovy:generic-api-key:181

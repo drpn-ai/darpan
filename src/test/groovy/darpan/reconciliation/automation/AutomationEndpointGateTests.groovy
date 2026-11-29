@@ -91,14 +91,14 @@ class AutomationEndpointGateTests {
 
     @Test
     void resolvesForAnEnabledEndpoint() {
-        assertEquals(CONFIG_ID, AutomationExecutionSupport.findSingleActiveConfigId(ec,
+        assertEquals(CONFIG_ID, AutomationSourceConfig.findSingleActiveConfigId(ec,
                 TENANT, "darpan.hotwax.HotWaxOmsRestSourceConfig", "omsRestSourceConfigId", "OMS_GQL"),
                 "OMS_GQL has no access row for this config, so absent-means-enabled must let auto-detect find it")
     }
 
     @Test
     void refusesToResolveForADisabledEndpoint() {
-        assertNull(AutomationExecutionSupport.findSingleActiveConfigId(ec,
+        assertNull(AutomationSourceConfig.findSingleActiveConfigId(ec,
                 TENANT, "darpan.hotwax.HotWaxOmsRestSourceConfig", "omsRestSourceConfigId", "OMS_RETURNS_GQL"),
                 "A config with returns disabled must not be auto-selected for a returns run")
     }

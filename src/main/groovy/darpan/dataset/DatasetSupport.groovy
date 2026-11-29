@@ -5,7 +5,7 @@ import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.facade.reconciliation.ReconciliationSavedRunSupport
 import darpan.facade.reconciliation.RunExtractSupport
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationSourceConfig
 import darpan.reconciliation.automation.SourceExtractOptionsSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import groovy.json.JsonOutput
@@ -67,7 +67,7 @@ class DatasetSupport {
                 .condition("companyUserGroupId", tenantId).condition("systemEnumId", systemEnumId).useCache(false).list()
         for (def source : automationSources) {
             if (!((source.automationId as String) in currentAutomations)) continue
-            Map parameters = (AutomationExecutionSupport.resolveSourceExtractorMetadata(ec, source, [:])?.parameters ?: [:]) as Map
+            Map parameters = (AutomationSourceConfig.resolveSourceExtractorMetadata(ec, source, [:])?.parameters ?: [:]) as Map
             if (matches(connector, parameters, sourceConfigId, datasetHash)) return null
         }
 

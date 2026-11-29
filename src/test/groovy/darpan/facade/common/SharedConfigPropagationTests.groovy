@@ -1,7 +1,7 @@
 package darpan.facade.common
 
 import darpan.facade.reconciliation.ReconciliationSavedRunSupport
-import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationSourceConfig
 import darpan.reconciliation.support.FakeEntityFacade
 import org.junit.jupiter.api.Test
 
@@ -194,7 +194,7 @@ class SharedConfigPropagationTests {
         assertEquals(["File 1 NetSuite auth config 'NS_SM' was not found."], asOutsiderRealId.message.errors)
     }
 
-    // --- Seam B: automation auto-detect (AutomationExecutionSupport.findSingleActiveConfigId) ---
+    // --- Seam B: automation auto-detect (AutomationSourceConfig.findSingleActiveConfigId) ---
 
     @Test
     void findSingleActiveConfigIdAutoDetectsASharedConfigForAMemberTenantWithNoOwnedRowOfItsOwn() {
@@ -206,7 +206,7 @@ class SharedConfigPropagationTests {
                      grantedByUserId: "aditi"]
         def ec = ecForAutomation("BETSEY_JOHNSON", [sharedRow], [grant])
 
-        String resolved = AutomationExecutionSupport.findSingleActiveConfigId(
+        String resolved = AutomationSourceConfig.findSingleActiveConfigId(
                 ec, "BETSEY_JOHNSON", "darpan.hotwax.HotWaxOmsRestSourceConfig", "omsRestSourceConfigId", "OMS")
 
         assertEquals("OMS_SM", resolved,
@@ -225,7 +225,7 @@ class SharedConfigPropagationTests {
                      grantedByUserId: "aditi"]
         def ec = ecForAutomation("BETSEY_JOHNSON", [ownedRow, sharedRow], [grant])
 
-        String resolved = AutomationExecutionSupport.findSingleActiveConfigId(
+        String resolved = AutomationSourceConfig.findSingleActiveConfigId(
                 ec, "BETSEY_JOHNSON", "darpan.hotwax.HotWaxOmsRestSourceConfig", "omsRestSourceConfigId", "OMS")
 
         assertNull(resolved,

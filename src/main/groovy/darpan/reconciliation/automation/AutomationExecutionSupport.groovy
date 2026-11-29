@@ -86,6 +86,8 @@ import static darpan.reconciliation.automation.AutomationRunRecords.persistFailu
 import static darpan.reconciliation.automation.AutomationRunRecords.runTriggerOf
 import static darpan.reconciliation.automation.AutomationSourceConfig.sideConfigIds
 import static darpan.reconciliation.automation.AutomationSourceConfig.sourceLabel
+import static darpan.reconciliation.automation.AutomationSourceConfig.resolveSourceExtractorMetadata
+import static darpan.reconciliation.automation.AutomationSourceConfig.resolveSourceExtractorConfigDefaults
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.currentUserId
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.loadAutomation
 import static darpan.reconciliation.automation.AutomationRuntimeSupport.loadAutomationSourceFilters
@@ -189,18 +191,8 @@ class AutomationExecutionSupport {
 
     // DAR-OPS-029 S06: which connection a side reads through moved to AutomationSourceConfig. These delegates serve callers in
     // other slices (AutomationSaveSupport, DatasetSupport, RunVerificationSupport, SyncPulseReader); each owner repoints, S99 deletes.
-    @Deprecated static String findSingleActiveConfigId(def ec, String companyUserGroupId, String configEntityName, String configIdField,
-                                                       String systemEnumId) {
-        return AutomationSourceConfig.findSingleActiveConfigId(ec, companyUserGroupId, configEntityName, configIdField, systemEnumId)
-    }
     @Deprecated static String readSourceRowConfigId(def source, String configParameterName) {
         return AutomationSourceConfig.readSourceRowConfigId(source, configParameterName)
-    }
-    @Deprecated static Map<String, Object> resolveSourceExtractorMetadata(def ec, def source, Map<String, Object> configDefaults = [:]) {
-        return AutomationSourceConfig.resolveSourceExtractorMetadata(ec, source, configDefaults)
-    }
-    @Deprecated static Map<String, Object> resolveSourceExtractorConfigDefaults(def ec, def automation, Collection sources) {
-        return AutomationSourceConfig.resolveSourceExtractorConfigDefaults(ec, automation, sources)
     }
 
     // DAR-OPS-029 S06: the scan, the in-flight cap, admission, retry pickup and the operator re-drives moved to AutomationScheduler.

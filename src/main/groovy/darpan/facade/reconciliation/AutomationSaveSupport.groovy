@@ -5,6 +5,7 @@ import darpan.facade.common.FacadeSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationSourceConfig
 import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.automation.SftpAutomationSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
@@ -448,7 +449,7 @@ class AutomationSaveSupport {
                         normalize(enriched.get(configParam)) ?:
                         normalize(enriched.sourceConfigId) ?:
                         normalize(enriched.optionKey) ?:
-                        AutomationExecutionSupport.findSingleActiveConfigId(ec,
+                        AutomationSourceConfig.findSingleActiveConfigId(ec,
                                 TenantAccessSupport.currentActiveTenantUserGroupId(ec),
                                 normalize(connector.configEntityName), configParam, normalize(connector.systemEnumId))
                 if (configId) parameters.put(configParam, configId)

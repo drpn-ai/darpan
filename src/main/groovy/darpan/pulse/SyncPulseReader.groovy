@@ -7,6 +7,7 @@ import darpan.facade.common.TenantAccessSupport
 import darpan.facade.reconciliation.RunConclusionStep
 import darpan.facade.reconciliation.RunVerificationSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationSourceConfig
 import darpan.reconciliation.automation.AutomationRuntimeSupport
 import darpan.reconciliation.conclusion.ConclusionKeySupport
 import darpan.reconciliation.conclusion.ExcludedRecordsSidecar
@@ -358,7 +359,7 @@ class SyncPulseReader {
                                String keyField, boolean wantKept) {
         Map<String, Object> params = [automationExecutionId: null, sideOutputLocation: location,
                                       (AutomationExecutionSupport.KEEP_IN_SPARK): true] as Map<String, Object>
-        Map<String, Object> defaults = AutomationExecutionSupport.resolveSourceExtractorConfigDefaults(ec, automation, [source])
+        Map<String, Object> defaults = AutomationSourceConfig.resolveSourceExtractorConfigDefaults(ec, automation, [source])
         if (defaults) params.sourceExtractorConfigDefaults = defaults
         if (lookupKeys != null) params.lookupKeys = lookupKeys
         Closure live = liveExtractor

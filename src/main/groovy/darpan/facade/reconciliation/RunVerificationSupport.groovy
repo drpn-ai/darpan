@@ -619,7 +619,7 @@ class RunVerificationSupport {
      * {@code ReconciliationAutomationSource} row, which has no such column — and for the API/SFTP
      * connectors (OMS, Shopify) has no config column at all. Those keep the id in
      * {@code safeMetadataJson.parameters} under the connector's own parameter name, which
-     * {@code AutomationExecutionSupport.resolveSourceExtractorMetadata} states outright: they
+     * {@code AutomationSourceConfig.resolveSourceExtractorMetadata} states outright: they
      * <em>"store the config id in safeMetadataJson.parameters, never as a column on the source row"</em>.
      * Only a connector whose {@code configParameterName} names a real column (DATABASE →
      * {@code databaseSourceQueryId}) is readable directly.</p>

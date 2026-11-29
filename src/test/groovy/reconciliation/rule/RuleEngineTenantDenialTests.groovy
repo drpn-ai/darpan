@@ -40,21 +40,21 @@ class RuleEngineTenantDenialTests {
         // The positive control: without it, every denial below could pass for an unrelated error.
         Map result = RuleEngineSupport.compileRuleSet(ecFor("ACME", "RS_ACME", "ACME"), "RS_ACME", false, true)
         assertNull(result.error, "own tenant's rule set failed: ${result.error}")
-        assertNotNull(result.kieContainer)
+        assertNotNull(result.ruleCount)
     }
 
     @Test
     void compileRuleSetReturnsErrorForForeignTenantRuleSetId() {
         Map result = RuleEngineSupport.compileRuleSet(ecFor("KREWE", "RS_ACME", "ACME"), "RS_ACME", false, true)
         assertDenied(result, "compileRuleSet (foreign)")
-        assertNull(result.kieContainer, "compileRuleSet must NOT return a KieContainer for a foreign-tenant ruleSetId")
+        assertNull(result.ruleCount, "compileRuleSet must NOT compile a foreign-tenant ruleSetId")
     }
 
     @Test
     void compileRuleSetReturnsErrorWhenRuleSetIdIsMissing() {
         Map result = RuleEngineSupport.compileRuleSet(ecFor("KREWE", "RS_MISSING", null), "RS_MISSING", false, true)
         assertDenied(result, "compileRuleSet (missing)")
-        assertNull(result.kieContainer)
+        assertNull(result.ruleCount)
     }
 
     @Test

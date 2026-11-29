@@ -25,7 +25,14 @@
     <!-- DAR-BE-015: keeps the instance's ERROR log lines, grouped, for the daily error email (darpan.ops.ErrorLogCapture). -->
     <tools>
         <tool-factory class="darpan.ops.ErrorLogToolFactory" init-priority="90" disabled="false"/>
+        <!-- DAR-BE-414a: shuts the rule engine's halt timer down when Moqui stops. -->
+        <tool-factory class="reconciliation.rule.RuleEvalWatchdogToolFactory" init-priority="90" disabled="false"/>
     </tools>
+    <cache-list>
+        <!-- DAR-BE-414a: each rule set's compiled KieBase (reconciliation.rule.RuleSetKieBases), forgotten by the EECAs in
+             entity/RuleSetKieBase.eecas.xml. A KieBase needs no dispose, so plain LRU eviction is enough. -->
+        <cache name="darpan.rule.set.kie.base" max-elements="200" eviction-strategy="least-recently-used"/>
+    </cache-list>
     <webapp-list>
         <webapp name="webroot">
             <before-request>

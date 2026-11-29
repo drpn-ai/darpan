@@ -75,17 +75,4 @@ end
         assertEquals([], EngineModule.build(ks, ok, [(PATH): drl("OK")]))
         ks.getRepository().removeKieModule(ok)
     }
-
-    /** A tenant rule set that fails to build is refused as before, and its module no longer stays in the repository. */
-    @Test
-    void aRuleSetThatFailsToBuildIsRefusedAndLeavesNoModule() {
-        KieServices ks = KieServices.Factory.get()
-        IllegalArgumentException e = assertThrows(IllegalArgumentException) {
-            RuleEngineSupport.buildRuleModule(ks, "RS_TEST_BROKEN", "sig-broken", "darpan.test.engine", BROKEN)
-        }
-        assertTrue(e.message.startsWith("Drools build errors for RS_TEST_BROKEN: "), e.message)
-        String version = "1.0.0-" + java.security.MessageDigest.getInstance("SHA-256").digest("sig-broken".getBytes("UTF-8"))
-                .encodeHex().toString().take(16)
-        assertNull(ks.getRepository().getKieModule(ks.newReleaseId("darpan.rules", "rs_test_broken", version)))
-    }
 }

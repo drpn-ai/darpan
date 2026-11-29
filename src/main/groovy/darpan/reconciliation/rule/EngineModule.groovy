@@ -8,8 +8,9 @@ import org.kie.api.builder.ReleaseId
 import org.kie.api.runtime.KieContainer
 
 /**
- * DAR-OPS-029 S99-059. The one Drools module build, for the tenant rule sets (RuleEngineSupport.buildRuleModule) and
- * for the engines whose DRL is generated or checked in (DeriveEngine, ConclusionTreeEngine, BrainEngine).
+ * DAR-OPS-029 S99-059. The one Drools module build, for the engines whose DRL is generated or checked in (DeriveEngine,
+ * ConclusionTreeEngine, BrainEngine). Tenant rule sets build a plain KieBase instead (RuleEngineSupport.buildKieBase,
+ * DAR-BE-414a), with no module in the repository.
  *
  * Every module gets a release id of its own: KieBuilder registers each module in the process-wide KieRepository, and
  * two builds under one id swap each other's module between buildAll() and newKieContainer() (DAR-BE-289). A build

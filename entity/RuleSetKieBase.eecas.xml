@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  DAR-BE-414a. A rule set's compiled KieBase (reconciliation.rule.RuleSetKieBases, cache darpan.rule.set.kie.base) is built
+  from the RuleSet row and its Rule rows only, so a write to either forgets it: now, and again when the transaction ends.
+  Whoever writes (a service, a data load, config transfer). A Rule delete reads the whole row first, for its ruleSetId; an
+  update reads it after, so a partial update still names its rule set. A row with no ruleSetId forgets every rule set.
+-->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/entity-eca-3.xsd">
+    <eeca id="RuleSetKieBase_Rule" entity="darpan.rule.Rule" on-create="true" on-update="true" get-entire-entity="true">
+        <actions><script>reconciliation.rule.RuleSetKieBases.forgetNowAndAtTransactionEnd(ec, entityValue.ruleSetId)</script></actions>
+    </eeca>
+    <eeca id="RuleSetKieBase_RuleDelete" entity="darpan.rule.Rule" on-delete="true" run-before="true" get-entire-entity="true">
+        <actions><script>reconciliation.rule.RuleSetKieBases.forgetNowAndAtTransactionEnd(ec, entityValue.ruleSetId)</script></actions>
+    </eeca>
+    <eeca id="RuleSetKieBase_RuleSet" entity="darpan.rule.RuleSet" on-create="true" on-update="true" on-delete="true">
+        <actions><script>reconciliation.rule.RuleSetKieBases.forgetNowAndAtTransactionEnd(ec, entityValue.ruleSetId)</script></actions>
+    </eeca>
+</eecas>

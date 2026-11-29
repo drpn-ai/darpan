@@ -13,6 +13,7 @@ import java.nio.file.Path
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertNotNull
+import static org.junit.jupiter.api.Assertions.assertNull
 import static org.junit.jupiter.api.Assertions.assertTrue
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -118,5 +119,51 @@ class RuleEngineServiceSmokeTests {
                 .disableAuthz().useCache(false).one(), "a caller-named rule id must never create a rule")
         assertEquals("RS_OTHER_TENANT_SECRET_RUN", ec.entity.find("darpan.rule.Rule").condition("ruleId", "OTHER_TENANT_RULE")
                 .disableAuthz().useCache(false).one().ruleSetId)
+    }
+
+    /**
+     * DAR-BE-414a: the EECAs in entity/RuleSetKieBase.eecas.xml forget a rule set's compiled KieBase on any write to it or
+     * its rules: plain entity writes here, so no service's own invalidation call helps. The delete names only the key.
+     */
+    @Test
+    void anyWriteToARuleSetOrItsRulesForgetsItsCompiledKieBase() {
+        String rs = "DARPAN_TEST_KIEBASE_RS"
+        boolean wasDisabled = ec.artifactExecution.disableAuthz()
+        try {
+            ec.entity.makeValue("darpan.rule.RuleSet").setAll([ruleSetId: rs, ruleSetName: rs, companyUserGroupId: "KREWE"]).create()
+            ["KB_SKU": "sku", "KB_NAME": "name"].eachWithIndex { String ruleId, String field, int i ->
+                String expression = groovy.json.JsonOutput.toJson([type: FieldComparisonRuleLogicGenerator.FIELD_COMPARISON_TYPE,
+                                                                   file1FieldPath: field, file2FieldPath: field, operator: "="])
+                ec.entity.makeValue("darpan.rule.Rule").setAll([ruleId: ruleId, ruleSetId: rs, companyUserGroupId: "KREWE",
+                        sequenceNum: 10 * (i + 1), ruleType: FieldComparisonRuleLogicGenerator.FIELD_COMPARISON_TYPE, expression: expression,
+                        ruleLogic: FieldComparisonRuleLogicGenerator.generate(expression, "", "", ruleId, "WARN", 0), enabled: "Y"]).create()
+            }
+            Closure<Boolean> kept = { -> RuleSetKieBases.cached(ec, rs) != null }
+            Closure compile = { ->
+                Map out = ec.service.sync().name("reconciliation.ReconciliationRuleEngineServices.compile#RuleSet")
+                        .parameters([ruleSetId: rs]).disableAuthz().call()
+                assertNull(out.error, "compile failed: ${out.error}")
+                assertTrue(kept(), "a compile keeps its KieBase")
+            }
+
+            compile()
+            ec.entity.find("darpan.rule.Rule").condition("ruleId", "KB_SKU").useCache(false).one().set("severity", "ERROR").update()
+            assertFalse(kept(), "a rule update forgets the rule set")
+
+            compile()
+            ec.entity.makeValue("darpan.rule.Rule").set("ruleId", "KB_SKU").delete()
+            assertFalse(kept(), "a rule delete (by key alone) forgets the rule set")
+
+            compile()
+            assertEquals(1, ((Number) ec.service.sync().name("reconciliation.ReconciliationRuleEngineServices.compile#RuleSet")
+                    .parameters([ruleSetId: rs, useCache: true, forceRebuild: false]).disableAuthz().call().ruleCount).intValue(),
+                    "the rebuilt rule set holds the one rule left")
+            ec.entity.find("darpan.rule.RuleSet").condition("ruleSetId", rs).useCache(false).one().set("ruleSetName", "renamed").update()
+            assertFalse(kept(), "a rule set update forgets it")
+        } finally {
+            ec.entity.find("darpan.rule.Rule").condition("ruleSetId", rs).deleteAll()
+            ec.entity.find("darpan.rule.RuleSet").condition("ruleSetId", rs).deleteAll()
+            if (!wasDisabled) ec.artifactExecution.enableAuthz()
+        }
     }
 }

@@ -70,6 +70,28 @@ class RuleEngineEvalTimeoutTests {
         assertTrue(RuleEngineSupport.incompleteReason([fired: 3, halted: true, capped: true]).contains("fire cap"))
     }
 
+    /**
+     * DAR-BE-414a (S02 F20): Moqui's stop (RuleEvalWatchdogToolFactory.destroy) ends the halt timer's thread, so an ECF
+     * re-init leaves none behind; the next fire makes a new timer, which still halts an over-budget session.
+     */
+    @Test
+    void theHaltTimerEndsWhenMoquiStopsAndComesBackOnTheNextFire() {
+        RuleEngineSupport.fireAllRulesBounded([fireAllRules: { int max -> 1 }, halt: { -> }] as KieSession, "RS_BEFORE_STOP")
+        List<Thread> timers = Thread.getAllStackTraces().keySet().findAll { it.name == "darpan-rule-eval-watchdog" && it.alive } as List<Thread>
+        assertFalse(timers.isEmpty(), "a fire runs under the halt timer")
+
+        new RuleEvalWatchdogToolFactory().destroy()
+        timers.each { Thread t -> t.join(5_000L) }
+        assertTrue(timers.every { !it.alive }, "the halt timer's thread must end when Moqui stops")
+        assertEquals(0, RuleEngineSupport.pendingWatchdogTasks())
+
+        CountDownLatch haltCalled = new CountDownLatch(1)
+        KieSession slow = [fireAllRules: { int max -> assertTrue(haltCalled.await(10, TimeUnit.SECONDS)); 2 },
+                           halt        : { -> haltCalled.countDown() }] as KieSession
+        assertTrue((boolean) RuleEngineSupport.fireAllRulesBounded(slow, "RS_AFTER_STOP", 100L).halted,
+                "a fire after the stop is bounded by a new timer")
+    }
+
     @Test
     void defaultBudgetIsSaneAndOverridable() {
         assertTrue(RuleEngineSupport.MAX_RULE_EVAL_MILLIS >= 10_000L,

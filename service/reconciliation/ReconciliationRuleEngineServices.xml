@@ -2,14 +2,13 @@
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/service-definition-3.xsd">
 
     <service verb="compile" noun="RuleSet">
-        <description>Compile active rules for a RuleSet into a Drools container and cache the compiled result.</description>
+        <description>Compile active rules for a RuleSet into a Drools KieBase and cache the compiled result.</description>
         <in-parameters>
             <parameter name="ruleSetId" required="true"/>
             <parameter name="useCache" type="Boolean" default-value="false"/>
             <parameter name="forceRebuild" type="Boolean" default-value="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="kieContainer" type="org.kie.api.runtime.KieContainer"/>
             <parameter name="ruleCount" type="Integer"/>
             <parameter name="drlText"/>
             <parameter name="warnings" type="List"/>
@@ -19,7 +18,6 @@
             <set field="ruleSetIdValue" from="((ruleSetId)?.toString()?.trim())"/>
             <!-- useCache / forceRebuild arrive as Boolean: Moqui applies default-value and converts type="Boolean" first. -->
             <set field="compileResult" from="reconciliation.rule.RuleEngineSupport.compileRuleSet(ec, ruleSetIdValue, useCache, forceRebuild)"/>
-            <set field="kieContainer" from="compileResult.kieContainer"/>
             <set field="ruleCount" from="compileResult.ruleCount"/>
             <set field="drlText" from="compileResult.drlText"/>
             <set field="warnings" from="compileResult.warnings ?: []"/>

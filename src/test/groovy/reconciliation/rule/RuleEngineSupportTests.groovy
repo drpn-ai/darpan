@@ -3,7 +3,8 @@ package reconciliation.rule
 import org.junit.jupiter.api.Test
 
 import static org.junit.jupiter.api.Assertions.assertEquals
-import static org.junit.jupiter.api.Assertions.assertTrue
+import static org.junit.jupiter.api.Assertions.assertNull
+import static org.junit.jupiter.api.Assertions.assertSame
 
 class RuleEngineSupportTests {
 
@@ -14,21 +15,21 @@ class RuleEngineSupportTests {
     }
 
     @Test
-    void invalidateRuleSetCacheRemovesByRuleSetIdAndClearsAll() {
-        // Audit 2026-06-11 #27: ruleSetId is a globally unique PK, so the cache is keyed on it
-        // directly (no illusory ec.context.tenantId scoping). Targeted invalidation removes only
-        // the named ruleset; a null ruleSetId clears the whole cache.
-        def ec = new Expando(entity: null, context: new Expando())
+    void invalidateRuleSetCacheForgetsOneRuleSetOrAll() {
+        // Audit 2026-06-11 #27: ruleSetId is a globally unique PK, so the cache is keyed on it directly (no illusory
+        // ec.context.tenantId scoping). A forget of one rule set leaves the others; no ruleSetId forgets them all.
+        def ec = new Expando(cache: RuleEngineSupportTestEc.cacheFacade())
+        try {
+            ["RS_ONE", "RS_TWO"].each { RuleSetKieBases.keep(ec, it, RuleSetKieBases.generationOf(it), [kieBase: it]) }
 
-        RuleEngineSupport.RULESET_CACHE.clear()
-        RuleEngineSupport.RULESET_CACHE["RS_ONE"] = [value: 1]
-        RuleEngineSupport.RULESET_CACHE["RS_TWO"] = [value: 2]
+            RuleEngineSupport.invalidateRuleSetCache(ec, "RS_ONE")
+            assertNull(RuleSetKieBases.cached(ec, "RS_ONE"))
+            assertSame("RS_TWO", RuleSetKieBases.cached(ec, "RS_TWO").kieBase)
 
-        assertTrue(RuleEngineSupport.invalidateRuleSetCache(ec, "RS_ONE"))
-        assertEquals(1, RuleEngineSupport.RULESET_CACHE.size())
-        assertTrue(RuleEngineSupport.RULESET_CACHE.containsKey("RS_TWO"))
-
-        assertTrue(RuleEngineSupport.invalidateRuleSetCache(ec, null))
-        assertTrue(RuleEngineSupport.RULESET_CACHE.isEmpty())
+            RuleEngineSupport.invalidateRuleSetCache(ec, null)
+            assertNull(RuleSetKieBases.cached(ec, "RS_TWO"))
+        } finally {
+            RuleEngineSupport.resetForTests()
+        }
     }
 }

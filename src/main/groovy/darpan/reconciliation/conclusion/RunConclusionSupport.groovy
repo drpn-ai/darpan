@@ -302,7 +302,8 @@ class RunConclusionSupport {
         Map<String, Map<String, String>> hiddenRepeats = hiddenCodes ? hiddenRepeatedKeys(diffFile, finding, concludeRow, hiddenCodes) : [:]
         Set<String> repeatsShownBySide = new HashSet<>()
 
-        DiffDocumentStreamSupport.rewriteDocument(diffFile, TMP_SUFFIX, { Map row ->
+        // DAR-BE-404: the rows the pass kept, per counts bucket, for the run's conservation check
+        Map<String, Long> shownByBucket = DiffDocumentStreamSupport.rewriteDocument(diffFile, TMP_SUFFIX, { Map row ->
             Map one = concludeRow(row)
             Map f = (Map) one.f
             Map sides = (Map) one.sides
@@ -358,7 +359,7 @@ class RunConclusionSupport {
             return withoutRepeatedKeyWarning(warnings, repeatSidesCleared(hiddenByBucket, repeatsShownBySide))
         })
         return [ran: true, counts: counts.findAll { !hiddenCodes.contains(it.key) }, unknownSides: unknownSides,
-                hidden: hidden, hiddenByBucket: hiddenByBucket,
+                hidden: hidden, hiddenByBucket: hiddenByBucket, shownByBucket: shownByBucket,
                 repeatSidesCleared: repeatSidesCleared(hiddenByBucket, repeatsShownBySide)] +
                 (brain ? [brain: [asked: brain.asked, reused: brain.reused, dropped: brain.dropped, answeredFromFacts: brain.answeredFromFacts,
                                  questions: brain.questions, warnings: brain.warnings]] : [:])

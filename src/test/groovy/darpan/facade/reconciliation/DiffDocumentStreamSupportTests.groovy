@@ -67,6 +67,17 @@ class DiffDocumentStreamSupportTests {
         assertEquals(["compare warning"], doc.processingWarnings)
     }
 
+    /** DAR-BE-404: the rewrite counts the rows it keeps per counts bucket as it writes them, so a step checks its record with no extra pass. */
+    @Test
+    void theRewriteReturnsTheRowsItKeptPerCountsBucket() {
+        File f = writeDiffDocument([row("1"), row("2"),
+                                    [diffType: "missing_in_OMS", primaryId: "3", presentIn: "NS", missingIn: "OMS", data: "{}"],
+                                    [diffType: "RULE_PRICE", primaryId: "4", data: "{}"],
+                                    [diffType: "DUPLICATE_IN_FILE_1", primaryId: "5", presentIn: "OMS", data: "{}"]])
+        Map kept = DiffDocumentStreamSupport.rewriteDocument(f, "conclude-tmp", { Map r -> r.primaryId == "2" ? null : r }, { Map s -> s })
+        assertEquals([MISSING_IN_FILE_1: 1L, MISSING_IN_FILE_2: 1L, RULE: 1L, DUPLICATE: 1L], kept)
+    }
+
     @Test
     void droppingARowRemovesItAndLeavesNoTempFiles() {
         File f = writeDiffDocument([row("1"), row("2"), row("3")])

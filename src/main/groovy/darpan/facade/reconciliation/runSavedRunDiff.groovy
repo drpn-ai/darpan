@@ -622,6 +622,8 @@ try {
                                     // DAR-BE-404: the run's counts record, as the steps left it (stored and told as-is)
                                     serviceResult.hiddenByBucket = concluded?.hiddenByBucket
                                     darpan.reconciliation.core.RunCounts runCounts = darpan.reconciliation.core.RunCounts.ofCompareResult(serviceResult, obsRunId, "WRITE_OUTPUT")
+                                    // conservation: the record against the rows the conclude pass kept (logged, never fails the run)
+                                    if (concluded?.shownByBucket instanceof Map) runCounts.checkAgainst((Map) concluded.shownByBucket, obsRunId, "CONCLUDE")
                                     obsStep = obsRunId ? RunObservability.beginStep(ec, obsRunId, obsCtx, RunObservability.STAGE_WRITE_OUTPUT) : null
                                     obsStage = RunObservability.STAGE_WRITE_OUTPUT
                                     String resultDataManagerPath = serviceResult.diffLocation ?
@@ -825,6 +827,8 @@ try {
                                     // DAR-BE-404: the run's counts record, as the steps left it (stored and told as-is)
                                     serviceResult.hiddenByBucket = concluded?.hiddenByBucket
                                     darpan.reconciliation.core.RunCounts runCounts = darpan.reconciliation.core.RunCounts.ofCompareResult(serviceResult, obsRunId, "WRITE_OUTPUT")
+                                    // conservation: the record against the rows the conclude pass kept (logged, never fails the run)
+                                    if (concluded?.shownByBucket instanceof Map) runCounts.checkAgainst((Map) concluded.shownByBucket, obsRunId, "CONCLUDE")
                                     obsStep = obsRunId ? RunObservability.beginStep(ec, obsRunId, obsCtx, RunObservability.STAGE_WRITE_OUTPUT) : null
                                     obsStage = RunObservability.STAGE_WRITE_OUTPUT
                                     String resultDataManagerPath = serviceResult.diffLocation ?

@@ -1086,6 +1086,11 @@ class AutomationExecutionSupport {
             darpan.reconciliation.conclusion.RunConclusionSupport.applyHidden(reconcileResult, (Map) concluded?.hiddenByBucket, "differenceCount", (Collection) concluded?.repeatSidesCleared)
             // DAR-BE-404: kept for the run's counts record (AutomationRunRecords stores it)
             reconcileResult.put("hiddenByBucket", concluded?.hiddenByBucket)
+            // conservation: the record against the rows the conclude pass kept (logged, never fails the run)
+            if (concluded?.shownByBucket instanceof Map) {
+                darpan.reconciliation.core.RunCounts.ofCompareResult(reconcileResult, runResultId, "CONCLUDE")
+                        .checkAgainst((Map) concluded.shownByBucket, runResultId, "CONCLUDE")
+            }
         } catch (Throwable concludeError) {
             // DAR-OPS-029 F-C3: a conclusion never fails a run whose compare succeeded, but its failure is logged, not swallowed
             logger.warn("Conclusions skipped for automation {} run {}: {}", readField(automation, "automationId"), runResultId,

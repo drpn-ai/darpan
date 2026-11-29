@@ -712,6 +712,8 @@ class RunConclusionSupportTests {
         assertEquals([[code: "CONC_NEVER_REACHED_NS", label: "Never reached NetSuite", count: 1]], d.summary.conclusions.hidden)
         assertFalse(d.summary.conclusions.counts*.code.contains("CONC_NEVER_REACHED_NS"), "a hidden cause is not among the shown ones")
         assertEquals([MISSING_FROM_FILE_2: 1], out.hiddenByBucket)
+        // DAR-BE-404: the rows the pass kept, per counts bucket, so the run checks its record against them (shown + hidden = before)
+        assertEquals([MISSING_IN_FILE_1: 0L, MISSING_IN_FILE_2: 1L, RULE: 0L, DUPLICATE: 0L], out.shownByBucket)
     }
 
     // ---- Aditi D7 (2026-11-28): a key repeated on one side is shown with the other side's partner row, typed

@@ -1,5 +1,6 @@
 package darpan.facade.reconciliation
 
+import darpan.reconciliation.core.RunCounts
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 
@@ -323,10 +324,17 @@ class DiffDocumentStreamSupport {
      * <p>OC56: a document cut before its differences section, cut part-way through its rows, or holding a row that does not
      * parse is refused (IllegalStateException, in DiffRowScan.problem() words) and left exactly as it was. Rewriting it would
      * close the section after the rows it has and every later reader would see a whole, smaller result.</p>
+     *
+     * <p>DAR-BE-404: returns the rows it kept per counts bucket (RunCounts' MISSING_IN_FILE_1/2, RULE, DUPLICATE), counted as
+     * they are written, so the step that rewrote the document can check its counts record against them without another
+     * pass.</p>
      */
-    static void rewriteDocument(File diffFile, String tmpSuffix, Closure<Map> transformRow, Closure<Map> transformSummary,
+    static Map<String, Long> rewriteDocument(File diffFile, String tmpSuffix, Closure<Map> transformRow, Closure<Map> transformSummary,
                                 Closure<List> transformWarnings = null) {
         JsonSlurper slurper = new JsonSlurper()
+        List<String> labels = [null, null]
+        Map<String, Long> kept = new LinkedHashMap<String, Long>()
+        RunCounts.BUCKETS.each { kept.put(it, 0L) }
         File rowsFile = new File(diffFile.getParentFile(), "${diffFile.getName()}.${tmpSuffix}.rows")
         File outFile = new File(diffFile.getParentFile(), "${diffFile.getName()}.${tmpSuffix}")
         List<String> headerLines = []
@@ -356,6 +364,9 @@ class DiffDocumentStreamSupport {
                                 if (!(fragment instanceof List)) throw new IllegalStateException("Not rewritten: the result file's processingWarnings line could not be read.")
                                 warnings = new ArrayList((List) fragment)
                                 headerLines << PROCESSING_WARNINGS_PREFIX
+                            } else if (line.startsWith(METADATA_PREFIX)) {
+                                labels = documentLabels(slurper, line)
+                                headerLines << line
                             } else if (line.startsWith(DIFFERENCES_HEADER)) {
                                 scan.headerFound = true
                                 inRows = !line.startsWith(DIFFERENCES_HEADER + "]")
@@ -386,6 +397,8 @@ class DiffDocumentStreamSupport {
                                 if (firstRowWritten) rows << ","
                                 rows << "\n" << JsonOutput.toJson(transformed)
                                 firstRowWritten = true
+                                String bucket = countsBucketOf(transformed, labels[0], labels[1])
+                                kept.put(bucket, kept.get(bucket) + 1L)
                             }
                         }
                         if (lastRow) {
@@ -410,9 +423,20 @@ class DiffDocumentStreamSupport {
                 w << "]\n}"
             }
             replaceFile(outFile, diffFile)
+            return kept
         } finally {
             rowsFile.delete()
             outFile.delete()
+        }
+    }
+
+    /** DAR-BE-404: a result row's counts bucket (RunCounts.BUCKETS), as DiffDetailClassifier files it. */
+    static String countsBucketOf(Map row, String file1Label, String file2Label) {
+        switch (DiffDetailClassifier.resolveDiffBucket(row, file1Label, file2Label)) {
+            case DiffDetailClassifier.DUPLICATE_BUCKET: return RunCounts.DUPLICATE
+            case "file-1": return RunCounts.MISSING_IN_FILE_1
+            case "file-2": return RunCounts.MISSING_IN_FILE_2
+            default: return RunCounts.RULE
         }
     }
 }

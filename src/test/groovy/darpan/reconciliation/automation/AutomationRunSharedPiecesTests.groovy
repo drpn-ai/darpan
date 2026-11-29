@@ -20,14 +20,15 @@ class AutomationRunSharedPiecesTests {
     void theCompletedRunNoticeCarriesTheRunItsSidesAndItsCounts() {
         Map payload = AutomationRuntimeSupport.runCompletedPayload(AUTOMATION, [systemEnumId: "OMS_GQL"], [systemEnumId: "SHOPIFY"],
                 "RR_1", "runs/r.json",
-                [file1Label: " HotWax ", file2Label: "Shopify", ruleDifferenceCount: 4, processingWarnings: ["w"], ruleDifferenceFields: ["sku"]],
-                [differenceCount: 7, onlyInFile1Count: 2, onlyInFile2Count: 1, statusEnumId: "AUT_STAT_SUCCESS"])
+                [file1Label: " HotWax ", file2Label: "Shopify", ruleDifferenceCount: 4, duplicateDifferenceCount: 2, processingWarnings: ["w"],
+                 ruleDifferenceFields: ["sku"]],
+                [differenceCount: 9, onlyInFile1Count: 2, onlyInFile2Count: 1, statusEnumId: "AUT_STAT_SUCCESS"])
         assertEquals([reconciliationRunResultId: "RR_1", runName: "Nightly orders", savedRunId: "SR_1", reconciliationRunId: "RUN_1",
                       companyUserGroupId: "KREWE", chatSpaceId: "spaces/X", resultDataManagerPath: "runs/r.json",
                       file1SystemEnumId: "OMS_GQL", file2SystemEnumId: "SHOPIFY", file1SystemLabel: "HotWax", file2SystemLabel: "Shopify",
-                      differenceCount: 7, onlyInFile1Count: 2, onlyInFile2Count: 1, ruleDifferenceCount: 4, statusEnumId: "AUT_STAT_SUCCESS",
-                      processingWarnings: ["w"], ruleDifferenceFields: ["sku"]], payload,
-                "S99-231: both paths' notices name the fields the rules found differing")
+                      differenceCount: 9, onlyInFile1Count: 2, onlyInFile2Count: 1, ruleDifferenceCount: 4, duplicateDifferenceCount: 2,
+                      statusEnumId: "AUT_STAT_SUCCESS", processingWarnings: ["w"], ruleDifferenceFields: ["sku"]], payload,
+                "S99-231: both paths' notices name the fields the rules found differing; DAR-BE-404 OC-2: the duplicate count as the steps left it")
         assertEquals([], AutomationRuntimeSupport.runCompletedPayload(AUTOMATION, null, null, "RR_1", null, [:], [:]).processingWarnings,
                 "an evaluate run (one side) and no warnings")
     }

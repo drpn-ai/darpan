@@ -445,13 +445,19 @@ class AccessScopeTests {
         }
     }
 
+    /** OC-417b (Aditi, 2026-11-29): every Darpan admin group passes the schedule owner check, Moqui ADMIN included, the
+     *  same set isTenantAdmin lets save a schedule. Anyone else must still be the tenant's member and admin. */
     @Test
     void aScheduleOwnerWhoIsADarpanAdminPassesTheOwnerCheck() {
-        [TenantAccessSupport.DARPAN_SUPER_ADMIN_GROUP_ID, TenantAccessSupport.DARPAN_ADMIN_GROUP_ID].each { String groupId ->
+        TenantAccessSupport.DARPAN_ADMIN_GROUP_IDS.each { String groupId ->
             FakeEntityFacade entity = new FakeEntityFacade()
             entity.table(UGM, [[userGroupId: groupId, userId: "EX_OWNER"] as Map])
             assertNull(TenantQuerySupport.ownerProblem(FakeTenantEc.ec("EX_OWNER", null, entity), "EX_OWNER", "KREWE"), groupId)
         }
+        FakeEntityFacade nobody = new FakeEntityFacade()
+        nobody.table(UGM, [[userGroupId: "ALL_USERS", userId: "EX_OWNER"] as Map])
+        assertEquals("The owner is no longer a member of KREWE.",
+                TenantQuerySupport.ownerProblem(FakeTenantEc.ec("EX_OWNER", null, nobody), "EX_OWNER", "KREWE"))
     }
 
     // ---- fixtures ----

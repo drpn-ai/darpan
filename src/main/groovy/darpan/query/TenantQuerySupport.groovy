@@ -269,10 +269,9 @@ class TenantQuerySupport {
         if (!userId || !tenantId) return "The schedule has no owner or tenant."
         Timestamp now = ec.user.nowTimestamp
         Closure<Boolean> current = { def m -> (m.fromDate == null || !((Timestamp) m.fromDate).after(now)) && (m.thruDate == null || ((Timestamp) m.thruDate).after(now)) }
-        // DAR-BE-417: the one admin-flag source. The owner check has always left out Moqui ADMIN (a narrower set than
-        // isTenantAdmin, which lets ADMIN save a schedule); widening it is an output change, decided separately.
-        Set<String> adminGroups = (Set<String>) TenantAccessSupport.adminFlagsFor(ec, userId).adminGroupIds
-        if (adminGroups.any { it in [TenantAccessSupport.DARPAN_ADMIN_GROUP_ID, TenantAccessSupport.DARPAN_SUPER_ADMIN_GROUP_ID] }) return null
+        // The one admin-flag source (DAR-BE-417). Every Darpan admin group passes, Moqui ADMIN included: the set isTenantAdmin
+        // lets save a schedule, so a schedule an admin may save is not switched off at its first run (OC-417b, Aditi 2026-11-29).
+        if (TenantAccessSupport.adminFlagsFor(ec, userId).darpanAdmin == true) return null
         boolean member = unscoped(ec, "moqui.security.UserGroupMember").condition([userId: userId, userGroupId: tenantId])
                 .useCache(false).list().any(current)
         if (!member) return "The owner is no longer a member of ${tenantId}."

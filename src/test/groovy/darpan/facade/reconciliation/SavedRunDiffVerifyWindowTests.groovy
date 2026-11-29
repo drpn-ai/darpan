@@ -42,9 +42,9 @@ class SavedRunDiffVerifyWindowTests {
         String code = codeOf(SCRIPT).replaceAll(/"(?:[^"\\]|\\.)*"/, '""')
         List<String> rawReads = (code =~ /(?<![.\w])window(?:Start|End)Date\b(?!\s*:)/).collect { it as String }
         assertEquals(["windowStartDate", "windowEndDate"], rawReads,
-                "${SCRIPT}: windowStartDate/windowEndDate are parsed once (toTimestampValue); everything after uses the *Value window")
-        assertTrue(code.contains("toTimestampValue(windowStartDate)") && code.contains("toTimestampValue(windowEndDate)"),
-                "${SCRIPT}: the raw parameters are read only by toTimestampValue")
+                "${SCRIPT}: windowStartDate/windowEndDate are parsed once (ValueSupport.toTimestamp, S99-045 f6abae9e); everything after uses the *Value window")
+        assertTrue(code.contains("ValueSupport.toTimestamp(windowStartDate)") && code.contains("ValueSupport.toTimestamp(windowEndDate)"),
+                "${SCRIPT}: the raw parameters are read only by ValueSupport.toTimestamp")
     }
 
     /**

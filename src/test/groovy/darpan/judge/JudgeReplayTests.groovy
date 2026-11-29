@@ -316,6 +316,8 @@ class JudgeReplayTests {
         assertTrue((result.duplicateDifferenceCount as int) > 0, "SR-1011 twice in NetSuite")
         assertEquals((result.missingObjectDifferenceCount as int) + (result.duplicateDifferenceCount as int), result.differenceCount)
         Map diff = new JsonSlurper().parse(new File(dir, "diff.json")) as Map
+        // OC247 (S99-029): the stored summary carries the duplicate bucket, as every other writer does, so it adds up.
+        assertEquals(result.duplicateDifferenceCount, ((Map) diff.summary).duplicateDifferenceCount)
         // OC42: the replay names the captured side-1 folder, so the brain reads the orders' age as of the capture (readAtOf).
         assertEquals("${RUN_FOLDER_A}/20261101-060000000".toString(), result.replayOfRunFolder)
         assertEquals(result.replayOfRunFolder, ((Map) diff.metadata).replayOfRunFolder)

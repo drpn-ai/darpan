@@ -445,7 +445,9 @@ class JudgeReplaySupport {
                      replayOfRunFolder : replayOf],
                     [totalDifferences            : compared.differenceCount, onlyInFile1Count: compared.missingInFile2Count,
                      onlyInFile2Count            : compared.missingInFile1Count,
-                     missingObjectDifferenceCount: compared.missingObjectDifferenceCount, ruleDifferenceCount: compared.ruleDifferenceCount],
+                     missingObjectDifferenceCount: compared.missingObjectDifferenceCount, ruleDifferenceCount: compared.ruleDifferenceCount,
+                     // OC247 (S99-029): the last writer without it; the stored total = onlyIn1 + onlyIn2 + rule + duplicate
+                     duplicateDifferenceCount    : compared.duplicateDifferenceCount],
                     (List) (compared.validationErrors ?: []), (List) (compared.processingWarnings ?: []))
             diffFile = new File(written.diffLocation as String)
         } finally {

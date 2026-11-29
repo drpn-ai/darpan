@@ -286,6 +286,36 @@ class ConfigTransferSmokeTests {
                 "another tenant's connection answers exactly like a missing one")
     }
 
+    /**
+     * DAR-BE-420: a binned connection leaves the catalog and picking it by hand reads as missing; a run that still reads one
+     * carries it, never with its bin state (the instance's own); and mapping to a binned connection on the target blocks.
+     */
+    @Test
+    void aBinnedConnectionLeavesTheCatalogTravelsWithoutItsBinStateAndCannotBeMappedTo() {
+        binNs("XFER_NS_AUTH", true)
+        try {
+            Map catalog = callAs(SUPER_USERNAME, "${SERVICES}.get#TransferCatalog", [tenantUserGroupId: SRC]).result as Map
+            assertFalse((catalog.connections as List<Map>)*.ref.contains(AUTH_REF), "not offered: ${catalog.connections}")
+            Map picked = callAs(SUPER_USERNAME, "${SERVICES}.export#ConfigBundle", [tenantUserGroupId: SRC, connectionRefs: [AUTH_REF],
+                    sourceInstanceLabel: "local"])
+            assertTrue(picked.hasError as boolean)
+            assertEquals(["Connection '${AUTH_REF}' was not found.".toString()], picked.errors)
+
+            Map auth = (exportSource().connections as List<Map>).find { it.ref == AUTH_REF }
+            assertNotNull(auth, "the month-close run still reads it, so it travels")
+            assertFalse((auth.fields as Map).keySet().any { it in ["isArchived", "archivedDate"] }, "no bin state: ${auth.fields}")
+        } finally {
+            binNs("XFER_NS_AUTH", false)
+        }
+
+        create("darpan.reconciliation.NsAuthConfig", [nsAuthConfigId: "XFER_DST_BINNED", description: "binned", companyUserGroupId: DST,
+                isArchived: "Y", archivedDate: T0])
+        Map block = ((importInto(DST, exportSource(), [(AUTH_REF): "XFER_DST_BINNED"]).result.plan as Map).blocking as List<Map>)
+                .find { it.code == "CONNECTION_BINNED" }
+        assertNotNull(block, "a binned target blocks")
+        assertTrue((block.message as String).endsWith("Restore the connection from Show archived first."), block.message as String)
+    }
+
     @Test
     void grantedConnectionIsReferencedNotExported() {
         String shopRef = "SHOPIFY_AUTH:XFER_OTHER_SHOP"
@@ -2193,6 +2223,11 @@ class ConfigTransferSmokeTests {
             }
         }
         if (ownCodes) ec.entity.find("moqui.basic.Enumeration").condition("enumId", "in", ownCodes).disableAuthz().deleteAll()
+    }
+
+    private void binNs(String id, boolean binned) {
+        ec.entity.find("darpan.reconciliation.NsAuthConfig").condition("nsAuthConfigId", id)
+                .updateAll([isArchived: binned ? "Y" : null, archivedDate: binned ? T0 : null])
     }
 
     private void create(String entityName, Map fields) {

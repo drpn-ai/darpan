@@ -3,6 +3,7 @@ package darpan.admin.transfer
 import darpan.common.Digests
 import darpan.admin.AdminAuditSupport
 import darpan.audit.AuditSchedule
+import darpan.facade.common.ConnectionBin
 import darpan.facade.common.SharedConfigAccessSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
@@ -804,6 +805,10 @@ class ConfigTransferImporter {
             } else if (connectionTarget(ctx, kindSpec, choice) == null) {
                 // One answer for a missing id, another kind's id and another tenant's id (DAR-BE-135).
                 block(ctx, "CONNECTION_NOT_FOUND", c.ref, "Connection ${choice} was not found for ${c.label}.")
+            } else if (ConnectionBin.isBinned(connectionTarget(ctx, kindSpec, choice))) {
+                // DAR-BE-420 P2: neither a transfer nor a config-version restore (each version connection maps to itself)
+                // writes to a binned connection or brings it back; Restore is the one way back.
+                block(ctx, "CONNECTION_BINNED", c.ref, "${c.label} is in the bin. ${ConnectionBin.RESTORE_FIRST_MESSAGE}")
             } else {
                 ctx.resolved[c.ref] = choice
                 ctx.actions[c.ref] = "MAPPED"
@@ -815,7 +820,7 @@ class ConfigTransferImporter {
     /** The target connection the operator chose: the target tenant's own, or one shared to it. */
     private static def connectionTarget(Map ctx, Map spec, String id) {
         def row = finder(ctx.ec, spec.entityName as String).condition(spec.pkField as String, id)
-                .selectFields([spec.pkField, "companyUserGroupId"]).useCache(false).one()
+                .selectFields([spec.pkField, "companyUserGroupId", ConnectionBin.ARCHIVED_FIELD]).useCache(false).one()
         if (row == null) return null
         if (row.companyUserGroupId == ctx.tenantId) return row
         return SharedConfigAccessSupport.isSharedWithTenant(ctx.ec, spec.grantType as String, id, ctx.tenantId as String) ? row : null

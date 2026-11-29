@@ -104,6 +104,27 @@ class TenantConfigRestoreSmokeTests {
         assertTrue((preview.planHash as String) ==~ /[0-9a-f]{64}/)
     }
 
+    /** DAR-BE-420 P2: a config-version restore never brings a binned connection back or writes to it; Restore does. */
+    @Test
+    void aVersionWhoseConnectionIsNowBinnedCannotBeRestored() {
+        Map v1 = snapshot()
+        asSystem(ec) { ec.entity.find("darpan.reconciliation.NsAuthConfig").condition("nsAuthConfigId", "TCR_NS_AUTH")
+                .updateAll([isArchived: "Y", archivedDate: new Timestamp(System.currentTimeMillis())]) }
+        try {
+            Map preview = call("preview#TenantConfigRestore", [id: v1.id])
+            Map block = (preview.plan.blocking as List<Map>).find { it.code == "CONNECTION_BINNED" }
+            assertNotNull(block, "${preview.plan.blocking}")
+            assertTrue((block.message as String).endsWith("Restore the connection from Show archived first."), block.message as String)
+            Map out = call("restore#TenantConfigVersion", [id: v1.id, planHash: preview.planHash])
+            assertFalse(out.restored as boolean, "refused while the connection is binned")
+            assertEquals("Y", asSystem(ec) { ec.entity.find("darpan.reconciliation.NsAuthConfig").condition("nsAuthConfigId", "TCR_NS_AUTH")
+                    .one().isArchived }, "still binned")
+        } finally {
+            asSystem(ec) { ec.entity.find("darpan.reconciliation.NsAuthConfig").condition("nsAuthConfigId", "TCR_NS_AUTH")
+                    .updateAll([isArchived: null, archivedDate: null]) }
+        }
+    }
+
     @Test
     void aRestoreUndoesAnEditedStatementAndKeepsTheEditAsAVersion() {
         Map v1 = snapshot()

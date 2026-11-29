@@ -75,6 +75,12 @@ class TransferSpecs {
     static final Set<String> STAMP_FIELDS = (["companyUserGroupId", "lastUpdatedStamp", "createdDate", "lastUpdatedDate",
                                               "createdByUserId"] as Set<String>).asImmutable()
 
+    /**
+     * DAR-BE-420: a connection's bin state is this instance's, so it stays behind (each connection kind drops it): an export
+     * never carries it and an import never sets or clears it. Only connection kinds: an automation's own isArchived travels.
+     */
+    static final List<String> BIN_FIELDS = ["isArchived", "archivedDate"].asImmutable()
+
     /** Text columns holding a JSON list whose items name a connection by sourceConfigId (DAR-BE-118 lookups). */
     static final List<String> JSON_REF_FIELDS = ["conclusionLookupsJson"].asImmutable()
 
@@ -127,18 +133,18 @@ class TransferSpecs {
     /** Creation order. naturalKey matches a record on the target; null means the operator maps it (connections). */
     static final List<Map> KINDS = [
             [kind: NETSUITE_AUTH, entityName: "darpan.reconciliation.NsAuthConfig", pkField: "nsAuthConfigId", naturalKey: null,
-             grantType: SharedConfigAccessSupport.CONFIG_TYPE_NS_AUTH],
+             grantType: SharedConfigAccessSupport.CONFIG_TYPE_NS_AUTH, dropFields: BIN_FIELDS],
             // DAR-BE-275: an app install's refresh token is single-use, so a copy on another instance would let the first
             // instance to refresh cut the other off. The install itself stays behind; the target installs the app again.
             [kind: SHOPIFY_AUTH, entityName: "darpan.shopify.ShopifyAuthConfig", pkField: "shopifyAuthConfigId", naturalKey: null,
              grantType: SharedConfigAccessSupport.CONFIG_TYPE_SHOPIFY_AUTH,
-             dropFields: ["shopifyAppId", "refreshToken", "accessTokenExpiresDate", "refreshTokenExpiresDate", "grantedScopes", "installedDate"]],
+             dropFields: ["shopifyAppId", "refreshToken", "accessTokenExpiresDate", "refreshTokenExpiresDate", "grantedScopes", "installedDate"] + BIN_FIELDS],
             // DAR-OPS-029 S99-303: ordersPath and returnsPageSize left the model (no reader since the REST read retired); a bundle
             // made before still carries them, and the import drops them (retiredFields, DAR-BE-206) instead of refusing them as
             // UNKNOWN_FIELD. A column S35's ORPHAN_SCHEMA_DROPS removes joins its kind's retiredFields when it leaves the model.
             [kind: HOTWAX_OMS_REST, entityName: "darpan.hotwax.HotWaxOmsRestSourceConfig", pkField: "omsRestSourceConfigId",
              naturalKey: null, grantType: SharedConfigAccessSupport.CONFIG_TYPE_HOTWAX_OMS, extraSecretFields: ["headersJson"],
-             retiredFields: ["ordersPath", "returnsPageSize"]],
+             retiredFields: ["ordersPath", "returnsPageSize"], dropFields: BIN_FIELDS],
             [kind: NETSUITE_SUITEQL, entityName: "darpan.reconciliation.NsSuiteQlSourceQuery", pkField: "nsSuiteQlSourceQueryId",
              naturalKey: "description", refFields: [nsAuthConfigId: NETSUITE_AUTH, omsStatusConfigId: HOTWAX_OMS_REST], children: [
                     [entityName: "darpan.reconciliation.NsSuiteQlSourceQueryField", parentFields: ["nsSuiteQlSourceQueryId"],

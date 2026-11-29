@@ -2,6 +2,7 @@ package darpan.admin.transfer
 
 import darpan.admin.AdminAuditSupport
 import darpan.audit.AuditSchedule
+import darpan.facade.common.ConnectionBin
 import darpan.facade.common.SharedConfigAccessSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
@@ -62,14 +63,16 @@ class ConfigTransferExporter {
         CONNECTION_KINDS.each { String kind ->
             Map kindSpec = TransferSpecs.spec(kind)
             if (!isEntityAvailable(ec, kindSpec.entityName as String)) return
-            finder(ec, kindSpec.entityName as String).condition("companyUserGroupId", tenantId).selectFields([kindSpec.pkField, "description"])
-                    .useCache(false).list().each { row ->
+            // DAR-BE-420: a binned connection is not offered (it left every list); a picked run that reads one still carries it.
+            finder(ec, kindSpec.entityName as String).condition("companyUserGroupId", tenantId)
+                    .selectFields([kindSpec.pkField, "description", ConnectionBin.ARCHIVED_FIELD]).useCache(false).list()
+                    .findAll { !ConnectionBin.isBinned(it) }.each { row ->
                 connections << ConfigTransferExporter.connectionEntry(kind, row.get(kindSpec.pkField) as String, row.description as String, false)
             }
             SharedConfigAccessSupport.listSharedConfigIdsForTenant(ec, kindSpec.grantType as String, tenantId).each { String id ->
                 def row = finder(ec, kindSpec.entityName as String).condition(kindSpec.pkField as String, id)
-                        .selectFields([kindSpec.pkField, "description"]).useCache(false).one()
-                if (row != null) connections << ConfigTransferExporter.connectionEntry(kind, id, row.description as String, true)
+                        .selectFields([kindSpec.pkField, "description", ConnectionBin.ARCHIVED_FIELD]).useCache(false).one()
+                if (row != null && !ConnectionBin.isBinned(row)) connections << ConfigTransferExporter.connectionEntry(kind, id, row.description as String, true)
             }
         }
         return [audits: auditList, runs: runList, connections: sortConnections(connections)] as Map<String, Object>
@@ -241,7 +244,10 @@ class ConfigTransferExporter {
 
         ((connectionRefs ?: []) as List).each { Object picked ->
             List<String> parsed = parseRef(picked)
-            if (parsed == null || !(parsed[0] in CONNECTION_KINDS)) ec.message.addError("Connection '${picked}' was not found.")
+            if (parsed == null || !(parsed[0] in CONNECTION_KINDS) || pickedBinned(ec, parsed[0], parsed[1])) {
+                // DAR-BE-420: a binned connection is never offered, so picking one by hand answers as for a missing one.
+                ec.message.addError("Connection '${picked}' was not found.")
+            }
             else reached[parsed[0]].add(parsed[1])
         }
         List<Map> connectionRecords = []
@@ -556,6 +562,14 @@ class ConfigTransferExporter {
         // A shared code is looked up by its id first on the target; a tenant's own code only by its label.
         if (!own) rec.enumId = enumId
         return rec
+    }
+
+    /** DAR-BE-420: whether a connection picked by ref is in the bin (any tenant's row: picking another tenant's fails later anyway). */
+    private static boolean pickedBinned(def ec, String kind, String id) {
+        Map kindSpec = TransferSpecs.spec(kind)
+        if (kindSpec == null || !isEntityAvailable(ec, kindSpec.entityName as String)) return false
+        return ConnectionBin.isBinned(finder(ec, kindSpec.entityName as String).condition(kindSpec.pkField as String, id)
+                .selectFields([kindSpec.pkField, ConnectionBin.ARCHIVED_FIELD]).useCache(false).one())
     }
 
     /** An owned connection with its non-secret columns; a granted one by name only; null when the tenant has neither. */

@@ -6,10 +6,8 @@
 
     <service verb="list" noun="SyncPairs" authz-action="view" allow-remote="true" authenticate="true">
         <description>List the active tenant's sync pairs with the waiting and past-allowance counts from the latest sample and the open orders.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="syncPairs" type="List">
                 <parameter name="syncPairId"/><parameter name="label"/><parameter name="automationId"/><parameter name="automationName"/>
                 <parameter name="allowanceMinutes"/><parameter name="pulseEveryMinutes"/><parameter name="isActive"/>
@@ -27,11 +25,9 @@
 
     <service verb="get" noun="SyncPair" authz-action="view" allow-remote="true" authenticate="true">
         <description>One sync pair of the active tenant: its effective allowance and cadence today (and the pair's own values), today's samples and the open past-allowance orders, oldest first. Always returns the daily checks and chat spaces the pair form picks from; with no syncPairId that is all it returns.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="syncPairId"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="syncPair" type="Map">
                 <parameter name="syncPairId"/><parameter name="label"/><parameter name="automationId"/><parameter name="automationName"/>
                 <parameter name="upstreamSide"/><parameter name="allowanceMinutes"/><parameter name="pulseEveryMinutes"/>
@@ -80,11 +76,9 @@
 
     <service verb="get" noun="RunPulseFlags" authz-action="view" allow-remote="true" authenticate="true">
         <description>The records of one daily-check run that the sync pulse had already flagged past allowance before the run started and that were still open then: recordKey to the ISO time the pulse first flagged it. syncPairId is the run's sync pair; null with no flags when the run's check has no pair.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="reconciliationRunResultId" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="syncPairId"/>
             <parameter name="flags" type="Map"/>
         </out-parameters>
@@ -108,6 +102,7 @@
 
     <service verb="save" noun="SyncPair" allow-remote="true" authenticate="true">
         <description>Create or update one sync pair of the active tenant. A blank pulseEveryMinutes is pulse off and a blank chatSpaceId is no chat space (both stored null, never the old value); isActive and hourlySummary keep the stored value when omitted. One pair per automation; a pulse needs an upstream endpoint whose connector dates its records (pulseCreatedField: HotWax or Shopify orders).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="syncPairId"/>
             <parameter name="automationId"/>
@@ -119,9 +114,6 @@
             <parameter name="isActive" type="Boolean"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="syncPairId"/>
         </out-parameters>
         <actions>
@@ -158,12 +150,8 @@
 
     <service verb="delete" noun="SyncPair" allow-remote="true" authenticate="true">
         <description>Delete a sync pair with its peak-period overrides, samples and tracked orders.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="syncPairId" required="true"/></in-parameters>
-        <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
-        </out-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <if condition="!tenantId"><message error="true">Active tenant is required for sync pairs.</message></if>

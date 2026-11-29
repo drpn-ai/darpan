@@ -425,6 +425,26 @@ class RunConclusionSupportTests {
         assertEquals("UNEXPLAINED", ((Map) ((Map) ((List) parse(doc).differences)[0]).conclusion).code)
     }
 
+    /**
+     * DAR-BE-400b (Aditi 2026-11-29, Q3): an uploaded side is often a CSV; the conclude pass reads its records from the CSV's
+     * header and rows, as the compare does, so a CSV side concludes like a JSON one (the conclusion engine is unchanged).
+     */
+    @Test
+    void aCsvSideIsReadForItsRecordsAndConcludes() {
+        File present = new File(tempDir, "ns-present.csv")
+        present.text = "orderId,orderLineId\nM5,01\n"
+        File onAnotherLine = writeDiffDocument([missingRow("M5${SEP}02", FILE1, FILE2)])
+        RunConclusionSupport.concludeRun(args(onAnotherLine, NEVER_REACHED_RULES, present))
+        assertEquals("UNEXPLAINED", ((Map) ((Map) ((List) parse(onAnotherLine).differences)[0]).conclusion).code,
+                "the CSV's order M5 is read, so M5 line 02 is not never-reached")
+
+        File other = new File(tempDir, "ns-other.csv")
+        other.text = "orderId,orderLineId\n\"M6\",\"01\"\n"
+        File neverReached = writeDiffDocument([missingRow("M5${SEP}01", FILE1, FILE2)])
+        RunConclusionSupport.concludeRun(args(neverReached, NEVER_REACHED_RULES, other))
+        assertEquals("CONC_NEVER_REACHED_NS", ((Map) ((Map) ((List) parse(neverReached).differences)[0]).conclusion).code)
+    }
+
     @Test
     void singleSidedFindingsUseTheFindingBucket() {
         File doc = writeDiffDocument([[diffType: "FINDING", primaryId: "SO1", presentIn: FILE1,

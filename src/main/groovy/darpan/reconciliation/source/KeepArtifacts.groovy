@@ -4,6 +4,9 @@ import com.fasterxml.jackson.core.JsonParser
 import com.fasterxml.jackson.core.JsonToken
 import com.fasterxml.jackson.databind.ObjectMapper
 import darpan.reconciliation.conclusion.JsonRecordStream
+import org.apache.commons.csv.CSVFormat
+import org.apache.commons.csv.CSVParser
+import org.apache.commons.csv.CSVRecord
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 
@@ -232,7 +235,7 @@ class KeepArtifacts {
             long nextAside = -1
             if (aside.hasNext()) nextAside = Long.parseLong(aside.next().split("\t", 2)[0])
             long row = 0
-            Map others = JsonRecordStream.forEachRecord(extract, "records") { Map record ->
+            Map others = forEachExtractRecord(extract) { Map record ->
                 if (row == nextAside) {
                     nextAside = aside.hasNext() ? Long.parseLong(aside.next().split("\t", 2)[0]) : -1
                 } else {
@@ -257,7 +260,7 @@ class KeepArtifacts {
             if (!aside.hasNext()) return
             String[] next = aside.next().split("\t", 2)
             long row = 0
-            JsonRecordStream.forEachRecord(extract, "records") { Map record ->
+            forEachExtractRecord(extract) { Map record ->
                 if (next != null && row == Long.parseLong(next[0])) {
                     visit.call(record, next[1])
                     next = aside.hasNext() ? aside.next().split("\t", 2) : null
@@ -278,6 +281,31 @@ class KeepArtifacts {
     private static IllegalStateException pastLastRecord(File extract, long row, long records) {
         return new IllegalStateException(("Keep's set-aside rows for ${extract.name} name row ${row}, but the extract has ${records} " +
                 "records: the rows were written for another extract.").toString())
+    }
+
+    /**
+     * DAR-BE-400b (Aditi 2026-11-29, Q3): an extract's records, one at a time. A record document goes through JsonRecordStream;
+     * an uploaded CSV (".csv") is read as the compare reads it (ReconciliationServices.readCsvDataset: the header row names the
+     * fields, a quoted cell may span lines, an empty cell reads ""), one row in memory at a time. Returns the extract's other
+     * top-level fields; a CSV has none.
+     */
+    static Map forEachExtractRecord(File extract, Closure visit) {
+        if (!extract.name.toLowerCase().endsWith(".csv")) return JsonRecordStream.forEachRecord(extract, "records", visit)
+        extract.withReader("UTF-8") { Reader reader ->
+            CSVParser parser = CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).setAllowMissingColumnNames(true).build().parse(reader)
+            try {
+                // a byte-order mark stuck to the first header would rename the first field
+                List<String> names = parser.headerNames.withIndex().collect { String name, int i -> i == 0 ? name.replaceFirst("^\uFEFF", "") : name }
+                for (CSVRecord row : parser) {
+                    Map<String, Object> record = new LinkedHashMap<String, Object>()
+                    names.eachWithIndex { String name, int i -> record.put(name, i < row.size() ? (row.get(i) ?: "") : "") }
+                    visit.call(record)
+                }
+            } finally {
+                parser.close()
+            }
+        }
+        return [:]
     }
 
     /** The rows file's lines, lazily; empty when there is none. Callers close it in a finally. */

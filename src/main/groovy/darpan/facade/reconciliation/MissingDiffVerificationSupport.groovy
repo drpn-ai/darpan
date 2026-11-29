@@ -221,7 +221,8 @@ class MissingDiffVerificationSupport {
         }
 
         // Pass 2 — remove the confirmed rows by side; the summary drops by the rows actually removed.
-        Map<String, Integer> dropped = DiffDocumentStreamSupport.removeMissingRowsBySide(diffFile, ".verify-tmp", removeIdsBySide, auditNote)
+        Map<String, Long> keptByBucket = [:]
+        Map<String, Integer> dropped = DiffDocumentStreamSupport.removeMissingRowsBySide(diffFile, ".verify-tmp", removeIdsBySide, auditNote, keptByBucket)
         int removedMissingInFile1 = dropped.get(DiffDocumentStreamSupport.FILE_1) ?: 0
         int removedMissingInFile2 = dropped.get(DiffDocumentStreamSupport.FILE_2) ?: 0
 
@@ -229,6 +230,7 @@ class MissingDiffVerificationSupport {
                 confirmedMissingCount: confirmedMissingCount, unresolvedCount: unresolvedCount,
                 removedMissingInFile1: removedMissingInFile1,
                 removedMissingInFile2: removedMissingInFile2, lookupFailed: lookupFailed,
-                warnings: warnings, auditNote: auditNote, sideOutcomes: sideOutcomes, failureDetails: failureDetails] as Map<String, Object>
+                warnings: warnings, auditNote: auditNote, sideOutcomes: sideOutcomes, failureDetails: failureDetails,
+                keptByBucket: keptByBucket] as Map<String, Object>
     }
 }

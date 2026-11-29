@@ -292,9 +292,12 @@ class DiffDocumentStreamSupportTests {
                                     missing("2", "MISSING_IN_FILE_2", "NetSuite"), missing("2", "MISSING_IN_FILE_2", "NetSuite")],
                 [file1Label: "NetSuite", file2Label: "NetSuite"],
                 [totalDifferences: 4, onlyInFile1Count: 3, onlyInFile2Count: 1, missingObjectDifferenceCount: 4])
+        Map<String, Long> kept = [:]
         Map<String, Integer> dropped = DiffDocumentStreamSupport.removeMissingRowsBySide(f, ".verify-tmp",
-                [FILE_2: ["1", "2"] as Set], "3 rows were found on a second look")
+                [FILE_2: ["1", "2"] as Set], "3 rows were found on a second look", kept)
         assertEquals([FILE_1: 0, FILE_2: 3], dropped)
+        // DAR-BE-404: the rows the rewrite kept, per counts bucket
+        assertEquals([MISSING_IN_FILE_1: 1L, MISSING_IN_FILE_2: 0L, RULE: 0L, DUPLICATE: 0L], kept)
         Map doc = parse(f)
         assertEquals(["1/MISSING_IN_FILE_1"], doc.differences.collect { "${it.primaryId}/${it.diffType}".toString() })
         // Missing from side 2 = only in side 1, so onlyInFile1Count drops by the side-2 rows removed: the real number, 3.

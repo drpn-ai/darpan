@@ -133,6 +133,8 @@ class MissingDiffVerificationSupportTests {
         Map document = parseDocument(file)
         List differences = (List) document.differences
         assertEquals(["1002", "2001", "3001"], differences.collect { it.primaryId })
+        // DAR-BE-404: the pass hands back the rows it kept per counts bucket, one per row left
+        assertEquals(3L, ((Map) result.keptByBucket).values().sum())
         assertEquals(3, ((Map) document.summary).totalDifferences)
         assertEquals(1, ((Map) document.summary).onlyInFile1Count)
         assertEquals(1, ((Map) document.summary).onlyInFile2Count)

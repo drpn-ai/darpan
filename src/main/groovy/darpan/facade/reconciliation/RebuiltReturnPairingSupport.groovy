@@ -146,15 +146,16 @@ class RebuiltReturnPairingSupport {
         }
 
         // A paired event is a row missing in HotWax; an accounted-for HotWax return is a row missing in Shopify.
+        Map<String, Long> keptByBucket = [:]
         Map<String, Integer> dropped = DiffDocumentStreamSupport.removeMissingRowsBySide(diffFile, ".rebuilt-pair-tmp",
-                [(omsSide): pairedEventIds, (shopifySide): removedOmsIds], auditNote)
+                [(omsSide): pairedEventIds, (shopifySide): removedOmsIds], auditNote, keptByBucket)
         int removedMissingInFile1 = dropped.get(DiffDocumentStreamSupport.FILE_1) ?: 0
         int removedMissingInFile2 = dropped.get(DiffDocumentStreamSupport.FILE_2) ?: 0
 
         return [performed: true, rewritten: true, removedCount: removedMissingInFile1 + removedMissingInFile2,
                 removedMissingInFile1: removedMissingInFile1, removedMissingInFile2: removedMissingInFile2,
                 pairedCount: pairedEventIds.size(), warnings: warnings, auditNote: auditNote,
-                spentReturnLines: spentReturnLines] as Map<String, Object>
+                spentReturnLines: spentReturnLines, keptByBucket: keptByBucket] as Map<String, Object>
     }
 
     private static Map parseData(JsonSlurper slurper, Object raw) {

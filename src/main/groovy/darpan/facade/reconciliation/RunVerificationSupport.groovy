@@ -1,5 +1,6 @@
 package darpan.facade.reconciliation
 
+import darpan.reconciliation.core.RunCounts
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 
@@ -79,7 +80,7 @@ class RunVerificationSupport {
      * silently breaks any downstream alert threshold comparing against it.</p>
      */
     static Map applyVerificationOutcome(Map serviceResult, Map verification,
-                                        long missingInFile1, long missingInFile2) {
+                                        long missingInFile1, long missingInFile2, String runResultId = null) {
         if (serviceResult == null) return serviceResult
         Map result = verification ?: [:]
 
@@ -96,6 +97,10 @@ class RunVerificationSupport {
             if (serviceResult.get("missingObjectDifferenceCount") != null) {
                 serviceResult.put("missingObjectDifferenceCount",
                         Math.max(0L, longValue(serviceResult.get("missingObjectDifferenceCount")) - removed))
+            }
+            // DAR-BE-404 conservation: the counts record against the rows the pass kept (logged at WARN, never fails the run)
+            if (result.get("keptByBucket") instanceof Map && result.get("keptByBucket")) {
+                RunCounts.ofCompareResult(serviceResult, runResultId, "VERIFY").checkAgainst((Map) result.get("keptByBucket"), runResultId, "VERIFY")
             }
         }
 
@@ -346,7 +351,7 @@ class RunVerificationSupport {
         if (verification.failureDetails) {
             alertVerificationFailure(ec, args, "missing-diff", ((List) verification.failureDetails).join("; "))
         }
-        applyVerificationOutcome(serviceResult, verification, missingInFile1, missingInFile2)
+        applyVerificationOutcome(serviceResult, verification, missingInFile1, missingInFile2, args?.get("runResultId") as String)
         // DAR-BE-320 phase 1b: each side's lookup outcome (side FILE_1 / FILE_2 -> candidates, gate, looked up, found or why
         // skipped) travels with the compare result to the audit's source reads.
         if (serviceResult != null && verification.sideOutcomes instanceof Map) serviceResult.verificationSides = verification.sideOutcomes
@@ -479,7 +484,7 @@ class RunVerificationSupport {
             checkErrors << (normalize(t.message) ?: t.class.simpleName)
         }
         settleCheckErrors(ec, alertRun, RETURNS_CHECK, verification, checkErrors)
-        applyVerificationOutcome(serviceResult, verification, missingInFile1, missingInFile2)
+        applyVerificationOutcome(serviceResult, verification, missingInFile1, missingInFile2, args?.get("runResultId") as String)
         RunObservability.endStep(ec, returnsStep,
                 checkFailed ? RunObservability.STATUS_FAILED : RunObservability.STATUS_SUCCESS,
                 [recordCount : (verification.removedCount ?: 0),
@@ -779,7 +784,7 @@ class RunVerificationSupport {
                     omsSide         : omsSide.get("fileSide"),
                     shopifySide     : shopifySide.get("fileSide"),
             ])
-            applyVerificationOutcome(serviceResult, verification, missingInFile1, missingInFile2)
+            applyVerificationOutcome(serviceResult, verification, missingInFile1, missingInFile2, args?.get("runResultId") as String)
             // OC185: the HotWax lines it spent travel to return presence (prepareReturnPresencePass reads and removes them).
             List spent = (List) verification.spentReturnLines
             if (spent) serviceResult.put(SPENT_RETURN_LINES, (((List) serviceResult.get(SPENT_RETURN_LINES) ?: []) + spent).unique())

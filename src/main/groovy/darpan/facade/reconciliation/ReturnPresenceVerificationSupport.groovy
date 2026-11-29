@@ -467,8 +467,9 @@ class ReturnPresenceVerificationSupport {
         }
 
         // Pass 2 — remove by side; the counts are the rows actually removed, so a repeated id counts every row (S20 F6).
+        Map<String, Long> keptByBucket = [:]
         Map<String, Integer> dropped = DiffDocumentStreamSupport.removeMissingRowsBySide(diffFile, ".returns-verify-tmp",
-                removeIdsBySide, auditNote)
+                removeIdsBySide, auditNote, keptByBucket)
         int removedMissingInFile1 = dropped.get(DiffDocumentStreamSupport.FILE_1) ?: 0
         int removedMissingInFile2 = dropped.get(DiffDocumentStreamSupport.FILE_2) ?: 0
 
@@ -479,7 +480,7 @@ class ReturnPresenceVerificationSupport {
                 siblingReturnSuppressedCount: siblingReturnCount,
                 cancelledItemSuppressedCount: cancelledItemCount,
                 linePairedCount: linePairedCount,
-                warnings: warnings, auditNote: auditNote, failureDetails: failureDetails] as Map<String, Object>
+                warnings: warnings, auditNote: auditNote, failureDetails: failureDetails, keptByBucket: keptByBucket] as Map<String, Object>
     }
 
     /**

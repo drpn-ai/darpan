@@ -198,7 +198,7 @@ class DiffDocumentStreamSupport {
      * does not parse, is refused and left untouched (rewriteDocument, OC56).
      */
     static Map<String, Integer> removeMissingRowsBySide(File diffFile, String tmpSuffix, Map<String, Set<String>> removeIdsBySide,
-                                                         String auditNote) {
+                                                         String auditNote, Map<String, Long> keptOut = null) {
         JsonSlurper slurper = new JsonSlurper()
         List<String> labels = [null, null]
         diffFile.withReader("UTF-8") { Reader reader ->
@@ -212,7 +212,8 @@ class DiffDocumentStreamSupport {
             }
         }
         Map<String, Integer> dropped = [(FILE_1): 0, (FILE_2): 0]
-        rewriteDocument(diffFile, tmpSuffix, { Map row ->
+        // DAR-BE-404: keptOut, when given, gets the rows kept per counts bucket (the pass's conservation check)
+        Map<String, Long> kept = rewriteDocument(diffFile, tmpSuffix, { Map row ->
             if (row.get("missingIn") == null) return row
             String side = missingSide(row, labels[0], labels[1])
             String id = rowIdOf(row)
@@ -224,6 +225,7 @@ class DiffDocumentStreamSupport {
         }, { List warnings ->
             auditNote ? warnings + [auditNote] : warnings
         })
+        if (keptOut != null && kept != null) keptOut.putAll(kept)
         return dropped
     }
 

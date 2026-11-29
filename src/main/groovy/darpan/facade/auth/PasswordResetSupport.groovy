@@ -146,8 +146,9 @@ class PasswordResetSupport {
     }
 
     /** Set a new password with a verified code, then sign the account out everywhere and tell its email.
-     *  The account's `disabled` is passed through, never left to update#PasswordInternal's N default, which
-     *  would let a disabled account re-enable itself (DAR-BE-078). Password-policy refusals are reported in
+     *  The account's `disabled` is passed on purpose (DAR-BE-078): update#PasswordInternal writes it only when
+     *  given (DAR-BE-399, drpn-ai/moqui-framework 3befa4e2; before it, N by default), and a reset is the one
+     *  password set that lifts an expired lockout. Password-policy refusals are reported in
      *  full, are reachable only with a right code, and neither use up nor count against the code. */
     static Map<String, Object> completePasswordReset(def ec, Object usernameOrEmail, Object code,
                                                      Object newPassword, Object newPasswordVerify) {
@@ -161,9 +162,10 @@ class PasswordResetSupport {
                 newPassword          : newPassword?.toString(),
                 newPasswordVerify    : newPasswordVerify?.toString(),
                 requirePasswordChange: "N",
-                // Never update#PasswordInternal's N default blindly (DAR-BE-078). A permanent disable or a live
-                // lockout was refused above, so the only "Y" left here is a lockout that has expired, which the
-                // realm itself treats as enabled; a reset is the correct login that would have cleared it.
+                // Given on purpose (DAR-BE-078; update#PasswordInternal writes it only when given, since fork
+                // 3befa4e2). A permanent disable or a live lockout was refused above, so the only "Y" left here is a
+                // lockout that has expired, which the realm itself treats as enabled; a reset is the correct login that
+                // would have cleared it.
                 disabled             : "N",
         ]).call()
 

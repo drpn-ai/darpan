@@ -10,6 +10,7 @@ import org.junit.jupiter.api.TestInstance
 import org.moqui.Moqui
 import org.moqui.impl.util.MoquiShiroRealm
 
+import java.sql.Timestamp
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -141,7 +142,37 @@ class CountFirstLockoutSmokeTests extends TwoFactorTestSupport {
         assertEquals("Y", account(USER_ID).disabled)
     }
 
+    @Test
+    @DisplayName("a password set that does not ask to enable the account keeps a lockout in effect (update#PasswordInternal)")
+    void aPasswordSetKeepsALockoutItDidNotAskToLift() {
+        def disabledParameter = ec.ecfi.serviceFacade.getServiceDefinition("org.moqui.impl.UserServices.update#PasswordInternal")
+                .serviceNode.first("in-parameters").children("parameter").find { it.attribute("name") == "disabled" }
+        Assumptions.assumeTrue(disabledParameter?.attribute("default-value") == null,
+                "this framework writes disabled = N on every password set (drpn-ai/moqui-framework before DAR-BE-399)")
+        // Every password set ends in update#PasswordInternal. It wrote disabled = N unless told otherwise, so a lockout a
+        // burst of guesses started while change#ExpiredPassword hashed was wiped by the change, unseen by the read that
+        // follows it; an admin reset re-enabled a user an admin had disabled.
+        Timestamp lockedAt = ec.user.nowTimestamp
+        ec.entity.find("moqui.security.UserAccount").condition("userId", USER_ID).disableAuthz()
+                .updateAll([disabled: "Y", disabledDateTime: lockedAt, successiveFailedLogins: MAX_FAILURES + 1])
+
+        Map kept = setPassword("Cf-passw0rd-two!", [:])
+        assertEquals(true, kept.updateSuccessful, "${ec.message.errors}")
+        assertEquals("Y", account(USER_ID).disabled, "the lockout stands")
+        assertEquals(lockedAt.time, (account(USER_ID).disabledDateTime as Timestamp).time)
+
+        Map enabled = setPassword("Cf-passw0rd-three!", [disabled: "N"])
+        assertEquals(true, enabled.updateSuccessful, "${ec.message.errors}")
+        assertEquals("N", account(USER_ID).disabled, "a caller that asks to enable still does (the password reset)")
+    }
+
     // ---- helpers ----
+
+    private Map setPassword(String password, Map extra) {
+        ec.message.clearAll()
+        return ec.service.sync().name("org.moqui.impl.UserServices.update#PasswordInternal")
+                .parameters([userId: USER_ID, newPassword: password, newPasswordVerify: password] + extra).disableAuthz().call()
+    }
 
     private int failures() {
         return (account(USER_ID).successiveFailedLogins ?: 0) as int

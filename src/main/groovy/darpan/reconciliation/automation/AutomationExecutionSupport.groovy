@@ -238,6 +238,10 @@ class AutomationExecutionSupport {
                     // DAR-BE-207: after every ledger write of this execution, success or failure, an audit's run update
                     // is asked for; it goes out only once the whole audit is idle.
                     darpan.audit.AuditRunUpdateSupport.afterExecution(ec, automation, input, result)
+                    // S99-232 part 2 (OC249): a replay that has ended, however it ended, gives its window's claim back, so a
+                    // retry after it is allowed; only one running at the same time is refused.
+                    String replayed = normalize(input.replayFromExecutionId)
+                    if (replayed) AutomationScheduler.releaseReplay(replayed)
                 }
             }
         }

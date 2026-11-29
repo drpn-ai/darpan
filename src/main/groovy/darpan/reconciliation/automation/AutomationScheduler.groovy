@@ -390,6 +390,43 @@ class AutomationScheduler {
         if (!(status in [AutomationExecutionSupport.STATUS_FAILED, AutomationExecutionSupport.STATUS_DEAD_LETTER])) {
             return [submitted: false, error: "Automation execution '${executionId}' is ${status}; only a failed window can be retried from its extracts.".toString()]
         }
+        // S99-232 part 2 (OC249): two quick retries of one window both passed every check below and ran twice. The first
+        // takes a claim; a second while it is held is refused. Refused or never submitted, the claim is given back.
+        if (!claimReplay(executionId, nowTimestamp(ec).time)) {
+            return [submitted: false, error: ("Not retried: a retry from these extracts started less than " +
+                    "${REPLAY_CLAIM_LEASE_MILLIS.intdiv(60_000L)} minutes ago and may still be running. Wait for it, then retry " +
+                    "if it failed.").toString()]
+        }
+        Map<String, Object> result = null
+        try {
+            result = replayClaimed(ec, execution, executionId)
+            return result
+        } finally {
+            if (result?.submitted != true && result?.queued != true) releaseReplay(executionId)
+        }
+    }
+
+    /** How long a submitted replay holds its window's claim (S99-232). */
+    static final long REPLAY_CLAIM_LEASE_MILLIS = 10L * 60_000L
+    /** Execution id -> when its replay claim was taken. One backend process holds the claims (Darpan runs one). */
+    private static final Map<String, Long> REPLAY_CLAIMS = new java.util.concurrent.ConcurrentHashMap<>()
+
+    /** True when this call now holds executionId's replay claim: none was held, or the one held is past its lease. */
+    static boolean claimReplay(String executionId, long nowMillis) {
+        boolean[] taken = [false] as boolean[]
+        REPLAY_CLAIMS.compute(executionId) { String id, Long since ->
+            if (since != null && nowMillis - since < REPLAY_CLAIM_LEASE_MILLIS) return since
+            taken[0] = true
+            return nowMillis
+        }
+        return taken[0]
+    }
+
+    static void releaseReplay(String executionId) {
+        REPLAY_CLAIMS.remove(executionId)
+    }
+
+    private static Map<String, Object> replayClaimed(def ec, def execution, String executionId) {
         String automationId = normalize(readField(execution, "automationId"))
         def automation = loadAutomation(ec, automationId)
         String tenantId = normalize(readField(automation, "companyUserGroupId"))
@@ -570,6 +607,7 @@ class AutomationScheduler {
 
     /** DAR-OPS-026: the admission seam back to the shared RunAdmission. Test-only. */
     static void resetForTests() {
+        REPLAY_CLAIMS.clear()
         RunAdmission.resetForTests()
         runAdmission = RunAdmission.SHARED
     }

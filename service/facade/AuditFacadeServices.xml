@@ -8,10 +8,8 @@
 
     <service verb="get" noun="Audits" authz-action="view" allow-remote="true" authenticate="true">
         <description>The active tenant's audits: id (the audit's code), name and the period it reports by.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="audits" type="List"><parameter name="audit" type="Map">
                 <parameter name="id"/><parameter name="name"/><parameter name="period"/></parameter></parameter>
         </out-parameters>
@@ -37,15 +35,13 @@
 
     <service verb="get" noun="AuditReport" authz-action="view" allow-remote="true" authenticate="true">
         <description>An audit's report for one morning (darpan.audit.report/v1), as the assembler writes it.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"><description>The audit's code, e.g. month-close.</description></parameter>
             <parameter name="date"><description>The morning, YYYY-MM-DD; blank is the last morning that was due: yesterday until today's scheduled run, then today (tenant's zone).</description></parameter>
             <parameter name="period"><description>Which period's run, e.g. 2026-09 while September is extended.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="report" type="Map"/>
         </out-parameters>
         <actions>
@@ -72,13 +68,11 @@
 
     <service verb="get" noun="AuditFinding" authz-action="view" allow-remote="true" authenticate="true">
         <description>One finding (darpan.audit.finding/v1): records, evidence, fix and history, as the assembler writes it.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="findingId" required="true"><description>The finding's id, e.g. F-20761.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="finding" type="Map"/>
         </out-parameters>
         <actions>
@@ -99,13 +93,11 @@
             ledger closes the finding if the problem is gone or refreshes it with today's cause. Submitted to the background;
             get#AuditFinding shows the result once lastChecked moves. Writes no check run, so the check's health and its
             next read are unchanged.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="findingId" required="true"><description>The finding's id, e.g. F-100794.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="submitted" type="Boolean"/>
         </out-parameters>
         <actions>
@@ -128,15 +120,13 @@
             gone or refreshes it with today's cause. Submitted to the background; get#AuditRecheckProgress counts the
             findings checked since checkedSince. Writes no check run, so the checks' health and next read are unchanged.
             Findings whose check has no automation yet are skipped (counted in skipped).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"><description>The audit's code.</description></parameter>
             <parameter name="period" required="true"><description>The report's period, e.g. 2026-11.</description></parameter>
             <parameter name="statement"><description>The statement's code, e.g. R10; blank re-checks every statement.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="findings" type="Integer"><description>Open findings being re-checked.</description></parameter>
             <parameter name="runs" type="Integer"><description>Runs started (one per automation, more past 1000 orders).</description></parameter>
             <parameter name="skipped" type="Integer"><description>Open findings whose check has no automation yet.</description></parameter>
@@ -163,6 +153,7 @@
         <description>How far a verify#AuditFindings has come: of the audit's findings in the period (one statement or all),
             how many were checked since `since`, and how many of those are now closed. A finding whose read did not finish
             is never counted, so the caller stops waiting after its own limit.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"><description>The audit's code.</description></parameter>
             <parameter name="period" required="true"><description>The report's period, e.g. 2026-11.</description></parameter>
@@ -170,9 +161,6 @@
             <parameter name="since" type="Timestamp" required="true"><description>verify#AuditFindings' checkedSince.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="checked" type="Integer"><description>Findings checked since `since`.</description></parameter>
             <parameter name="closed" type="Integer"><description>Of those, the ones now closed.</description></parameter>
         </out-parameters>
@@ -199,6 +187,7 @@
             and the later-step lines waiting under it get the note and one remind day (today in the tenant's zone plus the
             audit.acknowledge.remindDays setting; none when remind is off). Replaces an earlier acknowledgement of those
             findings. A fixed finding cannot be acknowledged.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="findingId" required="true"><description>Any finding of the row, e.g. F-20761.</description></parameter>
             <parameter name="note"><description>Why the problem is known; optional (blank is no note), at most 4,000 characters.</description></parameter>
@@ -206,9 +195,6 @@
                 days if it is still open.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="acknowledgement" type="Map"><description>{note, by: {id, label}, at, remindOn, reminded}</description></parameter>
         </out-parameters>
         <actions>
@@ -250,15 +236,13 @@
         <description>Changes the acknowledgement of the report row holding one finding: the note on every covered finding,
             and the remind day. Remind off clears it; remind on keeps a remind day not yet reached and starts a fresh one
             (today plus the remind days) when it was off or has passed.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="findingId" required="true"><description>Any finding of the row, e.g. F-20761.</description></parameter>
             <parameter name="note"><description>The new note; optional (blank clears it), at most 4,000 characters.</description></parameter>
             <parameter name="remind" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="acknowledgement" type="Map"><description>{note, by: {id, label}, at, remindOn, reminded}</description></parameter>
         </out-parameters>
         <actions>
@@ -300,14 +284,10 @@
     <service verb="delete" noun="AuditFindingAcknowledgement" authz-action="view" allow-remote="true" authenticate="true">
         <description>Reopens the report row holding one finding: removes the acknowledgement of every covered finding, each
             with a history event. Nothing to remove is not an error.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="findingId" required="true"><description>Any finding of the row, e.g. F-20761.</description></parameter>
         </in-parameters>
-        <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
-        </out-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <if condition="!tenantId || !darpan.audit.AuditReportGraph.ownsFinding(ec, tenantId, findingId)">
@@ -331,14 +311,12 @@
         <description>Sends Darpan a note about one finding: saves it with a snapshot of the finding's statement, cause, record
             and headline, posts it to Darpan's feedback chat space when one is set, and emails the sender a thank-you. Darpan
             replies by email.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="findingId" required="true"><description>The finding's id, e.g. F-20761.</description></parameter>
             <parameter name="note"><description>The note to Darpan; required, at most 4,000 characters.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="feedback" type="Map"><description>{feedbackId, note, sentAt, by: {id, label}}</description></parameter>
         </out-parameters>
         <actions>
@@ -358,13 +336,11 @@
     <service verb="get" noun="AuditFindingFeedback" authz-action="view" allow-remote="true" authenticate="true">
         <description>The notes this tenant sent Darpan on the finding's statement and cause (an Unexplained finding: its
             statement) within the shown days, newest first. Older notes are kept, just not listed.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="findingId" required="true"><description>The finding's id, e.g. F-20761.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="notes" type="List"><description>[{feedbackId, note, sentAt, by: {id, label}, record}]</description></parameter>
             <parameter name="shownDays" type="Integer"><description>The audit.feedback.shownDays setting.</description></parameter>
         </out-parameters>
@@ -384,6 +360,7 @@
         <description>Every open finding of one audit and period, one per order (an order's lines under it, the
             line holding it up named), each with its statement and category and its row's acknowledgement. State and
             acknowledgements are as of today.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"><description>The audit's code, e.g. month-close.</description></parameter>
             <parameter name="statement"><description>The statement's code, e.g. R1; blank is every statement.</description></parameter>
@@ -395,9 +372,6 @@
                 level. An order is at its most urgent open line's level. Any other value is an error.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="findings" type="List"><parameter name="finding" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -421,6 +395,7 @@
         <description>What each system's read wrote for one check's morning: a row per side of the automation run, with the
             system, how many records it read and the file's data-manager path. Empty when the check did not run that morning,
             or ran before the run was kept.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"><description>The audit's code, e.g. month-close.</description></parameter>
             <parameter name="check" required="true"><description>The check's code, e.g. invoices-without-etail-id.</description></parameter>
@@ -428,9 +403,6 @@
             <parameter name="period" required="true"><description>The report's period, e.g. 2026-10.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="extracts" type="List"><parameter name="extract" type="Map"/></parameter>
         </out-parameters>
         <actions>
@@ -457,15 +429,13 @@
             checks that read, each read's window, the call tally), the totals, and the flags where a read cost more than it
             needed (DUPLICATE_READ, WHOLE_PERIOD_READ, LOOKUP_OVER_SHARE, LOOKUP_EVERY_PLAY, THROTTLED, CALLS_GREW; thresholds
             are the Audit reads settings). Empty when the audit has not played (darpan.audit.AuditReadReport).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"><description>The audit's code, e.g. month-close.</description></parameter>
             <parameter name="date"><description>The morning, YYYY-MM-DD; blank is the audit's latest play.</description></parameter>
             <parameter name="period"><description>The period, e.g. 2026-11; blank is every period played that morning.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="report" type="Map"><description>{reportDate, period, totals, groups, flags}</description></parameter>
         </out-parameters>
         <actions>
@@ -490,11 +460,9 @@
     <service verb="get" noun="AuditSettings" authz-action="view" allow-remote="true" authenticate="true">
         <description>An audit's settings: its name, its daily schedule (the audit's own, DAR-BE-199: every check runs on
             it), and each statement with its priority, its checks, the run each check reads, and its reasons.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="audit" required="true"><description>The audit's code.</description></parameter></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="settings" type="Map"><description>{audit: {id, name, period}, peakHoursUntil: ISO instant (only while now is inside the tenant's peak hours; DAR-BE-328), playableFrom: YYYY-MM-DD (the earliest
                 day play can record today), schedule: {active, time HH:mm,
                 timeZone, mixed (some check's automation is off the audit's schedule; saving puts it on), automations,
@@ -524,11 +492,9 @@
             morning run is going: each automation with a run in progress or queued, the checks it feeds, its stage and
             progress, and whether it looks healthy, slow or stuck (slow against its own last successful run). Cheap
             enough to poll; the page reloads the report when a check finishes.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="audit" required="true"><description>The audit's code.</description></parameter></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="progress" type="Map"><description>{checks: configured checks, asOf (server time of this answer), activeChecks, active: [{run,
                 checks: [check codes], state: running | queued, attempt, retryAt, stage, progressPercent, elapsedMs,
                 usualDurationMs (a past successful run over a window as long; absent when none), health: healthy | slow |
@@ -555,6 +521,7 @@
             that morning's run already read (retry#AutomationExecutionFromExtracts), so no system is read again; its findings
             land on that morning's report. Refused, in words, when it ran already, has no run that morning, or a read did
             not finish (then play the audit).</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"><description>The audit's code.</description></parameter>
             <parameter name="check" required="true"><description>The check's code, e.g. completed-not-billed.</description></parameter>
@@ -562,9 +529,6 @@
             <parameter name="period" required="true"><description>The report's period, e.g. 2026-10.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="submitted" type="Boolean"/>
             <parameter name="extracts" type="List"><description>[{side, fileName, recordCount}] replayed.</description></parameter>
         </out-parameters>
@@ -587,14 +551,12 @@
     <service verb="create" noun="Audit" allow-remote="true" authenticate="true">
         <description>DAR-UI-078. Makes an audit of the active tenant's own. Its id (the code every audit page and service names
             it by) is the name in lower case with dashes, one per tenant. Statements and checks are added on its settings.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="name" required="true"/>
             <parameter name="period" required="true"><description>day, month or quarter: what one report covers.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="audit" type="Map"><description>{id, name, period}, as get#Audits lists it.</description></parameter>
         </out-parameters>
         <actions>
@@ -632,6 +594,7 @@
     <service verb="add" noun="AuditStatement" allow-remote="true" authenticate="true">
         <description>DAR-UI-078. Adds a statement to the active tenant's audit, coded R and the next number, last in order and
             on. Saved at once, so a check can be added to it.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"><description>The audit's code.</description></parameter>
             <parameter name="text" required="true"><description>What must be true, in the tenant's words.</description></parameter>
@@ -641,9 +604,6 @@
                 tenant's confirmation).</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="statement" type="Map"><description>{id, code, text, active, checks}, as get#AuditSettings lists
                 it.</description></parameter>
         </out-parameters>
@@ -691,6 +651,7 @@
         <description>Changes an audit's name, statements (text, on/off, priority), reasons' priorities and its daily schedule, which is the audit's own and
             is written to the automation of every check it runs (DAR-BE-199). A check whose run has no automation gets one,
             on that schedule, when the schedule is saved. Answers the settings as saved.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"><description>The audit's code.</description></parameter>
             <parameter name="name"><description>New name; blank keeps it.</description></parameter>
@@ -710,9 +671,6 @@
                 save carrying runEmail is refused whole. Every change is kept in EntityAuditLog.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="settings" type="Map"><description>{audit: {id, name, period}, peakHoursUntil: ISO instant (only while now is inside the tenant's peak hours; DAR-BE-328), playableFrom: YYYY-MM-DD (the earliest
                 day play can record today), schedule: {active, time HH:mm,
                 timeZone, mixed, automations, checksWithoutRun}, statements: [{id, code, text, active, priority, checks: [{id, label,
@@ -800,6 +758,7 @@
             recording findings as the morning run does. Submitted to the background, one automation per run; the audit page
             shows the results as each finishes. Days in the period just ended record under that period (DAR-BE-178).
             Refused up front for days in the future or in a period ended before that.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"><description>The audit's code.</description></parameter>
             <parameter name="fromDate" required="true"><description>First day, YYYY-MM-DD.</description></parameter>
@@ -812,9 +771,6 @@
                 the play.</description><parameter name="check"/></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="runs" type="List"><description>[{automationId, savedRunId, submitted, queued, error}]; queued: the
                 run waits for a free slot (DAR-BE-143) and starts on its own.</description>
                 <parameter name="run" type="Map"/></parameter>
@@ -845,11 +801,9 @@
     <service verb="get" noun="AuditCheckOptions" authz-action="view" allow-remote="true" authenticate="true">
         <description>What the add-a-check editor offers for one audit: its statements, the tenant's runs with their rules
             and conclusions, the row types and fix systems a check may name, and the audit's checks.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="audit" required="true"/></in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="options" type="Map"/>
         </out-parameters>
         <actions>
@@ -865,6 +819,7 @@
             All or nothing; refused in words for a statement outside the audit, a run the tenant does not own, a rule not
             in that run, or a row type the ledger does not write. A new check, or one whose run changed, has no automation
             until the audit's play or settings makes one.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"/>
             <parameter name="check" type="Map" required="true"/>
@@ -873,9 +828,6 @@
                 (when given) sets which of the run's causes those are.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="savedCheck" type="Map"/>
         </out-parameters>
         <actions>
@@ -891,14 +843,12 @@
         <description>DAR-BE-395. Removes a check from an audit: it is unlinked from the audit's statements, so the audit no longer
             runs or shows it, and the automation it ran through stops unless another check still runs through it. The check's
             findings and history stay. Refused in words while the check has open findings, or when it is not in the audit.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"/>
             <parameter name="check" required="true"><description>The check's id (its code).</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
             <parameter name="removedCheck" type="Map"/>
         </out-parameters>
         <actions>

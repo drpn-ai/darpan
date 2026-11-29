@@ -204,6 +204,32 @@ class CliAuthSupportTests {
     }
 
     @Test
+    @DisplayName("DAR-BE-417: revalidate dates the admin membership at ec.user.nowTimestamp, not the wall clock")
+    void revalidateDatesTheMembershipAtNowTimestamp() {
+        long wall = System.currentTimeMillis()
+        String mark = "hash:${CLI_KEY}".toString()
+
+        // In force by the wall clock for another hour, but ended at ec.user.nowTimestamp: refused.
+        def ended = new EntityStub()
+        ended.rows("moqui.security.UserGroupMember")[0].thruDate = new Timestamp(wall + 3_600_000L)
+        def endedSession = new SessionStub(attributes: [(CliAuthSupport.CLI_SESSION_MARK_ATTRIBUTE): mark])
+        def endedEc = ec(new RequestStub(session: endedSession), [:], ended)
+        endedEc.user.nowTimestamp = new Timestamp(wall + 7_200_000L)
+        assertEquals(CliAuthSupport.CLI_ACCESS_REFUSED, CliAuthSupport.revalidateCliWebSession(endedEc),
+                "a membership that ends before ec.user.nowTimestamp no longer opens the CLI")
+        assertTrue(endedSession.invalidated)
+
+        // Ended by the wall clock, but still in force at ec.user.nowTimestamp: passes.
+        def live = new EntityStub()
+        live.rows("moqui.security.UserGroupMember")[0].thruDate = new Timestamp(wall - 1000L)
+        def liveSession = new SessionStub(attributes: [(CliAuthSupport.CLI_SESSION_MARK_ATTRIBUTE): mark])
+        def liveEc = ec(new RequestStub(session: liveSession), [:], live)
+        liveEc.user.nowTimestamp = new Timestamp(wall - 3_600_000L)
+        assertNull(CliAuthSupport.revalidateCliWebSession(liveEc), "the decision follows ec.user.nowTimestamp, not the wall clock")
+        assertFalse(liveSession.invalidated)
+    }
+
+    @Test
     @DisplayName("DAR-BE-195 review C1/M1: only a JSON-RPC call to logout#CliSession alone skips the tenant check")
     void onlyAJsonRpcLogoutSkipsTheTenantCheck() {
         String logout = "facade.CliAuthFacadeServices.logout#CliSession"
@@ -239,6 +265,8 @@ class CliAuthSupportTests {
 
     static class UserStub {
         String userId = "CLI_USER"
+        /** ec.user.nowTimestamp: the moment memberships are dated at (DAR-BE-417); a test moves it off the wall clock. */
+        Timestamp nowTimestamp = new Timestamp(System.currentTimeMillis())
         boolean loggedOutLocal = false
         void logoutLocal() { loggedOutLocal = true; userId = null }
     }

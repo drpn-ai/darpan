@@ -6,7 +6,6 @@ import darpan.facade.common.FacadeSupport
 import darpan.facade.common.PaginationSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
-import darpan.reconciliation.automation.ExtractReplaySupport
 import groovy.io.FileType
 import org.moqui.entity.EntityCondition
 import org.slf4j.Logger
@@ -111,7 +110,7 @@ class ReconciliationOutputSupport {
     protected static final Logger logger = LoggerFactory.getLogger(ReconciliationOutputSupport.class)
 
     static boolean canAccessGeneratedOutputFile(def ec, File file, Object rawFileName) {
-        String safePath = OutputPathSupport.normalizeDataManagerRelativePath(ec, rawFileName)
+        String safePath = DataManagerSupport.relativeStamp(ec, rawFileName)
         if (!safePath) return false
 
         String activeTenantUserGroupId = normalize(TenantAccessSupport.currentActiveTenantUserGroupId(ec))
@@ -158,7 +157,7 @@ class ReconciliationOutputSupport {
     }
 
     static String resolveGeneratedOutputTenantUserGroupId(def ec, File file, Object rawFileName) {
-        String safePath = OutputPathSupport.normalizeDataManagerRelativePath(ec, rawFileName)
+        String safePath = DataManagerSupport.relativeStamp(ec, rawFileName)
         if (!safePath) return null
 
         def runResult = resolveRunResultForArtifactPath(ec, safePath)
@@ -246,7 +245,7 @@ class ReconciliationOutputSupport {
                 }, EntityCondition.OR))
             }
             (resultFinder.list() ?: []).each { runResult ->
-                String fileName = OutputPathSupport.normalizeDataManagerRelativePath(ec, runResult.resultDataManagerPath)
+                String fileName = DataManagerSupport.relativeStamp(ec, runResult.resultDataManagerPath)
                 File file = fileName ? OutputPathSupport.resolveGeneratedOutputFile(ec, fileName) : null
                 if (fileName && file?.exists() && file.isFile() && seenFileNames.add(fileName)) {
                     outputFiles.add([
@@ -391,16 +390,32 @@ class ReconciliationOutputSupport {
             ec.message.addError("Format '${requestedFormat}' is not available for generated output '${fileNameValue}'.")
         }
 
-        if (!ec.message.hasError()) {
-            File generatedOutputFile = accessibleGeneratedOutputFile(ec, fileNameValue)
-            if (generatedOutputFile != null) {
-                String rawText = generatedOutputFile.getText("UTF-8")
-                String contentText = rawText
-                Map<String, Object> outputDocument = sourceFormat == "json" ? OutputDescriptorSupport.parseGeneratedOutputText(rawText) : [:]
-                if (requestedFormat == "csv" && sourceFormat == "json" && resultFileRequest) {
-                    contentText = OutputDescriptorSupport.renderDifferencesCsv(outputDocument)
+        File generatedOutputFile = ec.message.hasError() ? null : accessibleGeneratedOutputFile(ec, fileNameValue)
+        if (generatedOutputFile != null) {
+            String contentText
+            Map<String, Object> outputDocument
+            if (resultFileRequest && sourceFormat == "json") {
+                // DAR-BE-413: a result document is read a row at a time, never parsed whole; a cut-off one is refused, never
+                // served as if complete. The body itself is still one string (the contract's contentText).
+                DiffDocumentStreamSupport.DiffRowScan scan
+                if (requestedFormat == "csv") {
+                    StringBuilder csv = new StringBuilder()
+                    scan = OutputDescriptorSupport.writeDifferencesCsv(generatedOutputFile, csv)
+                    contentText = csv.toString()
+                } else {
+                    scan = DiffDocumentStreamSupport.forEachRow(generatedOutputFile) { Map row -> }
+                    contentText = scan.complete ? generatedOutputFile.getText("UTF-8") : null
                 }
+                if (!scan.complete) ec.message.addError(unreadableResultMessage(fileNameValue, scan))
+                outputDocument = [metadata: scan.metadata ?: [:]] as Map<String, Object>
+            } else {
+                // A source extract is served as stored; only its bounded head is read, for its metadata.
+                contentText = generatedOutputFile.getText("UTF-8")
+                outputDocument = sourceFormat == "json" ?
+                        [metadata: OutputDescriptorSupport.readArtifactMetadataHeader(ec, fileNameValue)] as Map<String, Object> : [:]
+            }
 
+            if (!ec.message.hasError()) {
                 String downloadSourceName = resultFileRequest ? fileNameValue : (OutputPathSupport.sourceArtifactDisplayName(ec, fileNameValue) ?: fileNameValue)
                 outputFile = [
                         fileName        : fileNameValue,
@@ -423,8 +438,9 @@ class ReconciliationOutputSupport {
      * Audit 2026-06-11 #21 — return a BOUNDED page of a JSON diff document's {@code differences}
      * (plus whole-document facets, effective summary, metadata, and a download descriptor WITHOUT the
      * file body) so darpan-ui never has to load/parse/hold the entire diff file. Reuses the exact same
-     * tenant access control as {@link #getGeneratedOutput}; differs only in that it parses the file
-     * server-side and ships one page instead of {@code contentText}.
+     * tenant access control as {@link #getGeneratedOutput}; differs only in that it reads the file
+     * server-side, in one streamed pass (DAR-BE-413, {@link #readDifferencesPage}), and ships one page
+     * instead of {@code contentText}.
      *
      * Filtering (active buckets / rule selector / record-id search) and the facet/summary math are a
      * faithful port of the run-result page; see {@link DiffDetailClassifier}.
@@ -443,33 +459,24 @@ class ReconciliationOutputSupport {
             ec.message.addError("Generated output '${fileNameValue}' does not support difference pagination.")
         }
 
-        if (!ec.message.hasError()) {
-            File generatedOutputFile = accessibleGeneratedOutputFile(ec, fileNameValue)
-            if (generatedOutputFile != null) {
-                Map<String, Object> document = OutputDescriptorSupport.parseGeneratedOutputText(generatedOutputFile.getText("UTF-8"))
-                Map<String, Object> metadata = (document?.get("metadata") instanceof Map) ?
-                        (Map<String, Object>) document.get("metadata") : [:]
-                String file1Label = DiffDetailClassifier.normalizeText(metadata.get("file1Label")) ?: "File 1"
-                String file2Label = DiffDetailClassifier.normalizeText(metadata.get("file2Label")) ?: "File 2"
+        File generatedOutputFile = ec.message.hasError() ? null : accessibleGeneratedOutputFile(ec, fileNameValue)
+        if (generatedOutputFile != null) {
+            boolean wantFacets = (includeFacets == null) ? true : (includeFacets as boolean)
+            def artifactRunResult = resolveRunResultForArtifactPath(ec, fileNameValue)
+            // DAR-BE-299: the rule picker names each rule; the run's rules are read tenant-scoped (a run that is
+            // not the active tenant's, or whose rules are gone, yields none and the picker keeps the formula).
+            List runRules = wantFacets && artifactRunResult?.savedRunId ?
+                    ReconciliationSavedRunSupport.collectRuleRows(ec, artifactRunResult.savedRunId) : []
 
-                List<String> bucketList = parseBucketSelection(buckets)
-                int requestedPageIndex = boundedInt(pageIndex, 0, 0, Integer.MAX_VALUE)
-                int requestedPageSize = boundedInt(pageSize, DEFAULT_DIFF_PAGE_SIZE, 1, MAX_DIFF_PAGE_SIZE)
-                boolean wantFacets = (includeFacets == null) ? true : (includeFacets as boolean)
-                String searchValue = normalize(search)
-                String ruleKey = normalize(ruleFilterKey) ?: DiffDetailClassifier.ALL_RULE_FILTER_KEY
-
-                def artifactRunResult = resolveRunResultForArtifactPath(ec, fileNameValue)
-                // DAR-BE-299: the rule picker names each rule; the run's rules are read tenant-scoped (a run that is
-                // not the active tenant's, or whose rules are gone, yields none and the picker keeps the formula).
-                List runRules = wantFacets && artifactRunResult?.savedRunId ?
-                        ReconciliationSavedRunSupport.collectRuleRows(ec, artifactRunResult.savedRunId) : []
-
-                Map<String, Object> page = DiffDetailClassifier.buildDifferencesPage(
-                        document, file1Label, file2Label, bucketList, ruleKey, searchValue,
-                        requestedPageIndex, requestedPageSize, wantFacets, normalize(conclusionCode), runRules)
-                Map<String, Object> summary = DiffDetailClassifier.buildEffectiveSummary(document, file1Label, file2Label)
-
+            Map<String, Object> read = readDifferencesPage(generatedOutputFile, parseBucketSelection(buckets),
+                    normalize(ruleFilterKey) ?: DiffDetailClassifier.ALL_RULE_FILTER_KEY, normalize(search),
+                    boundedInt(pageIndex, 0, 0, Integer.MAX_VALUE), boundedInt(pageSize, DEFAULT_DIFF_PAGE_SIZE, 1, MAX_DIFF_PAGE_SIZE),
+                    wantFacets, normalize(conclusionCode), runRules)
+            DiffDocumentStreamSupport.DiffRowScan scan = (DiffDocumentStreamSupport.DiffRowScan) read.scan
+            if (!scan.complete) {
+                ec.message.addError(unreadableResultMessage(fileNameValue, scan))
+            } else {
+                Map<String, Object> metadata = (Map<String, Object>) read.metadata
                 Map<String, Object> outputFile = [
                         fileName        : fileNameValue,
                         downloadFileName: OutputPathSupport.deriveDownloadFileName(fileNameValue, "json"),
@@ -477,7 +484,8 @@ class ReconciliationOutputSupport {
                         format          : "json",
                         contentType     : OutputPathSupport.contentTypeForFormat("json"),
                 ]
-                Map<String, Object> sourceDetails = OutputDescriptorSupport.buildGeneratedOutputSourceDetails(ec, fileNameValue, document)
+                Map<String, Object> sourceDetails = OutputDescriptorSupport.buildGeneratedOutputSourceDetails(ec, fileNameValue,
+                        [metadata: metadata] as Map<String, Object>)
                 if (sourceDetails) outputFile.sourceDetails = sourceDetails
 
                 // metadata.timestamp is a zone-less wall clock written in whatever zone the JVM that
@@ -501,13 +509,39 @@ class ReconciliationOutputSupport {
                     if (runResultId) metadata.put("reconciliationRunResultId", runResultId)
                 }
 
-                result = [metadata: metadata, summary: summary, outputFile: outputFile]
-                result.putAll(page)
+                result = [metadata: metadata, summary: read.summary, outputFile: outputFile]
+                result.putAll((Map) read.page)
             }
         }
 
         Map<String, Object> envelope = FacadeSupport.envelope(ec)
         return envelope + (result ?: [:])
+    }
+
+    /**
+     * DAR-BE-413: the run result page from ONE streamed pass over the result's rows, never the whole document in memory.
+     * Returns the scan (check {@code scan.complete} before serving anything: a cut-off or unreadable file must never read
+     * as a smaller result), the document's metadata, the effective summary and the page with its facets.
+     */
+    static Map<String, Object> readDifferencesPage(File resultFile, List<String> buckets, String ruleFilterKey, String search,
+                                                   int pageIndex, int pageSize, boolean includeFacets, String conclusionCode,
+                                                   List rules) {
+        DiffDetailClassifier.DifferencesPass pass = null
+        DiffDocumentStreamSupport.DiffRowScan scan = DiffDocumentStreamSupport.forEachRow(resultFile, { Map row -> pass.accept(row) }) {
+            DiffDocumentStreamSupport.DiffRowScan header ->
+                Map metadata = header.metadata ?: [:]
+                pass = new DiffDetailClassifier.DifferencesPass(DiffDetailClassifier.normalizeText(metadata.get("file1Label")) ?: "File 1",
+                        DiffDetailClassifier.normalizeText(metadata.get("file2Label")) ?: "File 2",
+                        buckets, ruleFilterKey, search, pageIndex, pageSize, includeFacets, conclusionCode)
+        }
+        if (!scan.complete) return [scan: scan] as Map<String, Object>
+        return [scan    : scan, metadata: scan.metadata ?: [:], summary: pass.effectiveSummary(scan.summary),
+                page    : pass.page(rules)] as Map<String, Object>
+    }
+
+    /** The error for a result file that cannot be read in full (DiffRowScan.problem() words): refused, never served short. */
+    private static String unreadableResultMessage(String fileNameValue, DiffDocumentStreamSupport.DiffRowScan scan) {
+        return "Generated output '${fileNameValue}' cannot be shown: ${scan.problem()}".toString()
     }
 
     /** Accept the buckets filter as a comma-separated string or a list; null/empty means "all buckets". */
@@ -642,7 +676,7 @@ class ReconciliationOutputSupport {
                     .condition("statusEnumId", "in", ACTIVE_STATUSES as List).useCache(false).list() ?: []
             rows.each { row ->
                 ["file1DataManagerPath", "file2DataManagerPath"].each { String field ->
-                    File file = (File) ExtractReplaySupport.resolveStamped(normalize(row.get(field)), dataManagerLocation, root)?.file
+                    File file = (File) DataManagerSupport.landedFile(normalize(row.get(field)), dataManagerLocation, root)?.file
                     if (file != null) paths.add(file.canonicalPath)
                 }
             }

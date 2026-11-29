@@ -17,6 +17,22 @@ class DiffDetailClassifierTests {
     private static final String F1 = "System A"
     private static final String F2 = "System B"
 
+    /** DAR-BE-413: a document's rows through the one pass the result page reads them with, in document order. */
+    private static Map pageOf(Map document, String file1Label, String file2Label, List<String> buckets, String ruleKey,
+                              String search, int pageIndex, int pageSize, boolean includeFacets, String conclusionCode = null,
+                              List rules = null) {
+        DiffDetailClassifier.DifferencesPass pass = new DiffDetailClassifier.DifferencesPass(file1Label, file2Label, buckets, ruleKey,
+                search, pageIndex, pageSize, includeFacets, conclusionCode)
+        ((List<Map>) document.differences ?: []).each { Map row -> pass.accept(row) }
+        return pass.page(rules)
+    }
+
+    private static Map summaryOf(Map document, String file1Label, String file2Label) {
+        DiffDetailClassifier.DifferencesPass pass = new DiffDetailClassifier.DifferencesPass(file1Label, file2Label, null, null, null, 0, 1, false)
+        ((List<Map>) document.differences ?: []).each { Map row -> pass.accept(row) }
+        return pass.effectiveSummary((Map) document.summary)
+    }
+
     // --- normalize helpers ---
 
     /**
@@ -174,19 +190,20 @@ class DiffDetailClassifierTests {
 
     @Test
     void bucketCountsAndRuleOptions() {
-        List<Map> rows = [
-                DiffDetailClassifier.classifyRow([missingIn: "System A"], 0, F1, F2),
-                DiffDetailClassifier.classifyRow([diffType: "VALUE_MISMATCH", ruleId: "rule_2", field: "price"], 1, F1, F2),
-                DiffDetailClassifier.classifyRow([diffType: "VALUE_MISMATCH", ruleId: "rule_2", field: "qty"], 2, F1, F2),
-                DiffDetailClassifier.classifyRow([diffType: "VALUE_MISMATCH", ruleId: "discount_check", field: "total"], 3, F1, F2),
-        ]
+        Map document = [differences: [
+                [missingIn: "System A"],
+                [diffType: "VALUE_MISMATCH", ruleId: "rule_2", field: "price"],
+                [diffType: "VALUE_MISMATCH", ruleId: "rule_2", field: "qty"],
+                [diffType: "VALUE_MISMATCH", ruleId: "discount_check", field: "total"],
+        ]]
+        Map page = pageOf(document, F1, F2, null, "all", null, 0, 50, true)
 
-        Map counts = DiffDetailClassifier.buildBucketCounts(rows)
+        Map counts = (Map) page.bucketCounts
         assertEquals(1, counts.get("file-1"))
         assertEquals(0, counts.get("file-2"))
         assertEquals(3, counts.get("rule"))
 
-        List<Map> options = DiffDetailClassifier.buildRuleOptions(rows)
+        List<Map> options = (List<Map>) page.ruleOptions
         assertEquals(3, options.size())
         assertEquals(DiffDetailClassifier.BASE_RULE_FILTER_KEY, options[0].key)
         assertEquals("Rule 0", options[0].label)
@@ -203,18 +220,18 @@ class DiffDetailClassifierTests {
     // stored logic declares (a rule saved before it had an id); an unnamed rule stays "Rule N" over its formula.
     @Test
     void ruleOptionsShowTheRuleNameOverTheFormula() {
-        List<Map> rows = [
-                DiffDetailClassifier.classifyRow([diffType: "VALUE_MISMATCH", ruleId: "RULE_3", field: "itemQuantity = itemQuantity"], 0, F1, F2),
-                DiffDetailClassifier.classifyRow([diffType: "VALUE_MISMATCH", ruleId: "FIELD_COMPARISON_1", field: "isFulfilled = isCompleted"], 1, F1, F2),
-                DiffDetailClassifier.classifyRow([diffType: "VALUE_MISMATCH", ruleId: "RULE_4", field: "total = total"], 2, F1, F2),
-        ]
+        Map document = [differences: [
+                [diffType: "VALUE_MISMATCH", ruleId: "RULE_3", field: "itemQuantity = itemQuantity"],
+                [diffType: "VALUE_MISMATCH", ruleId: "FIELD_COMPARISON_1", field: "isFulfilled = isCompleted"],
+                [diffType: "VALUE_MISMATCH", ruleId: "RULE_4", field: "total = total"],
+        ]]
         List rules = [
                 [ruleId: "RULE_3", ruleName: "Quantity Sync"],
                 [ruleId: "100231", ruleName: "Fulfillment Sync", ruleLogic: 'rule "FIELD_COMPARISON_1"\nwhen\nthen\nend'],
                 [ruleId: "RULE_4", ruleName: "  "],
         ]
 
-        List<Map> options = DiffDetailClassifier.buildRuleOptions(rows, rules)
+        List<Map> options = (List<Map>) pageOf(document, F1, F2, null, "all", null, 0, 50, true, null, rules).ruleOptions
 
         assertEquals(["Quantity Sync", "Fulfillment Sync", "Rule 4"], options*.label)
         assertEquals(["", "", "${F1} total = ${F2} total".toString()], options*.detail)
@@ -230,7 +247,7 @@ class DiffDetailClassifierTests {
                 [missingIn: "System B"],
                 [diffType: "VALUE_MISMATCH", ruleId: "rule_1"],
         ]]
-        Map summary = DiffDetailClassifier.buildEffectiveSummary(document, F1, F2)
+        Map summary = summaryOf(document, F1, F2)
         // missing-from-A -> onlyInFile2; missing-from-B -> onlyInFile1
         assertEquals(2, summary.onlyInFile1Count)
         assertEquals(1, summary.onlyInFile2Count)
@@ -243,7 +260,7 @@ class DiffDetailClassifierTests {
                 summary    : [totalDifferences: 99, onlyInFile1Count: 7, onlyInFile2Count: 3, ruleDifferenceCount: 12],
                 differences: [[missingIn: "System A"]],
         ]
-        Map summary = DiffDetailClassifier.buildEffectiveSummary(document, F1, F2)
+        Map summary = summaryOf(document, F1, F2)
         assertEquals(99, summary.totalDifferences)
         assertEquals(7, summary.onlyInFile1Count)
         assertEquals(3, summary.onlyInFile2Count)
@@ -257,14 +274,14 @@ class DiffDetailClassifierTests {
         List differences = (0..<12).collect { int i -> [id: "ID-${i}".toString(), diffType: "VALUE_MISMATCH", ruleId: "rule_1"] }
         Map document = [differences: differences]
 
-        Map page0 = DiffDetailClassifier.buildDifferencesPage(document, F1, F2, null, "all", null, 0, 5, true)
+        Map page0 = pageOf(document, F1, F2, null, "all", null, 0, 5, true)
         assertEquals(12, page0.totalDifferences)
         assertEquals(12, page0.totalFiltered)
         assertEquals(3, page0.pageCount)
         assertEquals(5, ((List) page0.differences).size())
         assertEquals("ID-0", ((List) page0.differences)[0].recordId)
 
-        Map page2 = DiffDetailClassifier.buildDifferencesPage(document, F1, F2, null, "all", null, 2, 5, false)
+        Map page2 = pageOf(document, F1, F2, null, "all", null, 2, 5, false)
         assertEquals(2, ((List) page2.differences).size())
         assertEquals("ID-10", ((List) page2.differences)[0].recordId)
         assertFalse(page2.containsKey("bucketCounts"))
@@ -273,7 +290,7 @@ class DiffDetailClassifierTests {
     @Test
     void pagingClampsOutOfRangeIndex() {
         Map document = [differences: [[id: "A", diffType: "X", ruleId: "rule_1"], [id: "B", diffType: "X", ruleId: "rule_1"]]]
-        Map page = DiffDetailClassifier.buildDifferencesPage(document, F1, F2, null, "all", null, 99, 5, false)
+        Map page = pageOf(document, F1, F2, null, "all", null, 99, 5, false)
         assertEquals(0, page.pageIndex)
         assertEquals(2, ((List) page.differences).size())
     }
@@ -287,14 +304,14 @@ class DiffDetailClassifierTests {
                 [id: "R3", diffType: "VALUE_MISMATCH", ruleId: "rule_3"],
         ]]
 
-        Map ruleOnly = DiffDetailClassifier.buildDifferencesPage(document, F1, F2, ["rule"], "all", null, 0, 50, false)
+        Map ruleOnly = pageOf(document, F1, F2, ["rule"], "all", null, 0, 50, false)
         assertEquals(3, ruleOnly.totalFiltered)
         assertEquals(4, ruleOnly.totalDifferences)
 
-        Map rule2 = DiffDetailClassifier.buildDifferencesPage(document, F1, F2, null, "rule_2", null, 0, 50, false)
+        Map rule2 = pageOf(document, F1, F2, null, "rule_2", null, 0, 50, false)
         assertEquals(2, rule2.totalFiltered)
 
-        Map searched = DiffDetailClassifier.buildDifferencesPage(document, F1, F2, null, "all", "r1", 0, 50, false)
+        Map searched = pageOf(document, F1, F2, null, "all", "r1", 0, 50, false)
         assertEquals(1, searched.totalFiltered)
         assertEquals("R1", ((List) searched.differences)[0].recordId)
     }
@@ -302,7 +319,7 @@ class DiffDetailClassifierTests {
     @Test
     void pageRowsCarryClassificationAndRawRecord() {
         Map document = [differences: [[id: "R1", diffType: "VALUE_MISMATCH", ruleId: "rule_2", field: "price", data: '{"x":1}']]]
-        Map page = DiffDetailClassifier.buildDifferencesPage(document, F1, F2, null, "all", null, 0, 50, true)
+        Map page = pageOf(document, F1, F2, null, "all", null, 0, 50, true)
         Map row = ((List) page.differences)[0]
         assertEquals("rule", row.bucket)
         assertEquals("rule_2", row.ruleFilterKey)
@@ -319,7 +336,7 @@ class DiffDetailClassifierTests {
                 [primaryId: "1", missingIn: F2, presentIn: F1, conclusion: [code: "A"]],
                 [primaryId: "2", missingIn: F2, presentIn: F1, conclusion: [code: "B"]],
                 [primaryId: "3", missingIn: F2, presentIn: F1, conclusion: [code: "A"]]]]
-        Map page = DiffDetailClassifier.buildDifferencesPage(document, F1, F2, null, "all", null, 0, 50, true, "A")
+        Map page = pageOf(document, F1, F2, null, "all", null, 0, 50, true, "A")
         assertEquals(["1", "3"], ((List<Map>) page.differences)*.recordId)
         // DAR-OPS-029 S99-081: the conclusion-count facet had no reader and is no longer served.
         assertFalse(page.containsKey("conclusionCounts"))
@@ -329,7 +346,7 @@ class DiffDetailClassifierTests {
     @Test
     void legacyRowsHaveNoConclusionAndAnEmptyFacet() {
         Map document = [differences: [[primaryId: "1", missingIn: F2, presentIn: F1]]]
-        Map page = DiffDetailClassifier.buildDifferencesPage(document, F1, F2, null, "all", null, 0, 50, true, null)
+        Map page = pageOf(document, F1, F2, null, "all", null, 0, 50, true, null)
         assertFalse(page.containsKey("conclusionCounts"))
         assertNull(((List<Map>) page.differences)[0].conclusionCode)
     }
@@ -337,10 +354,10 @@ class DiffDetailClassifierTests {
     @Test
     void theEffectiveSummaryCarriesTheConclusions() {
         Map conclusions = [enabled: true, counts: [[code: "A", label: "A", count: 1]]]
-        Map summary = DiffDetailClassifier.buildEffectiveSummary(
+        Map summary = summaryOf(
                 [summary: [totalDifferences: 1, conclusions: conclusions], differences: []], F1, F2)
         assertEquals(conclusions, summary.conclusions)
-        assertFalse(DiffDetailClassifier.buildEffectiveSummary([summary: [:], differences: []], F1, F2).containsKey("conclusions"),
+        assertFalse(summaryOf([summary: [:], differences: []], F1, F2).containsKey("conclusions"),
                 "a legacy document must not gain an empty conclusions block")
     }
 
@@ -378,7 +395,7 @@ class DiffDetailClassifierTests {
                         [diffType: "VALUE_MISMATCH", primaryId: "R1", ruleId: "rule_1", field: "qty"],
                         [diffType: "VALUE_MISMATCH", primaryId: "R2", ruleId: "rule_1", field: "qty"],
                 ]]
-        Map page = DiffDetailClassifier.buildDifferencesPage(document, F1, F2, null, "all", null, 0, 50, true)
+        Map page = pageOf(document, F1, F2, null, "all", null, 0, 50, true)
         Map counts = (Map) page.bucketCounts
         Map summary = (Map) document.summary
         assertEquals(DiffDetailClassifier.BUCKET_ORDER, counts.keySet() as List)
@@ -387,8 +404,8 @@ class DiffDetailClassifierTests {
         assertEquals(summary.ruleDifferenceCount, counts.get("rule"))
         assertEquals(summary.totalDifferences, counts.values().sum())
         assertEquals(7, page.totalFiltered, "an empty bucket request still lists every row")
-        assertEquals(3, DiffDetailClassifier.buildDifferencesPage(document, F1, F2, ["duplicate"], "all", null, 0, 50, false).totalFiltered)
-        assertEquals(2, DiffDetailClassifier.buildDifferencesPage(document, F1, F2, ["rule", "duplicate"], "rule_1", null, 0, 50, false).totalFiltered)
+        assertEquals(3, pageOf(document, F1, F2, ["duplicate"], "all", null, 0, 50, false).totalFiltered)
+        assertEquals(2, pageOf(document, F1, F2, ["rule", "duplicate"], "rule_1", null, 0, 50, false).totalFiltered)
     }
 
     /**
@@ -402,7 +419,7 @@ class DiffDetailClassifierTests {
                 [diffType: "DUPLICATE_IN_FILE_2", primaryId: "D2", presentIn: F2, missingIn: ""],
                 [diffType: "DUPLICATE_IN_FILE_2_PAIRED", primaryId: "D2", presentIn: F1, missingIn: ""],
         ]]
-        Map summary = DiffDetailClassifier.buildEffectiveSummary(document, F1, F2)
+        Map summary = summaryOf(document, F1, F2)
         assertEquals(0, summary.onlyInFile1Count)
         assertEquals(1, summary.onlyInFile2Count)
     }
@@ -419,9 +436,9 @@ class DiffDetailClassifierTests {
                 [diffType: "DUPLICATE_IN_FILE_2", primaryId: "D2", presentIn: F2, missingIn: ""],
                 [diffType: "VALUE_MISMATCH", primaryId: "R1", ruleId: "rule_1"],
         ]]
-        assertEquals(3, DiffDetailClassifier.buildDifferencesPage(document, F1, F2, ["file-1", "file-2", "rule"], "all", null, 0, 50, false).totalFiltered)
-        assertEquals(2, DiffDetailClassifier.buildDifferencesPage(document, F1, F2, ["rule"], "all", null, 0, 50, false).totalFiltered)
-        assertEquals(1, DiffDetailClassifier.buildDifferencesPage(document, F1, F2, ["file-1"], "all", null, 0, 50, false).totalFiltered)
+        assertEquals(3, pageOf(document, F1, F2, ["file-1", "file-2", "rule"], "all", null, 0, 50, false).totalFiltered)
+        assertEquals(2, pageOf(document, F1, F2, ["rule"], "all", null, 0, 50, false).totalFiltered)
+        assertEquals(1, pageOf(document, F1, F2, ["file-1"], "all", null, 0, 50, false).totalFiltered)
     }
 
     @Test

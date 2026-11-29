@@ -241,6 +241,9 @@ class DiffDocumentStreamSupport {
         boolean headerFound
         /** The section ended where the writer ends it (its last row's "]", or "[]"), not at the end of the file. */
         boolean closed
+        /** DAR-BE-413: the "metadata" and "summary" header lines read before the rows; null when absent or unreadable. */
+        Map metadata
+        Map summary
 
         boolean isComplete() { return headerFound && closed && unparsed == 0 }
 
@@ -256,8 +259,12 @@ class DiffDocumentStreamSupport {
         String toString() { return "DiffRowScan(rows=${rows}, unparsed=${unparsed}, headerFound=${headerFound}, closed=${closed})".toString() }
     }
 
-    /** Visits every parseable row, read-only, and says what it saw. */
-    static DiffRowScan forEachRow(File diffFile, Closure visit) {
+    /**
+     * Visits every parseable row, read-only, and says what it saw. The scan carries the metadata and summary header lines,
+     * and {@code onRows}, when given, is called with it once those are read, before the first row (DAR-BE-413: a reader
+     * that needs the side labels to read a row).
+     */
+    static DiffRowScan forEachRow(File diffFile, Closure visit, Closure onRows = null) {
         JsonSlurper slurper = new JsonSlurper()
         DiffRowScan scan = new DiffRowScan()
         diffFile.withReader("UTF-8") { Reader reader ->
@@ -266,8 +273,15 @@ class DiffDocumentStreamSupport {
             boolean inRows = false
             while ((line = lines.readLine()) != null) {
                 if (!inRows) {
-                    if (line.startsWith(DIFFERENCES_HEADER)) {
+                    if (line.startsWith(METADATA_PREFIX)) {
+                        Object fragment = headerFragment(slurper, line, METADATA_PREFIX)
+                        scan.metadata = fragment instanceof Map ? (Map) fragment : null
+                    } else if (line.startsWith(SUMMARY_PREFIX)) {
+                        Object fragment = headerFragment(slurper, line, SUMMARY_PREFIX)
+                        scan.summary = fragment instanceof Map ? (Map) fragment : null
+                    } else if (line.startsWith(DIFFERENCES_HEADER)) {
                         scan.headerFound = true
+                        onRows?.call(scan)
                         if (line.startsWith(DIFFERENCES_HEADER + "]")) {
                             scan.closed = true
                             return

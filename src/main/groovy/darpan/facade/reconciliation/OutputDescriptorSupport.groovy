@@ -520,31 +520,31 @@ class OutputDescriptorSupport {
         return timestamp?.time ?: 0L
     }
 
-    static String renderDifferencesCsv(Map<String, Object> diffDocument) {
-        List<Map<String, Object>> differences = ((diffDocument?.differences ?: []) as List)
-                .collect { it instanceof Map ? (Map<String, Object>) it : [:] }
-        List<String> csvColumns = selectCsvColumns(differences)
-
-        StringBuilder csv = new StringBuilder(csvColumns.join(","))
-        if (!differences.isEmpty()) csv.append("\n")
-
-        differences.eachWithIndex { Map<String, Object> difference, int index ->
-            List<String> values = csvColumns.collect { String columnName ->
+    /**
+     * DAR-BE-413: the result's differences as CSV, written to {@code out} one row at a time (a document runs to GBs; it is
+     * never parsed whole). The columns follow the first row. Returns what the read saw: a caller serves the CSV only when
+     * the scan is complete, since a cut-off file would write a whole-looking, shorter CSV.
+     */
+    static DiffDocumentStreamSupport.DiffRowScan writeDifferencesCsv(File resultFile, Appendable out) {
+        List<String> csvColumns = null
+        DiffDocumentStreamSupport.DiffRowScan scan = DiffDocumentStreamSupport.forEachRow(resultFile) { Map difference ->
+            if (csvColumns == null) {
+                csvColumns = selectCsvColumns(difference)
+                out.append(csvColumns.join(","))
+            }
+            out.append("\n").append(csvColumns.collect { String columnName ->
                 Object rawValue = extractCsvValue(difference, columnName)
                 if (columnName == "data" && rawValue != null && !(rawValue instanceof CharSequence)) {
                     rawValue = JsonOutput.toJson(rawValue)
                 }
                 csvEscape(rawValue?.toString() ?: "")
-            }
-            csv.append(values.join(","))
-            if (index + 1 < differences.size()) csv.append("\n")
+            }.join(","))
         }
-
-        return csv.toString()
+        if (csvColumns == null) out.append(selectCsvColumns([:]).join(","))
+        return scan
     }
 
-    protected static List<String> selectCsvColumns(List<Map<String, Object>> differences) {
-        Map<String, Object> firstDifference = differences ? (differences[0] ?: [:]) : [:]
+    protected static List<String> selectCsvColumns(Map<String, Object> firstDifference) {
         if (firstDifference.containsKey("diffType") || firstDifference.containsKey("primaryId")) {
             return ReconciliationOutputSupport.RULESET_CSV_COLUMNS
         }

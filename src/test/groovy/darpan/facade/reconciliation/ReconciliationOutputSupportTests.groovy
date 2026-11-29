@@ -18,8 +18,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue
 
 class ReconciliationOutputSupportTests {
 
+    /** DAR-BE-413: a document written as writeDiffDatasetOutput lays it out (one row per line), then CSV'd by the streamed writer. */
+    private static String csvOf(File dir, Map<String, Object> diffDocument) {
+        File result = new File(dir, "RS_CSV_result.json")
+        List rows = (List) diffDocument.differences
+        result.setText("{\n\"metadata\":{},\n\"summary\":{},\n\"differences\":[" +
+                rows.collect { "\n" + groovy.json.JsonOutput.toJson(it) }.join(",") + "]\n}", "UTF-8")
+        StringBuilder csv = new StringBuilder()
+        assertTrue(OutputDescriptorSupport.writeDifferencesCsv(result, csv).complete)
+        return csv.toString()
+    }
+
     @Test
-    void renderDifferencesCsvEscapesStructuredFields() {
+    void streamedDifferencesCsvEscapesStructuredFields(@TempDir File dir) {
         Map<String, Object> diffDocument = [
                 differences: [
                         [
@@ -41,7 +52,7 @@ class ReconciliationOutputSupportTests {
                 ]
         ]
 
-        String csv = OutputDescriptorSupport.renderDifferencesCsv(diffDocument)
+        String csv = csvOf(dir, diffDocument)
         List<String> lines = csv.readLines()
 
         assertEquals("type,id,presentIn,missingIn,note,data", lines.first())
@@ -55,7 +66,7 @@ class ReconciliationOutputSupportTests {
     }
 
     @Test
-    void renderDifferencesCsvSupportsRuleSetDiffDocuments() {
+    void streamedDifferencesCsvSupportsRuleSetDiffDocuments(@TempDir File dir) {
         Map<String, Object> diffDocument = [
                 differences: [
                         [
@@ -80,7 +91,7 @@ class ReconciliationOutputSupportTests {
                 ]
         ]
 
-        String csv = OutputDescriptorSupport.renderDifferencesCsv(diffDocument)
+        String csv = csvOf(dir, diffDocument)
         List<String> lines = csv.readLines()
 
         assertEquals("diffType,primaryId,field,file1Value,file2Value,presentIn,missingIn,ruleId,severity,message,data", lines.first())

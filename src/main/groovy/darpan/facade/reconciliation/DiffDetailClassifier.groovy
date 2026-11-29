@@ -187,179 +187,151 @@ class DiffDetailClassifier {
         ]
     }
 
-    // --- facets (mirror diffDetailBucketCounts + ruleSelectorOptions computeds) ---
-
-    static Map<String, Integer> buildBucketCounts(List<Map> rows) {
-        Map<String, Integer> counts = BUCKET_ORDER.collectEntries { [(it): 0] } as LinkedHashMap<String, Integer>
-        rows.each { Map row ->
-            String bucket = (String) row.bucket
-            if (counts.containsKey(bucket)) counts.put(bucket, counts.get(bucket) + 1)
-        }
-        return counts
-    }
-
     /**
-     * DAR-BE-299: {@code rules} are the run's Rule rows; a rule with a name (DAR-BE-210) is shown by that name alone
-     * (label = name, detail = ''), an unnamed one as "Rule N" over its formula. A difference's ruleId is the DRL rule
-     * name, matched as RuleDiffSupport.fieldTally does.
+     * DAR-BE-413: the run result page, its facets and the effective summary from ONE pass over a result's rows, one row
+     * in memory at a time (a document runs to GBs). Feed each row to {@link #accept} in document order, then read
+     * {@link #page} and {@link #effectiveSummary}. Held: at most two pages of rows (the requested window, and the newest
+     * page block for a request past the end, which is clamped to the last page), the bucket counts and one entry per rule.
+     *
+     * Filters (active buckets / rule selector / record-id search / conclusion) narrow the page; the facets count every row,
+     * unfiltered, so the selector counts never shrink with the active filter (as the UI did).
      */
-    static List<Map> buildRuleOptions(List<Map> rows, List rules = null) {
-        Map<String, Object> ruleByKey = reconciliation.rule.RuleDiffSupport.ruleLookup(rules)
-        List<Map> baseRows = rows.findAll { it.ruleFilterKey == BASE_RULE_FILTER_KEY }
-        Map<String, Map> ruleEntries = new LinkedHashMap<>()
-        rows.each { Map row ->
-            if (row.ruleFilterKey == BASE_RULE_FILTER_KEY) return
-            Map existing = ruleEntries.get(row.ruleFilterKey)
-            if (existing != null) {
-                existing.count = ((int) existing.count) + 1
-                ((Set) existing.bucketKeys).add(row.bucket)
-                if (!existing.detail && row.ruleLabel) existing.detail = row.ruleLabel
+    static class DifferencesPass {
+        private final String file1Label
+        private final String file2Label
+        private final List<String> activeBuckets
+        private final String ruleKey
+        private final String search
+        private final String conclusion
+        private final int pageIndex
+        private final int pageSize
+        private final boolean includeFacets
+
+        private int total = 0
+        private int totalFiltered = 0
+        private final List<Map> window = []
+        private List<Map> newestBlock = []
+        private final Map<String, Integer> bucketCounts = BUCKET_ORDER.collectEntries { [(it): 0] } as LinkedHashMap<String, Integer>
+        private int baseCount = 0
+        private final Set<String> baseBuckets = new HashSet<>()
+        private final Map<String, Map> ruleEntries = new LinkedHashMap<>()
+
+        DifferencesPass(String file1Label, String file2Label, List<String> requestedBuckets, String ruleFilterKey, String search,
+                        int pageIndex, int pageSize, boolean includeFacets, String conclusionCode = null) {
+            this.file1Label = file1Label
+            this.file2Label = file2Label
+            List<String> buckets = (requestedBuckets == null || requestedBuckets.isEmpty())
+                    ? new ArrayList<>(BUCKET_ORDER)
+                    : BUCKET_ORDER.findAll { requestedBuckets.contains(it) }
+            // COMPAT (OC52, until the run result page knows the duplicate bucket; S99 removes it): a page that predates the
+            // bucket showed duplicates under "rule", so a request naming "rule" but not "duplicate" still lists them.
+            if (buckets.contains('rule') && !buckets.contains(DUPLICATE_BUCKET)) buckets.add(DUPLICATE_BUCKET)
+            this.activeBuckets = buckets
+            this.ruleKey = normalizeText(ruleFilterKey) ?: ALL_RULE_FILTER_KEY
+            this.search = (search == null) ? '' : search.trim().toLowerCase()
+            this.conclusion = normalizeText(conclusionCode)
+            this.pageIndex = Math.max(0, pageIndex)
+            this.pageSize = pageSize < 1 ? 1 : pageSize
+            this.includeFacets = includeFacets
+        }
+
+        void accept(Map record) {
+            Map row = classifyRow(record, total++, file1Label, file2Label)
+            row.put('record', record)
+            String bucket = (String) row.bucket
+            if (bucketCounts.containsKey(bucket)) bucketCounts.put(bucket, bucketCounts.get(bucket) + 1)
+            if (includeFacets) tallyRule(row)
+            if (!matches(row)) return
+            int block = totalFiltered.intdiv(pageSize)
+            if (totalFiltered % pageSize == 0) newestBlock = []
+            newestBlock.add(row)
+            if (block == pageIndex) window.add(row)
+            totalFiltered++
+        }
+
+        private boolean matches(Map row) {
+            if (conclusion && row.conclusionCode != conclusion) return false
+            if (!activeBuckets.contains(row.bucket)) return false
+            if (ruleKey != ALL_RULE_FILTER_KEY && row.ruleFilterKey != ruleKey) return false
+            return !search || ((String) row.recordId).toLowerCase().contains(search)
+        }
+
+        private void tallyRule(Map row) {
+            if (row.ruleFilterKey == BASE_RULE_FILTER_KEY) {
+                baseCount++
+                baseBuckets.add((String) row.bucket)
                 return
             }
-            ruleEntries.put((String) row.ruleFilterKey, [
-                    key       : row.ruleFilterKey,
-                    ruleId    : row.ruleId,
-                    detail    : row.ruleLabel,
-                    count     : 1,
-                    bucketKeys: new LinkedHashSet([row.bucket]),
-            ])
+            Map existing = ruleEntries.get(row.ruleFilterKey)
+            if (existing == null) {
+                ruleEntries.put((String) row.ruleFilterKey, [key: row.ruleFilterKey, ruleId: row.ruleId, detail: row.ruleLabel, count: 1,
+                                                            bucketKeys: new HashSet([row.bucket])])
+                return
+            }
+            existing.count = ((int) existing.count) + 1
+            ((Set) existing.bucketKeys).add(row.bucket)
+            if (!existing.detail && row.ruleLabel) existing.detail = row.ruleLabel
         }
 
-        List<Map> options = []
-        if (!baseRows.isEmpty()) {
-            List<String> baseBuckets = BUCKET_ORDER.findAll { String bucket -> baseRows.any { it.bucket == bucket } }
-            options.add([
-                    key       : BASE_RULE_FILTER_KEY,
-                    label     : 'Rule 0',
-                    detail    : 'Base comparison',
-                    count     : baseRows.size(),
-                    bucketKeys: baseBuckets.isEmpty() ? ['file-1', 'file-2'] : baseBuckets,
-            ])
-        }
-        int index = 0
-        ruleEntries.values().each { Map entry ->
-            String ruleName = normalizeText(ruleByKey.get(normalizeText(entry.ruleId))?.ruleName)
-            options.add([
-                    key       : entry.key,
-                    label     : ruleName ?: resolveRuleOptionLabel((String) entry.ruleId, index + 1),
-                    detail    : ruleName ? '' : (entry.detail ?: humanizeRuleIdentifier((String) entry.ruleId)),
-                    count     : entry.count,
-                    bucketKeys: BUCKET_ORDER.findAll { String bucket -> ((Set) entry.bucketKeys).contains(bucket) },
-            ])
-            index++
-        }
-        return options
-    }
-
-    // --- effective summary (mirror buildGeneratedOutputFromPayload summary derivation) ---
-
-    private static Map summarizeMissingCounts(List differences, String file1Label, String file2Label) {
-        int onlyInFile1Count = 0
-        int onlyInFile2Count = 0
-        differences.each { Object raw ->
-            Map record = (raw instanceof Map) ? (Map) raw : [:]
-            // resolveDiffBucket, not resolveMissingBucket: a duplicate row carries presentIn, which the missing-side
-            // read alone would count as a record only that side holds.
-            String bucket = resolveDiffBucket(record, file1Label, file2Label)
-            if (bucket == 'file-1') onlyInFile2Count++
-            else if (bucket == 'file-2') onlyInFile1Count++
-        }
-        return [onlyInFile1Count: onlyInFile1Count, onlyInFile2Count: onlyInFile2Count]
-    }
-
-    static Map buildEffectiveSummary(Map document, String file1Label, String file2Label) {
-        List differences = (document?.get('differences') instanceof List) ? (List) document.get('differences') : []
-        Map fileSummary = (document?.get('summary') instanceof Map) ? (Map) document.get('summary') : [:]
-        Map missingCounts = summarizeMissingCounts(differences, file1Label, file2Label)
-
-        def totalDifferences = (fileSummary.get('totalDifferences') != null)
-                ? fileSummary.get('totalDifferences') : differences.size()
-        def onlyInFile1Count = (fileSummary.get('onlyInFile1Count') != null)
-                ? fileSummary.get('onlyInFile1Count') : missingCounts.onlyInFile1Count
-        def onlyInFile2Count = (fileSummary.get('onlyInFile2Count') != null)
-                ? fileSummary.get('onlyInFile2Count') : missingCounts.onlyInFile2Count
-
-        return [
-                totalDifferences            : totalDifferences,
-                onlyInFile1Count            : onlyInFile1Count,
-                onlyInFile2Count            : onlyInFile2Count,
-                ruleDifferenceCount         : fileSummary.get('ruleDifferenceCount'),
-                missingObjectDifferenceCount: fileSummary.get('missingObjectDifferenceCount'),
-        ] + ((fileSummary.get('conclusions') instanceof Map) ? [conclusions: fileSummary.get('conclusions')] : [:])
-    }
-
-    // --- paging (mirror activeBucket/activeRule/filtered chain + useListPagination) ---
-
-    private static int pageCountFor(int totalItems, int pageSize) {
-        int normalizedTotal = Math.max(0, totalItems)
-        int normalizedSize = pageSize < 1 ? 1 : pageSize
-        return Math.max(1, (int) Math.ceil(normalizedTotal / (double) normalizedSize))
-    }
-
-    private static int clampPageIndex(int pageIndex, int pageCount) {
-        int maxPageIndex = Math.max(0, pageCount - 1)
-        int normalized = pageIndex < 0 ? 0 : pageIndex
-        return Math.min(normalized, maxPageIndex)
-    }
-
-    /**
-     * Classify every difference, apply the active bucket / rule / record-id-search filters, and return
-     * the requested page plus (optionally) whole-document facets. Facets are computed over ALL rows
-     * (unfiltered) to mirror the UI, where the selector counts never shrink with the active filter.
-     */
-    static Map buildDifferencesPage(Map document, String file1Label, String file2Label,
-                                    List<String> requestedBuckets, String ruleFilterKey, String search,
-                                    int pageIndex, int pageSize, boolean includeFacets, String conclusionCode = null,
-                                    List rules = null) {
-        List rawDifferences = (document?.get('differences') instanceof List) ? (List) document.get('differences') : []
-
-        List<Map> classified = new ArrayList<>(rawDifferences.size())
-        rawDifferences.eachWithIndex { Object rawRecord, int idx ->
-            Map record = (rawRecord instanceof Map) ? (Map) rawRecord : [:]
-            Map row = classifyRow(record, idx, file1Label, file2Label)
-            row.put('record', record)
-            classified.add(row)
+        /**
+         * The requested page; a page past the end is clamped to the last one. With facets: bucketCounts, and ruleOptions
+         * (DAR-BE-299: {@code rules} are the run's Rule rows; a rule with a name (DAR-BE-210) is shown by that name alone,
+         * label = name and detail = '', an unnamed one as "Rule N" over its formula; a difference's ruleId is the DRL rule
+         * name, matched as RuleDiffSupport.fieldTally does).
+         */
+        Map page(List rules = null) {
+            int pageCount = Math.max(1, (int) Math.ceil(totalFiltered / (double) pageSize))
+            int safePageIndex = Math.min(pageIndex, pageCount - 1)
+            Map result = [
+                    differences     : safePageIndex == pageIndex ? new ArrayList<>(window) : new ArrayList<>(newestBlock),
+                    pageIndex       : safePageIndex,
+                    pageSize        : pageSize,
+                    pageCount       : pageCount,
+                    totalDifferences: total,
+                    totalFiltered   : totalFiltered,
+            ]
+            if (includeFacets) {
+                result.put('bucketCounts', new LinkedHashMap<>(bucketCounts))
+                result.put('ruleOptions', ruleOptions(rules))
+            }
+            return result
         }
 
-        List<String> activeBuckets = (requestedBuckets == null || requestedBuckets.isEmpty())
-                ? new ArrayList<>(BUCKET_ORDER)
-                : BUCKET_ORDER.findAll { requestedBuckets.contains(it) }
-        // COMPAT (OC52, until the run result page knows the duplicate bucket; S99 removes it): a page that predates the
-        // bucket showed duplicates under "rule", so a request naming "rule" but not "duplicate" still lists them.
-        if (activeBuckets.contains('rule') && !activeBuckets.contains(DUPLICATE_BUCKET)) activeBuckets.add(DUPLICATE_BUCKET)
-        String normalizedSearch = (search == null) ? '' : search.trim().toLowerCase()
-        String effectiveRuleKey = normalizeText(ruleFilterKey) ?: ALL_RULE_FILTER_KEY
-
-        String wantedConclusion = normalizeText(conclusionCode)
-        List<Map> filtered = classified.findAll { Map row ->
-            if (wantedConclusion && row.conclusionCode != wantedConclusion) return false
-            if (!activeBuckets.contains(row.bucket)) return false
-            if (effectiveRuleKey != ALL_RULE_FILTER_KEY && row.ruleFilterKey != effectiveRuleKey) return false
-            if (normalizedSearch && !((String) row.recordId).toLowerCase().contains(normalizedSearch)) return false
-            return true
+        private List<Map> ruleOptions(List rules) {
+            Map<String, Object> ruleByKey = reconciliation.rule.RuleDiffSupport.ruleLookup(rules)
+            List<Map> options = []
+            if (baseCount > 0) {
+                options.add([key: BASE_RULE_FILTER_KEY, label: 'Rule 0', detail: 'Base comparison', count: baseCount,
+                             bucketKeys: BUCKET_ORDER.findAll { baseBuckets.contains(it) }])
+            }
+            int index = 0
+            ruleEntries.values().each { Map entry ->
+                String ruleName = normalizeText(ruleByKey.get(normalizeText(entry.ruleId))?.ruleName)
+                options.add([
+                        key       : entry.key,
+                        label     : ruleName ?: resolveRuleOptionLabel((String) entry.ruleId, index + 1),
+                        detail    : ruleName ? '' : (entry.detail ?: humanizeRuleIdentifier((String) entry.ruleId)),
+                        count     : entry.count,
+                        bucketKeys: BUCKET_ORDER.findAll { ((Set) entry.bucketKeys).contains(it) },
+                ])
+                index++
+            }
+            return options
         }
 
-        int total = classified.size()
-        int totalFiltered = filtered.size()
-        int normalizedSize = pageSize < 1 ? 1 : pageSize
-        int pageCount = pageCountFor(totalFiltered, normalizedSize)
-        int safePageIndex = clampPageIndex(pageIndex, pageCount)
-        int start = safePageIndex * normalizedSize
-        int end = Math.min(start + normalizedSize, totalFiltered)
-        List<Map> pageRows = (start < end) ? new ArrayList<>(filtered.subList(start, end)) : []
-
-        Map result = [
-                differences     : pageRows,
-                pageIndex       : safePageIndex,
-                pageSize        : normalizedSize,
-                pageCount       : pageCount,
-                totalDifferences: total,
-                totalFiltered   : totalFiltered,
-        ]
-        if (includeFacets) {
-            result.put('bucketCounts', buildBucketCounts(classified))
-            result.put('ruleOptions', buildRuleOptions(classified, rules))
+        /**
+         * The page's summary: the document's own summary counts where it has them, else the rows' (a row missing from side 1
+         * is a record only side 2 holds, and vice versa; duplicate rows are neither).
+         */
+        Map effectiveSummary(Map fileSummary) {
+            Map s = fileSummary ?: [:]
+            return [
+                    totalDifferences            : s.get('totalDifferences') != null ? s.get('totalDifferences') : total,
+                    onlyInFile1Count            : s.get('onlyInFile1Count') != null ? s.get('onlyInFile1Count') : bucketCounts.get('file-2'),
+                    onlyInFile2Count            : s.get('onlyInFile2Count') != null ? s.get('onlyInFile2Count') : bucketCounts.get('file-1'),
+                    ruleDifferenceCount         : s.get('ruleDifferenceCount'),
+                    missingObjectDifferenceCount: s.get('missingObjectDifferenceCount'),
+            ] + ((s.get('conclusions') instanceof Map) ? [conclusions: s.get('conclusions')] : [:])
         }
-        return result
     }
 }

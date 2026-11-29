@@ -666,6 +666,26 @@ class SavedRunsFacadeSmokeTests {
         assertTrue(found.differences instanceof List)
         assertNotNull(found.summary)
 
+        // DAR-BE-413: a cut-off result is refused by the page and by both downloads, never served as a smaller result.
+        File resultFile = OutputPathSupport.resolveGeneratedOutputArtifactFile(ec, outputFileName)
+        String wholeText = resultFile.getText("UTF-8")
+        try {
+            resultFile.setText(wholeText.substring(0, wholeText.indexOf("\"differences\":[") + 15), "UTF-8")
+            Map<String, Object> cutPage = differences(outputFileName)
+            assertEquals(false, cutPage.ok)
+            assertTrue((cutPage.errors ?: []).join(" ").contains("cannot be shown"), cutPage.errors?.toString())
+            assertNull(cutPage.differences)
+            ["csv", "json"].each { String format ->
+                ec.message.clearErrors()
+                Map<String, Object> cutDownload = ReconciliationOutputSupport.getGeneratedOutput(ec, outputFileName, format)
+                assertEquals(false, cutDownload.ok, format)
+                assertNull(cutDownload.outputFile, format)
+            }
+        } finally {
+            resultFile.setText(wholeText, "UTF-8")
+            ec.message.clearErrors()
+        }
+
         loginAsTenantUser(
                 OUTSIDE_TENANT_USER_ID,
                 "test.gorjana.editor",

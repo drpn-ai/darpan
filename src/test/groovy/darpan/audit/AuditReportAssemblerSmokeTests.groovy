@@ -584,6 +584,35 @@ class AuditReportAssemblerSmokeTests {
         }
     }
 
+    /**
+     * DAR-BE-392 part 2 (Aditi 2026-11-30: "Yes, same fallback"). "Do this" never shows braces: a fix that names a value
+     * the finding has none of is not used; the cause's fix falls back to the check's, the check's to the stock sentence.
+     */
+    @Test
+    void aFindingsFixNeverShowsAPlaceholderItCannotFill() {
+        String own = "Correct credit memo {creditMemo} so its total is {expectedAmount} and nothing remains open."
+        try {
+            withoutForeignKeys { insert("darpan.audit.AuditCheck", [checkId: RET, companyUserGroupId: GORJANA, fixActionTemplate: "Correct memo {noSuchField}."]) }
+            Map f = finding(GORJANA, m258615).finding
+            assertEquals("Correct the record so that the check no longer reports it: ${f.headline}.".toString(), f.fix.action,
+                    "the check's fix names a value the finding has none of: the stock sentence")
+        } finally {
+            withoutForeignKeys { insert("darpan.audit.AuditCheck", [checkId: RET, companyUserGroupId: GORJANA, fixActionTemplate: own]) }
+        }
+        withoutForeignKeys {
+            insert("darpan.rule.RuleSetCompareScope", [compareScopeId: "TREP_SCOPE2", ruleSetId: "TREP_RS2", companyUserGroupId: GORJANA])
+            insert("darpan.rule.RuleSetConclusionRule", [compareScopeId: "TREP_SCOPE2", sequenceNum: 10, companyUserGroupId: GORJANA,
+                    conclusionEnumId: "CONC_MEMO_SHORT_OF_REFUND", fixActionTemplate: "Raise {creditMemo.noSuchField} to the refund."])
+            insert("darpan.audit.AuditCheck", [checkId: RET, companyUserGroupId: GORJANA, savedRunId: "TREP_RS2"])
+        }
+        try {
+            assertEquals("Correct credit memo CM-88213 so its total is 160.23 and nothing remains open.",
+                    finding(GORJANA, m258615).finding.fix.action, "the cause's fix cannot fill: the check's own fix, filled")
+        } finally {
+            withoutForeignKeys { insert("darpan.audit.AuditCheck", [checkId: RET, companyUserGroupId: GORJANA, savedRunId: null]) }
+        }
+    }
+
     /** DAR-UI-169. "Passes when" is the check's own line filled whole, or nothing: no stock sentence, never braces. */
     @Test
     void aFindingPassesWhenOnlyByItsChecksOwnLineFilledWhole() {

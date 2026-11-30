@@ -3,6 +3,7 @@ package darpan.audit
 import org.junit.jupiter.api.Test
 
 import static org.junit.jupiter.api.Assertions.assertEquals
+import static org.junit.jupiter.api.Assertions.assertNull
 
 /**
  * DAR-BE-120. The fix a finding shows is its cause's (Aditi 2026-10-23: "conclusions that truely help the user"): a
@@ -42,10 +43,19 @@ class AuditFixActionTests {
                 [:], ["orderInNetsuite.tranId": "from the record"]), "a condition's evidence outranks the record")
     }
 
+    /** The run update's group fix reads the cause's fix unfilled (AuditRunUpdateSupport.fixTextOf): names stay as written. */
     @Test
     void aFactTheFindingDoesNotCarryStaysNamed() {
         assertEquals("Fulfil {orderInNetsuite.tranId} in NetSuite; return M1 syncs once its order is fulfilled.",
                 AuditFindingDocument.causeFix(FIX, CONDITIONS, [], [recordKey: "M1"]),
                 "a fact the finding does not carry stays named, never guessed")
+    }
+
+    /** DAR-BE-392 part 2. One finding's "Do this" fills its fix whole or not at all, so the page never shows braces. */
+    @Test
+    void filledWholeAFixWithAFactTheFindingDoesNotCarryIsNotUsed() {
+        assertNull(AuditFindingDocument.causeFix(FIX, CONDITIONS, [], [recordKey: "M1"], [:], true))
+        assertEquals("Fulfil SO7323719 in NetSuite; return M262129 syncs once its order is fulfilled.",
+                AuditFindingDocument.causeFix(FIX, CONDITIONS, EVIDENCE, [recordKey: "M262129"], [:], true))
     }
 }

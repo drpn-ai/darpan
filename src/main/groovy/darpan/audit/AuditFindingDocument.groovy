@@ -120,8 +120,9 @@ class AuditFindingDocument {
                         fix      : [
                                 owner        : check.fixOwner ?: "Not assigned yet",
                                 where        : fixWhere,
-                                action       : causeFixOf(ec, tenantId, check, f.conclusionEnumId as String, evidenceChecks, fill, recordFields) ?:
-                                        fillTemplate(check.fixActionTemplate as String, recordFields + fill) ?:
+                                // DAR-BE-392 part 2: each fix filled whole or passed over, so "Do this" never shows braces
+                                action       : causeFixOf(ec, tenantId, check, f.conclusionEnumId as String, evidenceChecks, fill, recordFields, true) ?:
+                                        fillTemplateFully(check.fixActionTemplate as String, recordFields + fill) ?:
                                         "Correct the record so that the check no longer reports it: ${f.headline}.".toString(),
                                 verify       : [
                                         by        : VERIFY_BY,
@@ -192,10 +193,11 @@ class AuditFindingDocument {
     /**
      * DAR-BE-120. The fix of the cause that concluded this finding (the conclusion rule of the check's run), or null when
      * the cause has none of its own and the check's fix stands. Read at report time, so a cause's fix, once written,
-     * shows on every finding it explains.
+     * shows on every finding it explains. fully: filled whole or null (one finding's fix); false keeps unknown names as
+     * written (the run update's group fix).
      */
     static String causeFixOf(def ec, String tenantId, Map check, String conclusionEnumId, List<Map> evidenceChecks,
-                                     Map<String, String> values, Map<String, String> recordFields = [:]) {
+                                     Map<String, String> values, Map<String, String> recordFields = [:], boolean fully = false) {
         if (!conclusionEnumId || !check.savedRunId) return null
         List scopeIds = AuditReportAssembler.tenantRows(ec, "darpan.rule.RuleSetCompareScope", tenantId, WHY).condition("ruleSetId", check.savedRunId)
                 .list()*.compareScopeId
@@ -206,22 +208,22 @@ class AuditFindingDocument {
         if (rule == null) return null
         List<Map> conditions = AuditReportAssembler.tenantRows(ec, "darpan.rule.RuleSetConclusionCondition", tenantId, WHY)
                 .condition("compareScopeId", rule.compareScopeId).list()*.getMap()
-        return causeFix(rule.fixActionTemplate as String, conditions, evidenceChecks, values, recordFields)
+        return causeFix(rule.fixActionTemplate as String, conditions, evidenceChecks, values, recordFields, fully)
     }
 
     /**
      * The cause's fix filled: the check's values plus each of the scope's condition fields, valued from the finding's
-     * evidence by the condition's checkLabel (the evidence is what those conditions read). Pure.
+     * evidence by the condition's checkLabel (the evidence is what those conditions read); fully as in causeFixOf. Pure.
      */
     static String causeFix(String template, List<Map> conditions, List<Map> evidenceChecks, Map<String, String> values,
-                           Map<String, String> recordFields = [:]) {
+                           Map<String, String> recordFields = [:], boolean fully = false) {
         Map<String, String> byLabel = evidenceChecks.collectEntries { [(it.label): it.checkValue] }
         Map<String, String> fields = [:]
         conditions.each { Map c ->
             String value = byLabel[c.checkLabel] as String
             if (c.fieldExpression && value != null) fields.putIfAbsent(c.fieldExpression as String, value)
         }
-        return fillTemplate(template, recordFields + fields + values)
+        return fully ? fillTemplateFully(template, recordFields + fields + values) : fillTemplate(template, recordFields + fields + values)
     }
 
     /**

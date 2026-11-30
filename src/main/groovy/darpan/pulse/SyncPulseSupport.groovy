@@ -900,6 +900,29 @@ class SyncPulseSupport {
                                            text     : "<font color=\"${PAST_RED}\">${esc(name)}</font>${DOT}waiting ${oldestWords(oldest)}".toString()]]]]
     }
 
+    /** DAR-BE-428: at most this many newly past orders are named in one post; the rest are counted ("and 3 more"). */
+    static final int MORE_NAMED = 5
+
+    /** " and 2 more" past the first MORE_NAMED names, else "". */
+    private static String moreBeyond(List<String> names) {
+        return names.size() > MORE_NAMED ? " and ${names.size() - MORE_NAMED} more".toString() : ""
+    }
+
+    /** DAR-BE-428: "HotWax → NetSuite orders: 2 more past the 6h allowance: #955458, #955460 (7 in all)". */
+    private static String moreText(String label, Integer allowance, List<String> names, int pastCount) {
+        return ("${label}: ${names.size()} more past the ${allowanceWords(allowance)} allowance: " +
+                "${names.take(MORE_NAMED).join(', ')}${moreBeyond(names)} (${pastCount} in all)").toString()
+    }
+
+    /** DAR-BE-428: a rise's card: the pair, how many more and the total, the new orders named in red (oldest first). */
+    static Map moreCard(String label, Integer allowance, List<String> names, int pastCount) {
+        String listed = names.take(MORE_NAMED).collect { esc(it) }.join(", ")
+        return [title  : label, subtitle: "${names.size()} more past the ${allowanceWords(allowance)} allowance${DOT}${pastCount} in all".toString(),
+                widgets: [[decoratedText: [topLabel : names.size() == 1 ? "Newly late" : "Newly late, oldest first", wrapText: true,
+                                           startIcon: [materialIcon: [name: "schedule"]],
+                                           text     : "<font color=\"${PAST_RED}\">${listed}</font>${moreBeyond(names)}".toString()]]]]
+    }
+
     /** DAR-BE-391: a caught-up post's card: the pair, nothing past, what the episode closed in green. No waiting row (Aditi). */
     static Map clearCard(String label, Integer allowance, int closedCount, int droppedCount) {
         String closed = "${closedCount} ${closedCount == 1 ? 'finding' : 'findings'} closed"
@@ -942,7 +965,8 @@ class SyncPulseSupport {
      * The post a finished pulse earns, or null. result is runPulse's map; priorPosted the pair's lastPostedPastCount (null =
      * never posted); recent the pair's newest sample statuses, newest first (the pulse's own sample first).
      *
-     * @return [kind: past|clear|summary|failure|none, text, lastPostedPastCount (to store; unchanged when kind has none)]
+     * @return [kind: past|more|clear|summary|failure|none, text, card (past, more, clear), lastPostedPastCount (to store;
+     *         unchanged when kind has none)]. more (DAR-BE-428): orders newly past while the episode is open, named.
      */
     static Map decidePost(String label, Map result, Integer priorPosted, List<String> recent, boolean hourlySummary,
                           boolean topOfHour) {
@@ -970,7 +994,15 @@ class SyncPulseSupport {
             return [kind: "clear", text: clearText(label, allowance, oldest, waiting, closedCount, droppedCount),
                     card: clearCard(label, allowance, closedCount, droppedCount), lastPostedPastCount: 0]
         }
-        // a count that changed but stays above zero announces nothing (the hourly summary carries it); the stored count follows
+        // DAR-BE-428: orders newly past while the episode is open are named (a drop alone stays silent; the summary carries it)
+        List<Map> newlyPast = (result.get("newlyPast") ?: []) as List<Map>
+        if (prior > 0 && past > 0 && newlyPast) {
+            List<String> names = newlyPast.sort(false) { Map o -> (o.get("sourceCreatedStamp") as Date)?.time ?: Long.MAX_VALUE }
+                    .collect { Map o -> normalize(o.get("orderName")) ?: normalize(o.get("recordKey")) ?: "unknown" }
+            return [kind: "more", text: moreText(label, allowance, names, past), card: moreCard(label, allowance, names, past),
+                    lastPostedPastCount: past]
+        }
+        // any other change of a count above zero announces nothing (the hourly summary carries it); the stored count follows
         Integer stored = past != prior ? (Integer) past : priorPosted
         if (hourlySummary && topOfHour) {
             return [kind: "summary", text: summaryText(label, waiting, oldest, past), lastPostedPastCount: stored]

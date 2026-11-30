@@ -175,8 +175,78 @@ class SyncPulseChatTests {
 
         upstream["#A2"] = T0.minus(Duration.ofMinutes(150))
         pulse(T0.plus(Duration.ofMinutes(15)))
-        assertEquals(1, posts.size(), "a rise while some are already past posts nothing")
+        assertEquals(2, posts.size(), "DAR-BE-428: a rise while some are already past names the new one")
+        assertEquals("${LABEL}: 1 more past the 1h allowance: #A2 (2 in all)".toString(), posts[1].text)
         assertEquals(2, pairMap(SP).lastPostedPastCount as Integer, "the count follows")
+    }
+
+    /**
+     * DAR-BE-428 (Aditi 2026-11-30, MALBON #955458): on Black Friday the pulse flagged 143649 at 23:02Z, but the episode had
+     * opened at 11:03Z with another order, so chat never named it. Each order newly past while an episode is open is named.
+     */
+    @Test
+    void aRiseMidEpisodeNamesTheNewOnesOldestFirst() {
+        upstream["#A1"] = T0.minus(Duration.ofMinutes(90))
+        pulse(T0)
+        posts.clear(); links.clear()
+
+        upstream["#B2"] = T0.minus(Duration.ofMinutes(70))
+        upstream["#B1"] = T0.minus(Duration.ofMinutes(80))
+        pulse(T0.plus(Duration.ofMinutes(5)))
+
+        assertEquals(["${LABEL}: 2 more past the 1h allowance: #B1, #B2 (3 in all)".toString()], posts*.text)
+        assertEquals(["http://localhost:5173/pulses/${SP}?tenantId=${A}".toString()], links, "the post opens the pulse")
+        assertEquals(3, pairMap(SP).lastPostedPastCount as Integer)
+        assertNotNull(pairMap(SP).episodeStartStamp, "the episode stays open")
+    }
+
+    @Test
+    void noMorePostWhenNothingNewWentPast() {
+        upstream["#A1"] = T0.minus(Duration.ofMinutes(90))
+        upstream["#A2"] = T0.minus(Duration.ofMinutes(95))
+        pulse(T0)
+        posts.clear()
+
+        pulse(T0.plus(Duration.ofMinutes(5)))
+        arrived << "#A1"
+        pulse(T0.plus(Duration.ofMinutes(10)))
+
+        assertEquals([], posts, "the same orders still past, or one fewer: silent")
+        assertEquals(1, pairMap(SP).lastPostedPastCount as Integer)
+    }
+
+    @Test
+    void aBurstNamesFiveAndCountsTheRest() {
+        upstream["#A1"] = T0.minus(Duration.ofMinutes(120))
+        pulse(T0)
+        posts.clear()
+
+        (1..7).each { int i -> upstream["#B${i}".toString()] = T0.minus(Duration.ofMinutes(100 - i)) }
+        pulse(T0.plus(Duration.ofMinutes(5)))
+
+        assertEquals(["${LABEL}: 7 more past the 1h allowance: #B1, #B2, #B3, #B4, #B5 and 2 more (8 in all)".toString()], posts*.text)
+    }
+
+    @Test
+    void aMorePostIsACardInGoogleChatAndTextInSlack() {
+        upstream["#A1"] = T0.minus(Duration.ofMinutes(90))
+        pulse(T0)
+        payloads.clear()
+
+        upstream["#B<1>"] = T0.minus(Duration.ofMinutes(70))
+        pulse(T0.plus(Duration.ofMinutes(5)))
+
+        Map sent = payloads[0].payload as Map
+        assertNull(sent.text, "no text above the card")
+        assertEquals("${LABEL}: 1 more past the 1h allowance: #B<1> (2 in all)".toString(), sent.fallbackText)
+        Map card = (sent.cardsV2 as List<Map>)[0].card as Map
+        assertEquals([title: LABEL, subtitle: "1 more past the 1h allowance${DOT}2 in all".toString()], card.header)
+        List<Map> widgets = (card.sections as List<Map>)[0].widgets as List<Map>
+        assertEquals("<font color=\"#d93025\">#B&lt;1&gt;</font>".toString(), widgets[0].decoratedText.text, "names escaped, in red")
+        assertNotNull(widgets.find { it.buttonList }, "Open the pulse")
+        Map slack = SyncPulseSupport.pulseMessage([kind: "more", text: "words", card: SyncPulseSupport.moreCard(LABEL, 60, ["#B1"], 2)],
+                "https://app/pulses/x")
+        assertEquals("words\n<https://app/pulses/x|Open the pulse>", slack.slackText)
     }
 
     @Test

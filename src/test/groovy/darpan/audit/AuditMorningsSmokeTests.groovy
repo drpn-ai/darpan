@@ -223,6 +223,28 @@ class AuditMorningsSmokeTests {
             assertEquals(["AUDFS_FIXED", "AUDFS_OPEN"], [f.INV9000002?.stateEnumId, f.INV9000003?.stateEnumId],
                     "${c}: judged from the shared read (INV9000002 fixed) and its own re-check (INV9000003 still open)")
         }
+
+        // DAR-BE-430 (gorjana R10, R11 and R12 on 2026-11-30: q100307 refused, three whole-month reads of ~360k lines): checks
+        // of one morning refused the read by change share their whole-window read. The first reads it; the second copies it.
+        Timestamp before3 = new Timestamp(System.currentTimeMillis())
+        refuseChanged = true
+        try {
+            mornings("2026-09-16", autos, rows2)
+        } finally {
+            refuseChanged = false
+        }
+        assertEquals(1, stubReads.count { it.kind == "window" }, "one whole-window read for both checks: ${stubReads*.kind}")
+        List sharedWindow = ec.entity.find("darpan.audit.AuditSharedRead").condition("companyUserGroupId", TENANT)
+                .condition("statusEnumId", AuditSharedReadSupport.DONE).condition("completedDate", EntityCondition.GREATER_THAN_EQUAL_TO, before3)
+                .disableAuthz().useCache(false).list()
+        assertEquals(1, sharedWindow.size(), "the whole-window read is the one shared read of the morning")
+        assertEquals(0, ec.entity.find("darpan.audit.AuditSharedRead").condition("companyUserGroupId", TENANT)
+                .condition("statusEnumId", AuditSharedReadSupport.READING).disableAuthz().useCache(false).count(), "no row left READING")
+        checks.each { String c ->
+            Map<String, Map> f = ec.entity.find("darpan.audit.AuditFinding").condition("checkId", c).disableAuthz().useCache(false)
+                    .list().collectEntries { [(it.recordKey): it.getMap()] }
+            assertEquals("AUDFS_FIXED", f.INV9000002?.stateEnumId, "${c}: judged from the shared whole-window read")
+        }
     }
 
     /**
@@ -264,6 +286,23 @@ class AuditMorningsSmokeTests {
         Map failed = find("darpan.audit.AuditSharedRead", [sharedReadKey: failingKey]).getMap()
         assertEquals([AuditSharedReadSupport.FAILED, "NetSuite 503"], [failed.statusEnumId, failed.errorMessage],
                 "never left READING for its waiters")
+
+        // DAR-BE-430 (prod 2026-11-30): a refusal's reason is longer than errorMessage's 255 on MySQL; the FAILED update
+        // failed there and the row stayed READING. The reason is cut to the column, so the row is FAILED.
+        String refusedKey = AuditSharedReadSupport.key(["MORNINGS", "refused-reader-test", System.nanoTime()])
+        String reason = "${AuditRecentReadSupport.CHANGED_READ_REFUSED}: NetSuite query 100005 uses the RECORDS_MATCHING template, " +
+                "which cannot be kept as a copy: its records depend on other transactions or have no window, and neither the " +
+                "header nor the line stamp moves when those do. Only RECORDS and SALES_LINES queries can be kept"
+        assertTrue(reason.length() > 255)
+        assertThrows(IllegalArgumentException) {
+            AuditSharedReadSupport.readOnce(ec, TENANT, refusedKey, "EXEC_REFUSED", { -> throw new IllegalArgumentException(reason) },
+                    { String name -> name })
+        }
+        Map refused = find("darpan.audit.AuditSharedRead", [sharedReadKey: refusedKey]).getMap()
+        assertEquals(AuditSharedReadSupport.FAILED, refused.statusEnumId)
+        assertTrue((refused.errorMessage as String).length() <= 255, "fits MySQL's VARCHAR(255): ${(refused.errorMessage as String).length()}")
+        assertTrue(AuditRecentReadSupport.refused(new IllegalStateException("The shared read this check waited on failed: ${refused.errorMessage}")),
+                "a waiter still reads the cut reason as a refusal and reads its whole window")
     }
 
     @Test
@@ -455,6 +494,8 @@ class AuditMorningsSmokeTests {
 
     /** DAR-BE-320: the reads the NetSuite stub answered on the last morning, in order. */
     private List<Map> stubReads = []
+    /** DAR-BE-430: the stub refuses every read by change, as the extractor does for a query it cannot read so. */
+    private boolean refuseChanged = false
 
     /**
      * One scheduled morning at 06:00 in Los Angeles. The NetSuite read answers `main` for the morning's own read, `changed`
@@ -475,6 +516,8 @@ class AuditMorningsSmokeTests {
             List keys = params?.lookupKeys as List
             String kind = params?.changedSince != null ? "changed" : keys ? "byKey" : "window"
             stubReads << [kind: kind, from: window.childWindowStartDate, changedSince: params?.changedSince, keys: keys]
+            // DAR-BE-430: as netsuite-darpan refuses a query it cannot read by change, before any request
+            if (kind == "changed" && refuseChanged) throw new IllegalArgumentException("${AuditRecentReadSupport.CHANGED_READ_REFUSED}: test query cannot be read so")
             List<Map> rows = kind == "changed" ? changed : kind == "byKey" ? pool.findAll { keys.contains(it.tranId) } : main
             File f = File.createTempFile("mornings-${kind}-", ".json")
             f.deleteOnExit()

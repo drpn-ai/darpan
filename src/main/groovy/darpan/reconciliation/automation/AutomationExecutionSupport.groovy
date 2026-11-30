@@ -623,6 +623,22 @@ class AutomationExecutionSupport {
                             { -> RunObservability.checkpointCancel(ec, mintedRunResultId); heartbeatAutomationRun(ec, automation, execution, mintedRunResultId) })
                     return shared.shared ? normalizeSourceResult(shared.result, source) : (Map) shared.result
                 }
+                // DAR-BE-430: a check that would have read by change but was refused (or could not say) reads its whole window,
+                // and checks of one morning refused alike share that read too (gorjana R10, R11 and R12: three reads of the same
+                // ~360k NetSuite lines became one). Keyed like the change read, but by the window alone: no recent start.
+                Closure<Map> readWholeShared = { def source ->
+                    String sideOut = DataManagerSupport.resolveReconciliationRunLocation(ec, windowParams?.automationExecutionId,
+                            DataManagerSupport.formatRunTimestamp(ec) + "-" + normalize(readField(source, "fileSide")) + "-shared-window")
+                    String sharedKey = darpan.audit.AuditSharedReadSupport.key([readField(automation, "companyUserGroupId"),
+                            AutomationExtractStep.extractTarget(ec, source, windowParams)?.serviceName] +
+                            AutomationExtractStep.SHARED_READ_SOURCE_FIELDS.collect { String name -> AutomationExtractStep.declaredField(source, name) } +
+                            [window.childWindowStartDate, window.childWindowEndDate, "WHOLE_WINDOW"])
+                    Map shared = darpan.audit.AuditSharedReadSupport.readOnce(ec, normalize(readField(automation, "companyUserGroupId")),
+                            sharedKey, normalize(windowParams?.automationExecutionId), { -> extract.call(ec, automation, source, window, windowParams) },
+                            { String name -> DataManagerSupport.childLocation(sideOut, name) },
+                            { -> RunObservability.checkpointCancel(ec, mintedRunResultId); heartbeatAutomationRun(ec, automation, execution, mintedRunResultId) })
+                    return (Map) shared.result
+                }
                 // DAR-BE-192: a side read by the other side's keys waits for them. Side 1 can be that side (it holds the
                 // expected value of a money check), and then side 2 is read first.
                 boolean side1ByKeys = !evaluateMode && file2Source != null && readsByOtherSideKeys(file1Source)
@@ -650,6 +666,7 @@ class AutomationExecutionSupport {
                     }
                     file1Result = byChangeFirst.changed != null ? (Map<String, Object>) byChangeFirst.changed : normalizeSourceResult(side1ByKeys ?
                             readByOtherSideKeys(ec, automation, file2Result, FILE_SIDE_2, file1Source, window, windowParams, extract) :
+                            side1ByChange ? readWholeShared(file1Source) :
                             extract.call(ec, automation, file1Source, window, windowParams), file1Source)
                     RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS, [recordCount: file1Result.recordCount])
                     openStep = null

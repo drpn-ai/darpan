@@ -39,6 +39,12 @@ class AuditSharedReadSupport {
     // checks of one morning start within minutes of each other; a run hours later (a person's re-run) reads afresh
     static final long DEFAULT_SHARE_MILLIS = 2L * 3_600_000L
 
+    /**
+     * DAR-BE-430. AuditSharedRead.errorMessage is text-medium: VARCHAR(255) on MySQL. Prod 2026-11-30: a refusal's reason
+     * past 255 (cut at 4,000) failed the FAILED update, and the row stayed READING, holding its waiters while the reader ran.
+     */
+    static final int ERROR_MESSAGE_MAX = 255
+
     /** How often a waiting check looks again; how long it waits; when a reader is taken as gone; how long a read is shared. */
     static long pollMillis = DEFAULT_POLL_MILLIS
     static long waitMillis = DEFAULT_WAIT_MILLIS
@@ -122,9 +128,15 @@ class AuditSharedReadSupport {
         } catch (Throwable t) {
             // never leave the row READING: its waiters fail with this reason (or, on a refusal, read their whole window)
             try {
-                inNewTransaction(ec) { finish(ec, tenantId, sharedReadKey, executionId, [statusEnumId: FAILED, errorMessage: truncate(t.message ?: t.toString(), 4000)]) }
+                inNewTransaction(ec) { finish(ec, tenantId, sharedReadKey, executionId, [statusEnumId: FAILED, errorMessage: truncate(t.message ?: t.toString(), ERROR_MESSAGE_MAX)]) }
             } catch (Throwable markFailed) {
-                logger.warn("Shared read ${sharedReadKey.take(12)} could not be marked failed: ${markFailed.message}")
+                // DAR-BE-430: a row left READING holds its waiters as long as this run runs; with no row they claim at once
+                logger.warn("Shared read ${sharedReadKey.take(12)} could not be marked failed (${markFailed.message}); removing it")
+                try {
+                    inNewTransaction(ec) { drop(ec, tenantId, sharedReadKey, executionId) }
+                } catch (Throwable dropFailed) {
+                    logger.warn("Shared read ${sharedReadKey.take(12)} could not be removed either: ${dropFailed.message}")
+                }
             }
             throw t
         }
@@ -237,6 +249,13 @@ class AuditSharedReadSupport {
         def current = row(ec, tenantId, sharedReadKey)
         if (current == null || current.readerExecutionId != executionId) return
         current.setAll(fields + [completedDate: new Timestamp(System.currentTimeMillis())]).update()
+    }
+
+    /** DAR-BE-430. Removes the row this reader still holds (never a successor's), so its waiters claim at once. */
+    private static void drop(def ec, String tenantId, String sharedReadKey, String executionId) {
+        def current = row(ec, tenantId, sharedReadKey)
+        if (current == null || current.readerExecutionId != executionId) return
+        current.delete()
     }
 
     /** The closure in a transaction of its own, so a waiting check sees the reader's commits and its own claim is visible. */

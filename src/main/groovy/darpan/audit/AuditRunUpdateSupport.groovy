@@ -348,7 +348,7 @@ class AuditRunUpdateSupport {
      * or moved later by a peak period (see {@link #stillOwed}). DAR-BE-433: reportDate is the run's day (blank: today in the
      * tenant's zone); a fire held to start after it is the next run's.
      */
-    static boolean idle(def ec, String tenantId, Map audit, String finishedAutomationId, Timestamp now, Date reportDate = null) {
+    static boolean idle(def ec, String tenantId, Map audit, String finishedAutomationId, Timestamp now, java.util.Date reportDate = null) {
         if (AuditProgress.progress(ec, tenantId, audit, now).active) return false
         def admission = AutomationScheduler.getRunAdmission()
         // DAR-BE-328: the tenant's peak periods and zone are read once for this call, as the scan reads them once a tick.
@@ -372,7 +372,7 @@ class AuditRunUpdateSupport {
      * on: the run of the 11-29 fire ends on 11-30 with the 11-30 fire due and held to 12-01), so counting it as owed kept
      * every update back while the period lasted. A hold within the run's day (peak hours, a shorter allowance) still waits.
      */
-    static boolean stillOwed(def ec, Map<String, Object> peakTick, Map automation, Timestamp now, Date reportDate = null) {
+    static boolean stillOwed(def ec, Map<String, Object> peakTick, Map automation, Timestamp now, java.util.Date reportDate = null) {
         Timestamp fire = AutomationWindows.resolveCandidateFireTime(automation, now)
         if (fire == null) return false
         Instant start = AutomationPeakGate.peakStart(ec, peakTick, fire.toInstant(), automation.automationId as String,
@@ -380,10 +380,19 @@ class AuditRunUpdateSupport {
         if (start.isAfter(now.toInstant())) {
             if (fire.after(now)) return false
             ZoneId zone = AutomationPeakGate.peakZoneOf(ec, peakTick, automation.companyUserGroupId as String)
-            LocalDate runDay = reportDate != null ? reportDate.toLocalDate() : now.toInstant().atZone(zone).toLocalDate()
+            LocalDate runDay = runDayOf(reportDate ?: now, zone)
             return !start.atZone(zone).toLocalDate().isAfter(runDay)
         }
         return now.time - start.toEpochMilli() < STILL_DUE_MS
+    }
+
+    /**
+     * DAR-BE-433: a run's day from any date. A java.sql.Date is a calendar date with no instant (its toInstant() throws):
+     * its own date. Any other java.util.Date (a Timestamp, a plain Date) is an instant: its date in the tenant's zone.
+     */
+    static LocalDate runDayOf(java.util.Date date, ZoneId zone) {
+        if (date instanceof Date) return ((Date) date).toLocalDate()
+        return Instant.ofEpochMilli(date.time).atZone(zone).toLocalDate()
     }
 
     /**

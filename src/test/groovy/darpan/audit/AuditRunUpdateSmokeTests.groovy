@@ -226,6 +226,22 @@ class AuditRunUpdateSmokeTests {
                 "with no report date, today in the tenant's zone is the run's day")
     }
 
+    // DAR-BE-433 review: the run's day may come as any java.util.Date (a Timestamp, a plain Date), not only java.sql.Date;
+    // each is read as its instant's date in the tenant's zone (java.sql.Date has no instant: its own calendar date).
+    @Test
+    void theRunsDayIsReadFromAnyKindOfDate() {
+        Map audit = peakAudit()
+        gorjanaPeakHold(1440)
+        Timestamp noonOf1129 = la(11, 29, 12, 0)
+
+        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), noonOf1129),
+                "a Timestamp: 11-29 in Los Angeles")
+        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), new java.util.Date(noonOf1129.time)),
+                "a plain java.util.Date: 11-29 in Los Angeles")
+        assertFalse(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), la(12, 1, 2, 0)),
+                "a Timestamp on 12-01: the held start (12-01 01:30) is within that day, so it waits")
+    }
+
     @Test
     void aFireHeldWithinTheSameMorningStillKeepsTheRunUpdateWaiting() {
         Map audit = peakAudit()

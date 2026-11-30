@@ -111,6 +111,16 @@
                 and SM before that deploy (darpan-admin migrations dry-run RULE_LOGIC_SHAPE_CHECK). Changes nothing, dry run or
                 not. Ships disabled (a seed load keeps it so)."/>
 
+    <darpan.migration.DarpanMigration migrationId="CHAT_WEBHOOK_URLS" componentName="darpan"
+            serviceName="reconciliation.ReconciliationNotificationServices.migrate#ChatSpaceWebhookUrls"
+            sequenceNum="178" supportsDryRun="Y" enabled="N"
+            description="Copy each chat space's webhook from the old googleChatWebhookUrl column into webhookUrl and stamp it
+                CHAT_PROV_GOOGLE (DRP-161: the 1.5.0 copy was never registered). Only spaces whose webhook is in the old column
+                alone; a space with webhookUrl is left as it is. Sequenced before ORPHAN_SCHEMA_DROPS (180), whose drop of
+                TENANT_CHAT_SPACE.GOOGLE_CHAT_WEBHOOK_URL waits while any space's only webhook is still there: where that has
+                already run, run it again with --force after this. The dry run counts the spaces per tenant (never a URL) and
+                changes nothing. Idempotent. Ships disabled (a seed load keeps it so): enable, dry run, run."/>
+
     <darpan.migration.DarpanMigration migrationId="ORPHAN_SCHEMA_DROPS" componentName="darpan"
             serviceName="migration.MigrationServices.migrate#OrphanSchemaDrops"
             sequenceNum="180" supportsDryRun="Y" enabled="N"

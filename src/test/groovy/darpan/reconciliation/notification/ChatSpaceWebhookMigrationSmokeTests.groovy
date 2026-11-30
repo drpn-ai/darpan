@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertNull
+import static org.junit.jupiter.api.Assertions.assertTrue
 import darpan.reconciliation.support.SharedMoqui
 
 /**
@@ -157,6 +158,62 @@ class ChatSpaceWebhookMigrationSmokeTests {
             }
             ec.message.clearErrors()
         }
+    }
+
+    // DRP-161: registered as CHAT_WEBHOOK_URLS, so prod (no SQL) can run it through the registry. The registry passes
+    // dryRun=true for a dry run and stores the reply's messages in its ledger: the dry run must change nothing, and the
+    // message names counts per tenant but never a URL.
+    @Test
+    void aDryRunCountsPerTenantChangesNothingAndNamesNoUrl() {
+        String legacyId = createSpace("Legacy for the dry run", [googleChatWebhookUrl: LEGACY_URL])
+        try {
+            Map dry = (Map) ec.service.sync().name(MIGRATE_SERVICE).parameters([dryRun: true]).call()
+            assertFalse(ec.message.hasError(), ec.message.errors?.toString())
+            assertEquals(1, dry.migratedSpaceCount as Integer)
+            assertEquals(true, dry.ok)
+            String message = (dry.messages as List).join(" ")
+            assertTrue(message.contains("Would copy"), message)
+            assertTrue(message.contains(TENANT_ID + " 1"), message)
+            assertFalse(message.contains("https://"), "a URL never reaches the ledger: " + message)
+            assertFalse(message.contains("LEGACY"), "no part of a URL reaches the ledger: " + message)
+
+            Map untouched = findSpace(legacyId)
+            assertNull(untouched.webhookUrl, "a dry run writes nothing")
+            assertNull(untouched.chatProviderEnumId, "a dry run stamps nothing")
+
+            Map real = (Map) ec.service.sync().name(MIGRATE_SERVICE).parameters([:]).call()
+            assertFalse(ec.message.hasError(), ec.message.errors?.toString())
+            assertEquals(1, real.migratedSpaceCount as Integer)
+            assertTrue((real.messages as List).join(" ").contains("Copied"), real.messages?.toString())
+            assertEquals(LEGACY_URL, findSpace(legacyId).webhookUrl)
+            assertEquals("CHAT_PROV_GOOGLE", findSpace(legacyId).chatProviderEnumId)
+        } finally {
+            // The sibling test asserts absolute counts over every space, and this class shares one Moqui instance.
+            findSpace(legacyId)?.delete()
+            ec.message.clearErrors()
+        }
+    }
+
+    @Test
+    void theRegistryRowShipsDisabledWithADryRunBeforeTheColumnDrop() {
+        String seed = new File(ReconciliationSmokeTestSupport.resolveBackendRoot().toFile(),
+                "runtime/component/darpan/data/MigrationRegistrySeedData.xml").text
+        String row = registryRow(seed, "CHAT_WEBHOOK_URLS")
+        assertTrue(row.contains('serviceName="' + MIGRATE_SERVICE + '"'), row)
+        assertTrue(row.contains('enabled="N"'), "ships disabled: " + row)
+        assertTrue(row.contains('supportsDryRun="Y"'), row)
+        // A sweep in sequence copies the webhooks before ORPHAN_SCHEMA_DROPS looks at the old column.
+        assertTrue(sequenceOf(row) < sequenceOf(registryRow(seed, "ORPHAN_SCHEMA_DROPS")), row)
+    }
+
+    private static String registryRow(String seed, String migrationId) {
+        int at = seed.indexOf('migrationId="' + migrationId + '"')
+        assertTrue(at >= 0, "the registry row ${migrationId} exists")
+        return seed.substring(at, seed.indexOf('/>', at))
+    }
+
+    private static int sequenceOf(String row) {
+        return (row =~ /sequenceNum="(\d+)"/)[0][1] as int
     }
 
     private String createSpace(String spaceName, Map<String, Object> extraFields) {

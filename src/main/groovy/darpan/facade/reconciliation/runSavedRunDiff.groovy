@@ -620,7 +620,7 @@ try {
                                             diffFile: resolveOutputFile(serviceResult), file1Source: file1Source, file2Source: null,
                                             file1Result: file1Result, file2Result: null, runResultId: obsRunId, stepCtx: obsCtx])
                                     // DAR-BE-157: rows a HIDE rule dropped are not differences this run reports.
-                                    darpan.reconciliation.conclusion.RunConclusionSupport.applyHidden(serviceResult, (Map) concluded?.hiddenByBucket, "differenceCount", (Collection) concluded?.repeatSidesCleared)
+                                    darpan.reconciliation.conclusion.RunConclusionSupport.applyHidden(serviceResult, (Map) concluded?.hiddenByBucket, "differenceCount", (Collection) concluded?.repeatSidesCleared, (Map) concluded?.hiddenByRule)
                                     // DAR-BE-404: the run's counts record, as the steps left it (stored and told as-is)
                                     serviceResult.hiddenByBucket = concluded?.hiddenByBucket
                                     darpan.reconciliation.core.RunCounts runCounts = darpan.reconciliation.core.RunCounts.ofCompareResult(serviceResult, obsRunId, "WRITE_OUTPUT")
@@ -818,7 +818,7 @@ try {
                                             diffFile: resolveOutputFile(serviceResult), file1Source: file1Source, file2Source: file2Source,
                                             file1Result: file1Result, file2Result: file2Result, runResultId: obsRunId, stepCtx: obsCtx])
                                     // DAR-BE-157: rows a HIDE rule dropped are not differences this run reports.
-                                    darpan.reconciliation.conclusion.RunConclusionSupport.applyHidden(serviceResult, (Map) concluded?.hiddenByBucket, "differenceCount", (Collection) concluded?.repeatSidesCleared)
+                                    darpan.reconciliation.conclusion.RunConclusionSupport.applyHidden(serviceResult, (Map) concluded?.hiddenByBucket, "differenceCount", (Collection) concluded?.repeatSidesCleared, (Map) concluded?.hiddenByRule)
                                     // DAR-BE-404: the run's counts record, as the steps left it (stored and told as-is)
                                     serviceResult.hiddenByBucket = concluded?.hiddenByBucket
                                     darpan.reconciliation.core.RunCounts runCounts = darpan.reconciliation.core.RunCounts.ofCompareResult(serviceResult, obsRunId, "WRITE_OUTPUT")

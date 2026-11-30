@@ -926,12 +926,37 @@ class RunConclusionSupportTests {
         assertEquals([differenceCount: 3, onlyInFile1Count: 1, onlyInFile2Count: 1, ruleDifferenceCount: 1, missingObjectDifferenceCount: 2], counts)
     }
 
+    /**
+     * DAR-BE-432 (DOLLS_KILL Daily Order Reconciliation, 2026-11-30, run result 103533): the card said "4 to dig into" and
+     * "Fulfillment Sync Mismatch: 10". Ten rows failed the rule; a HIDE cause (Shopify fulfilled under 1 h ago) took six;
+     * the per-rule tally was counted at compare and never lost them. Hidden rows come off their own rule's line too.
+     */
+    @Test
+    void hiddenRuleRowsComeOffTheirRulesMismatchLine() {
+        Map counts = [differenceCount: 12, ruleDifferenceCount: 12, ruleDifferenceFields: [
+                [field: "isFulfilled", label: "Fulfillment Sync", ruleId: "100003", ruleName: "Fulfillment Sync", count: 10,
+                 file1Value: null, file2Value: null, sameValues: false],
+                [field: "total", label: "Total", ruleId: "100004", ruleName: "Order Total", count: 2, file1Value: null, file2Value: null,
+                 sameValues: false]]]
+        RunConclusionSupport.applyHidden(counts, [RULE: 8], "differenceCount", null, ["R:100003": 6, "R:100004": 2])
+        assertEquals(4, counts.ruleDifferenceCount)
+        assertEquals([["100003", 4]], ((List<Map>) counts.ruleDifferenceFields).collect { [it.ruleId, it.count] },
+                "six of Fulfillment Sync's ten were hidden; Order Total's two all were, so its line goes")
+
+        List<String> card = darpan.reconciliation.notification.RunNotificationVoice.renderLines([bucket: "VALUE_DRIFT", runName: "Daily Order Reconciliation",
+                file1SystemLabel: "Shopify", file2SystemLabel: "HotWax", mismatchCount: 4, totalCount: 4, missingFromFile1Count: 0,
+                missingFromFile2Count: 0, duplicateCount: 0, mismatchFields: counts.ruleDifferenceFields])
+        assertTrue(card.contains("Fulfillment Sync Mismatch: 4"), card.toString())
+        assertFalse(card.any { it.contains("Mismatch: 10") || it.contains("Order Total") }, card.toString())
+    }
+
     // Lens E1 end to end: after a HIDE rule takes a rule row, the written summary's total is the sum of its buckets and the
     // number of rows the document holds.
     @Test
     void afterHidingTheSummaryStillAddsUpToTheRowsWritten() {
         Closure<Map> ruleRow = { String id, String reason ->
             [diffType: "RULE_1", compareScopeId: "SCOPE_1", objectType: "ORDER_LINE_UNIT", primaryId: id, presentIn: "", missingIn: "",
+             ruleId: "RULE_${reason.toUpperCase()}".toString(), field: "quantity",
              data: JsonOutput.toJson([omsOrderId: id.split(SEP)[0], reason: reason]), message: "Quantity differs"]
         }
         File doc = writeDiffDocument([missingRow("M1${SEP}01", FILE1, FILE2), ruleRow("M2${SEP}01", "retired"), ruleRow("M3${SEP}01", "live")],
@@ -943,6 +968,7 @@ class RunConclusionSupportTests {
         Map d = parse(doc)
         Map s = (Map) d.summary
         assertEquals([RULE: 1], out.hiddenByBucket, "the case is not hollow: one rule row was hidden")
+        assertEquals(["R:RULE_RETIRED": 1], out.hiddenByRule, "DAR-BE-432: counted under its own rule")
         assertEquals(2, ((List) d.differences).size())
         assertEquals(1, s.ruleDifferenceCount)
         assertEquals(s.totalDifferences, s.onlyInFile1Count + s.onlyInFile2Count + s.ruleDifferenceCount)

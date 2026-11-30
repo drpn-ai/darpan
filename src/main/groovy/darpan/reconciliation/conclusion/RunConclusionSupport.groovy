@@ -85,8 +85,18 @@ class RunConclusionSupport {
      * total and off its own bucket's count, so the total stays the sum of the buckets. A single-sided run's FINDING rows
      * have no bucket count (only the total). Only the keys present are changed; no hidden rows, no change.
      */
-    static void applyHidden(Map counts, Map hiddenByBucket, String totalKey = "differenceCount", Collection<String> clearedSides = null) {
+    static void applyHidden(Map counts, Map hiddenByBucket, String totalKey = "differenceCount", Collection<String> clearedSides = null,
+                            Map hiddenByRule = null) {
         if (!counts || !hiddenByBucket) return
+        // DAR-BE-432 (DOLLS_KILL 2026-11-30: "4 to dig into" over "Fulfillment Sync Mismatch: 10"): the per-rule tally is counted
+        // at compare; a hidden rule row comes off its own rule's line too, and a rule whose every row was hidden leaves the list
+        if (hiddenByRule && counts.get("ruleDifferenceFields") instanceof List) {
+            counts.put("ruleDifferenceFields", ((List<Map>) counts.get("ruleDifferenceFields")).collect { Map tally ->
+                String key = tally?.ruleId ? "R:${tally.ruleId}".toString() : "F:${tally?.field}".toString()
+                int gone = (hiddenByRule.get(key) ?: 0) as int
+                return gone ? (new LinkedHashMap(tally) + [count: Math.max(0, ((tally.count ?: 0) as int) - gone)]) : tally
+            }.findAll { ((it?.count ?: 0) as int) > 0 }.sort { -((it.count ?: 0) as int) })
+        }
         int onlyIn1 = (hiddenByBucket.get("MISSING_FROM_FILE_2") ?: 0) as int
         int onlyIn2 = (hiddenByBucket.get("MISSING_FROM_FILE_1") ?: 0) as int
         int all = ((hiddenByBucket.values().sum(0)) ?: 0) as int
@@ -253,6 +263,8 @@ class RunConclusionSupport {
                 .collect { it.get("conclusionEnumId")?.toString() }.findAll { it } as Set<String>
         Map<String, Integer> hidden = new LinkedHashMap<>()
         Map<String, Integer> hiddenByBucket = new LinkedHashMap<>()
+        // DAR-BE-432: hidden rule rows by the key RuleDiffSupport.fieldTally groups them under ("R:<ruleId>", else "F:<field>")
+        Map<String, Integer> hiddenByRule = new LinkedHashMap<>()
 
         Map<String, Map<String, Map>> answers = engine ? lookUp(engine, rules, args, diffFile, finding, asOf) : [:]
         // DAR-BE-151: a scope in the brain is concluded by it first; the tree concludes what the brain leaves unexplained.
@@ -315,6 +327,9 @@ class RunConclusionSupport {
             if (hiddenAs) {
                 hidden.put(hiddenAs, (hidden.get(hiddenAs) ?: 0) + 1)
                 hiddenByBucket.put((String) f.bucket, (hiddenByBucket.get((String) f.bucket) ?: 0) + 1)
+                String ruleKey = f.bucket == "RULE" ? (row.get("ruleId")?.toString()?.trim() ? "R:${row.get('ruleId').toString().trim()}".toString() :
+                        row.get("field")?.toString()?.trim() ? "F:${row.get('field').toString().trim()}".toString() : null) : null
+                if (ruleKey) hiddenByRule.put(ruleKey, (hiddenByRule.get(ruleKey) ?: 0) + 1)
                 return null
             }
             if ((String) f.bucket in ["DUPLICATE_IN_FILE_1", "DUPLICATE_IN_FILE_2"]) repeatsShownBySide.add(((String) f.bucket).substring("DUPLICATE_IN_".length()))
@@ -359,7 +374,7 @@ class RunConclusionSupport {
             return withoutRepeatedKeyWarning(warnings, repeatSidesCleared(hiddenByBucket, repeatsShownBySide))
         })
         return [ran: true, counts: counts.findAll { !hiddenCodes.contains(it.key) }, unknownSides: unknownSides,
-                hidden: hidden, hiddenByBucket: hiddenByBucket, shownByBucket: shownByBucket,
+                hidden: hidden, hiddenByBucket: hiddenByBucket, hiddenByRule: hiddenByRule ?: null, shownByBucket: shownByBucket,
                 repeatSidesCleared: repeatSidesCleared(hiddenByBucket, repeatsShownBySide)] +
                 (brain ? [brain: [asked: brain.asked, reused: brain.reused, dropped: brain.dropped, answeredFromFacts: brain.answeredFromFacts,
                                  questions: brain.questions, warnings: brain.warnings]] : [:])

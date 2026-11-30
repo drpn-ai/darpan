@@ -3,6 +3,7 @@ package darpan.audit
 import darpan.reconciliation.automation.AutomationPeakGate
 import darpan.reconciliation.support.SharedMoqui
 import darpan.config.DarpanSettings
+import darpan.peak.AllowanceSpec
 import darpan.peak.PeakWindow
 import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.RunAdmission
@@ -167,6 +168,7 @@ class AuditRunUpdateSmokeTests {
         AutomationScheduler.setRunAdmission(null)
         AutomationPeakGate.setPeakWindowsLoader(null)
         AutomationPeakGate.setTenantZoneLoader(null)
+        AutomationPeakGate.setPeakAllowancesLoader(null)
         removePeakAudit()
     }
 
@@ -208,6 +210,75 @@ class AuditRunUpdateSmokeTests {
                 "due 08:00, 90 minutes ago and not yet submitted (the queue was full): still owed")
         assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 28, 20, 30)),
                 "due twelve and a half hours ago and never submitted: no scheduler here (STILL_DUE_MS)")
+    }
+
+    // DAR-BE-433 (GORJANA 2026-11-25..30): a peak period's 1440-minute sync lag allowance holds each month-close fire a day,
+    // so the run of the 11-29 fire (reported as 11-29, its fire's day) finishes on 11-30 while the 11-30 fire is due and held
+    // to 12-01. That fire is the next run: it must not keep this run's update back, or none goes out while the period lasts.
+    @Test
+    void aFireHeldPastTheRunsReportDayIsTheNextRunAndDoesNotHoldItsUpdate() {
+        Map audit = peakAudit()
+        gorjanaPeakHold(1440)
+
+        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), Date.valueOf("2026-11-29")),
+                "the 11-30 08:00 fire starts 12-01 01:30, past the 11-29 run's day: the next run")
+        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0)),
+                "with no report date, today in the tenant's zone is the run's day")
+    }
+
+    @Test
+    void aFireHeldWithinTheSameMorningStillKeepsTheRunUpdateWaiting() {
+        Map audit = peakAudit()
+        gorjanaPeakHold(600)
+
+        assertFalse(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 9, 0), Date.valueOf("2026-11-30")),
+                "the 11-30 08:00 fire waits for a 10-hour allowance to 10:00 the 11-30 run's own day: this run's, so the update waits")
+    }
+
+    @Test
+    void anUpdateHeldBackOnlyByTheNextRunGoesOutOnce() {
+        Timestamp now = new Timestamp(System.currentTimeMillis())
+        insert("darpan.reconciliation.ReconciliationAutomation", [automationId: "TRU_AUTO2", automationName: "Held a day",
+                companyUserGroupId: GORJANA, inputModeEnumId: "AUT_IN_API_RANGE", savedRunId: "TRU_RS", isActive: "Y",
+                windowTimeZone: "America/Los_Angeles", nextScheduledFireTime: new Timestamp(now.time - 60000)])
+        insert("darpan.audit.AuditCheck", [checkId: "TRU_CHK2", companyUserGroupId: GORJANA, checkCode: "held-a-day", label: "Held",
+                savedRunId: "TRU_RS", automationId: "TRU_AUTO2"])
+        insert("darpan.audit.AuditStatementCheck", [checkId: "TRU_CHK2", statementId: "TRU_R9", companyUserGroupId: GORJANA, sequenceNum: 2L])
+        LocalDate laToday = now.toInstant().atZone(LA).toLocalDate()
+        AutomationPeakGate.setTenantZoneLoader { def e, String t -> LA }
+        AutomationPeakGate.setPeakWindowsLoader { def e, String t, LocalDate d ->
+            [new PeakWindow("TRU_PEAK", "Sale", laToday.minusDays(3), laToday.plusDays(3), null, null, [])]
+        }
+        // 2880, not 1440: the fire is a minute old, and two days keep its start past today whatever the clock reads.
+        AutomationPeakGate.setPeakAllowancesLoader { def e, String t -> [TRU_AUTO2: new AllowanceSpec(15, [TRU_PEAK: 2880])] }
+        try {
+            assertEquals([[auditDigestId: "TRU_RUN", sent: true, reason: null]], send(AUTO),
+                    "the only automation left is held past today: the next run, not this one")
+            assertEquals(1, mails.size())
+            assertEquals([[auditDigestId: "TRU_RUN", sent: false, reason: "ALREADY_SENT"]], send(AUTO), "the claim holds")
+            assertEquals(1, mails.size())
+        } finally {
+            ec.entity.find("darpan.audit.AuditStatementCheck").condition("checkId", "TRU_CHK2").deleteAll()
+            ec.entity.find("darpan.audit.AuditCheck").condition("checkId", "TRU_CHK2").deleteAll()
+            ec.entity.find("darpan.reconciliation.ReconciliationAutomation").condition("automationId", "TRU_AUTO2").deleteAll()
+        }
+    }
+
+    /** GORJANA's peak periods: peak hours 00:00-01:30 on 11-28..12-01, and both peak-close automations' sync pair allows
+     *  15 minutes normally, periodMinutes in the period. The run that just finished is the 11-29 fire's; 11-30's is due. */
+    private void gorjanaPeakHold(int periodMinutes) {
+        AutomationPeakGate.setTenantZoneLoader { def e, String t -> LA }
+        AutomationPeakGate.setPeakWindowsLoader { def e, String t, LocalDate d ->
+            [new PeakWindow("TRU_PEAK", "Sale", LocalDate.of(2026, 11, 28), LocalDate.of(2026, 12, 1),
+                    LocalTime.of(0, 0), LocalTime.of(1, 30), [])]
+        }
+        AutomationPeakGate.setPeakAllowancesLoader { def e, String t ->
+            [TRU_PEAK_0755: new AllowanceSpec(15, [TRU_PEAK: periodMinutes]), TRU_PEAK_0800: new AllowanceSpec(15, [TRU_PEAK: periodMinutes])]
+        }
+        [["TRU_PEAK_0755", 7, 55], ["TRU_PEAK_0800", 8, 0]].each { List a ->
+            insert("darpan.reconciliation.ReconciliationAutomation", [automationId: a[0],
+                    lastScheduledFireTime: la(11, 29, a[1] as int, a[2] as int), nextScheduledFireTime: la(11, 30, a[1] as int, a[2] as int)])
+        }
     }
 
     /** A second audit of GORJANA: two checks through two automations due 07:55 and 08:00 Los Angeles on Nov 28. */

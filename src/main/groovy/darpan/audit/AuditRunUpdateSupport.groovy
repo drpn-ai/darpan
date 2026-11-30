@@ -19,6 +19,7 @@ import java.sql.Date
 import java.sql.Timestamp
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 import static darpan.common.ValueSupport.normalize
 import static darpan.common.ValueSupport.readField
@@ -106,7 +107,7 @@ class AuditRunUpdateSupport {
         if (all && !all.any { active(it) } && !unexplainedTo) return []
         Map audit = TenantScopedFinder.findOneOwnedByTenant(ec, "darpan.audit.Audit", "auditId", auditId, tenantId, WHY)?.getMap()
         if (audit == null) return []
-        if (!idle(ec, tenantId, audit, finishedAutomationId, now)) {
+        if (!idle(ec, tenantId, audit, finishedAutomationId, now, reportDate)) {
             return (all ?: [[auditDigestId: defaultDigestId(auditId)]]).findAll { active(it) }
                     .collect { [auditDigestId: it.auditDigestId, sent: false, reason: "RUN_NOT_DONE"] }
         }
@@ -344,9 +345,10 @@ class AuditRunUpdateSupport {
      * finished (an automation admitted but not yet started has no execution row); and none due within the last hour and
      * not yet submitted (the scan defers what its tenant's lane cannot start to its next tick). A due time older than
      * that means no scheduler is running here, and does not hold the update back. DAR-BE-328: nor any held for peak hours
-     * or moved later by a peak period (see {@link #stillOwed}).
+     * or moved later by a peak period (see {@link #stillOwed}). DAR-BE-433: reportDate is the run's day (blank: today in the
+     * tenant's zone); a fire held to start after it is the next run's.
      */
-    static boolean idle(def ec, String tenantId, Map audit, String finishedAutomationId, Timestamp now) {
+    static boolean idle(def ec, String tenantId, Map audit, String finishedAutomationId, Timestamp now, Date reportDate = null) {
         if (AuditProgress.progress(ec, tenantId, audit, now).active) return false
         def admission = AutomationScheduler.getRunAdmission()
         // DAR-BE-328: the tenant's peak periods and zone are read once for this call, as the scan reads them once a tick.
@@ -356,7 +358,7 @@ class AuditRunUpdateSupport {
             if (id == finishedAutomationId) return false
             if (admission.busy(AutomationScheduler.admissionLabel(id))) return true
             if (automation.isActive != "Y" || automation.isArchived == "Y") return false
-            return stillOwed(ec, peakTick, automation, now)
+            return stillOwed(ec, peakTick, automation, now, reportDate)
         }
     }
 
@@ -365,13 +367,22 @@ class AuditRunUpdateSupport {
      * scan uses. One whose fire has come but whose start is later (held for peak hours, or moved later) is owed: it will
      * run. One whose start has come is owed for STILL_DUE_MS after that start. With no peak periods, or if reading them
      * fails, the start is the fire, exactly the rule before peak periods.
+     * DAR-BE-433: a held fire whose start falls after the run's day (reportDate, else today, in the tenant's peak zone) is
+     * the NEXT run, not this one: a peak period's 1440-minute sync lag allowance holds every fire a day (GORJANA 2026-11-25
+     * on: the run of the 11-29 fire ends on 11-30 with the 11-30 fire due and held to 12-01), so counting it as owed kept
+     * every update back while the period lasted. A hold within the run's day (peak hours, a shorter allowance) still waits.
      */
-    static boolean stillOwed(def ec, Map<String, Object> peakTick, Map automation, Timestamp now) {
+    static boolean stillOwed(def ec, Map<String, Object> peakTick, Map automation, Timestamp now, Date reportDate = null) {
         Timestamp fire = AutomationWindows.resolveCandidateFireTime(automation, now)
         if (fire == null) return false
         Instant start = AutomationPeakGate.peakStart(ec, peakTick, fire.toInstant(), automation.automationId as String,
                 automation.companyUserGroupId as String, true, automation.lastScheduledFireTime as Timestamp, automation)
-        if (start.isAfter(now.toInstant())) return !fire.after(now)
+        if (start.isAfter(now.toInstant())) {
+            if (fire.after(now)) return false
+            ZoneId zone = AutomationPeakGate.peakZoneOf(ec, peakTick, automation.companyUserGroupId as String)
+            LocalDate runDay = reportDate != null ? reportDate.toLocalDate() : now.toInstant().atZone(zone).toLocalDate()
+            return !start.atZone(zone).toLocalDate().isAfter(runDay)
+        }
         return now.time - start.toEpochMilli() < STILL_DUE_MS
     }
 

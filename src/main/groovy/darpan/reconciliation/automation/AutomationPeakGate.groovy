@@ -222,7 +222,8 @@ class AutomationPeakGate {
         return cache[tenantId][automationId]
     }
 
-    private static ZoneId peakZoneOf(def ec, Map<String, Object> tick, String tenantId) {
+    /** The tenant's zone for peak periods, loaded once per tick (DAR-BE-433: AuditRunUpdateSupport.stillOwed reads it too). */
+    static ZoneId peakZoneOf(def ec, Map<String, Object> tick, String tenantId) {
         Map<String, ZoneId> cache = (Map<String, ZoneId>) tick.zones
         if (!cache.containsKey(tenantId)) cache[tenantId] = (tenantZoneLoader.call(ec, tenantId) ?: ZoneId.of("UTC")) as ZoneId
         return cache[tenantId]

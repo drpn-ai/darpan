@@ -85,6 +85,32 @@ class DataSourceDefinitionSupportTests {
         assertEquals("invoices", ((List<Map>) parsed.steps)[0].id)
     }
 
+    /**
+     * DRP-174 (darpan-hotwax CI 2026-11-30): one parsed definition is read by a run's parallel readers at once (bind.*.parallel),
+     * so every map in it must be a plain, fully built map. JsonSlurper's LazyMap builds itself on first read and is not
+     * thread-safe: two readers deriving the same row (a "map" value) saw it half-built, wrote the row's default (an
+     * ORDER_COMPLETED order read isCompleted N and passed an isCompleted exclusion) or threw "this.keys is null".
+     */
+    @Test
+    void aParsedDefinitionHoldsOnlyPlainMapsThatParallelReadersCanShare() {
+        Map d = definition()
+        ((List<Map>) d.steps)[0].put("rules", [[set: "isDone", value: [map: [DONE: "Y"], from: "status", default: "N"]]])
+        Map parsed = DataSourceDefinitionSupport.parse("GRAPHQL", JsonOutput.toJson(d), CONNECTION_FIELDS)
+        List<String> lazy = []
+        Closure walk
+        walk = { Object o, String at ->
+            if (o instanceof Map) {
+                if (!o.getClass().name.startsWith("java.util.")) lazy << "${at}: ${o.getClass().name}".toString()
+                ((Map) o).each { k, v -> walk(v, "${at}.${k}".toString()) }
+            } else if (o instanceof Collection) {
+                ((Collection) o).eachWithIndex { Object v, int i -> walk(v, "${at}[${i}]".toString()) }
+            }
+        }
+        walk(parsed, "definition")
+        assertEquals([], lazy)
+        assertEquals("Y", ((Map) ((Map) ((List<Map>) ((List<Map>) parsed.steps)[0].rules)[0].value).map).DONE)
+    }
+
     @Test
     void onlyAQueryMayBeStored() {
         String mutation = 'mutation Wipe { deleteInvoices(all: true) { count } }'

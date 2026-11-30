@@ -1,6 +1,7 @@
 package darpan.datasource
 
 import groovy.json.JsonSlurper
+import groovy.json.JsonSlurperClassic
 
 /**
  * DAR-BE-176. Reads and checks a DataSourceDefinition's document: {connection, limits, steps, record, counts}.
@@ -83,7 +84,9 @@ class DataSourceDefinitionSupport {
         Map definition = null
         List<String> errors = []
         try {
-            Object parsed = json?.trim() ? new JsonSlurper().parseText(json) : null
+            // DRP-174: Classic, not JsonSlurper: a run's parallel readers share this one definition, and JsonSlurper's LazyMap builds
+            // itself on first read without a lock (a derive row's map was seen half-built: its default written, or an NPE).
+            Object parsed = json?.trim() ? new JsonSlurperClassic().parseText(json) : null
             if (parsed instanceof Map) definition = (Map) parsed
             else errors << "The definition must be a JSON object."
         } catch (Exception e) {

@@ -178,8 +178,16 @@ class AuditFindingDocument {
      */
     static String fillTemplate(String template, Map<String, String> values) {
         if (!template) return null
-        return template.replaceAll(/\{([A-Za-z][A-Za-z0-9_.]*)\}/) { List<String> m -> values[m[1]] != null ? values[m[1]] : m[0] }
+        return template.replaceAll(PLACEHOLDER) { List<String> m -> values[m[1]] != null ? values[m[1]] : m[0] }
     }
+
+    /** DAR-BE-392. The template filled, or null when it names a value there is none of, so a headline never shows braces. */
+    static String fillTemplateFully(String template, Map<String, String> values) {
+        if (!template || (template =~ PLACEHOLDER).collect { List<String> m -> m[1] }.any { values[it] == null }) return null
+        return fillTemplate(template, values)
+    }
+
+    private static final java.util.regex.Pattern PLACEHOLDER = ~/\{([A-Za-z][A-Za-z0-9_.]*)\}/
 
     /**
      * DAR-BE-120. The fix of the cause that concluded this finding (the conclusion rule of the check's run), or null when

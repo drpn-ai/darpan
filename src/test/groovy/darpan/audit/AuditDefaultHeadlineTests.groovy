@@ -31,6 +31,19 @@ class AuditDefaultHeadlineTests {
     }
 
     @Test
+    void "a template naming a value the finding has none of falls back instead of showing the braces (DAR-BE-392)"() {
+        Map check = [headlineTemplate: "Order {recordKey}: total {file1Value} in Shopify, {file2Value} in HotWax"]
+        Map missing = [id: "8H-24549", type: "MISSING_IN_FILE_2", note: "Present in Shopify, missing in HotWax"]
+        assertEquals("8H-24549: Present in Shopify, missing in HotWax",
+                AuditAutomationSupport.headline(check, missing, [[systemEnumId: "SHOPIFY_DB", recordType: "record", recordId: "8H-24549"]]))
+        Map mismatch = [id: "ACME-1120", type: "FIELD_MISMATCH", note: "n", file1Value: "Billed", file2Value: "Pending Billing"]
+        assertEquals("ACME-1120: Billed in HotWax, Pending Billing in NetSuite",
+                AuditAutomationSupport.headline([headlineTemplate: "Order {recordKey}: bill {orderInNetsuite.tranId}"], mismatch, PAIR))
+        assertEquals("Order 8H-24550: total 120.00 in Shopify, 110.00 in HotWax", AuditAutomationSupport.headline(check,
+                [id: "8H-24550", type: "FIELD_MISMATCH", note: "n", file1Value: "120.00", file2Value: "110.00"], PAIR))
+    }
+
+    @Test
     void "a record with no named type is shown by the side's key field, and a path or composite key keeps record"() {
         assertEquals("orderName", AuditAutomationSupport.keyRecordType("order_name"))
         assertEquals("refundId", AuditAutomationSupport.keyRecordType("refund_id"))

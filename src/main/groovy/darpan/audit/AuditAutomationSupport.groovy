@@ -1000,7 +1000,8 @@ class AuditAutomationSupport {
     /**
      * The check's headline template filled from the row ({recordKey}, {note}, {type}, {conclusion}: the row's
      * conclusion label, and {file1Value} / {file2Value}: a mismatch's two values) and its records ({<recordType>}: that record's id, as fix texts take them), else the row's own
-     * note; one line, at most 120 characters.
+     * note; one line, at most 120 characters. A template naming a value the row has none of ({file1Value} on a missing
+     * record) is not used at all (DAR-BE-392).
      */
     static String headline(Map check, Map row, List<Map> records = []) {
         Map<String, String> values = [:]
@@ -1008,7 +1009,7 @@ class AuditAutomationSupport {
         values.putAll([recordKey: AuditRecordFacts.displayKey(row.id as String), note: normalize(row.note), type: row.type as String,
                        conclusion: normalize(row.conclusionLabel), file1Value: AuditAutomationSupport.valueText(check, row.file1Value),
                        file2Value: AuditAutomationSupport.valueText(check, row.file2Value)])
-        String filled = AuditFindingDocument.fillTemplate(check.headlineTemplate as String, values)
+        String filled = AuditFindingDocument.fillTemplateFully(check.headlineTemplate as String, values)
         String text = filled ?: AuditAutomationSupport.mismatchHeadline(values, records) ?:
                 "${AuditRecordFacts.displayKey(row.id as String)}: ${normalize(row.note) ?: row.type}".toString()
         text = text.replaceAll(/\s+/, " ").trim().replaceAll(/\.+$/, "")

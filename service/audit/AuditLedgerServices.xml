@@ -16,7 +16,7 @@
          close#ResolvedFindings with every record key the check looked at. Closing reads "not reported this
          morning" as lastSeenDate before reportDate, so it must run after recording. -->
 
-    <service verb="record" noun="CheckFindings" authenticate="false" allow-remote="false">
+    <service verb="record" noun="CheckFindings" authenticate="false" allow-remote="false" transaction-timeout="600">
         <description>Writes one check's reported findings for one morning. A record seen for the first time becomes
             a new finding (event found), open from its first morning: a finding is only open or fixed (DAR-BE-206; a
             grace is an expected conclusion rule, not a state). A known open finding seen on a later morning is
@@ -24,7 +24,8 @@
             same morning refreshes the evidence and writes no event, so a rerun never double-counts. Records and
             evidence checks are replaced, so
             they always show the latest read. Each record's systemEnumId is stored as its ROOT system, never the
-            endpoint. Every finding is validated before anything is written.</description>
+            endpoint. Every finding is validated before anything is written. Its transaction may run 10 minutes
+            (DRP-170): a big check's findings outran the 60 s default and every write of the morning was refused.</description>
         <in-parameters>
             <parameter name="companyUserGroupId" required="true"/>
             <parameter name="checkId" required="true"/>

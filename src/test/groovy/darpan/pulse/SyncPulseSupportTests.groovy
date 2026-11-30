@@ -22,6 +22,18 @@ class SyncPulseSupportTests {
     }
 
     @Test
+    void aNewPulseDayStartsAfterAWholeTenantDayWithNoPulse() {
+        java.time.ZoneId ny = java.time.ZoneId.of("America/New_York")
+        Instant blackFriday = Instant.parse("2026-11-28T04:30:00Z")      // Nov 27, 23:30 in New York
+        assertTrue(SyncPulseSupport.startsNewPulseDay(blackFriday, Instant.parse("2026-11-30T05:05:00Z"), ny), "Nov 27 -> Nov 30")
+        assertFalse(SyncPulseSupport.startsNewPulseDay(blackFriday, Instant.parse("2026-11-28T05:30:00Z"), ny),
+                "Nov 27 -> Nov 28 00:30: back-to-back dates are one stretch")
+        assertTrue(SyncPulseSupport.startsNewPulseDay(blackFriday, Instant.parse("2026-11-29T05:05:00Z"), ny),
+                "Nov 27 -> Nov 29 00:05 in New York, though under 25 hours: a whole tenant day had no pulse")
+        assertFalse(SyncPulseSupport.startsNewPulseDay(null, NOW, ny), "a pair's first pulse closes nothing")
+    }
+
+    @Test
     void exactlyAllowanceOldIsPast() {
         Map out = SyncPulseSupport.classify([rec("#A", 60)], [] as Set, NOW, 60)
         assertEquals(["#A"], out.past*.key)

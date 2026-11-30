@@ -248,6 +248,81 @@ class SyncPulseChatTests {
                 "the first episode's arrival is not carried over")
     }
 
+    /**
+     * Aditi 2026-11-30: Cyber Monday's first HotWax → NetSuite pulse said "This episode · 12 findings closed · 28 left the
+     * check", closing an episode Black Friday left open. A new pulse day reports on itself only.
+     */
+    @Test
+    void aNewPulseDayClosesTheEarlierDayQuietlyAndCountsOnlyItsOwn() {
+        upstream["#A1"] = T0.minus(Duration.ofMinutes(90))
+        upstream["#A2"] = T0.minus(Duration.ofMinutes(95))
+        pulse(T0)
+        assertEquals(1, posts.size(), "the first day's past post")
+        posts.clear()
+
+        // three days on, the next peak date: #A1 reached the target meanwhile, #A2 never did; #B1 is the new day's own late order
+        Instant day2 = T0.plus(Duration.ofDays(3))
+        arrived << "#A1"
+        upstream["#B1"] = day2.minus(Duration.ofMinutes(90))
+        pulse(day2)
+
+        assertEquals(["${LABEL}: 1 past the 1h allowance.\nOldest #B1, 1h 30m${DOT}0 waiting".toString()], posts*.text,
+                "the new day announces its own late order, and nothing about the earlier day")
+        List<Map> earlier = ec.entity.find("darpan.pulse.SyncPulseOrder").condition("recordKey", "in", ["#A1", "#A2"])
+                .disableAuthz().useCache(false).list()*.getMap()
+        assertEquals(["DROPPED", "DROPPED"], earlier*.closeReason, "the earlier day's late orders are left to the daily check")
+        assertEquals([Timestamp.from(T0), Timestamp.from(T0)], earlier*.closedStamp, "closed at their last check")
+        assertEquals(1, openOrders())
+        posts.clear()
+
+        arrived << "#B1"
+        pulse(day2.plus(Duration.ofMinutes(5)))
+        assertEquals(["${LABEL}: caught up. Nothing past the 1h allowance.\n0 waiting${DOT}oldest none${DOT}1 finding closed".toString()], posts*.text,
+                "the caught-up card counts the new day's episode alone")
+    }
+
+    @Test
+    void aNewPulseDayWithNothingLateSaysNothing() {
+        upstream["#A1"] = T0.minus(Duration.ofMinutes(90))
+        pulse(T0)
+        posts.clear()
+
+        pulse(T0.plus(Duration.ofDays(3)))
+
+        assertEquals([], posts, "no caught-up card for an episode an earlier day left open")
+        assertEquals(0, pairMap(SP).lastPostedPastCount as Integer)
+        assertNull(pairMap(SP).episodeStartStamp)
+        assertEquals(0, openOrders())
+    }
+
+    @Test
+    void aNewPulseDayWhoseFirstPulseIsSkippedStillClosesTheEarlierDay() {
+        upstream["#A1"] = T0.minus(Duration.ofMinutes(90))
+        pulse(T0)
+        posts.clear()
+
+        Instant day2 = T0.plus(Duration.ofDays(3))
+        SyncPulseSupport.recordSkipped(ec, pairMap(SP), day2, 60, "the light lane is full")
+        pulse(day2.plus(Duration.ofMinutes(5)))
+
+        assertEquals([], posts, "the skip stamped the new day; the earlier day was closed at the skip, not folded in after it")
+        assertEquals(0, openOrders())
+    }
+
+    @Test
+    void backToBackPeakDatesStayOneStretchThroughMidnight() {
+        Instant late = Instant.parse("2026-11-21T23:30:00Z")
+        upstream["#A1"] = late.minus(Duration.ofMinutes(90))
+        pulse(late)
+        posts.clear()
+
+        arrived << "#A1"
+        pulse(Instant.parse("2026-11-22T00:30:00Z"))
+
+        assertEquals(["${LABEL}: caught up. Nothing past the 1h allowance.\n0 waiting${DOT}oldest none${DOT}1 finding closed".toString()], posts*.text,
+                "pulses running through midnight are one pulse day: the episode closes with its card")
+    }
+
     @Test
     void noPostWhenNothingChanged() {
         pair(SP, 180, 60, SPACE)

@@ -443,6 +443,7 @@ class SyncPulseSupport {
             Map effective = effectiveValues(pair, day.windows as List<PeakWindow>, periodRows(ec, pair), day.date as LocalDate)
             allowance = effective.allowanceMinutes as Integer
             if (!claimPulse(ec, pair, now)) return empty
+            closeEarlierDay(ec, pair, now)
             open = openOrders(ec, pair)
             Map window = pulseWindow(now, allowance, effective.pulseEveryMinutes as Integer)
 
@@ -514,6 +515,7 @@ class SyncPulseSupport {
     /** A SKIPPED sample (admission refused) and the pair's stamp; never throws. */
     static Map recordSkipped(def ec, Map pair, Instant now, Integer allowance, String message) {
         try {
+            closeEarlierDay(ec, pair, now)
             int openCount = openOrders(ec, pair).size()
             Map sample = null
             ec.transaction.runUseOrBegin(60, "Sync pulse ${pair.syncPairId} could not record a skipped sample".toString()) {
@@ -581,6 +583,39 @@ class SyncPulseSupport {
         }
         return [status   : OK, sample: sample, newlyPast: newlyPast, closed: closed, dropped: dropped, waitingCount: waiting.size(), oldest: oldest,
                 pastCount: stillOpen.size(), priorPastCount: open.size(), skipped: false]
+    }
+
+    /**
+     * DAR-BE-426 (Aditi 2026-11-30: "we can check the new day only"). True when the pair's previous pulse ran on a
+     * tenant-local date before yesterday: a whole day went by with no pulse, so this pulse starts a new pulse day (a new
+     * peak date). Back-to-back peak dates pulse through midnight and stay one stretch. A pair's first pulse starts none.
+     */
+    static boolean startsNewPulseDay(Instant previousPulse, Instant now, ZoneId zone) {
+        if (previousPulse == null || now == null) return false
+        return previousPulse.atZone(zone).toLocalDate().isBefore(now.atZone(zone).toLocalDate().minusDays(1))
+    }
+
+    /**
+     * DAR-BE-426. At the start of a new pulse day, what an earlier day left behind is closed without a post: its open
+     * orders close as DROPPED (the daily check owns them), stamped at their last check so no episode of the new day counts
+     * them, and its open episode ends (lastPostedPastCount 0, no episodeStartStamp). Neither system is asked. pair is the
+     * scan's map: its lastPulseStamp is the previous pulse's.
+     */
+    private static void closeEarlierDay(def ec, Map pair, Instant now) {
+        Timestamp previous = pair?.get("lastPulseStamp") as Timestamp
+        ZoneId zone = TenantAccessSupport.tenantTimeZoneFor(ec, normalize(pair?.get("companyUserGroupId")))
+        if (!startsNewPulseDay(previous?.toInstant(), now, zone)) return
+        ec.transaction.runUseOrBegin(60, "Sync pulse ${pair.syncPairId} could not close its earlier day".toString()) {
+            def row = pairRow(ec, pair, true)
+            if (row == null) return
+            openOrders(ec, pair).each { Map o ->
+                updateOrder(ec, o, [closedStamp: o.lastCheckedStamp ?: o.firstPastStamp ?: previous, closeReason: DROPPED])
+            }
+            if ((row.get("lastPostedPastCount") ?: 0) as int > 0 || row.get("episodeStartStamp") != null) {
+                row.setAll([lastPostedPastCount: 0, episodeStartStamp: null])
+                row.update()
+            }
+        }
     }
 
     /**

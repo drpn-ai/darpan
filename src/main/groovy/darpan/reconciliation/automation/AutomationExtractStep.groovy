@@ -371,8 +371,9 @@ class AutomationExtractStep {
         try {
             Object parsed = new groovy.json.JsonSlurper().parseText(text)
             if (parsed instanceof Map) return groovy.json.JsonOutput.toJson(new TreeMap((Map) (((Map) parsed).get("parameters") ?: [:])))
-        } catch (Exception ignored) {
+        } catch (Exception notJson) {
             // not JSON: keyed as written
+            logger.debug("Shared read key: a source's safeMetadataJson is not a JSON object ({}); keyed by its text", notJson.message)
         }
         return text
     }

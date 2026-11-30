@@ -1,6 +1,7 @@
 package darpan.audit
 
 import groovy.json.JsonOutput
+import darpan.reconciliation.automation.AutomationExtractStep
 import groovy.json.JsonSlurper
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -35,6 +36,27 @@ class AuditSharedReadSupportTests {
         assertNotEquals(AuditSharedReadSupport.key(r10), AuditSharedReadSupport.key(r10[0..2] + ['{"parameters":{"nsSuiteQlSourceQueryId":"100257"}}'] + r10[4..6]),
                 "another query")
         assertNotEquals(AuditSharedReadSupport.key(["A", null, "B"]), AuditSharedReadSupport.key(["A", "B", null]), "a part never slides into the next")
+    }
+
+    /**
+     * DAR-BE-430 (gorjana 2026-11-30): R10 and R11's sources store {"extractServiceName":...,"parameters":{query 100307}},
+     * R12's only {"parameters":{query 100307}}. The raw text keyed R12 apart, so it read the same lines on its own. The key
+     * takes the metadata's parameters alone (the resolved extract service is a key part already); another query still differs.
+     */
+    @Test
+    void aSourceKeysByItsParametersNotHowItsMetadataIsWritten() {
+        Map r10 = [systemEnumId: "NETSUITE_SUITEQL", safeMetadataJson:
+                '{"extractServiceName":"reconciliation.NetSuiteOrderExtractionServices.extract#NetSuiteOrders","parameters":{"nsSuiteQlSourceQueryId":"100307"}}']
+        Map r12 = [systemEnumId: "NETSUITE_SUITEQL", safeMetadataJson: '{"parameters":{"nsSuiteQlSourceQueryId":"100307"}}']
+        Map r8 = [systemEnumId: "NETSUITE_SUITEQL", safeMetadataJson: '{"parameters":{"nsSuiteQlSourceQueryId":"100154"}}']
+        Map reordered = [systemEnumId: "NETSUITE_SUITEQL", safeMetadataJson: '{"parameters":{"b":"2","nsSuiteQlSourceQueryId":"100307"}}']
+        Map ordered = [systemEnumId: "NETSUITE_SUITEQL", safeMetadataJson: '{"parameters":{"nsSuiteQlSourceQueryId":"100307","b":"2"}}']
+        assertEquals(AutomationExtractStep.sharedReadSourceParts(r10), AutomationExtractStep.sharedReadSourceParts(r12))
+        assertNotEquals(AutomationExtractStep.sharedReadSourceParts(r10), AutomationExtractStep.sharedReadSourceParts(r8), "another query")
+        assertEquals(AutomationExtractStep.sharedReadSourceParts(reordered), AutomationExtractStep.sharedReadSourceParts(ordered), "key order")
+        assertNotEquals(AutomationExtractStep.sharedReadSourceParts(r12), AutomationExtractStep.sharedReadSourceParts(ordered), "another parameter")
+        assertEquals(AutomationExtractStep.sharedReadSourceParts([systemEnumId: "X", safeMetadataJson: "not json"]),
+                AutomationExtractStep.sharedReadSourceParts([systemEnumId: "X", safeMetadataJson: "not json"]), "unreadable text keys as itself")
     }
 
     /** The read report takes a side's read window as dates: they survive the stored JSON; other values stay as they were. */

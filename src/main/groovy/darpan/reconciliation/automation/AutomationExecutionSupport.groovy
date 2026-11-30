@@ -615,7 +615,7 @@ class AutomationExecutionSupport {
                             DataManagerSupport.formatRunTimestamp(ec) + "-" + normalize(readField(source, "fileSide")) + "-shared")
                     String sharedKey = darpan.audit.AuditSharedReadSupport.key([readField(automation, "companyUserGroupId"),
                             AutomationExtractStep.extractTarget(ec, source, windowParams)?.serviceName] +
-                            AutomationExtractStep.SHARED_READ_SOURCE_FIELDS.collect { String name -> AutomationExtractStep.declaredField(source, name) } +
+                            AutomationExtractStep.sharedReadSourceParts(source) +
                             [window.childWindowStartDate, window.childWindowEndDate, window.auditRecentReadStartDate])
                     Map shared = darpan.audit.AuditSharedReadSupport.readOnce(ec, normalize(readField(automation, "companyUserGroupId")),
                             sharedKey, normalize(windowParams?.automationExecutionId), { -> readChangedSince(source) },
@@ -631,7 +631,7 @@ class AutomationExecutionSupport {
                             DataManagerSupport.formatRunTimestamp(ec) + "-" + normalize(readField(source, "fileSide")) + "-shared-window")
                     String sharedKey = darpan.audit.AuditSharedReadSupport.key([readField(automation, "companyUserGroupId"),
                             AutomationExtractStep.extractTarget(ec, source, windowParams)?.serviceName] +
-                            AutomationExtractStep.SHARED_READ_SOURCE_FIELDS.collect { String name -> AutomationExtractStep.declaredField(source, name) } +
+                            AutomationExtractStep.sharedReadSourceParts(source) +
                             [window.childWindowStartDate, window.childWindowEndDate, "WHOLE_WINDOW"])
                     Map shared = darpan.audit.AuditSharedReadSupport.readOnce(ec, normalize(readField(automation, "companyUserGroupId")),
                             sharedKey, normalize(windowParams?.automationExecutionId), { -> extract.call(ec, automation, source, window, windowParams) },

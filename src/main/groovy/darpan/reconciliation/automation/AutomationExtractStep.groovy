@@ -352,6 +352,31 @@ class AutomationExtractStep {
             "extractParametersJson", "systemMessageRemoteId", "databaseSourceQueryId",
             "apiRequestTemplateJson", "extractStatusIds"].asImmutable()
 
+    /**
+     * DAR-BE-430. The share key's source parts, SHARED_READ_SOURCE_FIELDS in order, with safeMetadataJson by its
+     * parameters alone, keys sorted: the extract service it may also name is resolved into the key already (extractTarget),
+     * so two sources of one query share however their metadata was written (gorjana R12's lacked extractServiceName).
+     * Text that is not a JSON object keys as itself.
+     */
+    static List<Object> sharedReadSourceParts(def source) {
+        return SHARED_READ_SOURCE_FIELDS.collect { String name ->
+            Object value = declaredField(source, name)
+            return name == "safeMetadataJson" ? metadataParametersKey(value) : value
+        }
+    }
+
+    private static Object metadataParametersKey(Object raw) {
+        String text = raw?.toString()?.trim()
+        if (!text) return null
+        try {
+            Object parsed = new groovy.json.JsonSlurper().parseText(text)
+            if (parsed instanceof Map) return groovy.json.JsonOutput.toJson(new TreeMap((Map) (((Map) parsed).get("parameters") ?: [:])))
+        } catch (Exception ignored) {
+            // not JSON: keyed as written
+        }
+        return text
+    }
+
     /** A field of a source row or map, null when its entity does not declare it (EntityValue.get throws then). */
     static Object declaredField(def source, String name) {
         if (source == null) return null

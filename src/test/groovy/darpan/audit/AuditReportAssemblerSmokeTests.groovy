@@ -584,6 +584,20 @@ class AuditReportAssemblerSmokeTests {
         }
     }
 
+    /** DAR-UI-169. "Passes when" is the check's own line filled whole, or nothing: no stock sentence, never braces. */
+    @Test
+    void aFindingPassesWhenOnlyByItsChecksOwnLineFilledWhole() {
+        String own = "Memo total is {expectedAmount} and amount remaining is 0.00."
+        try {
+            withoutForeignKeys { insert("darpan.audit.AuditCheck", [checkId: RET, companyUserGroupId: GORJANA, passesWhenTemplate: "Memo {noSuchField} is closed."]) }
+            assertNull(finding(GORJANA, m258615).finding.fix.verify.passesWhen, "a value the finding has none of: nothing")
+            withoutForeignKeys { insert("darpan.audit.AuditCheck", [checkId: RET, companyUserGroupId: GORJANA, passesWhenTemplate: null]) }
+            assertNull(finding(GORJANA, m258615).finding.fix.verify.passesWhen, "no line of its own: nothing")
+        } finally {
+            withoutForeignKeys { insert("darpan.audit.AuditCheck", [checkId: RET, companyUserGroupId: GORJANA, passesWhenTemplate: own]) }
+        }
+    }
+
     /** DAR-BE-371. A check names the systems it compares from its automation's sources, on a morning it did not run too. */
     @Test
     void aCheckNamesItsSystemsWhetherOrNotItRanFromItsWordsThenItsSources() {

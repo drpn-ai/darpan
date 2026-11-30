@@ -127,8 +127,8 @@ class AuditFindingDocument {
                                         by        : VERIFY_BY,
                                         // The check's schedule arrives with DAR-BE-092 (automation linked to the check).
                                         nextCheck : null,
-                                        passesWhen: fillTemplate(check.passesWhenTemplate as String, recordFields + fill) ?:
-                                                "The check looks at ${AuditRecordFacts.displayKey(f.recordKey as String)} and no longer reports it.".toString()],
+                                        // DAR-UI-169: the check's own line filled whole, else none (the page shows it as is).
+                                        passesWhen: fillTemplateFully(check.passesWhenTemplate as String, recordFields + fill)],
                                 darpanChanges: DARPAN_CHANGES],
                         history  : events.collect { Map e ->
                             [at: AuditReportAssembler.isoDateTime(e.eventStamp as Timestamp, zone), event: codes.get(e.eventTypeEnumId as String),

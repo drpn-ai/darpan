@@ -618,6 +618,75 @@ class SyncPulseSupport {
         }
     }
 
+    private static final String MIGRATE_WHY = "migration PULSE_STALE_EPISODES reads every tenant's sync pairs (internal, no active tenant); each pair's rows by its own companyUserGroupId"
+    /** At most this many order names per pair in the migration's message. */
+    private static final int MIGRATE_NAMED = 10
+
+    /**
+     * DAR-BE-429, migration PULSE_STALE_EPISODES. Before DAR-BE-426, a new pulse day kept the episode an earlier day left
+     * open, so the pair posted nothing until everything cleared (MALBON 100159 on 2026-11-30: Black Friday's episode, an
+     * order past since Cyber Monday's first pulse, never posted). For every pair whose open episode (episodeStartStamp, or
+     * lastPostedPastCount above 0) began on an earlier pulse day than its last pulse (startsNewPulseDay, tenant zone), it
+     * ends the episode (lastPostedPastCount 0, episodeStartStamp null) and closes as DROPPED, at their last check, only the
+     * open orders that first went past on that earlier day; an order past in the current stretch stays open, so the next
+     * pulse posts it as a new episode. Each pair in its own transaction under the pair row's lock. Idempotent: a second run
+     * finds no such episode. The message names tenants, pairs and order names only.
+     *
+     * @return [endedCount, closedCount, messages]
+     */
+    static Map endStaleEpisodes(def ec, boolean dryRun) {
+        List<String> lines = []
+        int ended = 0, closed = 0
+        List<Map> pairs = (TenantScopedFinder.findGlobalUnscopedPerRequest(ec, "darpan.pulse.SyncPair", MIGRATE_WHY)
+                .orderBy("companyUserGroupId").orderBy("syncPairId").useCache(false).list() ?: []).collect { new LinkedHashMap(it.getMap()) }
+        pairs.each { Map pair ->
+            String tenantId = normalize(pair.companyUserGroupId)
+            Map done = null
+            ec.transaction.runUseOrBegin(60, "Sync pulse ${pair.syncPairId} could not end its stale episode".toString()) {
+                def row = pairRow(ec, pair, !dryRun)
+                if (row == null) return
+                Timestamp last = row.get("lastPulseStamp") as Timestamp
+                Timestamp start = row.get("episodeStartStamp") as Timestamp
+                int posted = (row.get("lastPostedPastCount") ?: 0) as int
+                if (last == null || (start == null && posted <= 0)) return
+                ZoneId zone = TenantAccessSupport.tenantTimeZoneFor(ec, tenantId)
+                List<Map> open = openOrders(ec, pair)
+                Instant began = start?.toInstant() ?: open.collect { (it.firstPastStamp as Timestamp)?.toInstant() }.findAll().min()
+                // no start and nothing open: a count with no episode behind it, stale whatever the day
+                if (began != null && !startsNewPulseDay(began, last.toInstant(), zone)) return
+                List<Map> earlier = open.findAll { Map o ->
+                    Timestamp first = o.firstPastStamp as Timestamp
+                    first != null && startsNewPulseDay(first.toInstant(), last.toInstant(), zone)
+                }
+                List<Map> kept = open.findAll { !earlier.contains(it) }
+                if (!dryRun) {
+                    earlier.each { Map o -> updateOrder(ec, o, [closedStamp: o.lastCheckedStamp ?: o.firstPastStamp ?: last, closeReason: DROPPED]) }
+                    row.setAll([lastPostedPastCount: 0, episodeStartStamp: null])
+                    row.update()
+                }
+                done = [began: began, posted: posted, earlier: earlier, kept: kept, zone: zone]
+            }
+            if (done == null) return
+            ended++
+            closed += (done.earlier as List).size()
+            String from = done.began != null ? (done.began as Instant).atZone(done.zone as ZoneId).toLocalDate().toString() : "no date"
+            lines << ("${tenantId} ${pair.syncPairId} ${pairLabel(ec, pair)}: episode from ${from}, posted count ${done.posted}; " +
+                    "closes ${(done.earlier as List).size()}${orderNames(done.earlier as List<Map>)}; " +
+                    "leaves ${(done.kept as List).size()} open${orderNames(done.kept as List<Map>)}").toString()
+        }
+        String head = ended == 0 ? "No sync pair has an episode from an earlier pulse day." :
+                "${dryRun ? 'Would end' : 'Ended'} ${ended} episode(s) from an earlier pulse day, ${dryRun ? 'closing' : 'closed'} ${closed} earlier order(s) as DROPPED:".toString()
+        return [endedCount: ended, closedCount: closed, messages: [head] + lines]
+    }
+
+    /** " (#A, #B and 3 more)", or "" for none. */
+    private static String orderNames(List<Map> orders) {
+        if (!orders) return ""
+        List<String> names = orders.collect { normalize(it.orderName) ?: normalize(it.recordKey) ?: "unknown" }
+        String listed = names.take(MIGRATE_NAMED).join(", ")
+        return " (${listed}${names.size() > MIGRATE_NAMED ? " and ${names.size() - MIGRATE_NAMED} more" : ''})".toString()
+    }
+
     /**
      * Whether an open order that did not arrive in the target has left the check: its source created time is inside the
      * pulse's read window yet the upstream read did not return it, or it is older than the window and has been open longer

@@ -33,4 +33,32 @@
             <set field="skippedCount" from="scan.skippedCount"/>
         </actions>
     </service>
+    <service verb="migrate" noun="StaleEpisodes" authenticate="false" allow-remote="false" transaction="ignore">
+        <description>DAR-BE-429, migration PULSE_STALE_EPISODES (one-off for releases without DAR-BE-426's new-day rule having
+            run on every pair). Ends each sync pair's episode that began on an earlier pulse day than the pair's last pulse
+            (lastPostedPastCount 0, episodeStartStamp null) and closes as DROPPED, at their last check, only the open orders
+            that first went past on that earlier day; orders past in the current stretch stay open, so the next pulse posts
+            them as a new episode. Each pair in its own transaction under its row lock. The dry run says, per tenant and pair,
+            what it would end and close (order names only) and changes nothing. Idempotent. Internal only, not remote: it
+            reads every tenant's pairs. Logic: darpan.pulse.SyncPulseSupport.endStaleEpisodes.</description>
+        <in-parameters>
+            <parameter name="dryRun" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="endedCount" type="Integer"><description>Episodes ended, or on a dry run that would be.</description></parameter>
+            <parameter name="closedCount" type="Integer"><description>Earlier-day orders closed as DROPPED, or that would be.</description></parameter>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+        </out-parameters>
+        <actions>
+            <set field="outcome" from="darpan.pulse.SyncPulseSupport.endStaleEpisodes(ec, dryRun as boolean)"/>
+            <set field="endedCount" from="outcome.endedCount"/>
+            <set field="closedCount" from="outcome.closedCount"/>
+            <set field="messages" from="outcome.messages"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="errors" from="ec.message.errors ?: []"/>
+        </actions>
+    </service>
+
 </services>

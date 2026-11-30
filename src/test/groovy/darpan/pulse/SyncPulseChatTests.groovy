@@ -379,6 +379,56 @@ class SyncPulseChatTests {
         assertEquals(0, openOrders())
     }
 
+    /**
+     * DAR-BE-429, migration PULSE_STALE_EPISODES (MALBON pair 100159, 2026-11-30): prod 3.6.1 has no DAR-BE-426, so Cyber
+     * Monday's first pulse kept Black Friday's episode open. An order past since today's first pulse was never posted.
+     * The migration ends such an episode and closes only the earlier day's orders; the next pulse posts today's order.
+     */
+    @Test
+    void theStaleEpisodeMigrationEndsAnEarlierDaysEpisodeSoTheNextPulsePostsTodaysLateOrder() {
+        Instant blackFriday = T0.minus(Duration.ofDays(3))
+        Instant today = T0.minus(Duration.ofMinutes(60))     // today's first pulse, which kept the stale episode
+        pair(SP, 60, 60, SPACE, [lastPostedPastCount: 1, episodeStartStamp: Timestamp.from(blackFriday), lastPulseStamp: Timestamp.from(today)])
+        Map old = order("#OLD", blackFriday.minus(Duration.ofHours(2)), blackFriday, blackFriday.plus(Duration.ofHours(5)))
+        order("#EXC", T0.minus(Duration.ofHours(5)), today, today)    // older than the pulse window, past since today
+
+        Map dry = (Map) ec.service.sync().name("pulse.SyncPulseServices.migrate#StaleEpisodes").parameters([dryRun: true]).call()
+        String said = (dry.messages as List).join(" ")
+        assertTrue(said.contains("Would end 1 episode"), said)
+        assertTrue(said.contains("${A} ${SP} ${LABEL}: episode from 2026-11-18, posted count 1; closes 1 (#OLD); leaves 1 open (#EXC)".toString()), said)
+        assertEquals(1, pairMap(SP).lastPostedPastCount as Integer, "a dry run changes nothing")
+        assertEquals(2, openOrders())
+
+        Map real = (Map) ec.service.sync().name("pulse.SyncPulseServices.migrate#StaleEpisodes").parameters([:]).call()
+        assertTrue((real.messages as List).join(" ").contains("Ended 1 episode"), real.messages?.toString())
+        assertEquals(0, pairMap(SP).lastPostedPastCount as Integer)
+        assertNull(pairMap(SP).episodeStartStamp)
+        Map closed = orderRow(old.pulseOrderId as String)
+        assertEquals("DROPPED", closed.closeReason)
+        assertEquals(Timestamp.from(blackFriday.plus(Duration.ofHours(5))), closed.closedStamp, "closed at its last check")
+        assertEquals(1, openOrders(), "today's late order stays open")
+
+        Map again = (Map) ec.service.sync().name("pulse.SyncPulseServices.migrate#StaleEpisodes").parameters([:]).call()
+        assertTrue((again.messages as List).join(" ").contains("No sync pair has an episode from an earlier pulse day"), again.messages?.toString())
+
+        pulse(T0)
+        assertEquals(["${LABEL}: 1 past the 1h allowance.\nOldest #EXC, 5h${DOT}0 waiting".toString()], posts*.text,
+                "the next pulse posts today's late order")
+    }
+
+    @Test
+    void theStaleEpisodeMigrationLeavesAnEpisodeOfTheCurrentStretch() {
+        Instant yesterday = T0.minus(Duration.ofHours(20))
+        pair(SP, 60, 60, SPACE, [lastPostedPastCount: 1, episodeStartStamp: Timestamp.from(yesterday), lastPulseStamp: Timestamp.from(T0)])
+        order("#A1", yesterday.minus(Duration.ofHours(2)), yesterday, T0)
+
+        Map real = (Map) ec.service.sync().name("pulse.SyncPulseServices.migrate#StaleEpisodes").parameters([:]).call()
+
+        assertTrue((real.messages as List).join(" ").contains("No sync pair has an episode from an earlier pulse day"), real.messages?.toString())
+        assertEquals(1, pairMap(SP).lastPostedPastCount as Integer, "back-to-back peak dates are one stretch")
+        assertEquals(1, openOrders())
+    }
+
     @Test
     void backToBackPeakDatesStayOneStretchThroughMidnight() {
         Instant late = Instant.parse("2026-11-21T23:30:00Z")
@@ -779,6 +829,20 @@ class SyncPulseChatTests {
 
     private Map period(String id) {
         ec.entity.find("darpan.peak.PeakPeriod").condition("peakPeriodId", id).disableAuthz().useCache(false).one()?.getMap()
+    }
+
+    /** An open tracked order of SP, as a pulse writes one. */
+    private Map order(String key, Instant created, Instant firstPast, Instant lastChecked) {
+        def row = ec.entity.makeValue("darpan.pulse.SyncPulseOrder").setAll([syncPairId: SP, companyUserGroupId: A, recordKey: key, orderName: key,
+                otherSystemId: key, sourceCreatedStamp: Timestamp.from(created), firstPastStamp: Timestamp.from(firstPast),
+                lastCheckedStamp: Timestamp.from(lastChecked)])
+        row.setSequencedIdPrimary()
+        row.create()
+        return new LinkedHashMap(row.getMap())
+    }
+
+    private Map orderRow(String pulseOrderId) {
+        ec.entity.find("darpan.pulse.SyncPulseOrder").condition("pulseOrderId", pulseOrderId).disableAuthz().useCache(false).one()?.getMap()
     }
 
     private int openOrders() {

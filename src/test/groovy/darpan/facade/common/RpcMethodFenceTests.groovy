@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue
 class RpcMethodFenceTests {
 
     private static final String UPDATE_PASSWORD = "org.moqui.impl.UserServices.update#Password"
+    private static final String RESET_PASSWORD = "org.moqui.impl.UserServices.reset#Password"
     private static final String SESSION_INFO = "facade.AuthFacadeServices.get#SessionInfo"
     private static final String SAVED_RUNS = "facade.ReconciliationFacadeServices.list#SavedRuns"
     private static final String SAVE_ACTIVE_TENANT = "facade.AuthFacadeServices.save#ActiveTenant"
@@ -186,7 +187,9 @@ class RpcMethodFenceTests {
                 }
             }
         }
-        assertTrue(anonymousRemote.contains(UPDATE_PASSWORD), "scan found nothing, so it proves nothing: ${anonymousRemote}")
+        // Moqui 4.0.1 (DAR-BE-435) made update#Password allow-remote="false"; reset#Password is still an anonymous remote
+        // service, so it is the scan's proof that it reads the framework's services.
+        assertTrue(anonymousRemote.contains(RESET_PASSWORD), "scan found nothing, so it proves nothing: ${anonymousRemote}")
         anonymousRemote.each { String name -> assertFalse(RpcMethodFence.isAllowedMethod(name), "fence lets through ${name}") }
     }
 

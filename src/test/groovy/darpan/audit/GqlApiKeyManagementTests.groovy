@@ -24,12 +24,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue
  * "invalid API key".
  * DAR-BE-136 — a tenant admin (or super-admin) manages keys, and only for the tenant they are signed into: a key is
  * minted for the active tenant, even when the caller also administers another, and another tenant's key reads as missing.
+ * DAR-DOCS-010 — the Tenant Settings page manages them through facade.SettingsFacadeServices *#GraphqlApiKey(s), thin
+ * wrappers with the same gates; list#ApiKeys is gated live, like the writes.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @SharedMoqui
 class GqlApiKeyManagementTests {
 
     private static final String AUTH = "gql.GqlAuthServices"
+    private static final String FACADE = "facade.SettingsFacadeServices"
     private static final String TENANT = "TKEY_A"
     private static final String OTHER_TENANT = "TKEY_B"
     private static final String PLAIN_USER = "TKEY_PLAIN"
@@ -98,7 +101,15 @@ class GqlApiKeyManagementTests {
     }
 
     private Map svc(String verbNoun, Map params) {
-        Map out = ec.service.sync().name("${AUTH}.${verbNoun}").parameters(params).call() ?: [:]
+        return call("${AUTH}.${verbNoun}", params)
+    }
+
+    private Map facade(String verbNoun, Map params) {
+        return call("${FACADE}.${verbNoun}", params)
+    }
+
+    private Map call(String serviceName, Map params) {
+        Map out = ec.service.sync().name(serviceName).parameters(params).call() ?: [:]
         String errors = ec.message.hasError() ? ec.message.errorsString : null
         ec.message.clearErrors()
         return out + [errors: errors]
@@ -331,5 +342,143 @@ class GqlApiKeyManagementTests {
         key.set("lastUsedDate", stale); key.update()
         assertTrue(resolves(minted.apiKey as String))
         assertTrue((row(minted.apiKeyId as String).lastUsedDate as Timestamp).after(stale), "2 minutes ago: rewritten")
+    }
+
+    // ---- DAR-DOCS-010: list#ApiKeys is gated live; the Tenant Settings facade ----
+
+    @Test
+    void aTenantAdminDemotedSinceTheScopeWasBuiltNoLongerListsKeys() {
+        signInAs("tkey.tadmin", TENANT)
+        try {
+            assertEquals(null, svc("list#ApiKeys", [:]).errors, "the admin lists, and the request's scope now says admin")
+            // Demoted by another request: this context's scope is not told (no EECA here), as on a long-lived context.
+            boolean ecaAlreadyDisabled = ec.artifactExecution.disableEntityEca()
+            try {
+                ec.entity.find(TenantAccessSupport.TENANT_USER_PERMISSION_GROUP_MEMBER_ENTITY_NAME).condition("tenantUserGroupId", TENANT)
+                        .condition("userId", TENANT_ADMIN_USER).disableAuthz().useCache(false).list().each { it.delete() }
+            } finally {
+                if (!ecaAlreadyDisabled) ec.artifactExecution.enableEntityEca()
+            }
+            assertTrue(TenantAccessSupport.isTenantAdmin(ec, TENANT), "the read scope still says admin")
+            Map out = svc("list#ApiKeys", [:])
+            assertTrue((out.errors as String ?: "").contains("requires tenant-admin"), "listed on a stale scope: ${out.errors}")
+            assertEquals(null, out.apiKeys)
+            Map viaFacade = facade("list#GraphqlApiKeys", [:])
+            assertTrue((viaFacade.errors as String ?: "").contains("requires tenant-admin"), "facade: ${viaFacade.errors}")
+            assertEquals(null, viaFacade.apiKeys)
+        } finally {
+            member(TENANT_ADMIN_USER, TENANT, TenantAccessSupport.DARPAN_TENANT_ADMIN_GROUP_ID)
+            signInAs("tkey.admin", TENANT)
+        }
+    }
+
+    @Test
+    void aTenantAdminCreatesListsRotatesAndDisablesThroughTheSettingsFacade() {
+        signInAs("tkey.tadmin", TENANT)
+        try {
+            long before = System.currentTimeMillis()
+            // A tenant and a cost profile are not inputs: both are dropped, the key is the active tenant's with no profile.
+            Map created = facade("create#GraphqlApiKey", [clientName: "  warehouse sync  ", expireDays: 30,
+                    companyUserGroupId: OTHER_TENANT, profileId: "ANY_PROFILE"])
+            assertEquals(null, created.errors)
+            assertTrue((created.apiKey as String).startsWith("dgql_"), "the raw key comes back once")
+            Map key = row(created.apiKeyId as String)
+            assertEquals([TENANT, null, "warehouse sync", TENANT_ADMIN_USER], [key.companyUserGroupId, key.profileId, key.clientName, key.createdByUserId])
+            assertEquals(key.expireDate, created.expireDate)
+            long lifetime = (created.expireDate as Timestamp).time - before
+            assertTrue(lifetime > 29L * 86_400_000L && lifetime <= 30L * 86_400_000L + 60_000L, "lifetime ${lifetime}ms")
+            assertTrue(resolves(created.apiKey as String))
+
+            Map listed = facade("list#GraphqlApiKeys", [:])
+            assertEquals(null, listed.errors)
+            assertEquals(90, listed.maxExpireDays)
+            Map entry = (listed.apiKeys as List<Map>).find { it.apiKeyId == created.apiKeyId }
+            assertEquals(["active", "apiKeyId", "clientName", "createdByUserId", "createdDate", "enabled", "expireDate", "lastUsedDate"] as Set,
+                    entry.keySet(), "the published fields only: no tenant, profile, key or digest")
+            assertEquals(["warehouse sync", true, true, TENANT_ADMIN_USER], [entry.clientName, entry.enabled, entry.active, entry.createdByUserId])
+            assertEquals([TENANT] as Set, (listed.apiKeys as List<Map>).collect { row(it.apiKeyId as String).companyUserGroupId } as Set)
+            String everything = listed.toString()
+            assertFalse(everything.contains("dgql_"), "no raw key in the list")
+            assertFalse(everything.contains(key.keyHash as String), "no digest in the list")
+            assertFalse(everything.contains("keyHash"))
+
+            Map rotated = facade("rotate#GraphqlApiKey", [apiKeyId: created.apiKeyId, graceMinutes: 0, expireDays: 10])
+            assertEquals(null, rotated.errors)
+            assertTrue((rotated.apiKey as String).startsWith("dgql_"))
+            assertNotEquals(created.apiKey, rotated.apiKey)
+            assertEquals(row(rotated.newApiKeyId as String).expireDate, rotated.expireDate)
+            assertTrue((rotated.expireDate as Timestamp).time - before <= 10L * 86_400_000L + 60_000L)
+            assertTrue((rotated.oldKeyExpireDate as Timestamp).time <= System.currentTimeMillis())
+            assertFalse(resolves(created.apiKey as String), "grace 0 ends the old key now")
+            assertTrue(resolves(rotated.apiKey as String))
+
+            Map disabled = facade("disable#GraphqlApiKey", [apiKeyId: rotated.newApiKeyId])
+            assertEquals(null, disabled.errors)
+            assertFalse(disabled.containsKey("apiKey"), "only create and rotate return a key")
+            assertFalse(disabled.toString().contains("dgql_"))
+            assertFalse(resolves(rotated.apiKey as String))
+            Map after = (facade("list#GraphqlApiKeys", [:]).apiKeys as List<Map>).find { it.apiKeyId == rotated.newApiKeyId }
+            assertEquals([false, false], [after.enabled, after.active])
+        } finally {
+            signInAs("tkey.admin", TENANT)
+        }
+    }
+
+    @Test
+    void theSettingsFacadeHoldsTheExpiryBoundsAndNeedsAName() {
+        Map defaulted = facade("create#GraphqlApiKey", [clientName: "default expiry"])
+        assertEquals(null, defaulted.errors)
+        long lifetime = (defaulted.expireDate as Timestamp).time - System.currentTimeMillis()
+        assertTrue(lifetime > 89L * 86_400_000L && lifetime <= 90L * 86_400_000L, "blank = the maximum: ${lifetime}ms")
+        assertEquals(null, facade("create#GraphqlApiKey", [clientName: "longest", expireDays: 90]).errors, "the maximum itself is allowed")
+        [[clientName: "too long", expireDays: 91]: "at most 90 days", [clientName: "none", expireDays: 0]: "at least 1",
+         [clientName: "   "]: "clientName is required", [clientName: "x" * 256]: "at most 255"].each { Map params, String refusal ->
+            Map out = facade("create#GraphqlApiKey", params)
+            assertTrue((out.errors as String ?: "").contains(refusal), "${params.clientName}: ${out.errors}")
+            assertEquals(null, out.apiKey, "no key on a refusal")
+        }
+        Map live = facade("create#GraphqlApiKey", [clientName: "rotate bounds"])
+        Map refused = facade("rotate#GraphqlApiKey", [apiKeyId: live.apiKeyId, expireDays: 91])
+        assertTrue((refused.errors as String ?: "").contains("at most 90 days"), "rotate: ${refused.errors}")
+        assertEquals(null, refused.apiKey)
+        assertTrue(resolves(live.apiKey as String), "a refused rotation leaves the key alone")
+    }
+
+    @Test
+    void aTenantMemberWhoIsNotAnAdminIsRefusedByEveryFacadeMethod() {
+        Map minted = mint("facade guarded agent")
+        signInAs("tkey.plain", TENANT)
+        try {
+            ["list#GraphqlApiKeys": [:], "create#GraphqlApiKey": [clientName: "self-served"],
+             "rotate#GraphqlApiKey": [apiKeyId: minted.apiKeyId], "disable#GraphqlApiKey": [apiKeyId: minted.apiKeyId]].each { String service, Map params ->
+                Map out = facade(service, params)
+                assertTrue((out.errors as String ?: "").contains("requires tenant-admin"), "${service}: ${out.errors}")
+                assertEquals(null, out.apiKey, "${service} returned a key")
+                assertEquals(null, out.apiKeys, "${service} listed keys")
+            }
+        } finally {
+            signInAs("tkey.admin", TENANT)
+        }
+        assertTrue(resolves(minted.apiKey as String), "the refused calls changed nothing")
+    }
+
+    @Test
+    void anotherTenantsKeyReadsAsMissingThroughTheSettingsFacade() {
+        signInAs("tkey.tadmin", OTHER_TENANT)
+        try {
+            Map foreign = facade("create#GraphqlApiKey", [clientName: "other tenant facade key"])
+            assertEquals(null, foreign.errors)
+            signInAs("tkey.tadmin", TENANT)
+            assertFalse((facade("list#GraphqlApiKeys", [:]).apiKeys as List<Map>)*.apiKeyId.contains(foreign.apiKeyId), "not listed")
+            String missing = facade("disable#GraphqlApiKey", [apiKeyId: "NO_SUCH_KEY"]).errors as String
+            assertEquals(missing.replace("NO_SUCH_KEY", foreign.apiKeyId as String),
+                    facade("disable#GraphqlApiKey", [apiKeyId: foreign.apiKeyId]).errors, "foreign = missing")
+            Map rotated = facade("rotate#GraphqlApiKey", [apiKeyId: foreign.apiKeyId])
+            assertTrue((rotated.errors as String ?: "").contains("was not found"))
+            assertEquals(null, rotated.apiKey)
+            assertTrue(resolves(foreign.apiKey as String), "the other tenant's key is untouched")
+        } finally {
+            signInAs("tkey.admin", TENANT)
+        }
     }
 }

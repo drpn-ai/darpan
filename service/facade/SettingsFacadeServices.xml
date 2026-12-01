@@ -1160,4 +1160,114 @@
         </actions>
     </service>
 
+    <!-- DAR-DOCS-010: the active tenant's public GraphQL API keys (dgql_...), for the Tenant Settings page. Thin wrappers over
+         moqui-gql's gql.GqlAuthServices, which gate every call themselves (tenant admin of the caller's live active tenant, or
+         super-admin), store only a key's SHA-256 digest and write an AdminAuditLog row per mint, rotation and disable. The
+         tenant is never an input and a tenant admin never picks a cost profile; another tenant's key reads as missing. A raw
+         key leaves the server only in create's and rotate's reply, once. All four are on CliMethodAllowlist.EXCLUDED: a secret
+         given to a user's AI goes into its provider's transcript. -->
+
+    <service verb="list" noun="GraphqlApiKeys" authz-action="view" allow-remote="true" authenticate="true">
+        <description>The active tenant's public GraphQL API keys, newest first. Never a key or its digest. Tenant admin of the
+            active tenant (checked live), or super-admin; anyone else is refused.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
+        <out-parameters>
+            <parameter name="apiKeys" type="List">
+                <parameter name="apiKeyId"/>
+                <parameter name="clientName"><description>The label given at mint (a rotated key keeps it).</description></parameter>
+                <parameter name="enabled" type="Boolean"><description>False once disabled.</description></parameter>
+                <parameter name="active" type="Boolean"><description>Enabled and not expired: requests with the key work now.</description></parameter>
+                <parameter name="expireDate" type="Timestamp"><description>When the key stops working; empty only on keys minted before expiry was required.</description></parameter>
+                <parameter name="lastUsedDate" type="Timestamp"><description>Last request made with the key, to the minute; empty when never used.</description></parameter>
+                <parameter name="createdDate" type="Timestamp"/>
+                <parameter name="createdByUserId"/>
+            </parameter>
+            <parameter name="maxExpireDays" type="Integer"><description>The longest a key may last from mint or rotation, in days: the upper bound of expireDays.</description></parameter>
+        </out-parameters>
+        <actions>
+            <service-call name="gql.GqlAuthServices.list#ApiKeys" out-map="listed"/>
+            <set field="apiKeys" from="(listed.apiKeys ?: []).collect { key -> [apiKeyId: key.apiKeyId, clientName: key.clientName,
+                    enabled: key.enabled == true, active: key.active == true, expireDate: key.expireDate, lastUsedDate: key.lastUsedDate,
+                    createdDate: key.createdDate, createdByUserId: key.createdByUserId] }"/>
+            <set field="maxExpireDays" from="listed.maxDays"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
+            <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
+        </actions>
+    </service>
+
+    <service verb="create" noun="GraphqlApiKey" allow-remote="true" authenticate="true">
+        <description>Mint a public GraphQL API key for the active tenant. Tenant admin of the active tenant (checked live), or
+            super-admin. The raw key comes back ONCE in apiKey and cannot be read again: show it, let it be copied, drop it.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
+        <in-parameters>
+            <parameter name="clientName" required="true"><description>A label naming the integration that holds the key (up to 255 characters).</description></parameter>
+            <parameter name="expireDays" type="Integer"><description>Days until the key stops working, 1 to maxExpireDays (list#GraphqlApiKeys); blank = maxExpireDays.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="apiKey"><description>The RAW key (dgql_...), shown ONCE and not recoverable.</description></parameter>
+            <parameter name="apiKeyId"/>
+            <parameter name="expireDate" type="Timestamp"><description>When the key stops working.</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="label" from="clientName?.toString()?.trim()"/>
+            <if condition="!label"><return error="true" message="Name the key: clientName is required."/></if>
+            <if condition="label.length() &gt; 255"><return error="true" message="A key's name can be at most 255 characters."/></if>
+            <if condition="expireDays != null &amp;&amp; expireDays &lt; 1"><return error="true" message="expireDays must be at least 1."/></if>
+            <set field="askedExpireDate" from="expireDays != null ? new java.sql.Timestamp(ec.user.nowTimestamp.time + expireDays * 86400000L) : null"/>
+            <service-call name="gql.GqlAuthServices.create#ApiKey" in-map="[clientName:label, expireDate:askedExpireDate]" out-map="minted"/>
+            <set field="apiKey" from="minted.apiKey"/>
+            <set field="apiKeyId" from="minted.apiKeyId"/>
+            <set field="expireDate" from="minted.expireDate"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
+            <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
+        </actions>
+    </service>
+
+    <service verb="rotate" noun="GraphqlApiKey" allow-remote="true" authenticate="true">
+        <description>Replace an enabled, unexpired key without an outage: a new key with the same label, the raw new key ONCE
+            in apiKey, and the old key kept working for graceMinutes. A leaked key is disabled instead. Tenant admin of the
+            active tenant (checked live), or super-admin; another tenant's key reads as not found.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
+        <in-parameters>
+            <parameter name="apiKeyId" required="true"><description>The key to replace.</description></parameter>
+            <parameter name="graceMinutes" type="Integer" default-value="60"><description>How long the old key keeps working, 0 to 1440 minutes; 0 ends it now.</description></parameter>
+            <parameter name="expireDays" type="Integer"><description>Days until the new key stops working, 1 to maxExpireDays; blank keeps the old key's expiry, within that maximum.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="apiKey"><description>The RAW new key (dgql_...), shown ONCE and not recoverable.</description></parameter>
+            <parameter name="newApiKeyId"/>
+            <parameter name="expireDate" type="Timestamp"><description>When the new key stops working.</description></parameter>
+            <parameter name="oldKeyExpireDate" type="Timestamp"><description>When the old key stops working.</description></parameter>
+        </out-parameters>
+        <actions>
+            <if condition="expireDays != null &amp;&amp; expireDays &lt; 1"><return error="true" message="expireDays must be at least 1."/></if>
+            <set field="askedExpireDate" from="expireDays != null ? new java.sql.Timestamp(ec.user.nowTimestamp.time + expireDays * 86400000L) : null"/>
+            <service-call name="gql.GqlAuthServices.rotate#ApiKey" in-map="[apiKeyId:apiKeyId, graceMinutes:graceMinutes, expireDate:askedExpireDate]" out-map="rotated"/>
+            <set field="apiKey" from="rotated.apiKey"/>
+            <set field="newApiKeyId" from="rotated.newApiKeyId"/>
+            <set field="expireDate" from="rotated.newKeyExpireDate"/>
+            <set field="oldKeyExpireDate" from="rotated.oldKeyExpireDate"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
+            <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
+        </actions>
+    </service>
+
+    <service verb="disable" noun="GraphqlApiKey" allow-remote="true" authenticate="true">
+        <description>Turn a key off now: the next request with it fails as an invalid API key. Idempotent. Tenant admin of the
+            active tenant (checked live), or super-admin; another tenant's key reads as not found.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
+        <in-parameters>
+            <parameter name="apiKeyId" required="true"/>
+        </in-parameters>
+        <actions>
+            <service-call name="gql.GqlAuthServices.disable#ApiKey" in-map="[apiKeyId:apiKeyId]"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
+            <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
+        </actions>
+    </service>
+
 </services>

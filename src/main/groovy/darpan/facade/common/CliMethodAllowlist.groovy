@@ -449,6 +449,12 @@ class CliMethodAllowlist {
             "facade.SettingsFacadeServices.save#NsAuthConfig",
             "facade.SettingsFacadeServices.save#SftpServer",
             "facade.SettingsFacadeServices.save#TenantChatSpace",
+            // DAR-DOCS-010: public GraphQL API keys are managed in Tenant Settings. create and rotate return a raw key, and a
+            // CLI session never mints another key (as start#CliLogin); list and disable stay with them, in the app.
+            "facade.SettingsFacadeServices.create#GraphqlApiKey",
+            "facade.SettingsFacadeServices.disable#GraphqlApiKey",
+            "facade.SettingsFacadeServices.list#GraphqlApiKeys",
+            "facade.SettingsFacadeServices.rotate#GraphqlApiKey",
 
             // DAR-BE-275: starts an install that stores a new connection; a browser flow, not a CLI one.
             "facade.ShopifyFacadeServices.begin#ShopifyInstall",

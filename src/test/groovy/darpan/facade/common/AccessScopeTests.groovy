@@ -291,7 +291,6 @@ class AccessScopeTests {
                 "darpan/src/main/groovy/darpan/facade/common/SharedConfigGrantSupport.groovy#isTenantAdmin"                        : 2, // canManage on a read
                 "darpan/src/main/groovy/darpan/audit/AuditRunUpdateSupport.groovy#isTenantAdmin"                                   : 1, // runEmail.canEdit
                 "darpan-agent/src/main/groovy/darpan/agent/AgentOrchestrator.groovy#canEditActiveTenantData"                       : 1, // status canApprove
-                "moqui-gql/service/gql/GqlAuthServices.xml#isTenantAdmin"                                                          : 1, // list#ApiKeys
                 "database-darpan/src/main/groovy/darpan/database/facade/previewDatabaseQuery.groovy#canRunActiveTenantReconciliation"     : 1,
                 "database-darpan/src/main/groovy/darpan/database/facade/validateDatabaseConnection.groovy#canRunActiveTenantReconciliation": 1,
         ]

@@ -885,6 +885,9 @@
                                         "$ref": "#/components/schemas/SearchNavigationTargetsRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/CreateGraphqlApiKeyRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/DeleteNsAuthConfigRequest"
                                     },
                                     {
@@ -892,6 +895,9 @@
                                     },
                                     {
                                         "$ref": "#/components/schemas/DeleteTenantChatSpaceRequest"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/DisableGraphqlApiKeyRequest"
                                     },
                                     {
                                         "$ref": "#/components/schemas/GetNotificationRoutesRequest"
@@ -909,6 +915,9 @@
                                         "$ref": "#/components/schemas/ListEnumOptionsRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/ListGraphqlApiKeysRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/ListNsAuthConfigsRequest"
                                     },
                                     {
@@ -922,6 +931,9 @@
                                     },
                                     {
                                         "$ref": "#/components/schemas/RestoreSftpServerRequest"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/RotateGraphqlApiKeyRequest"
                                     },
                                     {
                                         "$ref": "#/components/schemas/SaveNsAuthConfigRequest"
@@ -1346,19 +1358,23 @@
                                         "facade.RunConclusionFacadeServices.get#RunConclusions": "#/components/schemas/GetRunConclusionsRequest",
                                         "facade.RunConclusionFacadeServices.save#RunConclusions": "#/components/schemas/SaveRunConclusionsRequest",
                                         "facade.SearchFacadeServices.search#NavigationTargets": "#/components/schemas/SearchNavigationTargetsRequest",
+                                        "facade.SettingsFacadeServices.create#GraphqlApiKey": "#/components/schemas/CreateGraphqlApiKeyRequest",
                                         "facade.SettingsFacadeServices.delete#NsAuthConfig": "#/components/schemas/DeleteNsAuthConfigRequest",
                                         "facade.SettingsFacadeServices.delete#SftpServer": "#/components/schemas/DeleteSftpServerRequest",
                                         "facade.SettingsFacadeServices.delete#TenantChatSpace": "#/components/schemas/DeleteTenantChatSpaceRequest",
+                                        "facade.SettingsFacadeServices.disable#GraphqlApiKey": "#/components/schemas/DisableGraphqlApiKeyRequest",
                                         "facade.SettingsFacadeServices.get#NotificationRoutes": "#/components/schemas/GetNotificationRoutesRequest",
                                         "facade.SettingsFacadeServices.get#TenantSettings": "#/components/schemas/GetTenantSettingsRequest",
                                         "facade.SettingsFacadeServices.get#UserNotificationDefault": "#/components/schemas/GetUserNotificationDefaultRequest",
                                         "facade.SettingsFacadeServices.list#BinnedConnections": "#/components/schemas/ListBinnedConnectionsRequest",
                                         "facade.SettingsFacadeServices.list#EnumOptions": "#/components/schemas/ListEnumOptionsRequest",
+                                        "facade.SettingsFacadeServices.list#GraphqlApiKeys": "#/components/schemas/ListGraphqlApiKeysRequest",
                                         "facade.SettingsFacadeServices.list#NsAuthConfigs": "#/components/schemas/ListNsAuthConfigsRequest",
                                         "facade.SettingsFacadeServices.list#SftpServers": "#/components/schemas/ListSftpServersRequest",
                                         "facade.SettingsFacadeServices.list#TenantChatSpaces": "#/components/schemas/ListTenantChatSpacesRequest",
                                         "facade.SettingsFacadeServices.restore#NsAuthConfig": "#/components/schemas/RestoreNsAuthConfigRequest",
                                         "facade.SettingsFacadeServices.restore#SftpServer": "#/components/schemas/RestoreSftpServerRequest",
+                                        "facade.SettingsFacadeServices.rotate#GraphqlApiKey": "#/components/schemas/RotateGraphqlApiKeyRequest",
                                         "facade.SettingsFacadeServices.save#NsAuthConfig": "#/components/schemas/SaveNsAuthConfigRequest",
                                         "facade.SettingsFacadeServices.save#SftpServer": "#/components/schemas/SaveSftpServerRequest",
                                         "facade.SettingsFacadeServices.save#TenantChatSpace": "#/components/schemas/SaveTenantChatSpaceRequest",
@@ -2281,6 +2297,9 @@
                                             "$ref": "#/components/schemas/SearchNavigationTargetsResponse"
                                         },
                                         {
+                                            "$ref": "#/components/schemas/CreateGraphqlApiKeyResponse"
+                                        },
+                                        {
                                             "$ref": "#/components/schemas/DeleteNsAuthConfigResponse"
                                         },
                                         {
@@ -2288,6 +2307,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/DeleteTenantChatSpaceResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/DisableGraphqlApiKeyResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/GetNotificationRoutesResponse"
@@ -2305,6 +2327,9 @@
                                             "$ref": "#/components/schemas/ListEnumOptionsResponse"
                                         },
                                         {
+                                            "$ref": "#/components/schemas/ListGraphqlApiKeysResponse"
+                                        },
+                                        {
                                             "$ref": "#/components/schemas/ListNsAuthConfigsResponse"
                                         },
                                         {
@@ -2318,6 +2343,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/RestoreSftpServerResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/RotateGraphqlApiKeyResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/SaveNsAuthConfigResponse"
@@ -37382,6 +37410,121 @@
                     "result"
                 ]
             },
+            "CreateGraphqlApiKeyParams": {
+                "type": "object",
+                "properties": {
+                    "clientName": {
+                        "type": "string",
+                        "description": "A label naming the integration that holds the key (up to 255 characters)."
+                    },
+                    "expireDays": {
+                        "type": "integer",
+                        "description": "Days until the key stops working, 1 to maxExpireDays (list#GraphqlApiKeys); blank = maxExpireDays."
+                    }
+                },
+                "required": [
+                    "clientName"
+                ],
+                "description": "Mint a public GraphQL API key for the active tenant. Tenant admin of the active tenant (checked live), or\n            super-admin. The raw key comes back ONCE in apiKey and cannot be read again: show it, let it be copied, drop it."
+            },
+            "CreateGraphqlApiKeyResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "apiKey": {
+                        "type": "string",
+                        "description": "The RAW key (dgql_...), shown ONCE and not recoverable."
+                    },
+                    "apiKeyId": {
+                        "type": "string"
+                    },
+                    "expireDate": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ],
+                        "description": "Timestamp \u2014 ISO-8601 string or epoch milliseconds. When the key stops working."
+                    }
+                }
+            },
+            "CreateGraphqlApiKeyRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.SettingsFacadeServices.create#GraphqlApiKey",
+                "x-darpan-method": "facade.SettingsFacadeServices.create#GraphqlApiKey",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.SettingsFacadeServices.create#GraphqlApiKey"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/CreateGraphqlApiKeyParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "CreateGraphqlApiKeyResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.SettingsFacadeServices.create#GraphqlApiKey. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/CreateGraphqlApiKeyResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
             "DeleteNsAuthConfigParams": {
                 "type": "object",
                 "properties": {
@@ -37681,6 +37824,98 @@
                     },
                     "result": {
                         "$ref": "#/components/schemas/DeleteTenantChatSpaceResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
+            "DisableGraphqlApiKeyParams": {
+                "type": "object",
+                "properties": {
+                    "apiKeyId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "apiKeyId"
+                ],
+                "description": "Turn a key off now: the next request with it fails as an invalid API key. Idempotent. Tenant admin of the\n            active tenant (checked live), or super-admin; another tenant's key reads as not found."
+            },
+            "DisableGraphqlApiKeyResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "DisableGraphqlApiKeyRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.SettingsFacadeServices.disable#GraphqlApiKey",
+                "x-darpan-method": "facade.SettingsFacadeServices.disable#GraphqlApiKey",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.SettingsFacadeServices.disable#GraphqlApiKey"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/DisableGraphqlApiKeyParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "DisableGraphqlApiKeyResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.SettingsFacadeServices.disable#GraphqlApiKey. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/DisableGraphqlApiKeyResult"
                     }
                 },
                 "required": [
@@ -38303,6 +38538,156 @@
                     },
                     "result": {
                         "$ref": "#/components/schemas/ListEnumOptionsResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
+            "ListGraphqlApiKeysParams": {
+                "type": "object",
+                "properties": {
+                    
+                },
+                "description": "The active tenant's public GraphQL API keys, newest first. Never a key or its digest. Tenant admin of the\n            active tenant (checked live), or super-admin; anyone else is refused."
+            },
+            "ListGraphqlApiKeysResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "apiKeys": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "apiKeyId": {
+                                    "type": "string"
+                                },
+                                "clientName": {
+                                    "type": "string",
+                                    "description": "The label given at mint (a rotated key keeps it)."
+                                },
+                                "enabled": {
+                                    "type": "boolean",
+                                    "description": "False once disabled."
+                                },
+                                "active": {
+                                    "type": "boolean",
+                                    "description": "Enabled and not expired: requests with the key work now."
+                                },
+                                "expireDate": {
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "number"
+                                        }
+                                    ],
+                                    "description": "Timestamp \u2014 ISO-8601 string or epoch milliseconds. When the key stops working; empty only on keys minted before expiry was required."
+                                },
+                                "lastUsedDate": {
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "number"
+                                        }
+                                    ],
+                                    "description": "Timestamp \u2014 ISO-8601 string or epoch milliseconds. Last request made with the key, to the minute; empty when never used."
+                                },
+                                "createdDate": {
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "number"
+                                        }
+                                    ],
+                                    "description": "Timestamp \u2014 ISO-8601 string or epoch milliseconds"
+                                },
+                                "createdByUserId": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "maxExpireDays": {
+                        "type": "integer",
+                        "description": "The longest a key may last from mint or rotation, in days: the upper bound of expireDays."
+                    }
+                }
+            },
+            "ListGraphqlApiKeysRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.SettingsFacadeServices.list#GraphqlApiKeys",
+                "x-darpan-method": "facade.SettingsFacadeServices.list#GraphqlApiKeys",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.SettingsFacadeServices.list#GraphqlApiKeys"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/ListGraphqlApiKeysParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "ListGraphqlApiKeysResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.SettingsFacadeServices.list#GraphqlApiKeys. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/ListGraphqlApiKeysResult"
                     }
                 },
                 "required": [
@@ -39015,6 +39400,136 @@
                     },
                     "result": {
                         "$ref": "#/components/schemas/RestoreSftpServerResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
+            "RotateGraphqlApiKeyParams": {
+                "type": "object",
+                "properties": {
+                    "apiKeyId": {
+                        "type": "string",
+                        "description": "The key to replace."
+                    },
+                    "graceMinutes": {
+                        "type": "integer",
+                        "description": "How long the old key keeps working, 0 to 1440 minutes; 0 ends it now."
+                    },
+                    "expireDays": {
+                        "type": "integer",
+                        "description": "Days until the new key stops working, 1 to maxExpireDays; blank keeps the old key's expiry, within that maximum."
+                    }
+                },
+                "required": [
+                    "apiKeyId"
+                ],
+                "description": "Replace an enabled, unexpired key without an outage: a new key with the same label, the raw new key ONCE\n            in apiKey, and the old key kept working for graceMinutes. A leaked key is disabled instead. Tenant admin of the\n            active tenant (checked live), or super-admin; another tenant's key reads as not found."
+            },
+            "RotateGraphqlApiKeyResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "apiKey": {
+                        "type": "string",
+                        "description": "The RAW new key (dgql_...), shown ONCE and not recoverable."
+                    },
+                    "newApiKeyId": {
+                        "type": "string"
+                    },
+                    "expireDate": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ],
+                        "description": "Timestamp \u2014 ISO-8601 string or epoch milliseconds. When the new key stops working."
+                    },
+                    "oldKeyExpireDate": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ],
+                        "description": "Timestamp \u2014 ISO-8601 string or epoch milliseconds. When the old key stops working."
+                    }
+                }
+            },
+            "RotateGraphqlApiKeyRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.SettingsFacadeServices.rotate#GraphqlApiKey",
+                "x-darpan-method": "facade.SettingsFacadeServices.rotate#GraphqlApiKey",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.SettingsFacadeServices.rotate#GraphqlApiKey"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/RotateGraphqlApiKeyParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "RotateGraphqlApiKeyResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.SettingsFacadeServices.rotate#GraphqlApiKey. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/RotateGraphqlApiKeyResult"
                     }
                 },
                 "required": [
@@ -44362,19 +44877,23 @@
         "facade.RunConclusionFacadeServices.get#RunConclusions": "GetRunConclusions",
         "facade.RunConclusionFacadeServices.save#RunConclusions": "SaveRunConclusions",
         "facade.SearchFacadeServices.search#NavigationTargets": "SearchNavigationTargets",
+        "facade.SettingsFacadeServices.create#GraphqlApiKey": "CreateGraphqlApiKey",
         "facade.SettingsFacadeServices.delete#NsAuthConfig": "DeleteNsAuthConfig",
         "facade.SettingsFacadeServices.delete#SftpServer": "DeleteSftpServer",
         "facade.SettingsFacadeServices.delete#TenantChatSpace": "DeleteTenantChatSpace",
+        "facade.SettingsFacadeServices.disable#GraphqlApiKey": "DisableGraphqlApiKey",
         "facade.SettingsFacadeServices.get#NotificationRoutes": "GetNotificationRoutes",
         "facade.SettingsFacadeServices.get#TenantSettings": "GetTenantSettings",
         "facade.SettingsFacadeServices.get#UserNotificationDefault": "GetUserNotificationDefault",
         "facade.SettingsFacadeServices.list#BinnedConnections": "ListBinnedConnections",
         "facade.SettingsFacadeServices.list#EnumOptions": "ListEnumOptions",
+        "facade.SettingsFacadeServices.list#GraphqlApiKeys": "ListGraphqlApiKeys",
         "facade.SettingsFacadeServices.list#NsAuthConfigs": "ListNsAuthConfigs",
         "facade.SettingsFacadeServices.list#SftpServers": "ListSftpServers",
         "facade.SettingsFacadeServices.list#TenantChatSpaces": "ListTenantChatSpaces",
         "facade.SettingsFacadeServices.restore#NsAuthConfig": "RestoreNsAuthConfig",
         "facade.SettingsFacadeServices.restore#SftpServer": "RestoreSftpServer",
+        "facade.SettingsFacadeServices.rotate#GraphqlApiKey": "RotateGraphqlApiKey",
         "facade.SettingsFacadeServices.save#NsAuthConfig": "SaveNsAuthConfig",
         "facade.SettingsFacadeServices.save#SftpServer": "SaveSftpServer",
         "facade.SettingsFacadeServices.save#TenantChatSpace": "SaveTenantChatSpace",

@@ -37,6 +37,11 @@ class CliMethodAllowlistTests {
             "facade.SettingsFacadeServices.save#SftpServer",
             "facade.SettingsFacadeServices.save#TenantChatSpace",
             "facade.SettingsFacadeServices.delete#TenantChatSpace",
+            // DAR-DOCS-010: public GraphQL API keys; create and rotate return a raw key
+            "facade.SettingsFacadeServices.create#GraphqlApiKey",
+            "facade.SettingsFacadeServices.rotate#GraphqlApiKey",
+            "facade.SettingsFacadeServices.list#GraphqlApiKeys",
+            "facade.SettingsFacadeServices.disable#GraphqlApiKey",
             "facade.ShopifyFacadeServices.save#ShopifyAuthConfig",
             "facade.ShopifyFacadeServices.delete#ShopifyAuthConfig",
             "facade.HotWaxOmsFacadeServices.save#HotWaxOmsRestSourceConfig",

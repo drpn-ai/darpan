@@ -365,6 +365,26 @@ class AutomationExtractStep {
         }
     }
 
+    /**
+     * DAR-BE-430 regression (GORJANA 2026-12-01). A side's filters as a share-key part: checks share a read only when they
+     * also read with the same filters. The extract applies them (or the result carries their Keep plan), so a check that
+     * took another's read was filtered the other's way: R12 (lineState IN CLOSED) took R10's read of the same query and
+     * called ~40,000 open lines closed. Each rule as field|operator|values (values sorted), the rules sorted, so numbering
+     * and order do not split a share. Pure.
+     */
+    static String sharedReadFilterKey(List<Map> rules) {
+        return (rules ?: []).collect { Map rule ->
+            String values = (normalize(rule.get("filterValues")) ?: "").tokenize(",").collect { it.trim() }.findAll { it }.sort().join(",")
+            "${normalize(rule.get("fieldExpression")) ?: ""}|${normalize(rule.get("operator")) ?: ""}|${values}".toString()
+        }.sort().join(";")
+    }
+
+    /** DAR-BE-430 regression: this automation's own filters for the source's side, as sharedReadFilterKey keys them. */
+    static String sharedReadFilterPart(def ec, def automation, def source) {
+        return sharedReadFilterKey(loadAutomationSourceFilters(ec, normalize(readField(automation, "automationId")),
+                normalize(readField(source, "fileSide")), normalize(readField(automation, "companyUserGroupId"))))
+    }
+
     private static Object metadataParametersKey(Object raw) {
         String text = raw?.toString()?.trim()
         if (!text) return null

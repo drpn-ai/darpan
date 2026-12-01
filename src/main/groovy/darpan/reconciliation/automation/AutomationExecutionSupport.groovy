@@ -610,12 +610,14 @@ class AutomationExecutionSupport {
                 Map byChangeFirst = [changed: null]
                 // DAR-BE-320 (read economy): checks of one morning that read the same source over the same window from the
                 // same start share one read (gorjana R10, R11 and R12 read one NetSuite query): the first reads, the rest copy.
+                // DAR-BE-430 regression: and with the same filters (sharedReadFilterPart); R12's closed-lines filter is its own.
                 Closure<Map> readChangedShared = { def source ->
                     String sideOut = DataManagerSupport.resolveReconciliationRunLocation(ec, windowParams?.automationExecutionId,
                             DataManagerSupport.formatRunTimestamp(ec) + "-" + normalize(readField(source, "fileSide")) + "-shared")
                     String sharedKey = darpan.audit.AuditSharedReadSupport.key([readField(automation, "companyUserGroupId"),
                             AutomationExtractStep.extractTarget(ec, source, windowParams)?.serviceName] +
                             AutomationExtractStep.sharedReadSourceParts(source) +
+                            [AutomationExtractStep.sharedReadFilterPart(ec, automation, source)] +
                             [window.childWindowStartDate, window.childWindowEndDate, window.auditRecentReadStartDate])
                     Map shared = darpan.audit.AuditSharedReadSupport.readOnce(ec, normalize(readField(automation, "companyUserGroupId")),
                             sharedKey, normalize(windowParams?.automationExecutionId), { -> readChangedSince(source) },
@@ -632,6 +634,7 @@ class AutomationExecutionSupport {
                     String sharedKey = darpan.audit.AuditSharedReadSupport.key([readField(automation, "companyUserGroupId"),
                             AutomationExtractStep.extractTarget(ec, source, windowParams)?.serviceName] +
                             AutomationExtractStep.sharedReadSourceParts(source) +
+                            [AutomationExtractStep.sharedReadFilterPart(ec, automation, source)] +
                             [window.childWindowStartDate, window.childWindowEndDate, "WHOLE_WINDOW"])
                     Map shared = darpan.audit.AuditSharedReadSupport.readOnce(ec, normalize(readField(automation, "companyUserGroupId")),
                             sharedKey, normalize(windowParams?.automationExecutionId), { -> extract.call(ec, automation, source, window, windowParams) },

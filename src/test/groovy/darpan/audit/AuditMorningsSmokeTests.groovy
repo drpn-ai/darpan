@@ -245,6 +245,26 @@ class AuditMorningsSmokeTests {
                     .list().collectEntries { [(it.recordKey): it.getMap()] }
             assertEquals("AUDFS_FIXED", f.INV9000002?.stateEnumId, "${c}: judged from the shared whole-window read")
         }
+
+        // DAR-BE-430 regression (gorjana 2026-12-01): R12 filters the shared query to closed lines and R10/R11 do not; it took
+        // R10's read, its filter never ran, and ~40,000 open lines read as closed. A check with filters of its own reads apart.
+        upsert("darpan.reconciliation.ReconciliationAutomationSourceFilter", [automationId: autos[1], fileSide: "FILE_1", sequenceNum: 1L],
+                [automationId: autos[1], fileSide: "FILE_1", sequenceNum: 1L, companyUserGroupId: TENANT,
+                 fieldExpression: "tranId", operator: "EXCLUDE_IN", filterValues: "NO_SUCH_INVOICE"])
+        try {
+            mornings("2026-09-17", autos, [], rows2.findAll { it.tranId in ["INV9000002", "INV9000004"] }, rows2)
+            assertEquals(2, stubReads.count { it.kind == "changed" }, "each check reads with its own filters: ${stubReads*.kind}")
+            refuseChanged = true
+            try {
+                mornings("2026-09-18", autos, rows2)
+            } finally {
+                refuseChanged = false
+            }
+            assertEquals(2, stubReads.count { it.kind == "window" }, "and each reads its own whole window: ${stubReads*.kind}")
+        } finally {
+            ec.entity.find("darpan.reconciliation.ReconciliationAutomationSourceFilter").condition("automationId", autos[1])
+                    .disableAuthz().deleteAll()
+        }
     }
 
     /**

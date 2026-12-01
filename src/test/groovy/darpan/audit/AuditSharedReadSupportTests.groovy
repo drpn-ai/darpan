@@ -59,6 +59,32 @@ class AuditSharedReadSupportTests {
                 AutomationExtractStep.sharedReadSourceParts([systemEnumId: "X", safeMetadataJson: "not json"]), "unreadable text keys as itself")
     }
 
+    /**
+     * DAR-BE-430 regression (GORJANA 2026-12-01): R10, R11 and R12 read one NetSuite query, but R12 filters it to closed
+     * lines (lineState IN CLOSED) and R10/R11 do not. The key held only the source, so R12 took R10's read, its filter
+     * never ran, and its cause tree (which trusts the filter) called ~40,000 open lines "closed in NetSuite". Checks
+     * share a read only when they also read with the same filters; their order and numbering do not matter.
+     */
+    @Test
+    void checksShareARead_onlyWithTheSameFilters() {
+        List<Map> r10 = [[sequenceNum: 2, fieldExpression: "itemType", operator: "EXCLUDE_IN", filterValues: "Discount"]]
+        List<Map> r11 = [[sequenceNum: 5, fieldExpression: "itemType", operator: "EXCLUDE_IN", filterValues: "Discount"]]
+        List<Map> r12 = [[sequenceNum: 1, fieldExpression: "lineState", operator: "INCLUDE_IN", filterValues: "CLOSED"],
+                         [sequenceNum: 2, fieldExpression: "itemType", operator: "EXCLUDE_IN", filterValues: "Discount"]]
+        List<Map> r12Reordered = [r12[1], r12[0]]
+        assertEquals(AutomationExtractStep.sharedReadFilterKey(r10), AutomationExtractStep.sharedReadFilterKey(r11),
+                "the same filter under another number shares")
+        assertNotEquals(AutomationExtractStep.sharedReadFilterKey(r10), AutomationExtractStep.sharedReadFilterKey(r12),
+                "R12 reads closed lines only: never R10's read")
+        assertEquals(AutomationExtractStep.sharedReadFilterKey(r12), AutomationExtractStep.sharedReadFilterKey(r12Reordered), "rule order")
+        assertEquals(AutomationExtractStep.sharedReadFilterKey([[fieldExpression: "s", operator: "INCLUDE_IN", filterValues: "B, A"]]),
+                AutomationExtractStep.sharedReadFilterKey([[fieldExpression: "s", operator: "INCLUDE_IN", filterValues: "A,B"]]), "value order")
+        assertNotEquals(AutomationExtractStep.sharedReadFilterKey([[fieldExpression: "s", operator: "INCLUDE_IN", filterValues: "A"]]),
+                AutomationExtractStep.sharedReadFilterKey([[fieldExpression: "s", operator: "EXCLUDE_IN", filterValues: "A"]]), "operator")
+        assertEquals(AutomationExtractStep.sharedReadFilterKey([]), AutomationExtractStep.sharedReadFilterKey(null), "no filters")
+        assertNotEquals(AutomationExtractStep.sharedReadFilterKey([]), AutomationExtractStep.sharedReadFilterKey(r10), "a filter against none")
+    }
+
     /** The read report takes a side's read window as dates: they survive the stored JSON; other values stay as they were. */
     @Test
     void aStoredResultKeepsItsDates() {

@@ -176,10 +176,12 @@
             <description>Optional ID value normalizer (for example SHOPIFY_GID_TAIL) applied before compare.</description>
         </field>
         <field name="duplicateKeyHandling" type="text-short">
-            <description>DAR-BE-063, retired by DAR-BE-165: no longer read. Every record under a key that repeats on
-                either side of a two-sided compare becomes a DUPLICATE_IN_FILE_n finding, and the key is left out of
-                the compare on both sides; nothing fails the run or collapses into a match. Kept until the
-                repeated-key choice leaves the run editor.</description>
+            <description>DAR-BE-063 / DAR-BE-165 / DAR-BE-439. Blank or FINDING: every record under a key that repeats on
+                either side of a two-sided compare becomes a DUPLICATE_IN_FILE_n finding, and the key is left out of the
+                compare on both sides. SUM:&lt;field&gt;[,&lt;field&gt;] (top-level fields of this side): this side's records
+                under one key are first added up into one record (the named fields totalled, other fields kept or
+                listed), so a key a system splits across documents on purpose is compared once, as their total.
+                Read by darpan.reconciliation.core.RepeatedKeyHandling.</description>
         </field>
         <field name="extractParametersJson" type="text-medium">
             <description>DAR-UI-064. This side's extract options, a JSON object of extract-service parameters limited to

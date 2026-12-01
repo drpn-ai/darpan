@@ -181,6 +181,11 @@ class RuleSetCompareScopeAdapter {
             // record now exists only on FILE_2 was looked at, and may close.
             String file2KeysOutLocation = ReconciliationServices.normalize(context.get("file2KeysOutLocation"))
             if (file2KeysOutLocation && !singleSided) writeSideIds(ingestBySide, "FILE_2", file2KeysOutLocation)
+            // DAR-BE-439: a side that adds up its repeated keys does so first, so a key it sums is compared as one record.
+            ingestBySide = sumRepeatedKeySides(ingestBySide,
+                    activeSides.collectEntries { String side -> [(side): ((Map) ((Map) sidePlanBySide[side]).config).duplicateKeyHandling] },
+                    activeSides.collectEntries { String side -> [(side): "Compare scope '${compareScopeLabel}' ${side} (${labelBySide[side]})".toString()] },
+                    processingWarnings)
             // DAR-BE-165: every repeated key on either side is reported as findings (DAR-BE-063's FINDING, now the only
             // behaviour) and leaves the compare on BOTH sides. It used to fail a ruled run outright, so a month-wide run
             // with one order twice in HotWax showed nothing, and to collapse silently into a match on a base-diff run.
@@ -322,6 +327,7 @@ class RuleSetCompareScopeAdapter {
                     recordRootExpression: ReconciliationServices.normalize(source.recordRootExpression),
                     primaryIdExpression : ReconciliationServices.normalize(source.primaryIdExpression),
                     idValueNormalizer   : ReconciliationServices.normalize(source.idValueNormalizer),
+                    duplicateKeyHandling: ReconciliationServices.normalize(source.duplicateKeyHandling),
                     keyFields           : source.findRelated("keyFields", null, ["sequenceNum"], false, false) ?: []
             ]]
         }
@@ -472,6 +478,29 @@ class RuleSetCompareScopeAdapter {
             }
         }
         return written
+    }
+
+    /**
+     * DAR-BE-439. Each side whose duplicateKeyHandling is SUM:<fields> adds up its records under a repeated key
+     * (CompareDatasetSupport.sumRepeatedKeys); its key frame is unchanged, as summing keeps every key. A field the side
+     * does not hold sums nothing: one warning names it, and the side's repeated keys go on to the split as duplicates.
+     */
+    static Map<String, Object> sumRepeatedKeySides(Map<String, Object> ingestBySide, Map<String, Object> handlingBySide,
+                                                   Map<String, String> sideRefBySide, List<String> warnings) {
+        return (ingestBySide ?: [:]).collectEntries { String fileSide, Object raw ->
+            List<String> fields = RepeatedKeyHandling.sumFields(handlingBySide?.get(fileSide))
+            Dataset dataDf = (Dataset) ((Map) raw)?.dataDf
+            if (!fields || dataDf == null) return [(fileSide): raw]
+            Map<String, Object> summed = CompareDatasetSupport.sumRepeatedKeys(dataDf, fields)
+            List<String> missing = (List<String>) summed.missingFields
+            if (missing) {
+                warnings.add("${sideRefBySide?.get(fileSide) ?: fileSide} has no field ${missing.join(', ')} to add up; its repeated keys are reported as duplicates.".toString())
+                return [(fileSide): raw]
+            }
+            Map ingest = new LinkedHashMap((Map) raw)
+            ingest.dataDf = summed.dataDf
+            [(fileSide): ingest]
+        } as Map<String, Object>
     }
 
     /** OC14: the row type of a side's record whose key repeats only on the other side, named for the record's own side. */

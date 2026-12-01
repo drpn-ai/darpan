@@ -28292,7 +28292,7 @@
                     },
                     "file1DuplicateKeyHandling": {
                         "type": "string",
-                        "description": "DAR-UI-064. Blank, or FINDING: every record under a key\n                that repeats on this side is a finding (DAR-BE-063)."
+                        "description": "DAR-UI-064. Blank, or FINDING: every record under a key\n                that repeats on this side is a finding (DAR-BE-063). DAR-BE-439: SUM:<field>[,<field>] adds up this\n                side's records under one key into one record first (the named fields totalled)."
                     },
                     "file1ExtractOptions": {
                         "type": "object",
@@ -28338,7 +28338,7 @@
                     },
                     "file2DuplicateKeyHandling": {
                         "type": "string",
-                        "description": "DAR-UI-064. Blank, or FINDING: every record under a key\n                that repeats on this side is a finding (DAR-BE-063)."
+                        "description": "DAR-UI-064. Blank, or FINDING: every record under a key\n                that repeats on this side is a finding (DAR-BE-063). DAR-BE-439: SUM:<field>[,<field>] adds up this\n                side's records under one key into one record first (the named fields totalled)."
                     },
                     "file2ExtractOptions": {
                         "type": "object",
@@ -32832,7 +32832,7 @@
                                             },
                                             "duplicateKeyHandling": {
                                                 "type": "string",
-                                                "description": "DAR-UI-064. Blank, or FINDING."
+                                                "description": "DAR-UI-064. Blank, FINDING, or (DAR-BE-439) SUM:<field>[,<field>] to add up the records under one key."
                                             },
                                             "extractParametersJson": {
                                                 "type": "string",

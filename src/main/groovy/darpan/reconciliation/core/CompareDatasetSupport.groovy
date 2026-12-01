@@ -8,6 +8,10 @@ import org.apache.spark.sql.SparkSession
 import org.apache.spark.storage.StorageLevel
 import org.apache.spark.sql.types.DataType
 import org.apache.spark.sql.types.DataTypes
+import org.apache.spark.sql.types.NumericType
+import org.apache.spark.sql.types.StringType
+import org.apache.spark.sql.types.StructField
+import org.apache.spark.sql.types.StructType
 import org.apache.spark.sql.types.DoubleType
 import org.apache.spark.sql.types.FloatType
 
@@ -121,6 +125,46 @@ class CompareDatasetSupport {
     static Dataset duplicateCompareIds(Dataset dataDf) {
         return dataDf.filter("compare_id IS NOT NULL AND length(trim(compare_id)) > 0")
                 .groupBy("compare_id").count().filter(col("count").gt(1)).select("compare_id")
+    }
+
+    /**
+     * DAR-BE-439. A side's records under one repeated key added up into one record, so a key a system splits across
+     * documents on purpose is compared once, as their total, instead of leaving the compare as duplicates. Only the
+     * repeated keys change; every other record passes through untouched. In the summed record each field in
+     * {@code sumFields} is the total of its numeric values (a text value that is not a number is left out, not a run
+     * failure; no number at all gives null); a numeric field keeps its type, a text one is written without trailing
+     * zeros. Any other text field keeps its value when the records agree, else lists their distinct values, sorted and
+     * joined ", " (two tranIds: "CM1, CM2"); a field of any other type keeps its first non-null value. A field the side
+     * does not hold sums nothing: [dataDf: the input, missingFields: [...]] and the repeated keys are reported as usual.
+     */
+    static Map<String, Object> sumRepeatedKeys(Dataset dataDf, List<String> sumFields) {
+        StructType dataType = (StructType) dataDf.schema().apply("data").dataType()
+        Set<String> held = dataType.fieldNames() as Set<String>
+        List<String> missing = sumFields.findAll { !held.contains(it) }
+        if (missing) return [dataDf: dataDf, foldedKeyCount: 0L, missingFields: missing] as Map<String, Object>
+        Dataset repeated = duplicateCompareIds(dataDf)
+        long foldedKeyCount = repeated.count()
+        if (foldedKeyCount == 0L) return [dataDf: dataDf, foldedKeyCount: 0L, missingFields: []] as Map<String, Object>
+        List<Column> fields = dataType.fields().collect { StructField f -> foldedField(f, sumFields.contains(f.name())).alias(f.name()) }
+        List<Column> others = dataDf.columns().findAll { !(it in ["compare_id", "data"]) }.collect { String c -> first(col("`${c}`"), true).alias(c) }
+        List<Column> aggs = [struct(fields as Column[]).alias("data")] + others
+        Dataset folded = keepCompareIds(dataDf, repeated).groupBy("compare_id").agg(aggs.head(), aggs.tail() as Column[])
+        return [dataDf: excludeCompareIds(dataDf, repeated).unionByName(folded), foldedKeyCount: foldedKeyCount,
+                missingFields: []] as Map<String, Object>
+    }
+
+    private static Column foldedField(StructField f, boolean summed) {
+        Column value = col("data").getField(f.name())
+        boolean text = f.dataType() instanceof StringType
+        if (summed && text) {
+            // ANSI mode throws on a bad cast; try_cast leaves a text value that is not a number out of the total.
+            Column total = sum(expr("try_cast(data.`${f.name()}` AS DECIMAL(38,10))".toString())).cast(DataTypes.StringType)
+            return regexp_replace(regexp_replace(total, "(\\.[0-9]*?)0+\$", "\$1"), "\\.\$", "")
+        }
+        if (summed && f.dataType() instanceof NumericType) return sum(value).cast(f.dataType())
+        if (text) return when(size(collect_set(value)).leq(1), first(value, true))
+                .otherwise(concat_ws(", ", array_sort(collect_set(value))))
+        return first(value, true)
     }
 
     /** DAR-BE-063: df without the rows whose compare_id is in ids. */

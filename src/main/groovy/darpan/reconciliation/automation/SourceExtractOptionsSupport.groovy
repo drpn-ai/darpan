@@ -82,7 +82,7 @@ class SourceExtractOptionsSupport {
 
     /**
      * For a save service: the side's options validated against its system's connector, or null with the reason on
-     * ec.message. Also checks duplicateKeyHandling, the side's other per-run choice (blank or FINDING, DAR-BE-063).
+     * ec.message. Also checks duplicateKeyHandling, the side's other per-run choice (blank, FINDING or SUM:<fields>; DAR-BE-063, DAR-BE-439).
      */
     static String validatedJsonOrError(def ec, String systemEnumId, Object submitted, String sideLabel) {
         try {
@@ -93,15 +93,17 @@ class SourceExtractOptionsSupport {
         }
     }
 
-    /** Blank (a repeated key fails a ruled run) or FINDING (every record under it is a finding); anything else is refused. */
+    /**
+     * Blank or FINDING (every record under a repeated key is a finding) or, DAR-BE-439, SUM:<fields> (the side's records
+     * under one key are added up into one); anything else is refused. Returns the stored form.
+     */
     static String duplicateKeyHandlingOrError(def ec, Object submitted, String sideLabel) {
-        String value = normalize(submitted)?.toUpperCase()
-        if (!value) return null
-        if (value != "FINDING") {
-            ec.message.addError("${sideLabel}'s repeated-key handling must be blank or FINDING, got: ${submitted}")
+        Map<String, String> checked = darpan.reconciliation.core.RepeatedKeyHandling.check(submitted)
+        if (checked.error) {
+            ec.message.addError("${sideLabel}'s repeated-key handling ${checked.error}".toString())
             return null
         }
-        return value
+        return checked.value
     }
 
     /** The stored options a run passes on: only names the connector still declares. Never throws. */

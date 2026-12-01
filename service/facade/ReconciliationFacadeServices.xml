@@ -24,7 +24,8 @@
             <parameter name="file1PrimaryIdExpression"/>
             <parameter name="file1PrimaryIdExpressions" type="List"/>
             <parameter name="file1DuplicateKeyHandling"><description>DAR-UI-064. Blank, or FINDING: every record under a key
-                that repeats on this side is a finding (DAR-BE-063).</description></parameter>
+                that repeats on this side is a finding (DAR-BE-063). DAR-BE-439: SUM:&lt;field&gt;[,&lt;field&gt;] adds up this
+                side's records under one key into one record first (the named fields totalled).</description></parameter>
             <parameter name="file1ExtractOptions" type="Map"><description>DAR-UI-064. This side's extract options, only the
                 names its connector declares (SourceSystemConnector.extractOptionsJson), e.g. {"onlyCancelledReturns": true}.</description></parameter>
             <!-- Not required at the schema level: a single-sided run has no second side. Enforced
@@ -41,7 +42,8 @@
             <parameter name="file2PrimaryIdExpression"/>
             <parameter name="file2PrimaryIdExpressions" type="List"/>
             <parameter name="file2DuplicateKeyHandling"><description>DAR-UI-064. Blank, or FINDING: every record under a key
-                that repeats on this side is a finding (DAR-BE-063).</description></parameter>
+                that repeats on this side is a finding (DAR-BE-063). DAR-BE-439: SUM:&lt;field&gt;[,&lt;field&gt;] adds up this
+                side's records under one key into one record first (the named fields totalled).</description></parameter>
             <parameter name="file2ExtractOptions" type="Map"><description>DAR-UI-064. This side's extract options, only the
                 names its connector declares (SourceSystemConnector.extractOptionsJson), e.g. {"onlyCancelledReturns": true}.</description></parameter>
             <parameter name="rules" type="List">
@@ -1169,7 +1171,7 @@
                     <parameter name="systemMessageRemoteLabel"/>
                     <parameter name="sourceConfigId"/>
                     <parameter name="sourceConfigType"/>
-                    <parameter name="duplicateKeyHandling"><description>DAR-UI-064. Blank, or FINDING.</description></parameter>
+                    <parameter name="duplicateKeyHandling"><description>DAR-UI-064. Blank, FINDING, or (DAR-BE-439) SUM:&lt;field&gt;[,&lt;field&gt;] to add up the records under one key.</description></parameter>
                     <parameter name="extractParametersJson"><description>DAR-UI-064. The side's extract options, as stored.</description></parameter>
                 </parameter>
                 <parameter name="rules" type="List">

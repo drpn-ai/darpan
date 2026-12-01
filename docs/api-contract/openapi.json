@@ -150,6 +150,9 @@
                                         "$ref": "#/components/schemas/GetKnowledgeIdentifiersRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/PublishProductKnowledgeRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/RetireKnowledgeEntryRequest"
                                     },
                                     {
@@ -1113,6 +1116,7 @@
                                         "admin.KnowledgeAdminServices.get#KnowledgeEntry": "#/components/schemas/GetKnowledgeEntryRequest",
                                         "admin.KnowledgeAdminServices.get#KnowledgeForReview": "#/components/schemas/GetKnowledgeForReviewRequest",
                                         "admin.KnowledgeAdminServices.get#KnowledgeIdentifiers": "#/components/schemas/GetKnowledgeIdentifiersRequest",
+                                        "admin.KnowledgeAdminServices.publish#ProductKnowledge": "#/components/schemas/PublishProductKnowledgeRequest",
                                         "admin.KnowledgeAdminServices.retire#KnowledgeEntry": "#/components/schemas/RetireKnowledgeEntryRequest",
                                         "admin.KnowledgeAdminServices.search#Knowledge": "#/components/schemas/SearchKnowledgeRequest",
                                         "admin.KnowledgeAdminServices.store#KnowledgeEntry": "#/components/schemas/StoreKnowledgeEntryRequest",
@@ -1560,6 +1564,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/GetKnowledgeIdentifiersResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/PublishProductKnowledgeResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/RetireKnowledgeEntryResponse"
@@ -6188,7 +6195,7 @@
                     "entry": {
                         "type": "object",
                         "additionalProperties": true,
-                        "description": "{key, tier, systems, kind, tags, source, owner, reviewBy, supersedes,\n                title, body}, or null when neither tier holds the key."
+                        "description": "{key, tier, systems, kind, tags, source, owner, reviewBy, supersedes,\n                title, body, audience}, or null when neither tier holds the key."
                     }
                 }
             },
@@ -6417,6 +6424,125 @@
                     "result"
                 ]
             },
+            "PublishProductKnowledgeParams": {
+                "type": "object",
+                "properties": {
+                    "entries": {
+                        "type": "array",
+                        "items": {
+                            
+                        },
+                        "description": "Every product entry's markdown\n                file text (header, # title, body; tier: product): the whole tier, not a delta."
+                    },
+                    "allowPhrases": {
+                        "type": "array",
+                        "items": {
+                            
+                        },
+                        "description": "The repo's allow-phrases.txt lines (blank\n                and # lines skipped): generic phrases a tenant label also uses, lifted before the identifier check."
+                    },
+                    "dryRun": {
+                        "type": "boolean",
+                        "description": "True answers the counts and refusals\n                and writes nothing."
+                    }
+                },
+                "required": [
+                    "entries"
+                ],
+                "description": "Replaces the product tier's rows with the given entries (the private knowledge repo's product files).\n            All or nothing: when any entry fails to parse, is not tier product, holds a private shape or a tenant's identifier\n            (allowPhrases lifted), exceeds a column or repeats a key, nothing is written and refused names each one. Otherwise\n            each entry is added or replaced (an unchanged one is left alone) and every row whose key is not in the set is\n            removed. An empty list is refused, never a wipe."
+            },
+            "PublishProductKnowledgeResult": {
+                "type": "object",
+                "properties": {
+                    "created": {
+                        "type": "integer",
+                        "description": "Entries whose key was new."
+                    },
+                    "updated": {
+                        "type": "integer",
+                        "description": "Entries whose text or allow phrases changed."
+                    },
+                    "unchanged": {
+                        "type": "integer",
+                        "description": "Entries left as they were."
+                    },
+                    "removed": {
+                        "type": "integer",
+                        "description": "Rows deleted because their key was not in entries."
+                    },
+                    "refused": {
+                        "type": "array",
+                        "items": {
+                            
+                        },
+                        "description": "[{position (1-based; 0 for an empty list), key (when it\n                parsed), reasons}]; non-empty means nothing was written."
+                    },
+                    "dryRun": {
+                        "type": "boolean",
+                        "description": "True when nothing was written by request."
+                    }
+                }
+            },
+            "PublishProductKnowledgeRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for admin.KnowledgeAdminServices.publish#ProductKnowledge",
+                "x-darpan-method": "admin.KnowledgeAdminServices.publish#ProductKnowledge",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "admin.KnowledgeAdminServices.publish#ProductKnowledge"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/PublishProductKnowledgeParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "PublishProductKnowledgeResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for admin.KnowledgeAdminServices.publish#ProductKnowledge. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/PublishProductKnowledgeResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
             "RetireKnowledgeEntryParams": {
                 "type": "object",
                 "properties": {
@@ -6526,6 +6652,10 @@
                     "limit": {
                         "type": "integer",
                         "description": "Hits to answer; 5 by default, 20 at most."
+                    },
+                    "audience": {
+                        "type": "string",
+                        "description": "Only entries for this reader: agent, team or dev."
                     }
                 },
                 "required": [
@@ -6541,7 +6671,7 @@
                         "items": {
                             
                         },
-                        "description": "[{key, tier (product | tenant), title, snippet, source, reviewBy, score}]\n                best first."
+                        "description": "[{key, tier (product | tenant), title, snippet, source, reviewBy, audience, score}]\n                best first."
                     },
                     "productTier": {
                         "type": "string",
@@ -44632,6 +44762,7 @@
         "admin.KnowledgeAdminServices.get#KnowledgeEntry": "GetKnowledgeEntry",
         "admin.KnowledgeAdminServices.get#KnowledgeForReview": "GetKnowledgeForReview",
         "admin.KnowledgeAdminServices.get#KnowledgeIdentifiers": "GetKnowledgeIdentifiers",
+        "admin.KnowledgeAdminServices.publish#ProductKnowledge": "PublishProductKnowledge",
         "admin.KnowledgeAdminServices.retire#KnowledgeEntry": "RetireKnowledgeEntry",
         "admin.KnowledgeAdminServices.search#Knowledge": "SearchKnowledge",
         "admin.KnowledgeAdminServices.store#KnowledgeEntry": "StoreKnowledgeEntry",

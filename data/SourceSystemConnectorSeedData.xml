@@ -206,7 +206,7 @@
             lookupIdField="refundOrReturnId"
             evidenceFieldsJson='{"system":"Shopify","state":"orderReturnStatus","stateLabels":{"IN_PROGRESS":"Return in progress","RETURNED":"Returned","NO_RETURN":"No return"},"facts":["refundOrReturnType","refundOrReturnId","orderName","returnIds"]}'
             enabled="Y"
-            extractOptionsJson='[{"name":"completedReturns","label":"Completed returns, one row per order: refunded, exchanged or orderRefunded","type":"text"}]'/>
+            extractOptionsJson='[{"name":"completedReturns","label":"Completed returns, one row per order: refunded, exchanged or orderRefunded; or exchangedEach, one row per exchange","type":"text"}]'/>
 
     <!-- NetSuite via SuiteQL over REST Web Services. ONE row for every NetSuite pair, not one per
          endpoint (DAR-BE-032, generalized by DAR-BE-044). NEW CAPABILITY: Darpan did not reconcile

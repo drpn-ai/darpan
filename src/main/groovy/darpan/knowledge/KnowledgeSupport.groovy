@@ -87,11 +87,16 @@ class KnowledgeSupport {
      * named), deactivated (no tenant hits) or loaded; productTier is absent when no product entry is loaded.
      */
     static Map search(def ec, String tenantId, String words, String system, String kind, Integer limit) {
+        return search(ec, tenantId, words, system, kind, limit, null)
+    }
+
+    /** As the 6-argument search; a non-blank audience (agent, team or dev) keeps only the entries meant for that reader. */
+    static Map search(def ec, String tenantId, String words, String system, String kind, Integer limit, String audience) {
         int cap = (limit == null || limit < 1) ? KnowledgeIndex.DEFAULT_LIMIT : Math.min(limit, KnowledgeIndex.MAX_LIMIT)
         LocalDate today = LocalDate.now()
         List<Map> hits = []
         ProductTier tier = productTier(ec)
-        if (tier.index != null) hits.addAll(tier.index.search(words, system, kind, cap, today))
+        if (tier.index != null) hits.addAll(tier.index.search(words, system, kind, cap, today, audience))
 
         String tenantTier = 'none'
         String tenant = tenantId?.trim()
@@ -101,12 +106,33 @@ class KnowledgeSupport {
                 dropTenantIndex(tenant)
             } else {
                 tenantTier = 'loaded'
-                hits.addAll(withTenantIndex(ec, tenant) { KnowledgeIndex index -> index.search(words, system, kind, cap, today) })
+                hits.addAll(withTenantIndex(ec, tenant) { KnowledgeIndex index -> index.search(words, system, kind, cap, today, audience) })
             }
         }
         hits.sort { Map a, Map b -> Float.compare((b.score ?: 0f) as float, (a.score ?: 0f) as float) }
         List<Map> out = hits.take(cap).collect { Map hit -> hit + [reviewBy: hit.reviewBy?.toString()] }
         return [hits: out, productTier: tier.index != null ? 'loaded' : 'absent', tenantTier: tenantTier]
+    }
+
+    /**
+     * Every entry not past its reviewBy: the product tier's, then the named tenant's ACTIVE ones (none when the tenant is
+     * deactivated, as in search), each tier by key, filtered by system, kind and audience when given:
+     * [key, tier, title, systems, kind, audience].
+     */
+    static List<Map> catalog(def ec, String tenantId, String system, String kind, String audience) {
+        LocalDate today = LocalDate.now()
+        List<Map> out = []
+        KnowledgeIndex productIndex = productTier(ec).index
+        if (productIndex != null) out.addAll(productIndex.catalog(system, kind, audience, today))
+        String tenant = tenantId?.trim()
+        if (tenant) {
+            if (isDeactivated(ec, tenant)) {
+                dropTenantIndex(tenant)
+            } else {
+                out.addAll(withTenantIndex(ec, tenant) { KnowledgeIndex index -> index.catalog(system, kind, audience, today) })
+            }
+        }
+        return out
     }
 
     /** The entry by key: the product tier first, then the named tenant's ACTIVE row. Null when neither holds it. */
@@ -200,7 +226,8 @@ class KnowledgeSupport {
         Map fields = [companyUserGroupId: tenant, entryKey: key, title: parsed.title, body: parsed.body,
                       systems: (parsed.systems as List).join(','), entryKind: parsed.kind ?: null, tags: (parsed.tags as List).join(','),
                       sourceText: parsed.source, ownerName: parsed.owner, reviewByDate: Date.valueOf((LocalDate) parsed.reviewBy),
-                      supersedesKey: parsed.supersedes ?: null, promotedToKey: parsed.promotedTo ?: null, statusId: ACTIVE]
+                      supersedesKey: parsed.supersedes ?: null, promotedToKey: parsed.promotedTo ?: null, audience: parsed.audience,
+                      statusId: ACTIVE]
         def existing = firstRow(tenantRows(ec, tenant).condition('entryKey', key))
         boolean created = existing == null
         if (created) {
@@ -449,13 +476,14 @@ class KnowledgeSupport {
         return [key       : row.entryKey, tier: 'tenant', systems: csv(row.systems as String), kind: row.entryKind ?: '',
                 tags      : csv(row.tags as String), source: row.sourceText, owner: row.ownerName ?: KnowledgeEntryFile.DEFAULT_OWNER,
                 reviewBy  : ((Date) row.reviewByDate).toLocalDate(), supersedes: row.supersedesKey ?: '', promotedTo: row.promotedToKey ?: null, title: row.title,
-                body      : row.body ?: ''] as Map
+                body      : row.body ?: '', audience: row.audience ?: 'agent'] as Map
     }
 
     /** The entry as services answer it: reviewBy as yyyy-MM-dd. */
     private static Map publicEntry(Map entry) {
         return [key: entry.key, tier: entry.tier, systems: entry.systems, kind: entry.kind, tags: entry.tags, source: entry.source,
-                owner: entry.owner, reviewBy: entry.reviewBy?.toString(), supersedes: entry.supersedes, promotedTo: entry.promotedTo, title: entry.title, body: entry.body]
+                owner: entry.owner, reviewBy: entry.reviewBy?.toString(), supersedes: entry.supersedes, promotedTo: entry.promotedTo, title: entry.title, body: entry.body,
+                audience: KnowledgeEntryFile.audienceOf(entry)]
     }
 
     private static List<String> csv(String value) {

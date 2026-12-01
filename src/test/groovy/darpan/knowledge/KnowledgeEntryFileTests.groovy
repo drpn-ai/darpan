@@ -50,6 +50,43 @@ class KnowledgeEntryFileTests {
     }
 
     @Test
+    void audienceDefaultsByTier() {
+        assertEquals('dev', KnowledgeEntryFile.parse(entry(), ORIGIN).get('audience'), 'a product entry is for engineers unless it says')
+        assertEquals('agent', KnowledgeEntryFile.parse(entry([tier: 'tenant']), ORIGIN).get('audience'), 'a tenant entry is for the agent unless it says')
+        assertEquals('dev', KnowledgeEntryFile.parse(entry([tier: 'staff']), ORIGIN).get('audience'))
+        assertEquals('dev', KnowledgeEntryFile.parse(entry([audience: '']), ORIGIN).get('audience'), 'a blank audience is no audience')
+        assertEquals('agent', KnowledgeEntryFile.parse(entry([tier: 'tenant', audience: '   ']), ORIGIN).get('audience'))
+    }
+
+    @Test
+    void parsesEachAudienceOnEachTier() {
+        ['agent', 'team', 'dev'].each { String a ->
+            ['product', 'tenant', 'staff'].each { String t ->
+                assertEquals(a, KnowledgeEntryFile.parse(entry([tier: t, audience: a]), ORIGIN).get('audience'), "${t}/${a}")
+            }
+        }
+        assertEquals('agent', KnowledgeEntryFile.parse(entry([audience: '  agent  ']), ORIGIN).get('audience'), 'trimmed like every header value')
+    }
+
+    @Test
+    void rejectsAnyOtherAudience() {
+        ['Agent', 'DEV', 'everyone', 'agent, team', 'agent team', 'public', 'devs', 'x' * 200].each { String a ->
+            IllegalArgumentException e = assertThrows(IllegalArgumentException) { KnowledgeEntryFile.parse(entry([audience: a]), ORIGIN) }
+            assertTrue(e.message.startsWith("${ORIGIN}: audience must be agent, team or dev".toString()), e.message)
+            assertTrue(e.message.length() < 200, 'a long value is cut in the message')
+        }
+    }
+
+    @Test
+    void audienceOfFallsBackToTheTier() {
+        assertEquals('agent', KnowledgeEntryFile.audienceOf([tier: 'tenant']))
+        assertEquals('dev', KnowledgeEntryFile.audienceOf([tier: 'product']))
+        assertEquals('team', KnowledgeEntryFile.audienceOf([tier: 'tenant', audience: 'TEAM']))
+        assertEquals('dev', KnowledgeEntryFile.audienceOf([tier: 'product', audience: '']))
+        assertEquals('dev', KnowledgeEntryFile.audienceOf(null))
+    }
+
+    @Test
     void ownerDefaults() {
         Map m = KnowledgeEntryFile.parse(entry([owner: null]), ORIGIN)
         assertEquals('Aditi Patel', m.get('owner'))

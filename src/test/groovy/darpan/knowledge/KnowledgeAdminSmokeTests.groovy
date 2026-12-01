@@ -103,6 +103,15 @@ class KnowledgeAdminSmokeTests {
                 "Narwhal paging has fencepost errors at the last page.", "narwhal"))
         Files.writeString(oms.resolve("narwhal-bare-label.md"), productFile("narwhal-bare-label", "Narwhal owner",
                 "Narwhal reads are run by Fencepost.", "narwhal"))
+        // Audience (puffin entries): agent, team, and one with an audience the parser refuses (dropped). Product expiry is
+        // KnowledgeIndexTests' (an expired product file would also show in forReviewListsDueEntries).
+        Path puffin = Files.createDirectories(productRoot.resolve("product/puffin"))
+        Files.writeString(puffin.resolve("puffin-agent.md"), productFile("puffin-agent", "Puffin agent note",
+                "The puffin read is for the agent.", "puffin", "agent"))
+        Files.writeString(puffin.resolve("puffin-team.md"), productFile("puffin-team", "Puffin team note",
+                "The puffin read is for the team.", "puffin", "team").replace("system: oms", "system: shopify"))
+        Files.writeString(puffin.resolve("puffin-bad-audience.md"), productFile("puffin-bad-audience", "Puffin bad audience",
+                "The puffin read names no known reader.", "puffin", "everyone"))
         ec.message.clearErrors()
     }
 
@@ -356,6 +365,75 @@ class KnowledgeAdminSmokeTests {
         assertEquals(soon, (out.result.entries as List<Map>)[0].reviewBy)
     }
 
+    // ---------------------------------------------------------------- audience
+
+    @Test
+    void searchFiltersByAudience() {
+        assertNoErrors(store(ACME, tenantFile("acme-puffin", "Acme puffin note", "The acme puffin is for the agent.")))
+        assertNoErrors(store(ACME, tenantFile("acme-puffin-dev", "Acme puffin dev note", "The acme puffin is for engineers.", "dev")))
+        assertNoErrors(store(BETA, tenantFile("beta-puffin", "Beta puffin note", "The beta puffin is for the agent.")))
+        assertEquals("agent", row(ACME, "acme-puffin").audience, "the tier default is stored, not left empty")
+        assertEquals("dev", row(ACME, "acme-puffin-dev").audience)
+
+        Map agent = kb("search#Knowledge", [tenantUserGroupId: ACME, words: "puffin", limit: 20, audience: "agent"])
+        assertNoErrors(agent)
+        assertEquals(["acme-puffin", "puffin-agent"], ((agent.result.hits as List<Map>)*.key as List<String>).sort(),
+                "agent entries of both tiers; never another tenant's or a dropped file")
+        assertTrue((agent.result.hits as List<Map>).every { it.audience == "agent" })
+
+        Map all = kb("search#Knowledge", [tenantUserGroupId: ACME, words: "puffin", limit: 20])
+        assertNoErrors(all)
+        assertEquals(["acme-puffin", "acme-puffin-dev", "puffin-agent", "puffin-team"], ((all.result.hits as List<Map>)*.key as List<String>).sort(),
+                "no audience: every reader's, as before")
+        assertEquals(["puffin-team"], (kb("search#Knowledge", [words: "puffin", limit: 20, audience: "team"]).result.hits as List<Map>)*.key)
+
+        assertEquals("agent", (kb("get#KnowledgeEntry", [tenantUserGroupId: ACME, key: "acme-puffin"]).result.entry as Map).audience)
+        assertEquals("team", (kb("get#KnowledgeEntry", [key: "puffin-team"]).result.entry as Map).audience)
+        assertEquals("dev", (kb("get#KnowledgeEntry", [key: "walrus-good-one"]).result.entry as Map).audience, "a product file without one: dev")
+        assertNull(kb("get#KnowledgeEntry", [key: "puffin-bad-audience"]).result.entry, "an unknown audience drops the file")
+
+        Map refused = store(ACME, tenantFile("acme-puffin-bad", "Acme puffin bad", "Capital letters are refused.", "Agent"))
+        assertTrue(refused.hasError as boolean)
+        assertTrue(refused.errors.any { it.contains("audience must be agent, team or dev") }, "${refused.errors}")
+        assertNull(row(ACME, "acme-puffin-bad"))
+    }
+
+    @Test
+    void aRowWithoutAnAudienceIsForTheAgent() {
+        insertRow("KE_KB_OLD", ACME, "old-puffin", "Old puffin row")
+        assertNull(row(ACME, "old-puffin").audience, "a row written before audience existed")
+        assertEquals("agent", (kb("get#KnowledgeEntry", [tenantUserGroupId: ACME, key: "old-puffin"]).result.entry as Map).audience)
+        assertEquals(["old-puffin"], (catalogAs(ACME, null, null, "agent").findAll { it.tier == "tenant" })*.key)
+    }
+
+    @Test
+    void catalogListsProductThenTenant() {
+        assertNoErrors(store(ACME, tenantFile("acme-puffin", "Acme puffin note", "The acme puffin is for the agent.")))
+        assertNoErrors(store(ACME, tenantFile("acme-puffin-dev", "Acme puffin dev note", "The acme puffin is for engineers.", "dev")))
+        assertNoErrors(store(ACME, tenantFile("acme-puffin-old", "Acme puffin old", "Past its date.").replace("reviewBy: 2099-01-01", "reviewBy: 2020-01-01")))
+        assertNoErrors(store(ACME, tenantFile("acme-puffin-gone", "Acme puffin gone", "Retired.")))
+        assertNoErrors(kb("retire#KnowledgeEntry", [tenantUserGroupId: ACME, key: "acme-puffin-gone"]))
+        assertNoErrors(store(BETA, tenantFile("beta-puffin", "Beta puffin note", "The beta puffin is for the agent.")))
+
+        List<Map> all = catalogAs(ACME, null, null, null)
+        assertEquals(["narwhal-allowed", "puffin-agent", "puffin-team", "walrus-good-one", "walrus-good-three", "walrus-good-two",
+                      "acme-puffin", "acme-puffin-dev"], all*.key,
+                "product by key, then the tenant's live ACTIVE rows by key; no expired, retired, dropped or other tenant's entry")
+        assertEquals(["product"] * 6 + ["tenant"] * 2, all*.tier)
+        Map acme = all.find { it.key == "acme-puffin" }
+        assertEquals([key: "acme-puffin", tier: "tenant", title: "Acme puffin note", systems: ["oms"], kind: "join-key", audience: "agent"], acme)
+
+        assertEquals(["puffin-agent", "acme-puffin"], catalogAs(ACME, null, null, "agent")*.key)
+        assertEquals(["puffin-team"], catalogAs(ACME, "shopify", null, null)*.key)
+        assertEquals(["acme-puffin", "acme-puffin-dev"], catalogAs(ACME, null, "join-key", null)*.key)
+        assertEquals(["acme-puffin-dev"], catalogAs(ACME, "oms", "join-key", "dev")*.key)
+        assertEquals(["puffin-agent"], catalogAs(null, null, null, "agent")*.key, "no tenant: the product tier only")
+        assertEquals(["puffin-agent", "beta-puffin"], catalogAs(BETA, null, null, "agent")*.key)
+
+        assertNoErrors(callAs(SUPER_USERNAME, "admin.TenantAdminServices.deactivate#Tenant", [tenantUserGroupId: ACME]))
+        assertEquals(["puffin-agent"], catalogAs(ACME, null, null, "agent")*.key, "a deactivated tenant adds nothing")
+    }
+
     // ---------------------------------------------------------------- access and identifiers
 
     @Test
@@ -387,14 +465,43 @@ class KnowledgeAdminSmokeTests {
 
     // ---------------------------------------------------------------- helpers
 
-    private static String productFile(String key, String title, String body, String tags = "walrus") {
+    private static String productFile(String key, String title, String body, String tags = "walrus", String audience = null) {
         return "---\nid: ${key}\ntier: product\nsystem: oms\nkind: api-limit\ntags: ${tags}\nsource: synthetic test\n" +
-                "reviewBy: 2099-01-01\n---\n# ${title}\n\n${body}\n"
+                (audience ? "audience: ${audience}\n" : "") + "reviewBy: 2099-01-01\n---\n# ${title}\n\n${body}\n"
     }
 
-    private static String tenantFile(String key, String title, String body) {
-        return "---\nid: ${key}\ntier: tenant\nsystem: oms\nkind: join-key\nsource: synthetic test\nreviewBy: 2099-01-01\n---\n" +
-                "# ${title}\n\n${body}\n"
+    private static String tenantFile(String key, String title, String body, String audience = null) {
+        return "---\nid: ${key}\ntier: tenant\nsystem: oms\nkind: join-key\nsource: synthetic test\n" +
+                (audience ? "audience: ${audience}\n" : "") + "reviewBy: 2099-01-01\n---\n# ${title}\n\n${body}\n"
+    }
+
+    private def row(String tenant, String key) {
+        List rows = ec.entity.find(ENTRY).condition("companyUserGroupId", tenant).condition("entryKey", key).disableAuthz().useCache(false).list()
+        return rows ? rows[0] : null
+    }
+
+    /**
+     * KnowledgeSupport.catalog as the super admin on a thread of its own. Called outside any service, so entity authz is
+     * off here: in the app the calling service's grant covers the read, and the tenant condition is catalog's own.
+     */
+    private List<Map> catalogAs(String tenant, String system, String kind, String audience) {
+        Map holder = [:]
+        Thread worker = new Thread({
+            ExecutionContext tec = Moqui.getExecutionContextFactory().getExecutionContext()
+            try {
+                if (!tec.user.internalLoginUser(SUPER_USERNAME)) throw new IllegalStateException("could not log in ${SUPER_USERNAME}")
+                tec.artifactExecution.disableAuthz()
+                holder.result = KnowledgeSupport.catalog(tec, tenant, system, kind, audience)
+            } catch (Throwable t) {
+                holder.failure = t
+            } finally {
+                tec.destroy()
+            }
+        } as Runnable, "knowledge-catalog")
+        worker.start()
+        worker.join()
+        if (holder.failure) throw (Throwable) holder.failure
+        return holder.result as List<Map>
     }
 
     private Map store(String tenant, String markdown) {

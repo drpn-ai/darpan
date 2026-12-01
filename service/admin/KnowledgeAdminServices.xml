@@ -17,9 +17,10 @@
             <parameter name="system"><description>Only entries about this system, e.g. oms.</description></parameter>
             <parameter name="kind"><description>Only entries of this kind.</description></parameter>
             <parameter name="limit" type="Integer"><description>Hits to answer; 5 by default, 20 at most.</description></parameter>
+            <parameter name="audience"><description>Only entries for this reader: agent, team or dev.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="hits" type="List"><description>[{key, tier (product | tenant), title, snippet, source, reviewBy, score}]
+            <parameter name="hits" type="List"><description>[{key, tier (product | tenant), title, snippet, source, reviewBy, audience, score}]
                 best first.</description></parameter>
             <parameter name="productTier"><description>loaded, or absent when no product entry is loaded on this instance.</description></parameter>
             <parameter name="tenantTier"><description>loaded, none (no tenant named) or deactivated (no tenant hits).</description></parameter>
@@ -32,7 +33,7 @@
                 <if condition="tenantGroup == null || tenantGroup.groupTypeEnumId != darpan.facade.common.TenantAccessSupport.DARPAN_COMPANY_GROUP_TYPE_ENUM_ID">
                     <return error="true" message="Tenant ${tenantUserGroupId} was not found."/></if>
             </if>
-            <set field="searchResult" from="darpan.knowledge.KnowledgeSupport.search(ec, tenantUserGroupId, words, system, kind, limit)"/>
+            <set field="searchResult" from="darpan.knowledge.KnowledgeSupport.search(ec, tenantUserGroupId, words, system, kind, limit, audience)"/>
             <set field="hits" from="searchResult.hits"/>
             <set field="productTier" from="searchResult.productTier"/>
             <set field="tenantTier" from="searchResult.tenantTier"/>
@@ -47,7 +48,7 @@
         </in-parameters>
         <out-parameters>
             <parameter name="entry" type="Map"><description>{key, tier, systems, kind, tags, source, owner, reviewBy, supersedes,
-                title, body}, or null when neither tier holds the key.</description></parameter>
+                title, body, audience}, or null when neither tier holds the key.</description></parameter>
         </out-parameters>
         <actions>
             <if condition="!darpan.admin.AdminAccessSupport.requireSuperAdmin(ec)"><return/></if>

@@ -29,6 +29,19 @@ class KnowledgeEntryFile {
                                                           system: MAX_MEDIUM_CHARS, tags: MAX_MEDIUM_CHARS].asImmutable()
     static final String DEFAULT_OWNER = 'Aditi Patel'
     private static final Set<String> TIERS = ['product', 'tenant', 'staff'] as Set<String>
+    /** Who may read an entry: the embedded audit agent (and everyone), Darpan staff, or engineers only. */
+    static final List<String> AUDIENCES = ['agent', 'team', 'dev'].asImmutable()
+
+    /** The audience an entry without an audience: header gets: agent for the tenant tier, dev for every other tier. */
+    static String defaultAudience(String tier) {
+        return tier == 'tenant' ? 'agent' : 'dev'
+    }
+
+    /** A parsed entry's audience, or its tier's default when it carries none (an entry map built before audience existed). */
+    static String audienceOf(Map entry) {
+        String audience = entry?.get('audience') as String
+        return audience ? audience.toLowerCase(Locale.ROOT) : defaultAudience(entry?.get('tier') as String)
+    }
 
     static Map parse(String markdown, String origin) {
         String text = (markdown ?: '').replace('\r\n', '\n').replace('\r', '\n')
@@ -59,6 +72,8 @@ class KnowledgeEntryFile {
         if (!tier) throw bad(origin, 'missing tier')
         if (!TIERS.contains(tier)) throw bad(origin, "tier must be product, tenant or staff, not '${tier}'")
         if (!source) throw bad(origin, 'missing source')
+        String audience = header.get('audience') ?: defaultAudience(tier)
+        if (!AUDIENCES.contains(audience)) throw bad(origin, "audience must be agent, team or dev, not '${audience.take(40)}'")
         if (!reviewByText) throw bad(origin, 'missing reviewBy')
         LocalDate reviewBy
         try {
@@ -87,7 +102,8 @@ class KnowledgeEntryFile {
 
         return [key       : id, tier: tier, systems: csv(header.get('system')), kind: header.get('kind') ?: '',
                 tags      : csv(header.get('tags')), source: source, owner: header.get('owner') ?: DEFAULT_OWNER,
-                reviewBy  : reviewBy, supersedes: header.get('supersedes') ?: '', promotedTo: header.get('promotedTo') ?: null, title: title, body: body] as Map
+                reviewBy  : reviewBy, supersedes: header.get('supersedes') ?: '', promotedTo: header.get('promotedTo') ?: null, title: title, body: body,
+                audience  : audience] as Map
     }
 
     private static List<String> csv(String value) {

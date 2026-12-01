@@ -29,7 +29,7 @@ import java.util.regex.Pattern
 /**
  * In-memory keyword index over knowledge entries (the shape KnowledgeEntryFile.parse returns). Words match the
  * analyzed title (boost 3), tags (2) and body (1); an exact code such as QUERY_COST_BUDGET or R2 matches the
- * raw 'codes' field (boost 4). System and kind are filters, and entries past their reviewBy never return.
+ * raw 'codes' field (boost 4). System, kind and audience are filters, and entries past their reviewBy never return.
  * Built once from a list, immutable afterwards. No Moqui dependency.
  */
 @CompileStatic
@@ -76,6 +76,11 @@ class KnowledgeIndex implements Closeable {
     Map get(String key) { return key == null ? null : entriesByKey.get(key) }
 
     List<Map> search(String words, String system, String kind, int limit, LocalDate today) {
+        return search(words, system, kind, limit, today, null)
+    }
+
+    /** As the 5-argument search; a non-blank audience (agent, team or dev) keeps only the entries meant for that reader. */
+    List<Map> search(String words, String system, String kind, int limit, LocalDate today, String audience) {
         int cap = limit < 1 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT)
         String text = (words ?: '').trim()
         if (text.isEmpty()) return new ArrayList<Map>()
@@ -100,6 +105,7 @@ class KnowledgeIndex implements Closeable {
         query.add(terms.build(), BooleanClause.Occur.MUST)
         if (system) query.add(new TermQuery(new Term('system', system.toLowerCase(Locale.ROOT))), BooleanClause.Occur.FILTER)
         if (kind) query.add(new TermQuery(new Term('kind', kind.toLowerCase(Locale.ROOT))), BooleanClause.Occur.FILTER)
+        if (audience?.trim()) query.add(new TermQuery(new Term('audience', audience.trim().toLowerCase(Locale.ROOT))), BooleanClause.Occur.FILTER)
         LocalDate asOf = today ?: LocalDate.now()
         query.add(LongPoint.newRangeQuery('reviewBy', asOf.toEpochDay(), Long.MAX_VALUE), BooleanClause.Occur.FILTER)
 
@@ -109,9 +115,35 @@ class KnowledgeIndex implements Closeable {
             String body = (entry.get('body') ?: '') as String
             hits.add([key     : entry.get('key'), tier: entry.get('tier'), title: entry.get('title'),
                       snippet : body.length() > SNIPPET_CHARS ? body.substring(0, SNIPPET_CHARS) : body,
-                      source  : entry.get('source'), reviewBy: entry.get('reviewBy'), score: (Object) hit.score] as Map)
+                      source  : entry.get('source'), reviewBy: entry.get('reviewBy'), audience: KnowledgeEntryFile.audienceOf(entry),
+                      score   : (Object) hit.score] as Map)
         }
         return hits
+    }
+
+    /**
+     * Every entry not past its reviewBy, by key, filtered like search (system, kind and a non-blank audience; case does
+     * not matter): [key, tier, title, systems, kind, audience]. No words, so no score.
+     */
+    List<Map> catalog(String system, String kind, String audience, LocalDate today) {
+        LocalDate asOf = today ?: LocalDate.now()
+        String wantSystem = system?.trim()?.toLowerCase(Locale.ROOT) ?: null
+        String wantKind = kind?.trim()?.toLowerCase(Locale.ROOT) ?: null
+        String wantAudience = audience?.trim()?.toLowerCase(Locale.ROOT) ?: null
+        List<Map> out = new ArrayList<Map>()
+        for (Map entry in entriesByKey.values()) {
+            if (((LocalDate) entry.get('reviewBy')).isBefore(asOf)) continue
+            List<String> systems = ((entry.get('systems') ?: new ArrayList<String>()) as List).collect { (it as String) } as List<String>
+            if (wantSystem && !systems.any { String s -> s.toLowerCase(Locale.ROOT) == wantSystem }) continue
+            String entryKind = (entry.get('kind') ?: '') as String
+            if (wantKind && entryKind.toLowerCase(Locale.ROOT) != wantKind) continue
+            String entryAudience = KnowledgeEntryFile.audienceOf(entry)
+            if (wantAudience && entryAudience != wantAudience) continue
+            out.add([key: entry.get('key'), tier: entry.get('tier'), title: entry.get('title'), systems: systems, kind: entryKind,
+                     audience: entryAudience] as Map)
+        }
+        out.sort { Map a, Map b -> (a.get('key') as String) <=> (b.get('key') as String) }
+        return out
     }
 
     @Override
@@ -159,6 +191,7 @@ class KnowledgeIndex implements Closeable {
         doc.add(new TextField('body', body, Field.Store.NO))
         for (String code in codeTokens(title + ' ' + tagText + ' ' + body)) doc.add(new StringField('codes', code, Field.Store.NO))
         for (Object s in (entry.get('systems') ?: new ArrayList()) as List) doc.add(new StringField('system', (s as String).toLowerCase(Locale.ROOT), Field.Store.NO))
+        doc.add(new StringField('audience', KnowledgeEntryFile.audienceOf(entry), Field.Store.NO))
         if (entry.get('kind')) doc.add(new StringField('kind', (entry.get('kind') as String).toLowerCase(Locale.ROOT), Field.Store.NO))
         doc.add(new LongPoint('reviewBy', (entry.get('reviewBy') as LocalDate).toEpochDay()))
         return doc

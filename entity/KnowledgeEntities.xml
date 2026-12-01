@@ -24,6 +24,7 @@
         <field name="supersedesKey" type="text-short"><description>The entryKey this entry replaces.</description></field>
         <field name="statusId" type="text-short"><description>ACTIVE or RETIRED.</description></field>
         <field name="promotedToKey" type="text-short"><description>The product entry this one was promoted to, if any.</description></field>
+        <field name="audience" type="text-short"><description>agent, team or dev; who may read it.</description></field>
         <field name="createdByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
 

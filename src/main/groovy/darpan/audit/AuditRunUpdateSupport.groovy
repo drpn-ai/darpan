@@ -107,16 +107,17 @@ class AuditRunUpdateSupport {
         if (all && !all.any { active(it) } && !unexplainedTo) return []
         Map audit = TenantScopedFinder.findOneOwnedByTenant(ec, "darpan.audit.Audit", "auditId", auditId, tenantId, WHY)?.getMap()
         if (audit == null) return []
+        // DAR-BE-438: the run is named before idle() judges it, so a held fire is weighed against the run being sent.
+        if (reportDate == null) {
+            Map latest = latestCheckRun(ec, tenantId, audit)
+            reportDate = (latest?.reportDate ?: Date.valueOf(AuditPeriods.reportDayOfFire(LocalDate.now(AuditDigestSupport.tenantZone(ec, tenantId))))) as Date
+            period = period ?: latest?.period as String
+        }
         if (!idle(ec, tenantId, audit, finishedAutomationId, now, reportDate)) {
             return (all ?: [[auditDigestId: defaultDigestId(auditId)]]).findAll { active(it) }
                     .collect { [auditDigestId: it.auditDigestId, sent: false, reason: "RUN_NOT_DONE"] }
         }
         List<Map> digests = all ? all.findAll { active(it) } : ensureDefaultDigest(ec, tenantId, auditId)
-        if (reportDate == null) {
-            Map latest = latestCheckRun(ec, tenantId, audit)
-            reportDate = (latest?.reportDate ?: Date.valueOf(LocalDate.now(AuditDigestSupport.tenantZone(ec, tenantId)))) as Date
-            period = period ?: latest?.period as String
-        }
         String stamp = runStamp(reportDate, period)
         List<Map> outcomes = []
         List<Map> claimed = []
@@ -367,10 +368,12 @@ class AuditRunUpdateSupport {
      * scan uses. One whose fire has come but whose start is later (held for peak hours, or moved later) is owed: it will
      * run. One whose start has come is owed for STILL_DUE_MS after that start. With no peak periods, or if reading them
      * fails, the start is the fire, exactly the rule before peak periods.
-     * DAR-BE-433: a held fire whose start falls after the run's day (reportDate, else today, in the tenant's peak zone) is
-     * the NEXT run, not this one: a peak period's 1440-minute sync lag allowance holds every fire a day (GORJANA 2026-11-25
+     * DAR-BE-433: a held fire that reports a day after the run's day (reportDate, else the day today's run reports) is the
+     * NEXT run, not this one: a peak period's 1440-minute sync lag allowance holds every fire a day (GORJANA 2026-11-25
      * on: the run of the 11-29 fire ends on 11-30 with the 11-30 fire due and held to 12-01), so counting it as owed kept
-     * every update back while the period lasted. A hold within the run's day (peak hours, a shorter allowance) still waits.
+     * every update back while the period lasted. DAR-BE-438: judged by the day the fire reports (the day before it, in
+     * the automation's zone), not the day its held start falls on: a held fire that reports this run's day still waits,
+     * any other is another run's.
      */
     static boolean stillOwed(def ec, Map<String, Object> peakTick, Map automation, Timestamp now, java.util.Date reportDate = null) {
         Timestamp fire = AutomationWindows.resolveCandidateFireTime(automation, now)
@@ -380,8 +383,11 @@ class AuditRunUpdateSupport {
         if (start.isAfter(now.toInstant())) {
             if (fire.after(now)) return false
             ZoneId zone = AutomationPeakGate.peakZoneOf(ec, peakTick, automation.companyUserGroupId as String)
-            LocalDate runDay = runDayOf(reportDate ?: now, zone)
-            return !start.atZone(zone).toLocalDate().isAfter(runDay)
+            LocalDate runDay = reportDate != null ? runDayOf(reportDate, zone) : AuditPeriods.reportDayOfFire(runDayOf(now, zone))
+            // DAR-BE-438: a fire reports the day before it, whenever its held start comes. Only the fire that reports the
+            // run's day is this run's; one that reports a later day is the next run, an earlier day a past one.
+            LocalDate fireReports = AuditPeriods.reportDayOfFire(fire.toInstant().atZone(AutomationWindows.automationZone(ec, automation)).toLocalDate())
+            return fireReports == runDay
         }
         return now.time - start.toEpochMilli() < STILL_DUE_MS
     }

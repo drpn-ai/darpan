@@ -112,9 +112,23 @@ class AuditAutomationSmokeTests {
 
         List<Map> windows = AuditAutomationSupport.resolveWindows(ec, automation, audit, at("2026-10-14", "06:00:00"))
         assertEquals(1, windows.size())
-        assertEquals([at("2026-10-01", "00:00:00"), at("2026-10-15", "00:00:00"), "2026-10", Date.valueOf("2026-10-14")],
+        assertEquals([at("2026-10-01", "00:00:00"), at("2026-10-14", "00:00:00"), "2026-10", Date.valueOf("2026-10-13")],
                 [windows[0].childWindowStartDate, windows[0].childWindowEndDate, windows[0].auditPeriod, windows[0].auditReportDate],
-                "on the 14th the window is the 1st to the end of the 14th, in Los Angeles")
+                "DAR-BE-438: the 14th's run reads the 1st to the end of the 13th, in Los Angeles, and reports the 13th")
+    }
+
+    // DAR-BE-438 (RAILS 2026-12-01): the 1st's run closes the month just ended. It used to read the new month's first hours
+    // and leave the old month's last day after the previous run unread.
+    @Test
+    void theFirstsRunReadsTheWholeMonthJustEnded() {
+        Map audit = AuditAutomationSupport.auditFor(ec, TENANT, AuditAutomationSupport.checksFor(ec, automation))
+        List<Map> windows = AuditAutomationSupport.resolveWindows(ec, automation, audit, at("2026-11-01", "01:45:00"))
+        assertEquals([["2026-10", at("2026-10-01", "00:00:00"), at("2026-11-01", "00:00:00"), Date.valueOf("2026-10-31")]],
+                windows.collect { [it.auditPeriod, it.childWindowStartDate, it.childWindowEndDate, it.auditReportDate] })
+        List<Map> second = AuditAutomationSupport.resolveWindows(ec, automation, audit, at("2026-11-02", "01:45:00"))
+        assertEquals([["2026-11", at("2026-11-01", "00:00:00"), at("2026-11-02", "00:00:00"), Date.valueOf("2026-11-01")]],
+                second.collect { [it.auditPeriod, it.childWindowStartDate, it.childWindowEndDate, it.auditReportDate] },
+                "the 2nd's run opens the new month with its whole first day")
     }
 
     // DAR-UI-063: play runs the days a person picks, not the period to date. Each period's days are their own window,
@@ -164,7 +178,7 @@ class AuditAutomationSmokeTests {
         insert("darpan.auth.TenantSetting", [companyUserGroupId: TENANT, timeZone: "America/Los_Angeles", goLiveDate: goLive])
         try {
             List<Map> morning = AuditAutomationSupport.resolveWindows(ec, automation, audit, at("2026-10-22", "06:00:00"))
-            assertEquals([goLive, goLive, at("2026-10-23", "00:00:00")],
+            assertEquals([goLive, goLive, at("2026-10-22", "00:00:00")],
                     [morning[0].windowStartDate, morning[0].childWindowStartDate, morning[0].childWindowEndDate],
                     "the morning's window starts at go-live, not on the 1st")
             assertEquals([], AuditAutomationSupport.resolveWindows(ec, automation, audit, at("2026-10-14", "06:00:00")),

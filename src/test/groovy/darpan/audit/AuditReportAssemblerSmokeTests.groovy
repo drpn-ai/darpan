@@ -1528,12 +1528,13 @@ class AuditReportAssemblerSmokeTests {
         assertEquals([false], (s1.findings as List<Map>).findAll { it.acknowledgement }*.acknowledgement*.reminded)
     }
 
-    // (b) Once today's run is due, yesterday's report is an older morning's: as it was.
+    // (b) A morning before the latest is an older morning's: as it was. DAR-BE-438: a run reports the day before its fire,
+    // so on 10-23 after its run the latest morning is 10-22, and 10-21 is older.
     @Test
     void olderMorningHasNoSplit() {
         List<String> ids = ackAudit("ack-older", true)
         acknowledgeRow(ids[0], at("2026-10-22", "06:30:00"), "2026-10-27")
-        Map s1 = ackReport("${ACK}_ack-older", "2026-10-21", "2026-10-22", "10:00:00").categories.orders.statements.S1 as Map
+        Map s1 = ackReport("${ACK}_ack-older", "2026-10-21", "2026-10-23", "10:00:00").categories.orders.statements.S1 as Map
         assertEquals([open: 3, acknowledged: 0], s1.counts.subMap(["open", "acknowledged"]))
         assertEquals([null, null, null], (s1.findings as List<Map>)*.acknowledgement)
     }

@@ -208,12 +208,12 @@ class AutomationExecutionServiceSmokeTests {
 
         assertFalse(ec.message.hasError(), ec.message.errors?.toString())
         assertEquals(1, result.executedCount)
-        assertEquals([java.time.Instant.parse("2026-05-01T00:00:00Z"), java.time.Instant.parse("2026-05-15T00:00:00Z")],
+        assertEquals([java.time.Instant.parse("2026-05-01T00:00:00Z"), java.time.Instant.parse("2026-05-14T00:00:00Z")],
                 [(windowsSeen[0].childWindowStartDate as Timestamp).toInstant(), (windowsSeen[0].childWindowEndDate as Timestamp).toInstant()],
-                "the audit's month to date, not the automation's previous day")
+                "the audit's month to date through the day before the fire (DAR-BE-438), not the automation's previous day")
 
         def run = ec.entity.find("darpan.audit.AuditCheckRun").condition("checkId", "AUTO_AUDIT_CHECK").disableAuthz().useCache(false).one()
-        assertEquals(["AUDCS_RAN", "2026-05", java.sql.Date.valueOf("2026-05-14")], [run.statusEnumId, run.period, run.reportDate])
+        assertEquals(["AUDCS_RAN", "2026-05", java.sql.Date.valueOf("2026-05-13")], [run.statusEnumId, run.period, run.reportDate])
         List reads = ec.entity.find("darpan.audit.AuditSourceRead").condition("checkRunId", run.checkRunId).orderBy("readSeqId")
                 .disableAuthz().useCache(false).list()
         assertEquals([["SHOPIFY", "AUDSR_COMPLETE", 3L], ["OMS", "AUDSR_COMPLETE", 3L]],

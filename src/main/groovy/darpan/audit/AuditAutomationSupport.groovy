@@ -131,21 +131,24 @@ class AuditAutomationSupport {
     /**
      * The windows of one morning, in the automation's zone, each end exclusive: [period start, the day after the
      * run's last day). Each window carries its audit period and report day for the ledger. DAR-BE-145: a window starts
-     * at the tenant's go-live at the earliest, and one that ends by then is not read at all.
+     * at the tenant's go-live at the earliest, and one that ends by then is not read at all. DAR-BE-438: a scheduled
+     * morning reports the day before its fire (AuditPeriods.reportDayOfFire), so it reads whole days; picked days (a
+     * play) are validated against the fire's own date, as before.
      */
     static List<Map<String, Object>> resolveWindows(def ec, def automation, Map audit, Timestamp scheduledFireTime,
                                                    Map explicit = null) {
         ZoneId zone = zoneOf(ec, automation)
-        LocalDate reportDay = scheduledFireTime.toInstant().atZone(zone).toLocalDate()
+        LocalDate fireDay = scheduledFireTime.toInstant().atZone(zone).toLocalDate()
         // DAR-BE-122: reads build on the checks' last complete read; a full read only when asked (auditFullRead).
         List<String> checkIds = explicit?.auditFullRead == true || explicit?.auditVerifyKeys ? null :
                 (checksFor(ec, automation)*.checkId.collect { it as String })
         // DAR-BE-123: a verify reads its findings' records by key in each window (see AutomationExecutionSupport).
         Map verify = explicit?.auditVerifyKeys ? [auditVerifyKeys: explicit.auditVerifyKeys] : [:]
         if (explicit?.auditWindowFromDate && explicit?.auditWindowThruDate) {
-            return pickedWindows(ec, audit, zone, reportDay, toLocalDate(explicit.auditWindowFromDate), toLocalDate(explicit.auditWindowThruDate),
+            return pickedWindows(ec, audit, zone, fireDay, toLocalDate(explicit.auditWindowFromDate), toLocalDate(explicit.auditWindowThruDate),
                     checkIds, verify)
         }
+        LocalDate reportDay = AuditPeriods.reportDayOfFire(fireDay)
         Map out = AutomationExecutionSupport.dispatchInternalService(ec, "audit.AuditReportServices.get#AuditWindow",
                 [companyUserGroupId: audit.companyUserGroupId, auditId: audit.auditId, reportDate: Date.valueOf(reportDay)])
         if (ec.message.hasError()) {

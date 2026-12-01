@@ -213,17 +213,20 @@ class AuditRunUpdateSmokeTests {
     }
 
     // DAR-BE-433 (GORJANA 2026-11-25..30): a peak period's 1440-minute sync lag allowance holds each month-close fire a day,
-    // so the run of the 11-29 fire (reported as 11-29, its fire's day) finishes on 11-30 while the 11-30 fire is due and held
-    // to 12-01. That fire is the next run: it must not keep this run's update back, or none goes out while the period lasts.
+    // so the run of the 11-29 fire finishes on 11-30 while the 11-30 fire is due and held to 12-01. That fire is the next run:
+    // it must not keep this run's update back, or none goes out while the period lasts. DAR-BE-438: a fire reports the day
+    // before it, so the run of the 11-29 fire is the 11-28 run, and the held 11-30 fire reports 11-29: the next run.
     @Test
     void aFireHeldPastTheRunsReportDayIsTheNextRunAndDoesNotHoldItsUpdate() {
         Map audit = peakAudit()
         gorjanaPeakHold(1440)
 
-        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), Date.valueOf("2026-11-29")),
-                "the 11-30 08:00 fire starts 12-01 01:30, past the 11-29 run's day: the next run")
-        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0)),
-                "with no report date, today in the tenant's zone is the run's day")
+        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), Date.valueOf("2026-11-28")),
+                "the 11-30 08:00 fire reports 11-29, after the 11-28 run's day: the next run")
+        assertFalse(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), Date.valueOf("2026-11-29")),
+                "the 11-29 run is the held 11-30 fire's own: its update waits for it")
+        assertFalse(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0)),
+                "with no report date, the run is the one today's fire reports (11-29): the held fire is its own")
     }
 
     // DAR-BE-433 review: the run's day may come as any java.util.Date (a Timestamp, a plain Date), not only java.sql.Date;
@@ -232,14 +235,14 @@ class AuditRunUpdateSmokeTests {
     void theRunsDayIsReadFromAnyKindOfDate() {
         Map audit = peakAudit()
         gorjanaPeakHold(1440)
-        Timestamp noonOf1129 = la(11, 29, 12, 0)
+        Timestamp noonOf1128 = la(11, 28, 12, 0)
 
-        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), noonOf1129),
-                "a Timestamp: 11-29 in Los Angeles")
-        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), new java.util.Date(noonOf1129.time)),
-                "a plain java.util.Date: 11-29 in Los Angeles")
-        assertFalse(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), la(12, 1, 2, 0)),
-                "a Timestamp on 12-01: the held start (12-01 01:30) is within that day, so it waits")
+        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), noonOf1128),
+                "a Timestamp: 11-28 in Los Angeles")
+        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), new java.util.Date(noonOf1128.time)),
+                "a plain java.util.Date: 11-28 in Los Angeles")
+        assertFalse(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 10, 0), la(11, 29, 23, 0)),
+                "a Timestamp late on 11-29 (07:00 on 11-30 UTC): 11-29 in Los Angeles, the held fire's own day, so it waits")
     }
 
     @Test
@@ -247,8 +250,8 @@ class AuditRunUpdateSmokeTests {
         Map audit = peakAudit()
         gorjanaPeakHold(600)
 
-        assertFalse(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 9, 0), Date.valueOf("2026-11-30")),
-                "the 11-30 08:00 fire waits for a 10-hour allowance to 10:00 the 11-30 run's own day: this run's, so the update waits")
+        assertFalse(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 30, 9, 0), Date.valueOf("2026-11-29")),
+                "the 11-30 08:00 fire waits for a 10-hour allowance to 10:00; it reports 11-29, this run's day, so the update waits")
     }
 
     @Test

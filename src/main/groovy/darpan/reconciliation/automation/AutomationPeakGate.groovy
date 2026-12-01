@@ -121,8 +121,8 @@ class AutomationPeakGate {
     /**
      * DAR-BE-328: the earliest a moved-earlier run of this fire may start: the start of the fire's own date in the
      * automation's windowTimeZone, never after the fire. Every relative read window (last days, previous day, week or
-     * month) has closed by then. resolveWindows is not used: an audit's check reads the audit's window (a service call per
-     * automation per tick), which runs to the end of the report day, so it would forbid every earlier move of an audit.
+     * month) has closed by then, and so has an audit's (DAR-BE-438: its run reads through the day before its fire).
+     * resolveWindows is not used: an audit's window is a service call per automation per tick.
      * Plan 3: also where a sync pair's allowance counts from (PeakPeriodFacadeSupport.heldRuns uses it too).
      */
     static Instant readWindowEnd(def automation, Instant fire) {

@@ -91,20 +91,28 @@ class AuditReportGraph {
         Map audit = auditId ? TenantScopedFinder.findOneOwnedByTenant(ec, "darpan.audit.Audit", "auditId", auditId, tenantId, WHY)?.getMap() : null
         if (audit == null) return Date.valueOf(today)
         ZoneId scheduleZone = zoneOr(audit.scheduleTimeZone as String, zone)
-        boolean ranToday = auditRanOn(ec, tenantId, auditId, today)
-        boolean yesterdayInPeriod = !period?.trim() || AuditPeriods.periodWindow(ec, audit, period.trim(), today.minusDays(1)) != null
+        // DAR-BE-438: today's run files its report under yesterday.
+        boolean ranToday = auditRanOn(ec, tenantId, auditId, AuditPeriods.reportDayOfFire(today))
+        Closure<Boolean> started = { LocalDate day -> !period?.trim() || AuditPeriods.periodWindow(ec, audit, period.trim(), day) != null }
         return Date.valueOf(defaultMorning(now, zone, (audit.scheduleTime as String)?.trim() ?: AuditSchedule.DEFAULT_TIME,
-                scheduleZone, audit.scheduleActive == "Y", ranToday, yesterdayInPeriod))
+                scheduleZone, audit.scheduleActive == "Y", ranToday, started))
     }
 
-    /** DAR-BE-347. Today in the tenant's zone, or yesterday while today's scheduled run is still ahead (pure). */
+    /**
+     * DAR-BE-347 / DAR-BE-438. The last reported morning (pure): a run reports the day before its fire, so yesterday once
+     * today's run has fired (or already filed), else the day before. An audit off schedule only has plays, which report
+     * on the day played: today. A morning before the asked period started gives way to the period's first morning
+     * (yesterday, else today): it has no report yet, and is the one coming. periodStarted: whether the asked period
+     * had started by a day (always true with no period).
+     */
     static LocalDate defaultMorning(ZonedDateTime now, ZoneId tenantZone, String scheduleTime, ZoneId scheduleZone,
-                                    boolean scheduled, boolean ranToday, boolean yesterdayInPeriod) {
+                                    boolean scheduled, boolean ranToday, Closure<Boolean> periodStarted) {
         LocalDate today = now.withZoneSameInstant(tenantZone).toLocalDate()
-        if (!scheduled || ranToday || !yesterdayInPeriod) return today
-        // A run reports on its fire date in the schedule's zone, so today's run fires at today + time there.
+        if (!scheduled) return today
         ZonedDateTime due = ZonedDateTime.of(today, LocalTime.parse(scheduleTime), scheduleZone)
-        return now.isBefore(due) ? today.minusDays(1) : today
+        LocalDate shown = AuditPeriods.reportDayOfFire(ranToday || !now.isBefore(due) ? today : today.minusDays(1))
+        if (periodStarted.call(shown)) return shown
+        return periodStarted.call(today.minusDays(1)) ? today.minusDays(1) : today
     }
 
     private static boolean auditRanOn(def ec, String tenantId, String auditId, LocalDate day) {

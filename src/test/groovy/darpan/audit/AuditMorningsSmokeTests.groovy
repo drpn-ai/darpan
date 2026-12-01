@@ -361,7 +361,7 @@ class AuditMorningsSmokeTests {
                     fileLocation: "component://darpan/data/test/mornings-${memos ? 'exchange-memos' : 'replacement-orders'}.json".toString(),
                     fileName: "${memos ? 'memos' : 'orders'}.json".toString()]
         }
-        Timestamp fire = Timestamp.from(LocalDateTime.parse("2026-10-14T06:00:00").atZone(LA).toInstant())
+        Timestamp fire = Timestamp.from(LocalDateTime.parse("2026-10-15T06:00:00").atZone(LA).toInstant())   // reports 10-14 (DAR-BE-438)
         Map result = AutomationExecutionSupport.executeAutomation(ec, [automationId: auto, scheduledFireTime: fire,
                 sparkMaster: "local[1]", sparkAppName: "AuditMorningsSmokeTests"])
         assertFalse(ec.message.hasError(), ec.message.errorsString)
@@ -420,7 +420,7 @@ class AuditMorningsSmokeTests {
                     fileLocation: "component://darpan/data/test/mornings-warranty-${claims ? 'claims' : 'claim-memos'}.json".toString(),
                     fileName: "${claims ? 'claims' : 'memos'}.json".toString()]
         }
-        Timestamp fire = Timestamp.from(LocalDateTime.parse("2026-10-14T06:00:00").atZone(LA).toInstant())
+        Timestamp fire = Timestamp.from(LocalDateTime.parse("2026-10-15T06:00:00").atZone(LA).toInstant())   // reports 10-14 (DAR-BE-438)
         Map result = AutomationExecutionSupport.executeAutomation(ec, [automationId: auto, scheduledFireTime: fire,
                 sparkMaster: "local[1]", sparkAppName: "AuditMorningsSmokeTests"])
         assertFalse(ec.message.hasError(), ec.message.errorsString)
@@ -480,7 +480,7 @@ class AuditMorningsSmokeTests {
                     fileLocation: "component://darpan/data/test/mornings-${oms ? 'cancelled-returns' : 'open-rmas'}.json".toString(),
                     fileName: "${oms ? 'returns' : 'rmas'}.json".toString()]
         }
-        Timestamp fire = Timestamp.from(LocalDateTime.parse("2026-10-14T06:00:00").atZone(LA).toInstant())
+        Timestamp fire = Timestamp.from(LocalDateTime.parse("2026-10-15T06:00:00").atZone(LA).toInstant())   // reports 10-14 (DAR-BE-438)
         Map result = AutomationExecutionSupport.executeAutomation(ec, [automationId: auto, scheduledFireTime: fire,
                 sparkMaster: "local[1]", sparkAppName: "AuditMorningsSmokeTests"])
         assertFalse(ec.message.hasError(), ec.message.errorsString)
@@ -498,7 +498,7 @@ class AuditMorningsSmokeTests {
     private boolean refuseChanged = false
 
     /**
-     * One scheduled morning at 06:00 in Los Angeles. The NetSuite read answers `main` for the morning's own read, `changed`
+     * The scheduled morning that reports `day`: 06:00 in Los Angeles the day after (DAR-BE-438). The NetSuite read answers `main` for the morning's own read, `changed`
      * for what changed in the window since the recent start (DAR-BE-320), and the records of `pool` by key, each from a
      * fresh file, since a re-check appends to the file it is given.
      */
@@ -525,7 +525,8 @@ class AuditMorningsSmokeTests {
             return [dataAvailable: !rows.isEmpty(), fileLocation: f.absolutePath, fileName: f.name, fileTypeEnumId: "DftJson",
                     recordCount: rows.size()]
         }
-        Timestamp fire = Timestamp.from(LocalDateTime.parse("${day}T06:00:00").atZone(LA).toInstant())
+        // DAR-BE-438: the run that reports `day` fires the morning after it.
+        Timestamp fire = Timestamp.from(LocalDateTime.parse("${day}T06:00:00").plusDays(1).atZone(LA).toInstant())
         automationIds.each { String automationId ->
             Map result = AutomationExecutionSupport.executeAutomation(ec, [automationId: automationId, scheduledFireTime: fire,
                     sparkMaster: "local[1]", sparkAppName: "AuditMorningsSmokeTests"])

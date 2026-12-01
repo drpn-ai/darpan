@@ -53,6 +53,16 @@ class AuditPeriods {
                 recordable: running || periodStart(day, periodCode) == bounds[1].plusDays(1)]
     }
 
+    /**
+     * DAR-BE-438 (Aditi 2026-12-01, option b). The day a scheduled run reports: the day before its fire. A morning's run
+     * reads whole days, through yesterday, so both sides of a check read the same span (a 01:45 run reading "today"
+     * read a day by date on one side and two hours by time on the other) and the 1st's run closes the month just ended
+     * instead of leaving its last day unread. A play keeps the days it picks.
+     */
+    static LocalDate reportDayOfFire(LocalDate fireDate) {
+        return fireDate.minusDays(1)
+    }
+
     /** DAR-BE-178. The first day a played run can record on {@code day}: the first day of the period just ended. */
     static LocalDate recordableFrom(LocalDate day, String periodCode) {
         return periodStart(periodStart(day, periodCode).minusDays(1), periodCode)

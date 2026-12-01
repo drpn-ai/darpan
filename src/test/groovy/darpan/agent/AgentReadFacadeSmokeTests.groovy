@@ -1,5 +1,6 @@
 package darpan.agent
 
+import darpan.knowledge.KnowledgeSupport
 import darpan.reconciliation.support.SharedMoqui
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import org.junit.jupiter.api.AfterAll
@@ -65,6 +66,7 @@ class AgentReadFacadeSmokeTests {
                 insert("moqui.basic.Enumeration", [enumId: id, enumTypeId: "DarpanConclusion", enumCode: id, description: label])
             }
             seedInspectFixtures()
+            seedKnowledge()
             f1 = morning(MINE, ["INV-1", "INV-2@example.com", "INV-3", "INV-4"])
             def ids = findingIds(MINE)
             (f1, f2, f3, fNoCause) = ids
@@ -107,8 +109,34 @@ class AgentReadFacadeSmokeTests {
 
     private void insert(String entity, Map fields) { ec.entity.makeValue(entity).setAll(fields).createOrUpdate() }
 
+    /**
+     * DAR-BE-161. Tenant knowledge entries: MINE holds two agent entries, a team one and a dev one, all about puffin Etail
+     * invoices; OTHER holds an agent one. Only MINE's agent entries may ever reach MINE's agent.
+     */
+    private void seedKnowledge() {
+        Map base = [statusId: "ACTIVE", reviewByDate: Date.valueOf("2099-01-01"), sourceText: "synthetic test", ownerName: "test"]
+        [[id: "AGR_KB1", t: MINE, key: "agr-puffin-agent", audience: "agent", systems: "netsuite", kind: "gotcha", title: "Puffin invoices with no Etail id"],
+         [id: "AGR_KB2", t: MINE, key: "agr-puffin-join", audience: "agent", systems: "shopify", kind: "join-key", title: "Puffin order join"],
+         [id: "AGR_KB3", t: MINE, key: "agr-puffin-team", audience: "team", systems: "netsuite", kind: "gotcha", title: "Puffin invoices team note"],
+         [id: "AGR_KB4", t: MINE, key: "agr-puffin-dev", audience: "dev", systems: "netsuite", kind: "gotcha", title: "Puffin invoices dev note"],
+         [id: "AGR_KB5", t: OTHER, key: "agr-puffin-other", audience: "agent", systems: "netsuite", kind: "gotcha", title: "Puffin invoices other tenant"]
+        ].each { Map e ->
+            insert("darpan.knowledge.KnowledgeEntry", base + [knowledgeEntryId: e.id, companyUserGroupId: e.t, entryKey: e.key, audience: e.audience,
+                    systems: e.systems, entryKind: e.kind, title: e.title, tags: "puffin",
+                    body: "Puffin invoices with no Etail id: the ${e.key} body.".toString()])
+        }
+        [MINE, OTHER].each { KnowledgeSupport.invalidate(it) }
+    }
+
+    private static final List<String> HIDDEN_KEYS = ["agr-puffin-team", "agr-puffin-dev", "agr-puffin-other"]
+
     @AfterAll
-    void cleanup() { ReconciliationSmokeTestSupport.cleanupMoqui(ec) }
+    void cleanup() {
+        ec.entity.find("darpan.knowledge.KnowledgeEntry").condition("knowledgeEntryId", org.moqui.entity.EntityCondition.LIKE, "AGR_KB%")
+                .disableAuthz().deleteAll()
+        [MINE, OTHER].each { KnowledgeSupport.invalidate(it) }
+        ReconciliationSmokeTestSupport.cleanupMoqui(ec)
+    }
 
     @BeforeEach
     void clearMessages() { ec.message.clearErrors() }
@@ -414,6 +442,66 @@ class AgentReadFacadeSmokeTests {
         assertFalse(out.hadError as boolean, out.errorText as String)
         assertTrue(out.hits instanceof List)
         assertTrue((out.hits as List).size() <= 3)
+    }
+
+    @Test
+    void "search#AgentKnowledge answers agent entries of the active tenant only, filtered by system and kind"() {
+        Map out = call("search#AgentKnowledge", [words: "puffin invoices", limit: 25])
+        assertFalse(out.hadError as boolean, out.errorText as String)
+        List<String> keys = (out.hits as List<Map>)*.key
+        assertTrue(keys.containsAll(["agr-puffin-agent", "agr-puffin-join"]), keys.toString())
+        HIDDEN_KEYS.each { assertFalse(out.toString().contains(it), "${it} reached the agent: ${keys}") }
+        assertEquals(["agr-puffin-join"], (call("search#AgentKnowledge", [words: "puffin", system: "shopify"]).hits as List<Map>)*.key)
+        assertEquals(["agr-puffin-agent"], (call("search#AgentKnowledge", [words: "puffin", kind: "gotcha"]).hits as List<Map>)*.key)
+        assertEquals((out.hits as List<Map>)*.key, (call("search#AgentKnowledge", [words: "puffin invoices", system: "", kind: "", limit: 25]).hits as List<Map>)*.key,
+                "a blank filter is no filter")
+    }
+
+    @Test
+    void "list#AgentKnowledge maps the agent entries without bodies, never another reader's or another tenant's"() {
+        Map out = call("list#AgentKnowledge")
+        assertFalse(out.hadError as boolean, out.errorText as String)
+        List<Map> mine = (out.entries as List<Map>).findAll { (it.key as String).startsWith("agr-") }
+        assertEquals(["agr-puffin-agent", "agr-puffin-join"], mine*.key)
+        assertEquals([key: "agr-puffin-join", tier: "tenant", title: "Puffin order join", systems: ["shopify"], kind: "join-key"], mine[1])
+        HIDDEN_KEYS.each { assertFalse(out.toString().contains(it), "${it} reached the agent") }
+        (out.entries as List<Map>).each { assertFalse(it.containsKey("body"), "no bodies in the map: ${it}") }
+        assertEquals(["agr-puffin-agent"], (call("list#AgentKnowledge", [system: "netsuite"]).entries as List<Map>)*.key.findAll { (it as String).startsWith("agr-") })
+        assertEquals(["agr-puffin-join"], (call("list#AgentKnowledge", [kind: "join-key"]).entries as List<Map>)*.key.findAll { (it as String).startsWith("agr-") })
+    }
+
+    @Test
+    void "get#AgentKnowledge reads an agent entry whole, and a team, dev or foreign key reads like an unknown one"() {
+        Map out = call("get#AgentKnowledge", [key: "agr-puffin-agent"])
+        assertFalse(out.hadError as boolean, out.errorText as String)
+        Map entry = out.entry as Map
+        assertEquals(["body", "key", "kind", "reviewBy", "systems", "tags", "tier", "title"], (entry.keySet() as List).sort())
+        assertEquals("Puffin invoices with no Etail id: the agr-puffin-agent body.", entry.body)
+        assertEquals(["netsuite"], entry.systems)
+        assertEquals("2099-01-01", entry.reviewBy)
+
+        Map unknown = call("get#AgentKnowledge", [key: "agr-no-such-key"])
+        assertTrue(unknown.hadError as boolean)
+        assertNull(unknown.entry)
+        assertEquals("Knowledge entry agr-no-such-key was not found", (unknown.errorText as String).trim())
+        for (String key in HIDDEN_KEYS) {
+            Map hidden = this.call("get#AgentKnowledge", [key: key])
+            assertTrue(hidden.hadError as boolean, key)
+            assertNull(hidden.entry, key)
+            assertEquals("Knowledge entry ${key} was not found".toString(), (hidden.errorText as String).trim(), "reads exactly like an unknown key")
+            assertFalse(hidden.toString().contains("Puffin invoices"), hidden.toString())
+        }
+    }
+
+    @Test
+    void "get#AgentFinding carries knowledge hints of agent entries that fit its check"() {
+        Map out = call("get#AgentFinding", [findingId: f1])
+        assertFalse(out.hadError as boolean, out.errorText as String)
+        List<Map> hints = out.knowledgeHints as List<Map>
+        assertNotNull(hints)
+        assertTrue(hints.size() <= 3, hints.toString())
+        assertTrue(hints.contains([key: "agr-puffin-agent", title: "Puffin invoices with no Etail id"]), "the check 'Invoices with no Etail id' fits: ${hints}")
+        HIDDEN_KEYS.each { assertFalse(hints.toString().contains(it), "${it} hinted: ${hints}") }
     }
 
     /**

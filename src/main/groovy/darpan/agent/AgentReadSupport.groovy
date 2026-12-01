@@ -15,6 +15,8 @@ import darpan.knowledge.KnowledgeSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import darpan.reconciliation.conclusion.ConclusionCatalogSupport
 import org.moqui.entity.EntityCondition
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
 /**
  * DAR-BE-159. The reads behind the embedded agent's tools (facade.AgentReadFacadeServices). Every read is of the signed-in
@@ -27,6 +29,10 @@ class AgentReadSupport {
     static final int DEFAULT_LOOKALIKES = 10
     static final String CATALOG = "darpan.agent.AgentReadCatalog"
     private static final String WHY = "agent read: explicit companyUserGroupId condition applied"
+    /** The only knowledge audience the customer-facing agent reads (team and dev entries never reach it). */
+    static final String AGENT_AUDIENCE = "agent"
+    static final int MAX_KNOWLEDGE_HINTS = 3
+    private static final Logger logger = LoggerFactory.getLogger(AgentReadSupport)
 
     // ---------------------------------------------------------------- look-alikes
 
@@ -195,11 +201,84 @@ class AgentReadSupport {
 
     // ---------------------------------------------------------------- knowledge
 
-    static List<Map> searchKnowledge(def ec, String words, Object limitValue) {
+    // DAR-BE-161. Every knowledge read here names the agent audience: a team or dev entry never reaches the agent, and a
+    // key of one reads exactly like a key that does not exist.
+
+    /** Agent-audience entries of the product tier and the active tenant matching words, best first; system and kind optional. */
+    static List<Map> searchKnowledge(def ec, String words, String system, String kind, Object limitValue) {
         String tenantId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
-        Map result = KnowledgeSupport.search(ec, tenantId, words, null, null, clamp(limitValue, 8, 25))
+        Map result = KnowledgeSupport.search(ec, tenantId, words, blankToNull(system), blankToNull(kind), clamp(limitValue, 8, 25), AGENT_AUDIENCE)
         return (List<Map>) result.hits
     }
+
+    /** The agent-audience entries the agent may open, by key, without bodies: [key, tier, title, systems, kind]. */
+    static List<Map> listKnowledge(def ec, String system, String kind) {
+        String tenantId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
+        return KnowledgeSupport.catalog(ec, tenantId, blankToNull(system), blankToNull(kind), AGENT_AUDIENCE)
+                .collect { Map e -> [key: e.key, tier: e.tier, title: e.title, systems: e.systems, kind: e.kind] as Map }
+    }
+
+    /**
+     * One agent-audience entry whole: [key, tier, title, body, systems, kind, tags, reviewBy]. Null (with a not-found error)
+     * when the key is unknown or the entry is meant for another reader; both read the same, so no team or dev key leaks.
+     */
+    static Map getKnowledge(def ec, String key) {
+        String tenantId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
+        Map entry = KnowledgeSupport.entry(ec, tenantId, key)
+        if (entry == null || entry.audience != AGENT_AUDIENCE) {
+            ec.message.addError("Knowledge entry ${key?.trim()} was not found".toString())
+            return null
+        }
+        return [key: entry.key, tier: entry.tier, title: entry.title, body: entry.body, systems: entry.systems, kind: entry.kind,
+                tags: entry.tags, reviewBy: entry.reviewBy]
+    }
+
+    /**
+     * Up to three agent-audience entries [key, title] that fit a finding, from one search of its check, statement, rule and
+     * conclusion codes. Never fails the finding read: a knowledge failure logs a warning and gives no hints.
+     */
+    static List<Map> knowledgeHints(def ec, Map finding) {
+        return knowledgeHints(finding) { String words ->
+            KnowledgeSupport.search(ec, TenantAccessSupport.currentActiveTenantUserGroupId(ec), words, null, null, MAX_KNOWLEDGE_HINTS, AGENT_AUDIENCE)
+        }
+    }
+
+    /** As knowledgeHints(ec, finding), with the search given (words to a KnowledgeSupport.search result). */
+    static List<Map> knowledgeHints(Map finding, Closure<Map> search) {
+        String words = hintWords(finding)
+        if (!words) return []
+        try {
+            List<Map> hits = (List<Map>) (search.call(words)?.hits ?: [])
+            return hits.take(MAX_KNOWLEDGE_HINTS).collect { Map h -> [key: h.key, title: h.title] as Map }
+        } catch (Exception e) {
+            logger.warn("Knowledge hints for finding ${findingIdOf(finding)} failed; the finding is read without them: ${e.class.simpleName}".toString(), e)
+            return []
+        }
+    }
+
+    /** The words a finding's hints search for: its check id and label, statement code, evidence rule and conclusion code. */
+    static String hintWords(Map finding) {
+        Map f = findingBody(finding)
+        if (f == null) return null
+        List<Object> parts = [at(f, "check", "id"), at(f, "check", "label"), at(f, "statement", "id"), at(f, "evidence", "rule"),
+                              at(f, "diagnosis", "conclusion", "code")]
+        String words = parts.findAll { it != null }.collect { it.toString().trim() }.findAll { it }.unique().join(" ")
+        return words ?: null
+    }
+
+    private static Map findingBody(Map finding) {
+        return finding?.get("finding") instanceof Map ? (Map) finding.get("finding") : finding
+    }
+
+    private static Object findingIdOf(Map finding) { return findingBody(finding)?.get("id") }
+
+    private static Object at(Map m, String... path) {
+        Object v = m
+        for (String k in path) { v = v instanceof Map ? ((Map) v).get(k) : null }
+        return v
+    }
+
+    private static String blankToNull(String value) { return value?.trim() ?: null }
 
     // ---------------------------------------------------------------- helpers
 

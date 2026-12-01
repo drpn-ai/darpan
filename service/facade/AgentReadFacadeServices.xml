@@ -16,12 +16,15 @@
         <out-parameters>
             <parameter name="finding" type="Map"/>
             <parameter name="run" type="Map"><description>[savedRunId, sides: [FILE_1: [system, endpoint], FILE_2: ...]]; empty when the check has no run.</description></parameter>
+            <parameter name="knowledgeHints" type="List"><description>DAR-BE-161. Up to three agent-audience knowledge entries [key, title]
+                that fit the finding's check; empty when none fit or the knowledge base could not be read.</description></parameter>
         </out-parameters>
         <actions>
             <service-call name="facade.AuditFacadeServices.get#AuditFinding" in-map="[findingId:findingId]" out-map="found"/>
             <if condition="ec.message.hasError() || !found?.finding"><return error="true"/></if>
             <set field="finding" from="darpan.agent.AgentRedaction.agentFindingView(found.finding)"/>
             <set field="run" from="darpan.agent.AgentReadSupport.findingRun(ec, findingId)"/>
+            <set field="knowledgeHints" from="darpan.agent.AgentReadSupport.knowledgeHints(ec, finding)"/>
         </actions>
     </service>
 
@@ -115,16 +118,49 @@
     </service>
 
     <service verb="search" noun="AgentKnowledge" authz-action="view" allow-remote="false" authenticate="true">
-        <description>Knowledge-base entries (product and the active tenant's tiers) that match the words.</description>
+        <description>Knowledge-base entries (product and the active tenant's tiers) that match the words. Agent-audience entries
+            only (DAR-BE-161): a team or dev entry never shows.</description>
         <in-parameters>
             <parameter name="words" required="true"/>
+            <parameter name="system"><description>Optional. Only entries about this system, e.g. shopify.</description></parameter>
+            <parameter name="kind"><description>Optional. Only entries of this kind, e.g. join-key.</description></parameter>
             <parameter name="limit" type="Integer" default-value="8"/>
         </in-parameters>
         <out-parameters>
             <parameter name="hits" type="List"/>
         </out-parameters>
         <actions>
-            <set field="hits" from="darpan.agent.AgentReadSupport.searchKnowledge(ec, words, limit)"/>
+            <set field="hits" from="darpan.agent.AgentReadSupport.searchKnowledge(ec, words, system, kind, limit)"/>
+        </actions>
+    </service>
+
+    <service verb="list" noun="AgentKnowledge" authz-action="view" allow-remote="false" authenticate="true">
+        <description>DAR-BE-161. The agent-audience knowledge entries (product and the active tenant's tiers) by key, with no body:
+            the map the agent picks from before reading one.</description>
+        <in-parameters>
+            <parameter name="system"><description>Optional. Only entries about this system, e.g. netsuite.</description></parameter>
+            <parameter name="kind"><description>Optional. Only entries of this kind, e.g. join-key.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="entries" type="List"><description>[key, tier, title, systems, kind], each tier by key.</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="entries" from="darpan.agent.AgentReadSupport.listKnowledge(ec, system, kind)"/>
+        </actions>
+    </service>
+
+    <service verb="get" noun="AgentKnowledge" authz-action="view" allow-remote="false" authenticate="true">
+        <description>DAR-BE-161. One agent-audience knowledge entry whole. A key that is unknown, another tenant's, or meant for
+            the team or dev reads as not found.</description>
+        <in-parameters>
+            <parameter name="key" required="true"><description>The entry's key.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="entry" type="Map"><description>[key, tier, title, body, systems, kind, tags, reviewBy].</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="entry" from="darpan.agent.AgentReadSupport.getKnowledge(ec, key)"/>
+            <if condition="entry == null"><return error="true"/></if>
         </actions>
     </service>
 </services>

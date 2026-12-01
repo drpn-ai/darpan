@@ -119,16 +119,19 @@ class AgentReadFacadeSmokeTests {
          [id: "AGR_KB2", t: MINE, key: "agr-puffin-join", audience: "agent", systems: "shopify", kind: "join-key", title: "Puffin order join"],
          [id: "AGR_KB3", t: MINE, key: "agr-puffin-team", audience: "team", systems: "netsuite", kind: "gotcha", title: "Puffin invoices team note"],
          [id: "AGR_KB4", t: MINE, key: "agr-puffin-dev", audience: "dev", systems: "netsuite", kind: "gotcha", title: "Puffin invoices dev note"],
-         [id: "AGR_KB5", t: OTHER, key: "agr-puffin-other", audience: "agent", systems: "netsuite", kind: "gotcha", title: "Puffin invoices other tenant"]
+         [id: "AGR_KB5", t: OTHER, key: "agr-puffin-other", audience: "agent", systems: "netsuite", kind: "gotcha", title: "Puffin invoices other tenant"],
+         [id: "AGR_KB6", t: MINE, key: "agr-puffin-expired", audience: "agent", systems: "netsuite", kind: "gotcha", title: "Puffin invoices expired note",
+          reviewByDate: Date.valueOf("2020-01-01")]
         ].each { Map e ->
-            insert("darpan.knowledge.KnowledgeEntry", base + [knowledgeEntryId: e.id, companyUserGroupId: e.t, entryKey: e.key, audience: e.audience,
+            insert("darpan.knowledge.KnowledgeEntry", base + [knowledgeEntryId: e.id, reviewByDate: e.reviewByDate ?: base.reviewByDate, companyUserGroupId: e.t, entryKey: e.key, audience: e.audience,
                     systems: e.systems, entryKind: e.kind, title: e.title, tags: "puffin",
                     body: "Puffin invoices with no Etail id: the ${e.key} body.".toString()])
         }
         [MINE, OTHER].each { KnowledgeSupport.invalidate(it) }
     }
 
-    private static final List<String> HIDDEN_KEYS = ["agr-puffin-team", "agr-puffin-dev", "agr-puffin-other"]
+    /** Team, dev, another tenant's, and an agent entry past its review date: none ever reaches MINE's agent. */
+    private static final List<String> HIDDEN_KEYS = ["agr-puffin-team", "agr-puffin-dev", "agr-puffin-other", "agr-puffin-expired"]
 
     @AfterAll
     void cleanup() {
@@ -471,7 +474,7 @@ class AgentReadFacadeSmokeTests {
     }
 
     @Test
-    void "get#AgentKnowledge reads an agent entry whole, and a team, dev or foreign key reads like an unknown one"() {
+    void "get#AgentKnowledge reads an agent entry whole, and a team, dev, foreign or expired key reads like an unknown one"() {
         Map out = call("get#AgentKnowledge", [key: "agr-puffin-agent"])
         assertFalse(out.hadError as boolean, out.errorText as String)
         Map entry = out.entry as Map

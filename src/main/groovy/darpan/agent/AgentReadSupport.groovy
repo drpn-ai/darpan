@@ -220,12 +220,13 @@ class AgentReadSupport {
 
     /**
      * One agent-audience entry whole: [key, tier, title, body, systems, kind, tags, reviewBy]. Null (with a not-found error)
-     * when the key is unknown or the entry is meant for another reader; both read the same, so no team or dev key leaks.
+     * when the key is unknown, the entry is meant for another reader, or it is past its review date (search and list hide
+     * those too); all read the same, so no team or dev key leaks.
      */
     static Map getKnowledge(def ec, String key) {
         String tenantId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
         Map entry = KnowledgeSupport.entry(ec, tenantId, key)
-        if (entry == null || entry.audience != AGENT_AUDIENCE) {
+        if (entry == null || entry.audience != AGENT_AUDIENCE || pastReview(entry.reviewBy as String)) {
             ec.message.addError("Knowledge entry ${key?.trim()} was not found".toString())
             return null
         }
@@ -276,6 +277,15 @@ class AgentReadSupport {
         Object v = m
         for (String k in path) { v = v instanceof Map ? ((Map) v).get(k) : null }
         return v
+    }
+
+    /** Past its review date as search and list judge it (reviewBy before today); a date that does not parse is past. */
+    private static boolean pastReview(String reviewBy) {
+        try {
+            return !reviewBy || java.time.LocalDate.parse(reviewBy).isBefore(java.time.LocalDate.now())
+        } catch (java.time.format.DateTimeParseException ignored) {
+            return true
+        }
     }
 
     private static String blankToNull(String value) { return value?.trim() ?: null }

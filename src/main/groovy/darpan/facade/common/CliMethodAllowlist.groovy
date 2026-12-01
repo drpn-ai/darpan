@@ -318,6 +318,7 @@ class CliMethodAllowlist {
             "admin.KnowledgeAdminServices.get#KnowledgeEntry",
             "admin.KnowledgeAdminServices.get#KnowledgeForReview",
             "admin.KnowledgeAdminServices.get#KnowledgeIdentifiers",
+            "admin.KnowledgeAdminServices.publish#ProductKnowledge",
             "admin.KnowledgeAdminServices.retire#KnowledgeEntry",
             "admin.KnowledgeAdminServices.search#Knowledge",
             "admin.KnowledgeAdminServices.store#KnowledgeEntry",

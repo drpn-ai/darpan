@@ -40,24 +40,13 @@ class AuthFacadeSupport {
     /** The single answer to every login refusal that is not recoverable by changing the password. */
     private static final String INVALID_CREDENTIALS_MESSAGE = "Invalid username or password"
 
-    /** Refusals MoquiShiroRealm raises only AFTER running the credentials matcher, so the password was
-     *  already hashed on these paths and must not be hashed a second time. Everything else — including any
-     *  message this list does not recognise — is treated as having skipped the hash, so drift in the
-     *  framework's wording costs a redundant hash rather than reopening the timing channel. */
-    private static final List<String> POST_PASSWORD_REFUSAL_MARKERS = [
-            // A wrong password: the realm ran the matcher to find out. Without this marker a decoy was spent on top, and
-            // with the PBKDF2 hash (DAR-BE-268) two hashes against an unknown username's one is a tell past the floor.
-            "Password incorrect for username",
-            PASSWORD_CHANGE_REQUIRED_MARKER,
-            PASSWORD_EXPIRED_MARKER,
-            "is not in allowed list",
-    ]
-
-    /** OC208b: MoquiShiroRealm.REFUSED_AFTER_PASSWORD_MATCHED (the fork's constant, spelled here so an older framework
-     *  still compiles): set on ec.context's shared map when the realm refused AFTER the password matched (the account
-     *  locked while it was hashed). That refusal reads exactly like a lockout found before the hash, so only this flag
-     *  says the hash was already spent. */
-    static final String REFUSED_AFTER_PASSWORD_MATCHED = "moqui.login.refusedAfterPasswordMatched"
+    /** MoquiShiroRealm.PASSWORD_COMPARED (the fork's constant, spelled here so an older framework still compiles): set on
+     *  ec.context's shared map just before the realm compares the password, so every refusal it raises after that (a wrong
+     *  password, a lockout found after the match, password change required or expired, IP not allowed) has already spent
+     *  the slow hash. loginUser words every refusal the same since Moqui 4.0.1 (DAR-BE-435), so this flag, not the
+     *  message, says whether to spend a decoy; no flag (an older framework, or a refusal before the compare) spends one,
+     *  the safe side. */
+    static final String PASSWORD_COMPARED = "moqui.login.passwordCompared"
 
     /** Decoy credential for the check below: a fixed salt and a well-formed SHA-256 hex digest that is not
      *  the hash of anything anyone knows. Neither is a secret and neither is ever stored or compared against
@@ -94,7 +83,7 @@ class AuthFacadeSupport {
         boolean loggedIn = false
         String passwordChangeReason = null
         if (!ec.message.hasError()) {
-            CliAuthSupport.sharedMap(ec)?.remove(REFUSED_AFTER_PASSWORD_MATCHED)
+            CliAuthSupport.sharedMap(ec)?.remove(PASSWORD_COMPARED)
             loggedIn = ec.user.loginUser(usernameValue, passwordValue)
             if (!loggedIn) {
                 passwordChangeReason = resolvePasswordChangeReason(ec)
@@ -224,7 +213,7 @@ class AuthFacadeSupport {
                                              long attemptStartedNanos) {
         List<String> refusals = FacadeSupport.getErrors(ec)
         if (refusals) logger.info("Login refused for username [{}]: {}", usernameValue, refusals.join(" | "))
-        burnSkippedPasswordHash(ec, refusals, usernameValue, passwordValue)
+        burnSkippedPasswordHash(ec, usernameValue, passwordValue)
         // The floor sits LOGIN_REFUSAL_FLOOR_MILLIS above the measured cost of one hash, which both refusal paths spend.
         AuthPrimitives.holdToFloor(attemptStartedNanos, LOGIN_REFUSAL_FLOOR_MILLIS + passwordHashCostMillis, "A refused login")
         // clearAll(), not clearErrors(): clearErrors MOVES errors into the messages list, which would hand
@@ -255,11 +244,8 @@ class AuthFacadeSupport {
      *  balance, so the residual is worth
      *  re-measuring against a production-like database rather than assumed to stay closed. The tests below
      *  pin the deterministic half of this — that both paths spend exactly one hash. */
-    private static void burnSkippedPasswordHash(def ec, List<String> refusals, String usernameValue,
-                                                String passwordValue) {
-        boolean hashAlreadySpent = CliAuthSupport.sharedMap(ec)?.get(REFUSED_AFTER_PASSWORD_MATCHED) == Boolean.TRUE ||
-                refusals.any { String refusal -> POST_PASSWORD_REFUSAL_MARKERS.any { marker -> refusal?.contains(marker) } }
-        if (hashAlreadySpent) return
+    private static void burnSkippedPasswordHash(def ec, String usernameValue, String passwordValue) {
+        if (CliAuthSupport.sharedMap(ec)?.get(PASSWORD_COMPARED) == Boolean.TRUE) return
         spendDecoyHash(ec, usernameValue, passwordValue)
     }
 

@@ -614,7 +614,7 @@ class AuthFacadeSupportTests {
         // The IP allow-list gate is raised in loginPostPassword, i.e. after the credentials matcher ran.
         EcfiStub ecfi = new EcfiStub(credentialsMatch: false)
         MessageFacadeStub message = new MessageFacadeStub()
-        UserStub user = new UserStub(loginUserResult: false,
+        UserStub user = new UserStub(loginUserResult: false, passwordCompared: true,
                 loginFailureError: ACCOUNT_REVEALING_REFUSALS.ipNotAllowed)
         def ec = executionContext(message: message, user: user, ecfi: ecfi)
 
@@ -629,7 +629,8 @@ class AuthFacadeSupportTests {
     @Test
     void loginSessionDoesNotSpendADecoyOnAWrongPassword() {
         EcfiStub ecfi = new EcfiStub(credentialsMatch: false)
-        UserStub user = new UserStub(loginUserResult: false, loginFailureError: ACCOUNT_REVEALING_REFUSALS.wrongPassword)
+        UserStub user = new UserStub(loginUserResult: false, passwordCompared: true,
+                loginFailureError: ACCOUNT_REVEALING_REFUSALS.wrongPassword)
         AuthFacadeSupport.loginSession(executionContext(user: user, ecfi: ecfi), "avnindra.sharma", "guess")
         assertEquals(0, ecfi.credentialChecks.size(), "the realm already spent the hash on a wrong password")
     }
@@ -643,7 +644,7 @@ class AuthFacadeSupportTests {
         try {
             EcfiStub ecfi = new EcfiStub(credentialsMatch: false, checkMillis: 60L)
             UserStub user = new UserStub(loginUserResult: false, loginFailureError: ACCOUNT_REVEALING_REFUSALS.wrongPassword,
-                    loginMillis: 60L)
+                    passwordCompared: true, loginMillis: 60L)
             def ec = executionContext(user: user, ecfi: ecfi)
             long started = System.nanoTime()
             AuthFacadeSupport.loginSession(ec, "avnindra.sharma", "guess")
@@ -689,7 +690,7 @@ class AuthFacadeSupportTests {
     void loginSessionDoesNotSpendADecoyHashOnThePasswordChangePath() {
         EcfiStub ecfi = new EcfiStub(credentialsMatch: false)
         MessageFacadeStub message = new MessageFacadeStub()
-        UserStub user = new UserStub(loginUserResult: false, loginFailureError: FRAMEWORK_PWDCHG_ERROR)
+        UserStub user = new UserStub(loginUserResult: false, passwordCompared: true, loginFailureError: FRAMEWORK_PWDCHG_ERROR)
         def ec = executionContext(message: message, user: user, ecfi: ecfi)
 
         Map<String, Object> result = AuthFacadeSupport.loginSession(ec, "avnindra.sharma", "temp-pass")
@@ -1001,15 +1002,14 @@ class AuthFacadeSupportTests {
     void loginSessionDoesNotSpendADecoyWhenTheAccountLockedWhileItsPasswordWasChecked() {
         String lockedText = "Authenticate failed for user avnindra.sharma because account is disabled and will not be re-enabled until 2026-11-28 23:10:00.0 [DISTMP]."
         ContextStack context = new ContextStack()
-        context.getSharedMap().put(AuthFacadeSupport.REFUSED_AFTER_PASSWORD_MATCHED, Boolean.TRUE) // a stale flag: cleared first
+        context.getSharedMap().put(AuthFacadeSupport.PASSWORD_COMPARED, Boolean.TRUE) // a stale flag: cleared first
         EcfiStub before = new EcfiStub(credentialsMatch: false)
         UserStub beforeHash = new UserStub(loginUserResult: false, loginFailureError: lockedText)
         AuthFacadeSupport.loginSession(executionContext(user: beforeHash, ecfi: before, context: context), "avnindra.sharma", "a-guess")
         assertEquals(1, before.credentialChecks.size(), "a lockout found before the hash spends the decoy (the flag left by an earlier attempt is cleared)")
 
         EcfiStub after = new EcfiStub(credentialsMatch: false)
-        UserStub afterMatch = new UserStub(loginUserResult: false, loginFailureError: lockedText,
-                onLoginRefused: { context.getSharedMap().put(AuthFacadeSupport.REFUSED_AFTER_PASSWORD_MATCHED, Boolean.TRUE) })
+        UserStub afterMatch = new UserStub(loginUserResult: false, loginFailureError: lockedText, passwordCompared: true)
         AuthFacadeSupport.loginSession(executionContext(user: afterMatch, ecfi: after, context: context), "avnindra.sharma", "right-password")
         assertEquals(0, after.credentialChecks.size(), "the realm already spent the hash on the right password")
     }
@@ -1071,6 +1071,8 @@ class AuthFacadeSupportTests {
         ResponseStub response = overrides.response ?: new ResponseStub()
 
         user.message = user.message ?: message
+        def context = overrides.context ?: (user.passwordCompared ? new ContextStack() : null)
+        user.realmSharedMap = context instanceof ContextStack ? ((ContextStack) context).getSharedMap() : null
 
         return new Expando(
                 message: message,
@@ -1081,7 +1083,7 @@ class AuthFacadeSupportTests {
                 entity: entity,
                 service: overrides.service ?: new ServiceFacadeStub(message: message),
                 l10n: new Expando(locale: Locale.forLanguageTag("en-US"), timeZone: "Asia/Kolkata"),
-                context: overrides.context
+                context: context
         )
     }
 
@@ -1161,8 +1163,9 @@ class AuthFacadeSupportTests {
          *  loginUser itself returns a bare false for every rejection reason, so this is the only channel
          *  that carries which one. */
         String loginFailureError
-        /** OC208b: what the realm does on the way to the refusal (sets REFUSED_AFTER_PASSWORD_MATCHED). */
-        Closure onLoginRefused
+        /** The realm reached the password compare before refusing (it sets MoquiShiroRealm.PASSWORD_COMPARED). */
+        boolean passwordCompared
+        Map realmSharedMap
         boolean loginUserResult = false
         boolean loggedOut = false
         boolean loggedOutLocally = false
@@ -1180,7 +1183,7 @@ class AuthFacadeSupportTests {
                 userId = userId ?: "EX_USER"
                 username = username ?: loginUsername
             } else if (loginFailureError) {
-                onLoginRefused?.call()
+                if (passwordCompared) realmSharedMap?.put(AuthFacadeSupport.PASSWORD_COMPARED, Boolean.TRUE)
                 message?.addError(loginFailureError)
             }
             return loginUserResult

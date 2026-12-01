@@ -745,11 +745,13 @@ class TwoFactorSignInSmokeTests extends TwoFactorTestSupport {
         Map viaAccount = rpc("get#TwoFactorStatus", [authUserAccount: [username: USERNAME, currentPassword: PASSWORD]])
         assertNotEquals(true, viaAccount.result?.enabled, "nor inside authUserAccount: ${viaAccount}")
 
-        // A batch runs every call but Moqui's dispatcher sends no batch reply, so the proof is a sign-in's own side effect:
+        // A batch: its reply (Moqui 4.0.1 sends one) is the call's refusal, and a sign-in's own side effect is absent too:
         // a successful password check resets the account's failed-login count, in the call's transaction.
         ec.entity.find("moqui.security.UserAccount").condition("userId", OTHER_ID).disableAuthz().updateAll([successiveFailedLogins: 2])
-        rpcRequest([_requestBodyJsonList: [[method: "facade.AuthFacadeServices.get#TwoFactorStatus",
+        List batch = (List) rpcRequest([_requestBodyJsonList: [[method: "facade.AuthFacadeServices.get#TwoFactorStatus",
                 params: [authUsername: OTHER_USERNAME, authPassword: PASSWORD], id: 1]]])
+        assertEquals(1, batch.size(), "${batch}")
+        assertNotEquals(true, ((Map) batch[0]).result?.enabled, "a password inside a batch call is not a sign-in: ${batch}")
         assertEquals(2, account(OTHER_ID).successiveFailedLogins as int, "no password was checked inside a batch call")
 
         // Not only the web path: a service call in process never signs in from its parameters either.
@@ -1077,12 +1079,12 @@ class TwoFactorSignInSmokeTests extends TwoFactorTestSupport {
      * ExecutionContextImpl.setWebFacade keeps for tests) handing it the request and catching the JSON reply.
      */
     private Map rpc(String verbNoun, Map params, String asUsername = null) {
-        return rpcRequest([method: "facade.AuthFacadeServices.${verbNoun}".toString(), params: params, id: 7], asUsername)
+        return (Map) rpcRequest([method: "facade.AuthFacadeServices.${verbNoun}".toString(), params: params, id: 7], asUsername)
     }
 
     /** The dispatcher on a raw /rpc/json request map (a single call, or _requestBodyJsonList for a batch), anonymous or
      *  signed in as asUsername. */
-    private Map rpcRequest(Map requestParameters, String asUsername = null) {
+    private Object rpcRequest(Map requestParameters, String asUsername = null) {
         ec.user.logoutUser()
         if (asUsername) assertTrue(ec.user.internalLoginUser(asUsername))
         ec.message.clearAll()
@@ -1101,7 +1103,7 @@ class TwoFactorSignInSmokeTests extends TwoFactorTestSupport {
             eci.@webFacade = null
             ec.message.clearAll()
         }
-        return (Map) captured.reply
+        return captured.reply
     }
 
     /** A stub web request carrying rawKey as its login_key header, over the real entity facade, signed in as userId. */

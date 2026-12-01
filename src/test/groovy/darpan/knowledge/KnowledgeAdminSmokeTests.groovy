@@ -36,6 +36,7 @@ class KnowledgeAdminSmokeTests {
 
     private static final String SVC = "admin.KnowledgeAdminServices"
     private static final String ENTRY = "darpan.knowledge.KnowledgeEntry"
+    private static final String PRODUCT_ROW = "darpan.knowledge.ProductKnowledgeEntry"
     private static final String ACME = "KB_ACME"
     private static final String BETA = "KB_BETA"
     /** A synthetic tenant whose label is a common word, for the product tier's allow phrases. */
@@ -125,11 +126,12 @@ class KnowledgeAdminSmokeTests {
 
     @BeforeEach
     void reset() {
-        [ENTRY, "darpan.auth.TenantSetting", "darpan.config.TenantConfigPending"].each {
+        [ENTRY, PRODUCT_ROW, "darpan.auth.TenantSetting", "darpan.config.TenantConfigPending"].each {
             ec.entity.find(it).disableAuthz().deleteAll()
         }
         AuditLogTestSupport.wipe(ec)
         [ACME, BETA].each { KnowledgeSupport.invalidate(it) }
+        KnowledgeSupport.invalidateProduct()
         System.setProperty(WRITES, "true")
         System.setProperty(PRODUCT_PATH, productRoot.toString())
         ec.message.clearErrors()
@@ -434,6 +436,148 @@ class KnowledgeAdminSmokeTests {
         assertEquals(["puffin-agent"], catalogAs(ACME, null, null, "agent")*.key, "a deactivated tenant adds nothing")
     }
 
+    // ---------------------------------------------------------------- product tier as rows (publish#ProductKnowledge)
+
+    @Test
+    void publishRefusalsWriteNothing() {
+        assertNoErrors(publish([productFile("otter-kept", "Otter kept", "The otter fact stays.", "otter")]))
+        String keptHash = productRow("otter-kept").contentHash
+        AuditLogTestSupport.wipe(ec)
+
+        Map leak = publish([productFile("otter-kept", "Otter kept, edited", "Edited.", "otter"),
+                            productFile("otter-names-beta", "Otter owner", "The otter field is set by KB_BETA only.", "otter")])
+        assertNoErrors(leak)
+        assertEquals([[position: 2, key: "otter-names-beta", reasons: ["tenant tenantId"]]], leak.result.refused)
+        assertEquals([0, 0, 0, 0], [leak.result.created, leak.result.updated, leak.result.unchanged, leak.result.removed])
+
+        Map duplicate = publish([productFile("otter-dup", "Otter one", "One.", "otter"), productFile("otter-dup", "Otter two", "Two.", "otter")])
+        assertEquals([[position: 2, key: "otter-dup", reasons: ["duplicate key"]]], duplicate.result.refused)
+
+        Map unparseable = publish(["no header here"])
+        assertTrue(((unparseable.result.refused as List<Map>)[0].reasons as List<String>)[0].startsWith("unparseable: entry #1"))
+
+        Map tenantTier = publish([tenantFile("otter-tenant", "Otter tenant", "A tenant entry.")])
+        assertEquals(["tier tenant"], (tenantTier.result.refused as List<Map>)[0].reasons)
+
+        Map empty = publish([])
+        assertTrue(empty.hasError as boolean, "an empty list never wipes the tier")
+
+        assertEquals(["otter-kept"], ec.entity.find(PRODUCT_ROW).disableAuthz().useCache(false).list()*.entryKey, "every refusal wrote nothing")
+        assertEquals(keptHash, productRow("otter-kept").contentHash)
+        assertTrue(ec.entity.find("darpan.admin.AdminAuditLog").condition("targetType", "ProductKnowledge").disableAuthz().useCache(false).list().isEmpty(),
+                "a refusal is not audited")
+    }
+
+    @Test
+    void publishReplacesTheWholeSetAndLeavesUnchangedRowsAlone() {
+        Map first = publish([productFile("otter-a", "Otter a", "Alpha.", "otter"), productFile("otter-b", "Otter b", "Bravo.", "otter"),
+                             productFile("otter-c", "Otter c", "Charlie.", "otter")])
+        assertNoErrors(first)
+        assertEquals([3, 0, 0, 0], [first.result.created, first.result.updated, first.result.unchanged, first.result.removed])
+        def a = productRow("otter-a")
+        assertEquals(SUPER_ID, a.publishedByUserId)
+        assertEquals("oms", a.systems)
+        assertEquals("dev", a.audience, "a product entry without an audience is for engineers")
+
+        Map second = publish([productFile("otter-a", "Otter a", "Alpha.", "otter"), productFile("otter-b", "Otter b", "Bravo, revised.", "otter"),
+                              productFile("otter-d", "Otter d", "Delta.", "otter")])
+        assertNoErrors(second)
+        assertEquals([1, 1, 1, 1], [second.result.created, second.result.updated, second.result.unchanged, second.result.removed])
+        assertEquals(false, second.result.dryRun)
+        assertEquals(["otter-a", "otter-b", "otter-d"], ec.entity.find(PRODUCT_ROW).orderBy("entryKey").disableAuthz().useCache(false).list()*.entryKey)
+        assertEquals(a.lastUpdatedStamp, productRow("otter-a").lastUpdatedStamp, "an unchanged entry is not rewritten")
+        assertEquals("Bravo, revised.", productRow("otter-b").body)
+
+        List audits = ec.entity.find("darpan.admin.AdminAuditLog").condition("targetType", "ProductKnowledge").orderBy("auditTimestamp")
+                .disableAuthz().useCache(false).list()
+        assertEquals(2, audits.size())
+        assertEquals("Published product knowledge: 1 added, 1 replaced, 1 unchanged, 1 removed.", audits[1].detailText)
+    }
+
+    @Test
+    void dryRunWritesNothing() {
+        assertNoErrors(publish([productFile("otter-a", "Otter a", "Alpha.", "otter")]))
+        AuditLogTestSupport.wipe(ec)
+        Map dry = publish([productFile("otter-b", "Otter b", "Bravo.", "otter"), productFile("otter-c", "Otter c", "Charlie.", "otter")], null, true)
+        assertNoErrors(dry)
+        assertEquals([2, 0, 0, 1], [dry.result.created, dry.result.updated, dry.result.unchanged, dry.result.removed])
+        assertEquals(true, dry.result.dryRun)
+        assertEquals(["otter-a"], ec.entity.find(PRODUCT_ROW).disableAuthz().useCache(false).list()*.entryKey)
+        assertTrue(ec.entity.find("darpan.admin.AdminAuditLog").disableAuthz().useCache(false).list().isEmpty(), "a dry run is not audited")
+    }
+
+    @Test
+    void rowsServeTheProductTierWithoutAPath() {
+        System.clearProperty(PRODUCT_PATH)
+        assertEquals("absent", kb("search#Knowledge", [words: "otter"]).result.productTier, "no path and no rows")
+
+        assertNoErrors(publish([productFile("otter-agent", "Otter agent note", "The otter read is for the agent.", "otter", "agent"),
+                                productFile("otter-team", "Otter team note", "The otter read is for the team.", "otter", "team"),
+                                productFile("otter-dev", "Otter dev note", "The otter read is for engineers.", "otter"),
+                                productFile("otter-fence", "Otter paging", "Otter paging has fencepost errors at the last page.", "otter")],
+                ["# generic words only", "fencepost errors"]))
+        assertEquals("fencepost errors", productRow("otter-fence").allowPhrases)
+        assertNoErrors(store(ACME, tenantFile("acme-otter", "Acme otter", "The acme otter is tenant data.")))
+
+        Map all = kb("search#Knowledge", [tenantUserGroupId: ACME, words: "otter", limit: 20])
+        assertNoErrors(all)
+        assertEquals("loaded", all.result.productTier)
+        assertEquals(["acme-otter", "otter-agent", "otter-dev", "otter-fence", "otter-team"], ((all.result.hits as List<Map>)*.key as List<String>).sort(),
+                "published rows, the allow-phrased one included, merged with the tenant's")
+        assertEquals(["acme-otter", "otter-agent"], ((kb("search#Knowledge", [tenantUserGroupId: ACME, words: "otter", limit: 20, audience: "agent"])
+                .result.hits as List<Map>)*.key as List<String>).sort())
+
+        assertEquals(["otter-agent", "otter-dev", "otter-fence", "otter-team", "acme-otter"], catalogAs(ACME, null, null, null)*.key)
+        assertEquals(["otter-team"], catalogAs(null, null, null, "team")*.key)
+        Map entry = kb("get#KnowledgeEntry", [key: "otter-team"]).result.entry as Map
+        assertEquals([key: "otter-team", tier: "product", title: "Otter team note", audience: "team", reviewBy: "2099-01-01", systems: ["oms"]],
+                entry.subMap(["key", "tier", "title", "audience", "reviewBy", "systems"]))
+        assertEquals("The otter read is for the team.", entry.body)
+
+        System.setProperty(PRODUCT_PATH, productRoot.toString())
+        Map files = kb("search#Knowledge", [words: "otter walrus", limit: 20])
+        assertEquals("loaded", files.result.productTier)
+        assertFalse((files.result.hits as List).isEmpty())
+        assertTrue((files.result.hits as List<Map>).every { (it.key as String).startsWith("walrus-") }, "a set path serves files, never rows: ${files.result.hits}")
+        assertNull(kb("get#KnowledgeEntry", [key: "otter-team"]).result.entry)
+    }
+
+    @Test
+    void rowsAreLeakCheckedAgainAtLoad() {
+        System.clearProperty(PRODUCT_PATH)
+        insertProductRow("otter-clean", "Otter clean", "A clean otter fact.", null)
+        insertProductRow("otter-leak", "Otter leak", "Written straight to the table: KB_BETA owns this.", null)
+        insertProductRow("otter-phrase", "Otter phrase", "Paging has fencepost errors.", "fencepost errors")
+        insertProductRow("otter-bare", "Otter bare", "Run by Fencepost.", "fencepost errors")
+
+        Map out = kb("search#Knowledge", [words: "otter", limit: 20])
+        assertNoErrors(out)
+        assertEquals(["otter-clean", "otter-phrase"], ((out.result.hits as List<Map>)*.key as List<String>).sort(),
+                "a row naming a tenant is dropped as a file would be; its stored allow phrase lifts only the phrase")
+    }
+
+    @Test
+    void anotherNodesPublishShowsAfterTheFingerprintCheck() {
+        System.clearProperty(PRODUCT_PATH)
+        assertNoErrors(publish([productFile("otter-first", "Otter first", "The first otter fact.", "otter")]))
+        assertEquals(["otter-first"], (kb("search#Knowledge", [words: "otter"]).result.hits as List<Map>)*.key, "a publish here shows at once")
+        def built = KnowledgeSupport.@product
+
+        insertProductRow("otter-elsewhere", "Otter elsewhere", "Published on another node.", null)
+        assertEquals(["otter-first"], (kb("search#Knowledge", [words: "otter"]).result.hits as List<Map>)*.key, "served from the index inside the minute")
+
+        built.checkedAt = 0L
+        assertEquals(["otter-elsewhere", "otter-first"], ((kb("search#Knowledge", [words: "otter"]).result.hits as List<Map>)*.key as List<String>).sort(),
+                "the fingerprint changed, so the tier is rebuilt")
+        def rebuilt = KnowledgeSupport.@product
+        assertNotSame(built, rebuilt)
+
+        rebuilt.checkedAt = 0L
+        kb("search#Knowledge", [words: "otter"])
+        assertSame(rebuilt, KnowledgeSupport.@product, "an unchanged fingerprint keeps the built index")
+        assertTrue(rebuilt.checkedAt > 0L)
+    }
+
     // ---------------------------------------------------------------- access and identifiers
 
     @Test
@@ -473,6 +617,24 @@ class KnowledgeAdminSmokeTests {
     private static String tenantFile(String key, String title, String body, String audience = null) {
         return "---\nid: ${key}\ntier: tenant\nsystem: oms\nkind: join-key\nsource: synthetic test\n" +
                 (audience ? "audience: ${audience}\n" : "") + "reviewBy: 2099-01-01\n---\n# ${title}\n\n${body}\n"
+    }
+
+    private Map publish(List entries, List allowPhrases = null, boolean dryRun = false) {
+        Map params = [entries: entries, dryRun: dryRun]
+        if (allowPhrases != null) params.allowPhrases = allowPhrases
+        return kb("publish#ProductKnowledge", params)
+    }
+
+    private def productRow(String key) {
+        List rows = ec.entity.find(PRODUCT_ROW).condition("entryKey", key).disableAuthz().useCache(false).list()
+        return rows ? rows[0] : null
+    }
+
+    /** A row written straight to the table (another node's publish, or a hand edit): no publish checks ran on it. */
+    private void insertProductRow(String key, String title, String body, String allowPhrases) {
+        ec.entity.makeValue(PRODUCT_ROW).setAll([entryKey: key, title: title, body: body, systems: "oms", tags: "otter",
+                sourceText: "synthetic", ownerName: "Aditi Patel", reviewByDate: Date.valueOf("2099-01-01"), audience: "agent",
+                allowPhrases: allowPhrases, contentHash: "0" * 64, publishedDate: new Timestamp(System.currentTimeMillis())]).create()
     }
 
     private def row(String tenant, String key) {

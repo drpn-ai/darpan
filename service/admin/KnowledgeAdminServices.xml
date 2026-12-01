@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  DAR-BE-161. Darpan staff (super admins) search and write the knowledge base: the product tier (files) and one named
+  DAR-BE-161. Darpan staff (super admins) search and write the knowledge base: the product tier (files where
+  darpan.knowledge.productPath is set, else the darpan.knowledge.ProductKnowledgeEntry rows publish#ProductKnowledge writes) and one named
   tenant's tier (darpan.knowledge.KnowledgeEntry). admin.* and therefore inside the DARPAN_ADMIN_API fence, which carries
   no tenant filter; each service checks super admin again first and names at most one tenant, and every tenant read in
   darpan.knowledge.KnowledgeSupport names that tenant explicitly. Writes run only where
-  darpan.knowledge.allowDirectWrites is true (local); prod gets entries by transfer.
+  darpan.knowledge.allowDirectWrites is true (local); prod gets entries by transfer. The product tier is published to any
+  instance (prod included) by publish#ProductKnowledge, so it needs no deploy.
 -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/service-definition-3.xsd">
@@ -109,6 +111,47 @@
                     serviceName: 'admin.KnowledgeAdminServices.retire#KnowledgeEntry', targetType: 'KnowledgeEntry',
                     targetId: tenantUserGroupId + ':' + key, detailText: 'Retired knowledge entry ' + key + '.',
                     auditTimestamp: ec.user.nowTimestamp]"/>
+        </actions>
+    </service>
+
+    <service verb="publish" noun="ProductKnowledge" allow-remote="true" authenticate="true">
+        <description>Replaces the product tier's rows with the given entries (the private knowledge repo's product files).
+            All or nothing: when any entry fails to parse, is not tier product, holds a private shape or a tenant's identifier
+            (allowPhrases lifted), exceeds a column or repeats a key, nothing is written and refused names each one. Otherwise
+            each entry is added or replaced (an unchanged one is left alone) and every row whose key is not in the set is
+            removed. An empty list is refused, never a wipe.</description>
+        <in-parameters>
+            <parameter name="entries" type="List" required="true" allow-html="any"><description>Every product entry's markdown
+                file text (header, # title, body; tier: product): the whole tier, not a delta.</description></parameter>
+            <parameter name="allowPhrases" type="List" allow-html="any"><description>The repo's allow-phrases.txt lines (blank
+                and # lines skipped): generic phrases a tenant label also uses, lifted before the identifier check.</description></parameter>
+            <parameter name="dryRun" type="Boolean" default-value="false"><description>True answers the counts and refusals
+                and writes nothing.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="created" type="Integer"><description>Entries whose key was new.</description></parameter>
+            <parameter name="updated" type="Integer"><description>Entries whose text or allow phrases changed.</description></parameter>
+            <parameter name="unchanged" type="Integer"><description>Entries left as they were.</description></parameter>
+            <parameter name="removed" type="Integer"><description>Rows deleted because their key was not in entries.</description></parameter>
+            <parameter name="refused" type="List"><description>[{position (1-based; 0 for an empty list), key (when it
+                parsed), reasons}]; non-empty means nothing was written.</description></parameter>
+            <parameter name="dryRun" type="Boolean"><description>True when nothing was written by request.</description></parameter>
+        </out-parameters>
+        <actions>
+            <if condition="!darpan.admin.AdminAccessSupport.requireSuperAdmin(ec)"><return/></if>
+            <set field="published" from="darpan.knowledge.KnowledgeSupport.publishProduct(ec, entries, allowPhrases, dryRun as boolean)"/>
+            <set field="created" from="published.created"/>
+            <set field="updated" from="published.updated"/>
+            <set field="unchanged" from="published.unchanged"/>
+            <set field="removed" from="published.removed"/>
+            <set field="refused" from="published.refused"/>
+            <set field="dryRun" from="published.dryRun"/>
+            <if condition="!dryRun &amp;&amp; !refused">
+                <service-call name="create#darpan.admin.AdminAuditLog" in-map="[adminUserId: ec.user.userId,
+                        serviceName: 'admin.KnowledgeAdminServices.publish#ProductKnowledge', targetType: 'ProductKnowledge',
+                        targetId: 'product', detailText: 'Published product knowledge: ' + created + ' added, ' + updated +
+                        ' replaced, ' + unchanged + ' unchanged, ' + removed + ' removed.', auditTimestamp: ec.user.nowTimestamp]"/>
+            </if>
         </actions>
     </service>
 

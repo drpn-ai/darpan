@@ -19,13 +19,15 @@ import java.util.stream.Stream
 
 /**
  * DAR-BE-161. The knowledge base wired to Moqui: one product index (files under the configured path, loaded once per
- * JVM) and one index per tenant (that tenant's ACTIVE KnowledgeEntry rows, built on first search). A search opens the
- * product index and the named tenant's index and nothing else, so one tenant's entry can never reach another.
+ * JVM; with no path, the ProductKnowledgeEntry rows a Darpan admin publishes, rebuilt after a publish here and re-checked
+ * against a cheap fingerprint at most every minute for a publish on another node) and one index per tenant (that
+ * tenant's ACTIVE KnowledgeEntry rows, built on first search). A search opens the product index and the named tenant's
+ * index and nothing else, so one tenant's entry can never reach another.
  *
  * Every tenant read names the tenant as an explicit companyUserGroupId condition (the admin fence carries no tenant
- * filter). A product file that holds a private shape or any tenant's identifier is dropped; a tenant write that names
- * another tenant's identifier or holds customer personal data is refused. Both are logged by origin and reason kind
- * only, never the matched value.
+ * filter). A product file or row that holds a private shape or any tenant's identifier is dropped (a publish holding
+ * one is refused whole); a tenant write that names another tenant's identifier or holds customer personal data is
+ * refused. All are logged by origin and reason kind only, never the matched value.
  */
 class KnowledgeSupport {
 
@@ -34,6 +36,17 @@ class KnowledgeSupport {
     static final String ALLOW_PHRASES_FILE = 'allow-phrases.txt'
     static final String ALLOW_DIRECT_WRITES_PROPERTY = 'darpan.knowledge.allowDirectWrites'
     static final String ENTRY_ENTITY = 'darpan.knowledge.KnowledgeEntry'
+    /** The product tier as rows, instance-wide (no tenant column): used when PRODUCT_PATH_PROPERTY is not set. */
+    static final String PRODUCT_ENTITY = 'darpan.knowledge.ProductKnowledgeEntry'
+    /** How long a rows-built product tier is served before its fingerprint is compared again (a publish on another node). */
+    static final long PRODUCT_RECHECK_MILLIS = 60_000L
+    /**
+     * ProductKnowledgeEntry columns the parse caps leave open for the product tier (text-short 63, text-medium 255,
+     * text-intermediate 1023): a longer value is a publish refusal, not a database error.
+     */
+    static final Map<String, Integer> PRODUCT_ROW_MAX_CHARS = [kind: 63, system: 255, owner: 255, tags: 1023, source: 1023].asImmutable()
+    /** The allowPhrases column (text-intermediate). */
+    static final int PRODUCT_ALLOW_PHRASES_MAX_CHARS = 1023
     static final String ACTIVE = 'ACTIVE'
     static final String RETIRED = 'RETIRED'
     static final int TENANT_INDEX_CACHE_SIZE = 16
@@ -58,6 +71,9 @@ class KnowledgeSupport {
         String path
         KnowledgeIndex index
         List<Map> entries = []
+        /** Rows only (path null): the fingerprint the index was built from, and when it was last compared. */
+        String fingerprint
+        volatile long checkedAt
     }
 
     // ---------------------------------------------------------------- tenant tier state (guarded by TENANT_LOCK)
@@ -282,25 +298,268 @@ class KnowledgeSupport {
         }
     }
 
+    // ---------------------------------------------------------------- product publish (Darpan admins)
+
+    /**
+     * Replaces the product tier's rows with these entries (markdown files, tier product). All or nothing: when any entry
+     * fails to parse, is not tier product, fails the product leak check (honouring allowPhrases, the knowledge repo's
+     * allow-phrases.txt lines), exceeds a column, or repeats a key, nothing is written and refused lists each such entry
+     * [position (1-based), key when parsed, reasons]. An empty list is refused too (it would wipe the tier). Otherwise
+     * every entry is upserted (an entry whose markdown hash and allow phrases match its row is left untouched) and every
+     * row whose key is not in the set is deleted. dryRun answers the same counts and writes nothing.
+     * Answers [created, updated, unchanged, removed, refused, dryRun].
+     */
+    static Map publishProduct(def ec, List entries, List allowPhrases, boolean dryRun) {
+        Map out = [created: 0, updated: 0, unchanged: 0, removed: 0, refused: [], dryRun: dryRun]
+        Map checked = checkProductEntries(entries, tenantIdentifiers(ec), allowPhrases)
+        List<Map> refused = checked.refused as List<Map>
+        if (refused) {
+            out.refused = refused
+            // Positions and reason kinds only: a parse reason can quote the entry.
+            logger.warn("knowledge product publish refused, nothing written: {} of {} entries ({})", refused.size(),
+                    entries?.size() ?: 0, refused.collect { Map r -> "#${r.position}: ${(r.reasons as List<String>).collect { it.replaceAll(/(?s):.*$/, '') }.join('/')}" }.join(', '))
+            return out
+        }
+
+        Map<String, Object> existing = new LinkedHashMap<String, Object>()
+        ec.entity.find(PRODUCT_ENTITY).useCache(false).list().each { existing.put(it.entryKey as String, it) }
+        java.sql.Timestamp now = ec.user.nowTimestamp
+        for (Map accepted in (checked.accepted as List<Map>)) {
+            Map fields = productRowFields(accepted.parsed as Map) + [contentHash: accepted.contentHash, allowPhrases: accepted.allowPhrases ?: null]
+            def row = existing.remove(fields.entryKey as String)
+            if (row == null) {
+                out.created = (out.created as int) + 1
+                if (!dryRun) ec.entity.makeValue(PRODUCT_ENTITY).setAll(fields)
+                        .set('publishedDate', now).set('publishedByUserId', ec.user.userId).create()
+            } else if (row.contentHash == accepted.contentHash && (row.allowPhrases ?: '') == (accepted.allowPhrases ?: '')) {
+                out.unchanged = (out.unchanged as int) + 1
+            } else {
+                out.updated = (out.updated as int) + 1
+                if (!dryRun) row.setAll(fields).set('publishedDate', now).set('publishedByUserId', ec.user.userId).update()
+            }
+        }
+        out.removed = existing.size()
+        if (!dryRun) existing.values().each { it.delete() }
+        if (!dryRun && ((out.created as int) + (out.updated as int) + (out.removed as int)) > 0) invalidateProductAfterWrite(ec)
+        logger.info("knowledge product publish{}: {} created, {} updated, {} unchanged, {} removed", dryRun ? ' (dry run)' : '',
+                out.created, out.updated, out.unchanged, out.removed)
+        return out
+    }
+
+    /**
+     * The publish's checks, no Moqui: [accepted: [[position, parsed, contentHash, allowPhrases (the allow phrases the text
+     * holds, one per line)]], refused: [[position, key?, reasons]]]. identifiers is tenantIdentifiers' list.
+     */
+    static Map checkProductEntries(List entries, List<Map> identifiers, List allowPhrases) {
+        List<Map> accepted = []
+        List<Map> refused = []
+        if (!entries) {
+            refused.add([position: 0, reasons: ['no entries: an empty publish would remove the whole product tier']])
+            return [accepted: accepted, refused: refused]
+        }
+        Set<String> allow = new LinkedHashSet<String>()
+        (allowPhrases ?: []).each { Object line ->
+            String phrase = line?.toString()?.trim()
+            if (phrase && !phrase.startsWith('#')) allow.add(phrase)
+        }
+        Set<String> keys = new HashSet<String>()
+        entries.eachWithIndex { Object raw, int i ->
+            int position = i + 1
+            String text = raw instanceof CharSequence ? raw.toString() : null
+            List<String> reasons = []
+            Map parsed = null
+            String used = null
+            if (!text?.trim()) {
+                reasons.add('empty')
+            } else {
+                try {
+                    parsed = KnowledgeEntryFile.parse(text, "entry #${position}".toString())
+                } catch (IllegalArgumentException e) {
+                    reasons.add("unparseable: ${e.message}".toString())
+                }
+                if (parsed != null && parsed.tier != 'product') reasons.add("tier ${parsed.tier}".toString())
+                reasons.addAll(productLeakReasons(text, identifiers, allow))
+                if (parsed != null) reasons.addAll(productRowLimitReasons(parsed))
+                String lower = text.toLowerCase(Locale.ROOT)
+                used = allow.findAll { lower.contains(it.toLowerCase(Locale.ROOT)) }.join('\n')
+                if (used.length() > PRODUCT_ALLOW_PHRASES_MAX_CHARS) {
+                    reasons.add("allow phrases used are ${used.length()} characters, limit ${PRODUCT_ALLOW_PHRASES_MAX_CHARS}".toString())
+                }
+                if (parsed != null && !keys.add(parsed.key as String)) reasons.add('duplicate key')
+            }
+            if (reasons) {
+                Map refusal = [position: position] as Map
+                if (parsed != null) refusal.key = parsed.key
+                refusal.reasons = reasons
+                refused.add(refusal)
+            } else {
+                accepted.add([position: position, parsed: parsed, contentHash: sha256(text), allowPhrases: used])
+            }
+        }
+        return [accepted: accepted, refused: refused]
+    }
+
+    /** The column limits a product row adds to the parse caps, as reasons. */
+    private static List<String> productRowLimitReasons(Map parsed) {
+        Map<String, String> values = [kind: parsed.kind as String, system: (parsed.systems as List).join(','),
+                                      owner: parsed.owner as String, tags: (parsed.tags as List).join(','), source: parsed.source as String]
+        List<String> reasons = []
+        PRODUCT_ROW_MAX_CHARS.each { String name, Integer cap ->
+            String value = values.get(name)
+            if (value != null && value.length() > cap) reasons.add("${name} is ${value.length()} characters, limit ${cap}".toString())
+        }
+        return reasons
+    }
+
+    private static Map productRowFields(Map parsed) {
+        return [entryKey: parsed.key, title: parsed.title, body: parsed.body ?: null, systems: (parsed.systems as List).join(',') ?: null,
+                entryKind: parsed.kind ?: null, tags: (parsed.tags as List).join(',') ?: null, sourceText: parsed.source,
+                ownerName: parsed.owner, reviewByDate: Date.valueOf((LocalDate) parsed.reviewBy), supersedesKey: parsed.supersedes ?: null,
+                audience: parsed.audience]
+    }
+
+    private static Map productRowToEntry(def row) {
+        return [key       : row.entryKey, tier: 'product', systems: csv(row.systems as String), kind: row.entryKind ?: '',
+                tags      : csv(row.tags as String), source: row.sourceText, owner: row.ownerName ?: KnowledgeEntryFile.DEFAULT_OWNER,
+                reviewBy  : ((Date) row.reviewByDate).toLocalDate(), supersedes: row.supersedesKey ?: '', promotedTo: null,
+                title     : row.title, body: row.body ?: '', audience: row.audience ?: KnowledgeEntryFile.defaultAudience('product')] as Map
+    }
+
+    /** A product row's text for the load-time leak check: every text column, lists written as the header writes them. */
+    private static String productRowText(def row) {
+        return [row.entryKey, row.title, row.body, csv(row.systems as String).join(', '), row.entryKind,
+                csv(row.tags as String).join(', '), row.sourceText, row.ownerName, row.supersedesKey]
+                .findAll { it }.join('\n')
+    }
+
+    private static List<String> lines(String value) {
+        return (value ?: '').split('\n').collect { it.trim() }.findAll { it } as List<String>
+    }
+
+    private static String sha256(String text) {
+        return MessageDigest.getInstance('SHA-256').digest(text.getBytes(StandardCharsets.UTF_8)).encodeHex().toString()
+    }
+
     // ---------------------------------------------------------------- product loading
 
+    /**
+     * The product tier: files when PRODUCT_PATH_PROPERTY is set (loaded once per path, as before rows existed), otherwise
+     * the ProductKnowledgeEntry rows, served from the built index until a publish here drops it or, at most every
+     * PRODUCT_RECHECK_MILLIS, the rows' fingerprint shows another node published.
+     */
     private static ProductTier productTier(def ec) {
         String path = System.getProperty(PRODUCT_PATH_PROPERTY)?.trim() ?: null
         ProductTier current = product
-        if (current != null && current.path == path) return current
+        if (current != null && current.path == path && (path != null || isFresh(current))) return current
         synchronized (PRODUCT_LOCK) {
-            if (product != null && product.path == path) return product
-            product = loadProduct(ec, path)
+            current = product
+            if (current != null && current.path == path) {
+                if (path != null || isFresh(current)) return current
+                String fingerprint = productFingerprint(ec)
+                if (fingerprint != null && fingerprint == current.fingerprint) {
+                    current.checkedAt = System.currentTimeMillis()
+                    return current
+                }
+            }
+            product = path ? loadProduct(ec, path) : loadProductRows(ec)
             return product
         }
     }
 
-    private static ProductTier loadProduct(def ec, String path) {
-        ProductTier tier = new ProductTier(path: path)
-        if (!path) {
-            logger.info("knowledge product tier absent: {} is not set", PRODUCT_PATH_PROPERTY)
+    private static boolean isFresh(ProductTier tier) {
+        return System.currentTimeMillis() - tier.checkedAt < PRODUCT_RECHECK_MILLIS
+    }
+
+    /**
+     * Row count and the latest lastUpdatedStamp of the product rows: any publish that creates, updates or removes a row
+     * changes one of them. Null when the rows cannot be read (the tier then rebuilds, and answers absent if still unreadable).
+     */
+    static String productFingerprint(def ec) {
+        try {
+            long count = TenantScopedFinder.findGlobalUnscopedPerRequest(ec, PRODUCT_ENTITY,
+                    'knowledge product tier: instance-wide rows, has a publish changed them').useCache(false).count()
+            List latest = TenantScopedFinder.findGlobalUnscopedPerRequest(ec, PRODUCT_ENTITY,
+                    'knowledge product tier: instance-wide rows, the latest publish stamp')
+                    .selectField('lastUpdatedStamp').orderBy('-lastUpdatedStamp').limit(1).useCache(false).list()
+            Object stamp = latest ? latest.get(0).get('lastUpdatedStamp') : null
+            return "${count}|${stamp instanceof java.util.Date ? ((java.util.Date) stamp).time : ''}".toString()
+        } catch (Exception e) {
+            logger.warn("knowledge product rows unreadable for the fingerprint ({})", e.class.simpleName)
+            return null
+        }
+    }
+
+    /** The product tier from the ProductKnowledgeEntry rows, each leak-checked again as a product file is. */
+    private static ProductTier loadProductRows(def ec) {
+        ProductTier tier = new ProductTier(path: null, checkedAt: System.currentTimeMillis())
+        // Fingerprint first: a publish landing between the two reads costs one extra rebuild, never a stale tier kept.
+        tier.fingerprint = productFingerprint(ec)
+        List rows
+        try {
+            rows = TenantScopedFinder.findGlobalUnscoped(ec, PRODUCT_ENTITY, 'knowledge product tier: instance-wide rows, no tenant owns them')
+                    .orderBy('entryKey').useCache(false).list()
+        } catch (Exception e) {
+            logger.warn("knowledge product tier absent: the product rows could not be read ({})", e.class.simpleName)
+            tier.fingerprint = null
             return tier
         }
+        if (rows.isEmpty()) {
+            logger.info("knowledge product tier absent: {} is not set and no product entry is published", PRODUCT_PATH_PROPERTY)
+            return tier
+        }
+        List<Map> identifiers = tenantIdentifiers(ec)
+        int position = 0
+        for (def row in rows) {
+            position++
+            List<String> reasons = productLeakReasons(productRowText(row), identifiers, lines(row.allowPhrases as String))
+            if (reasons) {
+                // The key itself may hold the hit, so the row is named by its position in key order only.
+                logger.warn("knowledge product row #{} dropped: {}", position, reasons.join(', '))
+                continue
+            }
+            tier.entries.add(productRowToEntry(row))
+        }
+        if (tier.entries.isEmpty()) {
+            logger.warn("knowledge product tier absent: no product row loaded")
+            return tier
+        }
+        tier.index = KnowledgeIndex.build(tier.entries)
+        logger.info("knowledge product tier loaded from rows: {} entries, {} dropped", tier.entries.size(), rows.size() - tier.entries.size())
+        return tier
+    }
+
+    /** Drops a rows-built product tier; the next read rebuilds it. A files-built tier is kept (rows do not feed it). */
+    static void invalidateProduct() {
+        synchronized (PRODUCT_LOCK) {
+            if (product != null && product.path == null) product = null
+        }
+    }
+
+    /** invalidateProduct now and again once the publish's transaction completes, as invalidateAfterWrite does for a tenant. */
+    static void invalidateProductAfterWrite(def ec) {
+        invalidateProduct()
+        if (ec.transaction.isTransactionInPlace()) {
+            ec.transaction.registerSynchronization(new Synchronization() {
+                @Override void beforeCompletion() { }
+                @Override void afterCompletion(int status) { invalidateProduct() }
+            })
+        }
+    }
+
+    /**
+     * The leak check every product entry passes, file, publish or row alike: no private shape, and no tenant's
+     * identifier once the allow phrases are lifted. Reason kinds only, never the matched value.
+     */
+    static List<String> productLeakReasons(String text, List<Map> identifiers, Collection<String> allowPhrases) {
+        List<String> reasons = []
+        KnowledgeLeakCheck.shapeHits(text).each { reasons.add("shape ${it}".toString()) }
+        Set<String> allow = allowPhrases ? new LinkedHashSet<String>(allowPhrases) : null
+        KnowledgeLeakCheck.identifierHits(text, identifiers, allow).each { reasons.add("tenant ${it}".toString()) }
+        return reasons
+    }
+
+    private static ProductTier loadProduct(def ec, String path) {
+        ProductTier tier = new ProductTier(path: path)
         Path root = Paths.get(path)
         Path productDir = root.resolve('product')
         if (!Files.isDirectory(productDir) || !Files.isReadable(productDir)) {
@@ -343,8 +602,7 @@ class KnowledgeSupport {
                     reasons.add('unparseable')   // the parse message can quote the file, so only its kind is logged
                 }
                 if (parsed != null && parsed.tier != 'product') reasons.add("tier ${parsed.tier}".toString())
-                KnowledgeLeakCheck.shapeHits(text).each { reasons.add("shape ${it}".toString()) }
-                KnowledgeLeakCheck.identifierHits(text, identifiers, allowPhrases).each { reasons.add("tenant ${it}".toString()) }
+                reasons.addAll(productLeakReasons(text, identifiers, allowPhrases))
                 if (parsed != null && !reasons && !keys.add(parsed.key as String)) reasons.add('duplicate key')
             }
             if (reasons) {

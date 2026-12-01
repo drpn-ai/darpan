@@ -2,7 +2,8 @@
 <!--
   DAR-BE-161. The knowledge base's tenant tier: what one tenant has taught Darpan about its own data (join keys, statuses,
   quirks). Tenant-scoped like every tenant entity (DARPAN_SCOPE_KNOWLEDGE_ENTRY), versioned with the tenant's config
-  (entity/TenantConfig.eecas.xml) and carried by a transfer (TransferSpecs KNOWLEDGE). The product tier lives in files.
+  (entity/TenantConfig.eecas.xml) and carried by a transfer (TransferSpecs KNOWLEDGE). The product tier lives in files
+  where darpan.knowledge.productPath is set (local authoring), otherwise in ProductKnowledgeEntry rows.
 -->
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/entity-definition-3.xsd">
@@ -36,5 +37,30 @@
             <index-field name="companyUserGroupId"/>
             <index-field name="entryKey"/>
         </index>
+    </entity>
+
+    <!-- Instance-wide, no tenant column and so no tenant filter: like other admin-only global config, it is written only by
+         admin.KnowledgeAdminServices.publish#ProductKnowledge (inside the DARPAN_ADMIN_API fence) and read only by
+         darpan.knowledge.KnowledgeSupport; it is in no tenant artifact group. One text-long (body) for MySQL's row size. -->
+    <entity entity-name="ProductKnowledgeEntry" package="darpan.knowledge" cache="never">
+        <description>One product-tier entry (true for every tenant), published from the private knowledge repo by a Darpan
+            admin so production has the product tier without a deploy. A publish replaces the whole set.</description>
+        <field name="entryKey" type="text-short" is-pk="true"><description>The entry's id: header.</description></field>
+        <field name="title" type="text-medium" not-null="true"/>
+        <field name="body" type="text-long"><description>The entry's text.</description></field>
+        <field name="systems" type="text-medium"><description>Comma list of the systems it concerns.</description></field>
+        <field name="entryKind" type="text-short"/>
+        <field name="tags" type="text-intermediate"><description>Comma list.</description></field>
+        <field name="sourceText" type="text-intermediate" not-null="true"><description>Where the entry came from.</description></field>
+        <field name="ownerName" type="text-medium"/>
+        <field name="reviewByDate" type="date" not-null="true"><description>When someone should re-read it.</description></field>
+        <field name="supersedesKey" type="text-short"><description>The entryKey this entry replaces.</description></field>
+        <field name="audience" type="text-short"><description>agent, team or dev; who may read it.</description></field>
+        <field name="allowPhrases" type="text-intermediate"><description>The publish's allow phrases this entry's text holds, one
+            per line, so the load-time leak check lifts the same phrases the publish did.</description></field>
+        <field name="contentHash" type="text-medium" not-null="true"><description>SHA-256 (hex) of the published markdown; an
+            unchanged entry is not rewritten.</description></field>
+        <field name="publishedDate" type="date-time"/>
+        <field name="publishedByUserId" type="id"/>
     </entity>
 </entities>

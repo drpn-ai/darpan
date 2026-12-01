@@ -226,6 +226,11 @@ class AuditFacadeSmokeTests {
         assertEquals([], call("get#AuditFindingsByOrder", [audit: "by-order", period: "2026-10", state: "acknowledged"]).findings)
         Map pending = call("get#AuditFindingsByOrder", [audit: "by-order", period: "2026-10", state: "pending"])
         assertTrue((pending.errorText as String).contains("state must be open or acknowledged"), pending.errorText as String)
+        // DAR-BE-442: a day needs a period, and must be a date.
+        Map noPeriod = call("get#AuditFindingsByOrder", [audit: "by-order", date: "2026-10-07"])
+        assertTrue((noPeriod.errorText as String).contains("A date needs a period"), noPeriod.errorText as String)
+        Map badDay = call("get#AuditFindingsByOrder", [audit: "by-order", period: "2026-10", date: "7 Oct"])
+        assertTrue((badDay.errorText as String).contains("date must be YYYY-MM-DD"), badDay.errorText as String)
         Map other = call("get#AuditFindingsByOrder", [audit: "other-only", period: "2026-10"])
         assertTrue((other.errorText as String).contains("Audit other-only was not found"), other.errorText as String)
     }

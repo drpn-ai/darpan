@@ -370,6 +370,9 @@
                 itself is only ever open or fixed (DAR-BE-206).</description></parameter>
             <parameter name="priority"><description>DAR-BE-348. Only the findings at this level: P0, P1, P2 or KNOWN; blank is every
                 level. An order is at its most urgent open line's level. Any other value is an error.</description></parameter>
+            <parameter name="date"><description>DAR-BE-442. A morning, YYYY-MM-DD (needs a period): the findings open on that
+                morning, the ones its report counts, acknowledgements only on the latest morning. Blank: every finding open
+                now.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="findings" type="List"><parameter name="finding" type="Map"/></parameter>
@@ -383,8 +386,17 @@
             <if condition="state?.trim() &amp;&amp; !(state.trim() in ['open', 'acknowledged'])">
                 <return error="true" message="state must be open or acknowledged"/></if>
             <set field="ackState" from="state?.trim() ?: 'all'"/>
+            <if condition="date?.trim() &amp;&amp; !period?.trim()"><return error="true" message="A date needs a period"/></if>
+            <script>
+                try {
+                    asOfDate = date?.trim() ? darpan.audit.AuditReportGraph.reportDateFor(ec, tenantId, date).toLocalDate() : null
+                } catch (IllegalArgumentException e) {
+                    ec.message.addError(e.message)
+                }
+            </script>
+            <if condition="ec.message.hasError()"><return/></if>
             <set field="findings" from="darpan.audit.AuditReportAssembler.findingsByOrder(ec, tenantId, auditId, statement ?: null,
-                    period ?: null, priority ?: null, ackState)"/>
+                    period ?: null, priority ?: null, ackState, asOfDate)"/>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
             <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>

@@ -522,6 +522,41 @@ class AuditMorningsSmokeTests {
      * for what changed in the window since the recent start (DAR-BE-320), and the records of `pool` by key, each from a
      * fresh file, since a re-check appends to the file it is given.
      */
+    /**
+     * DAR-BE-442. A play reports the day it is played (DAR-BE-438 kept that), so a month re-run on the 5th files under
+     * the 5th while the scheduled default is the 4th: a blank date opens the period on its latest report instead, so the
+     * re-run shows. A report filed after today, or under another period, does not move it.
+     */
+    @Test
+    void aBlankDateOpensAPeriodOnItsLatestReport() {
+        def audit = find("darpan.audit.Audit", [auditId: "MORNINGS_MONTH_CLOSE"])
+        Map saved = [scheduleActive: audit.scheduleActive, scheduleTime: audit.scheduleTime, scheduleTimeZone: audit.scheduleTimeZone]
+        audit.setAll([scheduleActive: "Y", scheduleTime: "01:45", scheduleTimeZone: "America/Los_Angeles"]); audit.update()
+        Closure fileRun = { String id, String period, String day ->
+            upsert("darpan.audit.AuditCheckRun", [checkRunId: id], [checkRunId: id, companyUserGroupId: TENANT, checkId: CHECK,
+                    reportDate: Date.valueOf(day), period: period, windowFromDate: Date.valueOf(period + "-01"),
+                    windowThruDate: Date.valueOf(day), statusEnumId: "AUDCS_RAN", runStamp: at(day)])
+        }
+        try {
+            java.time.Instant noon = java.time.ZonedDateTime.of(2026, 10, 5, 12, 0, 0, 0, LA).toInstant()
+            assertEquals(Date.valueOf("2026-10-04"), AuditReportGraph.latestMorning(ec, TENANT, "MORNINGS_MONTH_CLOSE", "2026-09", noon),
+                    "the scheduled default: yesterday")
+            fileRun("BE442_SEP_OCT05", "2026-09", "2026-10-05")
+            fileRun("BE442_AUG_OCT06", "2026-08", "2026-10-06")
+            assertEquals(Date.valueOf("2026-10-05"), AuditReportGraph.latestMorning(ec, TENANT, "MORNINGS_MONTH_CLOSE", "2026-09", noon),
+                    "September's re-run played today shows, not yesterday")
+            fileRun("BE442_SEP_OCT09", "2026-09", "2026-10-09")
+            assertEquals(Date.valueOf("2026-10-05"), AuditReportGraph.latestMorning(ec, TENANT, "MORNINGS_MONTH_CLOSE", "2026-09", noon),
+                    "a report filed after today never opens")
+            assertEquals(Date.valueOf("2026-10-04"), AuditReportGraph.latestMorning(ec, TENANT, "MORNINGS_MONTH_CLOSE", "2026-07", noon),
+                    "another period's later report does not move this one")
+        } finally {
+            ec.entity.find("darpan.audit.AuditCheckRun").condition("checkRunId", EntityCondition.IN,
+                    ["BE442_SEP_OCT05", "BE442_AUG_OCT06", "BE442_SEP_OCT09"]).disableAuthz().deleteAll()
+            audit.setAll(saved); audit.update()
+        }
+    }
+
     private void morning(String day, List<Map> main, List<Map> changed = main, List<Map> pool = main) {
         mornings(day, [AUTOMATION], main, changed, pool)
     }

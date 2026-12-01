@@ -15114,6 +15114,10 @@
                     "priority": {
                         "type": "string",
                         "description": "DAR-BE-348. Only the findings at this level: P0, P1, P2 or KNOWN; blank is every\n                level. An order is at its most urgent open line's level. Any other value is an error."
+                    },
+                    "date": {
+                        "type": "string",
+                        "description": "DAR-BE-442. A morning, YYYY-MM-DD (needs a period): the findings open on that\n                morning, the ones its report counts, acknowledgements only on the latest morning. Blank: every finding open\n                now."
                     }
                 },
                 "required": [

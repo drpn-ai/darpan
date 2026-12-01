@@ -266,6 +266,23 @@ class AuditReportAssemblerSmokeTests {
                 "open on the morning it was found")
     }
 
+    /**
+     * DAR-BE-442. The page's groups add up to its header on any morning: as of a day, the findings by order are that
+     * morning's open ones (RX-1 still open on 10-07, INV-552310 not yet found), the same the report counts.
+     */
+    @Test
+    void theFindingsByOrderAsOfAMorningAreThatMorningsOpenFindings() {
+        Map doc = report(GORJANA, "2026-10-07")
+        int headerOpen = doc.categories.values().sum { Map c -> c.statements.values().sum(0) { Map st -> st.counts.open as int } } as int
+        List<Map> asOf = AuditReportAssembler.findingsByOrder(ec, GORJANA, MONTH_CLOSE, null, "2026-10", null, null, LocalDate.of(2026, 10, 7))
+        assertEquals([[m258615, "R4"], [rx1, "R8"]] as Set, asOf.collect { [it.id, it.statement] } as Set)
+        assertEquals(headerOpen, asOf.size(), "the groups count what the header counts")
+        List<Map> live = AuditReportAssembler.findingsByOrder(ec, GORJANA, MONTH_CLOSE, null, "2026-10", null, null, null)
+        assertTrue(live*.id.contains(m258615) && !live*.id.contains(rx1), "no day: every finding open now, RX-1 fixed since")
+        assertEquals([[rx1, "R8"]], AuditReportAssembler.findingsByOrder(ec, GORJANA, MONTH_CLOSE, "R8", "2026-10", null, null,
+                LocalDate.of(2026, 10, 7)).collect { [it.id, it.statement] })
+    }
+
     @Test
     void aPartialReadIsNamedWithTheStatementsItAffects() {
         Map doc = report(GORJANA, "2026-10-09")

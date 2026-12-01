@@ -438,6 +438,7 @@ SERVICE get AuditFindingsByOrder
   allow-remote: true
   IN:
     audit : String [required]
+    date : String
     period : String
     priority : String
     state : String

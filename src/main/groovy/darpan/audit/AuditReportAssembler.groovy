@@ -542,24 +542,40 @@ class AuditReportAssembler {
      */
     static List<Map> findingsByOrder(def ec, String tenantId, String auditId, String statementCode, String period, String priority,
                                      String ackState) {
+        return findingsByOrder(ec, tenantId, auditId, statementCode, period, priority, ackState, null)
+    }
+
+    /**
+     * DAR-BE-442: with a day (and a period), the findings open on that morning, read as the report reads them
+     * (findingsAsOf), so a page's groups add up to its header on any morning; acknowledgements only on the latest
+     * morning, as the report has them. Without a day, every finding open now.
+     */
+    static List<Map> findingsByOrder(def ec, String tenantId, String auditId, String statementCode, String period, String priority,
+                                     String ackState, LocalDate asOf) {
+        if (asOf != null && !period) throw new IllegalArgumentException("A date needs a period")
         String wanted = ackState?.trim() ?: "all"
         Map<String, String> codes = enumCodes(ec)
+        ZoneId zone = (loadTenant(ec, tenantId)?.zone ?: ZoneId.of("UTC")) as ZoneId
+        LocalDate today = LocalDate.now(zone)
         // Only the asked statement's counted findings are returned, each with those waiting on it.
-        Map open = openStepUnits(ec, tenantId, auditId, period)
+        Map open = openStepUnits(ec, tenantId, auditId, period, asOf, zone)
         List<Map> statements = open.statements as List<Map>
         Map<String, List<Map>> entriesByStatement = open.entriesByStatement as Map<String, List<Map>>
         Map<String, Map> records = open.records as Map<String, Map>
         Map<String, Map> split = open.split as Map<String, Map>
         Map<String, String> statementCodeById = statements.collectEntries { [(it.statementId as String): it.statementCode as String] }
-        ZoneId zone = (loadTenant(ec, tenantId)?.zone ?: ZoneId.of("UTC")) as ZoneId
-        LocalDate today = LocalDate.now(zone)
         Map<String, Map> causes = conclusionsOf(ec, entriesByStatement.values().flatten()*.row*.conclusionEnumId as List<String>)
         Map levels = priorityLevels(ec, tenantId, statements)
         List<Map> asked = statements.findAll { !statementCode || it.statementCode == statementCode }
-        markAcknowledgements(ec, tenantId, asked.collectMany { (split[it.statementId as String].counted as List<Map>) } as List<Map>,
-                entriesByStatement.values().flatten()*.row*.findingId as List<String>, today, zone)
+        boolean current = asOf == null ||
+                !asOf.isBefore(AuditReportGraph.latestMorning(ec, tenantId, auditId, period, java.time.Instant.now()).toLocalDate())
+        if (current) {
+            markAcknowledgements(ec, tenantId, asked.collectMany { (split[it.statementId as String].counted as List<Map>) } as List<Map>,
+                    entriesByStatement.values().flatten()*.row*.findingId as List<String>, today, zone)
+        }
         return asked.collectMany { Map st ->
             (split[st.statementId as String].counted as List<Map>)
+                    .findAll { Map unit -> unit.state == OPEN }
                     .findAll { Map unit -> wanted == "all" || (wanted == "acknowledged") == acknowledged(unit) }.collect { Map unit ->
                 unitFinding(unit, today, records, causes, codes, levels) + [statement: st.statementCode, category: categoryOf(ec, st.categoryEnumId)] +
                         (unit.waitingUnits ? [waiting: waitingJson(unit, today, records, causes, codes, statementCodeById, levels)] : [:])
@@ -573,7 +589,21 @@ class AuditReportAssembler {
      * read, even for one statement's list, to know which orders an earlier step already reports.
      */
     private static Map openStepUnits(def ec, String tenantId, String auditId, String period) {
+        return openStepUnits(ec, tenantId, auditId, period, null, null)
+    }
+
+    /** DAR-BE-442: asOf set, the ledger as of the end of that morning (findingsAsOf, the report's rule) instead of today's. */
+    private static Map openStepUnits(def ec, String tenantId, String auditId, String period, LocalDate asOf, ZoneId zone) {
         List<Map> statements = activeStatements(ec, tenantId, auditId)
+        if (asOf != null) {
+            Map<String, List<Map>> ledgerByStatement = findingsAsOf(ec, tenantId, statements*.statementId as Set<String>, period, asOf, zone)
+                    .groupBy { it.row.statementId as String }
+            Map<String, List<Map>> asOfEntries = statements.collectEntries { Map st ->
+                [(st.statementId as String): AuditOrderUnits.sortOldestFirst(ledgerByStatement[st.statementId as String] ?: [])] }
+            Map<String, Map> asOfRecords = recordsFor(ec, tenantId, asOfEntries.values().flatten()*.row*.findingId as List<String>)
+            return [statements: statements, entriesByStatement: asOfEntries, records: asOfRecords,
+                    split: AuditOrderUnits.stepUnits(statements, asOfEntries, asOfRecords)]
+        }
         Map<String, List<Map>> entriesByStatement = statements.collectEntries { Map st ->
             def find = tenantRows(ec, "darpan.audit.AuditFinding", tenantId).condition("statementId", st.statementId)
                     .condition("stateEnumId", OPEN)

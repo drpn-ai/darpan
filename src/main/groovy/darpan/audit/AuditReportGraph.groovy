@@ -1,5 +1,6 @@
 package darpan.audit
 
+import org.moqui.entity.EntityCondition
 import darpan.facade.common.TenantScopedFinder
 
 import java.sql.Date
@@ -94,8 +95,22 @@ class AuditReportGraph {
         // DAR-BE-438: today's run files its report under yesterday.
         boolean ranToday = auditRanOn(ec, tenantId, auditId, AuditPeriods.reportDayOfFire(today))
         Closure<Boolean> started = { LocalDate day -> !period?.trim() || AuditPeriods.periodWindow(ec, audit, period.trim(), day) != null }
-        return Date.valueOf(defaultMorning(now, zone, (audit.scheduleTime as String)?.trim() ?: AuditSchedule.DEFAULT_TIME,
-                scheduleZone, audit.scheduleActive == "Y", ranToday, started))
+        LocalDate shown = defaultMorning(now, zone, (audit.scheduleTime as String)?.trim() ?: AuditSchedule.DEFAULT_TIME,
+                scheduleZone, audit.scheduleActive == "Y", ranToday, started)
+        // DAR-BE-442: a play reports the day it is played, so a month re-run played today files under today while the
+        // scheduled default is yesterday. The period opens on its latest report (never one after today) instead.
+        LocalDate latest = period?.trim() ? latestReportOf(ec, tenantId, auditId, period.trim(), today) : null
+        return Date.valueOf(latest != null && latest.isAfter(shown) ? latest : shown)
+    }
+
+    /** DAR-BE-442. The latest day any check of the audit filed a report for the period, on or before today; null if none. */
+    private static LocalDate latestReportOf(def ec, String tenantId, String auditId, String period, LocalDate today) {
+        List checkIds = checkIdsOf(ec, tenantId, auditId)
+        if (!checkIds) return null
+        Map row = AuditReportAssembler.tenantRows(ec, "darpan.audit.AuditCheckRun", tenantId, WHY).condition("checkId", "in", checkIds)
+                .condition("period", period).condition("reportDate", EntityCondition.LESS_THAN_EQUAL_TO, Date.valueOf(today))
+                .selectField("reportDate").orderBy("-reportDate").limit(1).list().find()?.getMap()
+        return (row?.reportDate as Date)?.toLocalDate()
     }
 
     /**
@@ -116,12 +131,16 @@ class AuditReportGraph {
     }
 
     private static boolean auditRanOn(def ec, String tenantId, String auditId, LocalDate day) {
-        List statementIds = AuditReportAssembler.tenantRows(ec, "darpan.audit.AuditStatement", tenantId, WHY).condition("auditId", auditId).list()*.statementId
-        if (!statementIds) return false
-        List checkIds = AuditReportAssembler.tenantRows(ec, "darpan.audit.AuditStatementCheck", tenantId, WHY).condition("statementId", "in", statementIds)
-                .list()*.checkId.unique()
+        List checkIds = checkIdsOf(ec, tenantId, auditId)
         return checkIds && AuditReportAssembler.tenantRows(ec, "darpan.audit.AuditCheckRun", tenantId, WHY).condition("reportDate", Date.valueOf(day))
                 .condition("checkId", "in", checkIds).count() > 0
+    }
+
+    private static List checkIdsOf(def ec, String tenantId, String auditId) {
+        List statementIds = AuditReportAssembler.tenantRows(ec, "darpan.audit.AuditStatement", tenantId, WHY).condition("auditId", auditId).list()*.statementId
+        if (!statementIds) return []
+        return AuditReportAssembler.tenantRows(ec, "darpan.audit.AuditStatementCheck", tenantId, WHY).condition("statementId", "in", statementIds)
+                .list()*.checkId.unique()
     }
 
     /** The tenant's time zone setting; UTC when it has none or it is not a zone. */

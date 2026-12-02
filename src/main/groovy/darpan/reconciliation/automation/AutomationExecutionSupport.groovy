@@ -605,7 +605,10 @@ class AutomationExecutionSupport {
                 // window's records that could have moved since the recent start, the new days among them, is its read; a query
                 // its extractor refuses keeps the whole window. Pairs keep their reads (AuditRecentReadSupport.readsByChange).
                 // Never on a retry from the last extract: a replayed file is not a read of what changed (DAR-BE-356).
-                boolean side1ByChange = recentRead != null && evaluateMode && audit != null && !replayFrom &&
+                // DAR-BE-443 regression (UAT 2026-12-02): a verify reads its findings' records by key (window.auditVerifyKeys),
+                // which no shared read's key names: R11 and R12 took R10's 30 rows. A read by key is never shared.
+                boolean sharesReads = evaluateMode && audit != null && !replayFrom && !window?.auditVerifyKeys
+                boolean side1ByChange = recentRead != null && sharesReads &&
                         AutomationExtractStep.sourceReadsByChange(ec, automation, file1Source, windowParams)
                 Map byChangeFirst = [changed: null]
                 // DAR-BE-320 (read economy): checks of one morning that read the same source over the same window from the
@@ -646,7 +649,7 @@ class AutomationExecutionSupport {
                 // refused read by change: a first morning (no complete read yet, as on the month-close morning) too. gorjana R10
                 // and R11 read the same 439,621 NetSuite lines twice on 2026-12-01, 115 minutes each. Keyed as DAR-BE-430's
                 // (source, filters, window), so only identical reads share; pairs keep their reads.
-                boolean side1WholeShared = side1ByChange || (evaluateMode && audit != null && !replayFrom && file2Source == null)
+                boolean side1WholeShared = side1ByChange || (sharesReads && file2Source == null)
                 // DAR-BE-192: a side read by the other side's keys waits for them. Side 1 can be that side (it holds the
                 // expected value of a money check), and then side 2 is read first.
                 boolean side1ByKeys = !evaluateMode && file2Source != null && readsByOtherSideKeys(file1Source)

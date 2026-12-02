@@ -20,6 +20,7 @@ import java.time.ZoneId
 
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertFalse
+import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertNull
 import static org.junit.jupiter.api.Assertions.assertThrows
 import static org.junit.jupiter.api.Assertions.assertTrue
@@ -186,19 +187,9 @@ class AuditMorningsSmokeTests {
      */
     @Test
     void twoChecksOfOneMorningReadingTheSameSourceShareOneRead() {
-        List<String> autos = ["MORNINGS_AUTO_SHARE_1", "MORNINGS_AUTO_SHARE_2"]
-        List<String> checks = ["MORNINGS_CHK_SHARE_1", "MORNINGS_CHK_SHARE_2"]
-        Map automation = find("darpan.reconciliation.ReconciliationAutomation", [automationId: AUTOMATION]).getMap()
-        Map source = find("darpan.reconciliation.ReconciliationAutomationSource", [automationId: AUTOMATION, fileSide: "FILE_1"]).getMap()
-        Map check = find("darpan.audit.AuditCheck", [checkId: CHECK]).getMap()
-        Map link = find("darpan.audit.AuditStatementCheck", [statementId: "MORNINGS_R2", checkId: CHECK]).getMap()
-        [autos, checks].transpose().eachWithIndex { List pair, int i ->
-            String a = pair[0], c = pair[1]
-            upsert("darpan.reconciliation.ReconciliationAutomation", [automationId: a], automation + [automationId: a])
-            upsert("darpan.reconciliation.ReconciliationAutomationSource", [automationId: a, fileSide: "FILE_1"], source + [automationId: a])
-            upsert("darpan.audit.AuditCheck", [checkId: c], check + [checkId: c, checkCode: "shared-read-${i + 1}".toString(), automationId: a])
-            upsert("darpan.audit.AuditStatementCheck", [statementId: "MORNINGS_R2", checkId: c], link + [checkId: c])
-        }
+        List<String> autos = SHARE_AUTOS
+        List<String> checks = SHARE_CHECKS
+        sharingChecks(autos, checks, "shared-read")
         List<Map> rows = fixture("component://darpan/data/test/mornings-invoices-morning-1.json")
         Timestamp before1 = new Timestamp(System.currentTimeMillis())
         mornings("2026-09-14", autos, rows, rows, rows)
@@ -273,6 +264,33 @@ class AuditMorningsSmokeTests {
         } finally {
             ec.entity.find("darpan.reconciliation.ReconciliationAutomationSourceFilter").condition("automationId", autos[1])
                     .disableAuthz().deleteAll()
+        }
+    }
+
+    /**
+     * DAR-BE-443 regression (UAT 2026-12-02, month-close 2026-11 re-check of gorjana R10, R11 and R12): a verify reads its
+     * own findings' records by key, and the whole-window share took R10's 30 rows for R11 and R12, whose findings were never
+     * re-checked. A read by key is never shared: each verify reads its own keys.
+     */
+    @Test
+    void aVerifyReadsItsOwnKeysNeverAnotherChecksShare() {
+        sharingChecks(VERIFY_AUTOS, VERIFY_CHECKS, "verify-read")
+        List<Map> rows = fixture("component://darpan/data/test/mornings-invoices-morning-1.json")
+        mornings("2026-09-19", VERIFY_AUTOS, rows)
+        // The next day's re-check, as on UAT: no read of that window to copy, so the first verify reads live by key
+        Timestamp before = new Timestamp(System.currentTimeMillis())
+        mornings("2026-09-20", VERIFY_AUTOS, rows, rows, rows,
+                [(VERIFY_AUTOS[0]): ["INV9000003", "INV9000001"], (VERIFY_AUTOS[1]): ["INV9000003"]])
+        assertEquals([[kind: "byKey", keys: ["INV9000003", "INV9000001"]], [kind: "byKey", keys: ["INV9000003"]]],
+                stubReads.collect { [kind: it.kind, keys: it.keys] }, "each verify reads its own keys")
+        assertEquals(0, ec.entity.find("darpan.audit.AuditSharedRead").condition("companyUserGroupId", TENANT)
+                .condition("startedDate", EntityCondition.GREATER_THAN_EQUAL_TO, before).disableAuthz().useCache(false).count(),
+                "a read by key is never shared")
+        VERIFY_CHECKS.each { String c ->
+            def finding = ec.entity.find("darpan.audit.AuditFinding").condition("checkId", c).condition("recordKey", "INV9000003")
+                    .disableAuthz().useCache(false).one()
+            assertNotNull(finding?.lastCheckedStamp, "${c}: its finding was re-checked")
+            assertFalse(((Timestamp) finding.lastCheckedStamp).before(before), "${c}: its finding was re-checked: ${finding.lastCheckedStamp}")
         }
     }
 
@@ -566,18 +584,41 @@ class AuditMorningsSmokeTests {
         }
     }
 
+    private static final List<String> SHARE_AUTOS = ["MORNINGS_AUTO_SHARE_1", "MORNINGS_AUTO_SHARE_2"]
+    private static final List<String> SHARE_CHECKS = ["MORNINGS_CHK_SHARE_1", "MORNINGS_CHK_SHARE_2"]
+
+    private static final List<String> VERIFY_AUTOS = ["MORNINGS_AUTO_VERIFY_1", "MORNINGS_AUTO_VERIFY_2"]
+    private static final List<String> VERIFY_CHECKS = ["MORNINGS_CHK_VERIFY_1", "MORNINGS_CHK_VERIFY_2"]
+
+    /** Two more checks like CHECK, each its own automation reading the same source over the same window. */
+    private void sharingChecks(List<String> autos, List<String> checks, String codePrefix) {
+        Map automation = find("darpan.reconciliation.ReconciliationAutomation", [automationId: AUTOMATION]).getMap()
+        Map source = find("darpan.reconciliation.ReconciliationAutomationSource", [automationId: AUTOMATION, fileSide: "FILE_1"]).getMap()
+        Map check = find("darpan.audit.AuditCheck", [checkId: CHECK]).getMap()
+        Map link = find("darpan.audit.AuditStatementCheck", [statementId: "MORNINGS_R2", checkId: CHECK]).getMap()
+        [autos, checks].transpose().eachWithIndex { List pair, int i ->
+            String a = pair[0], c = pair[1]
+            upsert("darpan.reconciliation.ReconciliationAutomation", [automationId: a], automation + [automationId: a])
+            upsert("darpan.reconciliation.ReconciliationAutomationSource", [automationId: a, fileSide: "FILE_1"], source + [automationId: a])
+            upsert("darpan.audit.AuditCheck", [checkId: c], check + [checkId: c, checkCode: "${codePrefix}-${i + 1}".toString(), automationId: a])
+            upsert("darpan.audit.AuditStatementCheck", [statementId: "MORNINGS_R2", checkId: c], link + [checkId: c])
+        }
+    }
+
     private void morning(String day, List<Map> main, List<Map> changed = main, List<Map> pool = main) {
         mornings(day, [AUTOMATION], main, changed, pool)
     }
 
     /** The morning of each automation in turn, every one answered by the same NetSuite stub (DAR-BE-320: shared reads). */
-    private void mornings(String day, List<String> automationIds, List<Map> main, List<Map> changed = main, List<Map> pool = main) {
+    private void mornings(String day, List<String> automationIds, List<Map> main, List<Map> changed = main, List<Map> pool = main,
+                          Map<String, List<String>> verifyKeys = null) {
         stubReads = []
         AutomationExecutionSupport.resetExecutionHooks()
         AutomationExecutionSupport.setSourceExtractor { def ignoredEc, def ignoredAutomation, def source,
                 Map<String, Object> window, Map<String, Object> params ->
             assertEquals("FILE_1", source.get("fileSide"), "a single-sided check never reads a second side")
-            List keys = params?.lookupKeys as List
+            // DAR-BE-123: a verify's keys ride on the window; AutomationExtractStep sends them as lookupKeys
+            List keys = (params?.lookupKeys ?: window?.auditVerifyKeys) as List
             String kind = params?.changedSince != null ? "changed" : keys ? "byKey" : "window"
             stubReads << [kind: kind, from: window.childWindowStartDate, changedSince: params?.changedSince, keys: keys]
             // DAR-BE-430: as netsuite-darpan refuses a query it cannot read by change, before any request
@@ -590,10 +631,12 @@ class AuditMorningsSmokeTests {
                     recordCount: rows.size()]
         }
         // DAR-BE-438: the run that reports `day` fires the morning after it.
-        Timestamp fire = Timestamp.from(LocalDateTime.parse("${day}T06:00:00").plusDays(1).atZone(LA).toInstant())
+        // A verify fires later the same morning, as a person asks for it (a run per automation and fire time).
+        Timestamp fire = Timestamp.from(LocalDateTime.parse("${day}T0${verifyKeys ? 7 : 6}:00:00").plusDays(1).atZone(LA).toInstant())
         automationIds.each { String automationId ->
             Map result = AutomationExecutionSupport.executeAutomation(ec, [automationId: automationId, scheduledFireTime: fire,
-                    sparkMaster: "local[1]", sparkAppName: "AuditMorningsSmokeTests"])
+                    sparkMaster: "local[1]", sparkAppName: "AuditMorningsSmokeTests"] +
+                    (verifyKeys ? [auditVerifyKeys: verifyKeys[automationId]] : [:]))
             assertFalse(ec.message.hasError(), ec.message.errorsString)
             assertEquals(1, result.executedCount, "${day} ${automationId}: ${result}")
             def execution = ec.entity.find("darpan.reconciliation.ReconciliationAutomationExecution")

@@ -115,8 +115,13 @@ class SourceExtractOptionsSupport {
             return [:]
         }
         if (!(raw instanceof Map)) return [:]
-        Set<String> names = (declaredOptions(connector) + CORE_OPTIONS)*.name as Set<String>
+        Set<String> names = optionNames(connector)
         return ((Map<String, Object>) raw).findAll { k, v -> names.contains(k as String) && v != null } as Map<String, Object>
+    }
+
+    /** Every option name a side of this connector can carry: what the connector declares plus the core options. */
+    static Set<String> optionNames(Map<String, Object> connector) {
+        return (declaredOptions(connector) + CORE_OPTIONS)*.name as Set<String>
     }
 
     /** A source row's stored options; guarded, because an EntityValue throws on a field its entity does not declare. */

@@ -162,6 +162,8 @@ class RunSideOptionsSmokeTests {
         Map file1 = (Map) ((Map) derived.sourcesByFileSide).FILE_1
         assertEquals([onlyCancelledReturns: true], new groovy.json.JsonSlurper().parseText(file1.safeMetadataJson as String).parameters)
         assertNull(((Map) ((Map) derived.sourcesByFileSide).FILE_2).safeMetadataJson, "a side with no options derives none")
+        // DAR-BE-444 (g): the drift check compares these names, so an option-only run change is not "in sync".
+        assertTrue((((Map) derived.extractOptionNamesByFileSide).FILE_1 as List).contains("onlyCancelledReturns"))
     }
 
     /**

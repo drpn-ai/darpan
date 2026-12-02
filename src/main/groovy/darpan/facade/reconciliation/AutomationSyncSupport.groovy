@@ -85,6 +85,7 @@ class AutomationSyncSupport {
 
         Map<String, Map<String, Object>> sourcesByFileSide = [:]
         Map<String, List<Map<String, Object>>> filtersByFileSide = [:]
+        Map<String, List<String>> extractOptionNamesByFileSide = [:]
         FILE_SIDES.each { String fileSide ->
             def runSource = sourceBySide.get(fileSide)
             if (runSource == null) return
@@ -100,10 +101,10 @@ class AutomationSyncSupport {
             if (sourceConfigId) derived.put("sourceConfigId", sourceConfigId)
             // DAR-UI-064: the run side's extract options (R8, R16) are the run's too. Without them a sync rebuilt the
             // source's parameters from the config id alone and an R16 automation went back to reading every return.
-            Map<String, Object> options = SourceExtractOptionsSupport.runtimeOptions(
-                    SourceSystemConnectorSupport.resolve(ec, normalize(readField(runSource, "systemEnumId"))),
-                    SourceExtractOptionsSupport.storedOn(runSource))
+            Map<String, Object> connector = SourceSystemConnectorSupport.resolve(ec, normalize(readField(runSource, "systemEnumId")))
+            Map<String, Object> options = SourceExtractOptionsSupport.runtimeOptions(connector, SourceExtractOptionsSupport.storedOn(runSource))
             if (options) derived.put("safeMetadataJson", JsonOutput.toJson([parameters: options]))
+            extractOptionNamesByFileSide.put(fileSide, SourceExtractOptionsSupport.optionNames(connector) as List<String>)
             sourcesByFileSide.put(fileSide, derived)
             filtersByFileSide.put(fileSide, seedFromRuleSet(ec, compareScopeId, fileSide))
         }
@@ -115,6 +116,9 @@ class AutomationSyncSupport {
                 inputModeEnumId  : deriveInputModeFromSources(sourcesByFileSide),
                 sourcesByFileSide: sourcesByFileSide,
                 filtersByFileSide: filtersByFileSide,
+                // DAR-BE-444 (g): which safeMetadataJson parameters are the run's extract options, for the drift check
+                // (the config id beside them is sync's own default, not the run's).
+                extractOptionNamesByFileSide: extractOptionNamesByFileSide,
         ]
     }
 
@@ -301,10 +305,25 @@ class AutomationSyncSupport {
             List storedFilters = toDeclaredExcludeFilterRows(
                     filterRowsFromSource(stored) as List<Map<String, Object>>)
             if (mergedFilters != storedFilters) changedFields.add("${fileSide}.excludeFilters".toString())
+            // DAR-BE-444 (g): sync writes the run side's extract options into safeMetadataJson.parameters, so a change to
+            // them alone is drift too (gorjana R7's keepExchangeOrders read "in sync" and sync wrote nothing).
+            Collection<String> optionNames = (derivedConfig?.extractOptionNamesByFileSide as Map)?.get(fileSide) as Collection<String>
+            if (optionNames && setOptions(mergedEntry.get("safeMetadataJson"), optionNames) !=
+                    setOptions(readField(stored, "safeMetadataJson"), optionNames)) {
+                changedFields.add("${fileSide}.extractOptions".toString())
+            }
         }
 
         return [inSync           : changedFields.isEmpty(), changedFields: changedFields,
                 inputModeChanging: inputModeChanging, savedRunMissing: false]
+    }
+
+    /** The named options set in a safeMetadataJson's parameters; false and blank are unset (absent is the default). */
+    protected static Map<String, String> setOptions(Object safeMetadataJson, Collection<String> names) {
+        Object parameters = AutomationFacadeSupport.parseJsonMap(safeMetadataJson).get("parameters")
+        if (!(parameters instanceof Map)) return [:]
+        return ((Map) parameters).findAll { k, v -> names.contains(k as String) && normalize(v) && normalize(v) != "false" }
+                .collectEntries { k, v -> [(k as String): normalize(v)] } as Map<String, String>
     }
 
     /** The excludeFilters list attached to a source row by attachCapturedFilters, or empty. */

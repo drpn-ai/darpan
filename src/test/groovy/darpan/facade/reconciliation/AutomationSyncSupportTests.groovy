@@ -280,6 +280,58 @@ class AutomationSyncSupportTests {
         assertTrue((status.changedFields as List).contains("inputMode"))
     }
 
+    /**
+     * DAR-BE-444 (g). gorjana R7 (RS_100204) gained keepExchangeOrders on its HotWax side; automation 100204 read "in sync"
+     * while its parameters carried only the config id, so sync wrote nothing and the morning kept setting exchanges aside.
+     */
+    private static Map optionDerived(Map options, List<String> names = ["keepExchangeOrders"]) {
+        Map derived = derivedConfigFor("run-schema.json", AutomationFacadeSupport.INPUT_MODE_API_RANGE)
+        if (options) ((Map) derived.sourcesByFileSide.FILE_1).safeMetadataJson = groovy.json.JsonOutput.toJson([parameters: options])
+        derived.extractOptionNamesByFileSide = [FILE_1: names]
+        return derived
+    }
+
+    private static List optionStored(Map parameters) {
+        List stored = storedFile1("run-schema.json")
+        ((Map) stored[0]).safeMetadataJson = groovy.json.JsonOutput.toJson([
+                extractServiceName: "reconciliation.HotWaxOmsExtractionServices.extract#HotWaxOmsGqlOrders",
+                parameters        : parameters])
+        return stored
+    }
+
+    private static final Map API_AUTOMATION = [inputModeEnumId: AutomationFacadeSupport.INPUT_MODE_API_RANGE,
+                                               compareScopeId : "CS_ORDERS"]
+
+    @Test
+    void syncStatusNoticesAnExtractOptionTheAutomationLacks() {
+        Map status = AutomationSyncSupport.buildAutomationSyncStatus(API_AUTOMATION,
+                optionStored([omsRestSourceConfigId: "100002"]), optionDerived([keepExchangeOrders: true]))
+        assertFalse(status.inSync as Boolean)
+        assertEquals(["FILE_1.extractOptions"], status.changedFields)
+    }
+
+    @Test
+    void syncStatusNoticesAnExtractOptionTheRunDropped() {
+        Map status = AutomationSyncSupport.buildAutomationSyncStatus(API_AUTOMATION,
+                optionStored([omsRestSourceConfigId: "100002", keepExchangeOrders: true]), optionDerived([:]))
+        assertEquals(["FILE_1.extractOptions"], status.changedFields)
+    }
+
+    @Test
+    void syncStatusComparesOnlyDeclaredOptionsNotTheConfigIdSyncAddsItself() {
+        Map status = AutomationSyncSupport.buildAutomationSyncStatus(API_AUTOMATION,
+                optionStored([omsRestSourceConfigId: "100002", keepExchangeOrders: true]),
+                optionDerived([keepExchangeOrders: true]))
+        assertTrue(status.inSync as Boolean, "unexpected drift: ${status.changedFields}")
+    }
+
+    @Test
+    void syncStatusReadsAStoredFalseOptionAsAbsentBecauseAbsentIsTheDefault() {
+        Map status = AutomationSyncSupport.buildAutomationSyncStatus(API_AUTOMATION,
+                optionStored([omsRestSourceConfigId: "100002", keepExchangeOrders: false]), optionDerived([:]))
+        assertTrue(status.inSync as Boolean, "unexpected drift: ${status.changedFields}")
+    }
+
     @Test
     void syncStatusReportsAMissingSavedRunWithoutClaimingDrift() {
         Map status = AutomationSyncSupport.buildAutomationSyncStatus([:], [],

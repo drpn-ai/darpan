@@ -70,7 +70,8 @@ class AuditFindingsVerifySupport {
         Closure<Map> send = submit ?: { Map params -> AutomationScheduler.submitExecuteAutomationService(ec, params, tenantId) }
         int submitted = 0
         (plan.runs as List<Map>).each { Map run ->
-            Map out = send([automationId: run.automationId, scheduledFireTime: since, auditVerifyKeys: run.recordKeys]) ?: [:]
+            Map out = send([automationId: run.automationId, scheduledFireTime: since, auditVerifyKeys: run.recordKeys,
+                            auditVerifyPeriod: normalize(period)]) ?: [:]
             if (out.submitted == true) submitted++
             else ec.message.addError("Re-check of ${run.automationId} could not start: ${out.error ?: 'not submitted'}")
         }

@@ -295,6 +295,30 @@ class AuditMorningsSmokeTests {
     }
 
     /**
+     * DAR-BE-443 regression (UAT 2026-12-02): "Re-check all" of month-close 2026-11 on Dec 2 read the Dec 2 morning's window and
+     * recorded under 2026-12, so no November finding moved. A verify reads and records its findings' own period.
+     */
+    @Test
+    void aVerifyOfLastMonthsFindingRefreshesIt() {
+        List<String> autos = ["MORNINGS_AUTO_PERIOD"]
+        List<String> checks = ["MORNINGS_CHK_PERIOD"]
+        sharingChecks(autos, checks, "verify-period")
+        List<Map> rows = fixture("component://darpan/data/test/mornings-invoices-morning-1.json")
+        mornings("2026-09-29", autos, rows)
+        Timestamp before = new Timestamp(System.currentTimeMillis())
+        mornings("2026-10-01", autos, rows, rows, rows, [(autos[0]): ["INV9000003"]], "2026-09")
+        assertEquals([[kind: "byKey", from: at("2026-09-01"), keys: ["INV9000003"]]],
+                stubReads.collect { [kind: it.kind, from: it.from, keys: it.keys] }, "September's finding is read over September")
+        def finding = ec.entity.find("darpan.audit.AuditFinding").condition("checkId", checks[0]).condition("recordKey", "INV9000003")
+                .disableAuthz().useCache(false).one()
+        assertEquals("2026-09", finding?.period)
+        assertFalse(finding.lastCheckedStamp == null || ((Timestamp) finding.lastCheckedStamp).before(before),
+                "September's finding was re-checked: ${finding.lastCheckedStamp}")
+        assertEquals(0, ec.entity.find("darpan.audit.AuditFinding").condition("checkId", checks[0]).condition("period", "2026-10")
+                .disableAuthz().useCache(false).count(), "nothing recorded under October")
+    }
+
+    /**
      * DAR-BE-320 (review): a shared read is never stuck behind a reader that is gone. A row left READING by a run that no
      * longer runs is taken over at once, not waited out; a reader that was taken over cannot overwrite its successor's row;
      * a read that fails marks its row failed, so its waiters do not wait for it.
@@ -611,7 +635,7 @@ class AuditMorningsSmokeTests {
 
     /** The morning of each automation in turn, every one answered by the same NetSuite stub (DAR-BE-320: shared reads). */
     private void mornings(String day, List<String> automationIds, List<Map> main, List<Map> changed = main, List<Map> pool = main,
-                          Map<String, List<String>> verifyKeys = null) {
+                          Map<String, List<String>> verifyKeys = null, String verifyPeriod = null) {
         stubReads = []
         AutomationExecutionSupport.resetExecutionHooks()
         AutomationExecutionSupport.setSourceExtractor { def ignoredEc, def ignoredAutomation, def source,
@@ -636,7 +660,8 @@ class AuditMorningsSmokeTests {
         automationIds.each { String automationId ->
             Map result = AutomationExecutionSupport.executeAutomation(ec, [automationId: automationId, scheduledFireTime: fire,
                     sparkMaster: "local[1]", sparkAppName: "AuditMorningsSmokeTests"] +
-                    (verifyKeys ? [auditVerifyKeys: verifyKeys[automationId]] : [:]))
+                    (verifyKeys ? [auditVerifyKeys: verifyKeys[automationId]] : [:]) +
+                    (verifyPeriod ? [auditVerifyPeriod: verifyPeriod] : [:]))
             assertFalse(ec.message.hasError(), ec.message.errorsString)
             assertEquals(1, result.executedCount, "${day} ${automationId}: ${result}")
             def execution = ec.entity.find("darpan.reconciliation.ReconciliationAutomationExecution")

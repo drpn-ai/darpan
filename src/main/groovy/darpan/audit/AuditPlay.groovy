@@ -120,7 +120,8 @@ class AuditPlay {
             return false
         }
         Map submitted = AutomationScheduler.submitExecuteAutomationService(ec, [automationId: check.automationId,
-                scheduledFireTime: ec.user.nowTimestamp, auditVerifyKeys: [finding.recordKey as String]], tenantId)
+                scheduledFireTime: ec.user.nowTimestamp, auditVerifyKeys: [finding.recordKey as String],
+                auditVerifyPeriod: finding.period as String], tenantId)
         if (submitted.error) ec.message.addError("Finding ${findingId} could not be re-checked: ${submitted.error}")
         return submitted.submitted == true
     }

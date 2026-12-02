@@ -149,6 +149,10 @@ class AuditAutomationSupport {
                     checkIds, verify)
         }
         LocalDate reportDay = AuditPeriods.reportDayOfFire(fireDay)
+        // DAR-BE-443 regression (UAT 2026-12-02): a verify reads and records its findings' period, not the fire's. "Re-check
+        // all" of month-close 2026-11 on Dec 2 read the Dec 2 morning's window and recorded under 2026-12: nothing moved.
+        String verifyPeriod = explicit?.auditVerifyKeys ? normalize(explicit.auditVerifyPeriod as String) : null
+        if (verifyPeriod) return [verifyWindow(ec, audit, zone, reportDay, verifyPeriod, verify)]
         Map out = AutomationExecutionSupport.dispatchInternalService(ec, "audit.AuditReportServices.get#AuditWindow",
                 [companyUserGroupId: audit.companyUserGroupId, auditId: audit.auditId, reportDate: Date.valueOf(reportDay)])
         if (ec.message.hasError()) {
@@ -166,6 +170,22 @@ class AuditAutomationSupport {
                     readStart(ec, audit, checkIds, run.period as String, start, end, zone), verify)
         }
         return windows
+    }
+
+    /**
+     * DAR-BE-443. A verify's one window: its findings' period, to the morning's report day while the period runs and whole
+     * once it ended, recorded under that period. Refused in words for a period the ledger no longer records (DAR-BE-178).
+     */
+    private static Map<String, Object> verifyWindow(def ec, Map audit, ZoneId zone, LocalDate reportDay, String period, Map verify) {
+        Map w = AuditPeriods.periodWindow(ec, audit, period, reportDay)
+        if (w == null || !w.recordable) {
+            throw new IllegalStateException("Audit ${audit.auditCode}: ${period} is not open on ${reportDay}; its findings can no longer be re-checked.")
+        }
+        Timestamp end = Timestamp.from((w.thru as LocalDate).plusDays(1).atStartOfDay(zone).toInstant())
+        Timestamp goLive = goLive(ec, audit.companyUserGroupId as String)
+        Timestamp start = fromGoLive(Timestamp.from((w.from as LocalDate).atStartOfDay(zone).toInstant()), end, goLive)
+        if (start == null) throw new IllegalStateException("Nothing before go-live (${goLiveText(goLive, zone)}) is audited.")
+        return window(1, start, end, audit, w.period as String, reportDay, null, verify)
     }
 
     /** One window of a morning or a play: its read [start, end), and what the ledger records it under. */

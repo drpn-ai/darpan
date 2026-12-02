@@ -357,6 +357,28 @@ class AuditAutomationSmokeTests {
                 auditWindowFromDate: Date.valueOf("2026-10-20"), auditWindowThruDate: Date.valueOf("2026-10-21")])*.auditVerifyKeys)
     }
 
+    // DAR-BE-443 regression (UAT 2026-12-02): "Re-check all" for month-close 2026-11 ran on Dec 2 and read and recorded the
+    // Dec 2 morning's window (period 2026-12), so no November finding was refreshed. A verify reads its findings' period.
+    @Test
+    void aVerifyReadsAndRecordsItsFindingsPeriodNotTheFiresOne() {
+        Map audit = AuditAutomationSupport.auditFor(ec, TENANT, checks())
+        Timestamp fireTime = at("2026-11-02", "06:00:00")
+        Map morning = AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime)[0]
+        assertEquals("2026-11", morning.auditPeriod, "the Nov 2 morning reports November")
+        List<Map> past = AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime, [auditVerifyKeys: ["V1"], auditVerifyPeriod: "2026-10"])
+        assertEquals([["2026-10", at("2026-10-01", "00:00:00"), at("2026-11-01", "00:00:00"), ["V1"]]],
+                past.collect { [it.auditPeriod, it.childWindowStartDate, it.childWindowEndDate, it.auditVerifyKeys] },
+                "October's findings are read over October and recorded under it")
+        Map current = AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime, [auditVerifyKeys: ["V1"], auditVerifyPeriod: "2026-11"])[0]
+        assertEquals([morning.auditPeriod, morning.childWindowStartDate, morning.childWindowEndDate, morning.auditReportDate],
+                [current.auditPeriod, current.childWindowStartDate, current.childWindowEndDate, current.auditReportDate],
+                "the morning's own period reads the morning's window")
+        IllegalStateException ended = assertThrows(IllegalStateException) {
+            AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime, [auditVerifyKeys: ["V1"], auditVerifyPeriod: "2026-09"])
+        }
+        assertTrue(ended.message.contains("2026-09"), ended.message)
+    }
+
     // DAR-BE-015: Dolls Kill R1 hid for 19 days because a window with one side empty recorded as ran and closed every finding.
     @Test
     void aOneSideEmptyWindowRecordsTheCheckNotRunAndClosesNothing() {

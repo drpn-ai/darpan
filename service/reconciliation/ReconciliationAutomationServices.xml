@@ -130,6 +130,10 @@
                     refreshes or closes their findings and writes no check run.</description>
                 <parameter name="recordKey"/>
             </parameter>
+            <parameter name="auditVerifyPeriod">
+                <description>DAR-BE-443. With auditVerifyKeys: the period the findings belong to. The verify reads that period's
+                    window and records under it, not the fire morning's; refused once the period is no longer recordable.</description>
+            </parameter>
             <parameter name="auditFullRead" type="Boolean">
                 <description>DAR-BE-122. Read every source for the whole window, not just the days since the checks' last
                     complete read.</description>

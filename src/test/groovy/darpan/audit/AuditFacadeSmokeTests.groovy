@@ -367,7 +367,9 @@ class AuditFacadeSmokeTests {
         List<Map> sent = []
         Map out = AuditFindingsVerifySupport.verify(ec, MINE, audit, "R1", "2026-11") { Map p -> sent << p; [submitted: true] }
         assertFalse(ec.message.hasError(), ec.message.errorsString)
-        assertEquals([["${MINE}_AUTO".toString(), ["500\u001F01", "500\u001F02"]]], sent.collect { [it.automationId, it.auditVerifyKeys] })
+        // DAR-BE-443: the run reads and records the findings' period, not the morning it fires on
+        assertEquals([["${MINE}_AUTO".toString(), ["500\u001F01", "500\u001F02"], "2026-11"]],
+                sent.collect { [it.automationId, it.auditVerifyKeys, it.auditVerifyPeriod] })
         assertEquals([2, 1, 1], [out.findings, out.runs, out.skipped])
 
         sent.clear()

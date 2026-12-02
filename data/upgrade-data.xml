@@ -2479,8 +2479,11 @@ Review each record before loading into an environment.
     <!-- New records from data/SourceSystemConnectorSeedDataFields.xml (DAR-BE-445, next release) -->
     <darpan.reconciliation.SourceSystemConnectorField systemEnumId="OMS_RETURNS_GQL" fieldPath="$.records[*].returnGrandTotal"
             label="HotWax return total" fieldType="number" sequenceNum="15"
-            description="DAR-BE-445: the return's total as HotWax shows it, its items plus every adjustment (promotion, tax, shipping) except the Shopify refund-discrepancy line; what its NetSuite credit memo carries. On an exchange it differs from the HotWax credit, which follows the replacement order. Only on a side with the withReturnCredit option."/>
+            description="DAR-BE-445: the return's total as HotWax shows it, its items plus every adjustment (promotion, tax, shipping) except the Shopify refund-discrepancy line. On an exchange it differs from the HotWax credit, which follows the replacement order. Only on a side with the withReturnCredit option."/>
     <darpan.reconciliation.SourceSystemConnectorField systemEnumId="OMS_RETURNS_GQL" fieldPath="$.records[*].returnGiftCardRefund"
             label="HotWax gift-card refund" fieldType="number" sequenceNum="16"
-            description="DAR-BE-445: the part of the HotWax credit paid back to a Shopify gift card (EXT_SHOP_GFT_CARD), each refunded payment once (0 when none). A NetSuite memo can net it out with a gift-card redemption line, so a cause can read it. Only on a side with the withReturnCredit option."/>
+            description="DAR-BE-445: the part of the HotWax credit paid back to a Shopify gift card (EXT_SHOP_GFT_CARD), each refunded payment once (0 when none). A NetSuite memo nets it out with a gift-card redemption line (returnTotalLessGiftCard). Only on a side with the withReturnCredit option."/>
+    <darpan.reconciliation.SourceSystemConnectorField systemEnumId="OMS_RETURNS_GQL" fieldPath="$.records[*].returnTotalLessGiftCard"
+            label="HotWax return total less gift card" fieldType="number" sequenceNum="17"
+            description="DAR-BE-445: what the return's NetSuite credit memo carries, returnGrandTotal less returnGiftCardRefund: the memo nets the gift-card part out with a redemption line, as the sale books it (intended, Aditi 2026-12-02). Only on a side with the withReturnCredit option."/>
 </entity-facade-xml>

@@ -146,6 +146,7 @@ class MissingDiffVerificationSupport {
             String label = sideInfo.label as String
             if (checked == null) {
                 outcome.skipped = "NO_COUNT"
+                outcome.unchecked = candidates.size()
                 warnings.add("Verification pass skipped for ${label}: the run did not say how many records were checked against it, so ${candidates.size()} missing difference(s) were not looked up.".toString())
                 return
             }
@@ -164,7 +165,8 @@ class MissingDiffVerificationSupport {
             List<String> ids = new ArrayList<>(candidates)
             Map lookupResult
             try {
-                lookupResult = (Map) ((Closure) sideInfo.lookup).call(ids)
+                // DAR-BE-447 (4): a lookup that throws or does not answer is asked once more.
+                lookupResult = VerificationGaps.retryOnce { ((Closure) sideInfo.lookup).call(ids) }
             } catch (Exception e) {
                 lookupResult = [ok: false, errors: [e.message ?: e.class.simpleName]]
             }
@@ -177,6 +179,7 @@ class MissingDiffVerificationSupport {
                 warnings.add("Verification lookup for ${label} failed; ${ids.size()} missing differences left as reported.".toString())
                 if (errors) failureDetails.add("Verification lookup for ${label}: ${errors.join('; ')}".toString())
                 outcome.failed = true
+                outcome.unchecked = ids.size()
                 return
             }
             Set<String> found = new LinkedHashSet<String>()
@@ -194,12 +197,36 @@ class MissingDiffVerificationSupport {
                 String value = answeredId(sideInfo, id)
                 if (value && ids.contains(value)) unresolved.add(value)
             }
+            // DAR-BE-447 (4): ids the lookup could not reach are asked once more; what it answers for now counts.
+            if (unresolved) {
+                Map again = null
+                try {
+                    again = (Map) ((Closure) sideInfo.lookup).call(new ArrayList<String>(unresolved))
+                } catch (Exception e) {
+                    again = null
+                }
+                if (again?.ok) {
+                    Set<String> asked = new LinkedHashSet<String>(unresolved)
+                    Set<String> stillUnresolved = new LinkedHashSet<String>()
+                    (again.unresolvedIds instanceof List ? (List) again.unresolvedIds : []).each { Object id ->
+                        String value = answeredId(sideInfo, id)
+                        if (value && asked.contains(value)) stillUnresolved.add(value)
+                    }
+                    (again.foundIds instanceof List ? (List) again.foundIds : []).each { Object id ->
+                        String value = answeredId(sideInfo, id)
+                        if (value && asked.contains(value)) found.add(value)
+                    }
+                    lookupResult = again.errors ? again : lookupResult
+                    unresolved = stillUnresolved
+                }
+            }
             Set<String> removable = ids.findAll { found.contains(it) } as Set<String>
             outcome.found = removable.size()
             unresolved.removeAll(removable)
             int confirmedMissingHere = ids.size() - removable.size() - unresolved.size()
             confirmedMissingCount += confirmedMissingHere
             unresolvedCount += unresolved.size()
+            if (unresolved) outcome.unchecked = unresolved.size()
             if (unresolved) {
                 warnings.add("Verification lookup for ${label} could not be checked for ${unresolved.size()} of ${ids.size()} missing difference(s); those are left as reported.".toString())
                 String details = lookupErrorsOf(lookupResult)

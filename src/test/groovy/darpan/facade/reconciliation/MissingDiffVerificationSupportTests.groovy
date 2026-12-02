@@ -193,6 +193,50 @@ class MissingDiffVerificationSupportTests {
         assertEquals(0, result.removedCount)
         assertEquals(before, file.getText("UTF-8"))
         assertTrue(((List) result.warnings).any { it.toString().contains("failed") })
+        assertEquals(1, ((Map) ((Map) result.sideOutcomes).get(SIDE2)).unchecked, "DAR-BE-447: the side says what it left unchecked")
+    }
+
+    @Test
+    void aLookupThatFailsOnceIsAskedAgain() {
+        // DAR-BE-447 (4): asked once more before anything is left unchecked.
+        File file = writeDiffDocument([missingRow("1001", FILE1, FILE2)])
+        int calls = 0
+        Map result = MissingDiffVerificationSupport.verifyMissingDiffs([
+                diffFile         : file,
+                file1Label       : FILE1,
+                file2Label       : FILE2,
+                sideCheckedCounts: PLENTY,
+                sideLookups      : [(SIDE2): { List<String> ids ->
+                    calls++
+                    calls == 1 ? [ok: false, foundIds: [], errors: ["timeout"]] : [ok: true, foundIds: ids, missingIds: [], errors: []]
+                }],
+        ])
+
+        assertEquals(2, calls)
+        assertEquals(1, result.removedCount)
+        assertFalse((Boolean) result.lookupFailed)
+        assertNull(((Map) ((Map) result.sideOutcomes).get(SIDE2)).unchecked, "nothing unchecked, so nothing said")
+    }
+
+    @Test
+    void idsTheLookupCouldNotReachAreAskedOnceMore() {
+        File file = writeDiffDocument([missingRow("1001", FILE1, FILE2), missingRow("1002", FILE1, FILE2)])
+        List<List<String>> asked = []
+        Map result = MissingDiffVerificationSupport.verifyMissingDiffs([
+                diffFile         : file,
+                file1Label       : FILE1,
+                file2Label       : FILE2,
+                sideCheckedCounts: PLENTY,
+                sideLookups      : [(SIDE2): { List<String> ids ->
+                    asked.add(new ArrayList<String>(ids))
+                    asked.size() == 1 ? [ok: true, foundIds: ["1001"], missingIds: [], unresolvedIds: ["1002"], errors: []] :
+                            [ok: true, foundIds: ids, missingIds: [], errors: []]
+                }],
+        ])
+
+        assertEquals([["1001", "1002"], ["1002"]], asked)
+        assertEquals(2, result.removedCount)
+        assertEquals(0, result.unresolvedCount)
     }
 
     @Test
@@ -286,6 +330,7 @@ class MissingDiffVerificationSupportTests {
         assertFalse((Boolean) result.performed)
         assertEquals(0, dispatchCalls)
         assertTrue(((List) result.warnings).any { it.toString().contains("how many records") }, "${result.warnings}")
+        assertEquals(1, ((Map) ((Map) result.sideOutcomes).get(SIDE2)).unchecked)
     }
 
     @Test

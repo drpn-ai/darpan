@@ -553,10 +553,12 @@ class AuditAutomationSupport {
         String system2 = normalize(readField(file2Source, "systemEnumId"))
         List<Map> reads = []
         Map stamps = (Map) (context?.readStamps ?: [:])
-        reads << readOf(system1, file1Result, (Timestamp) stamps.get("FILE_1") ?: now, why) + readStats("FILE_1", file1Result, context)
+        Map reconcile = (Map) context?.reconcileResult
+        reads << readOf(system1, file1Result, (Timestamp) stamps.get("FILE_1") ?: now, why,
+                darpan.facade.reconciliation.VerificationGaps.reasonsFor(reconcile, "FILE_1")) + readStats("FILE_1", file1Result, context)
         reads << readOf(system2, file2Result, (Timestamp) stamps.get("FILE_2") ?: now,
-                file1Result == null && failure ? "Not read: the ${system1} read failed first.".toString() : why) +
-                readStats("FILE_2", file2Result, context)
+                file1Result == null && failure ? "Not read: the ${system1} read failed first.".toString() : why,
+                darpan.facade.reconciliation.VerificationGaps.reasonsFor(reconcile, "FILE_2")) + readStats("FILE_2", file2Result, context)
         return reads.findAll { it.systemEnumId }
     }
 
@@ -584,17 +586,18 @@ class AuditAutomationSupport {
         return out
     }
 
-    private static Map readOf(String systemEnumId, Map result, Timestamp readAt, String failureReason) {
+    private static Map readOf(String systemEnumId, Map result, Timestamp readAt, String failureReason, List<String> unchecked = []) {
         if (result == null) {
             return [systemEnumId: systemEnumId, statusEnumId: "AUDSR_FAILED", recordCount: null, readStamp: null,
                     reason: failureReason ?: "The read did not finish."]
         }
         // DAR-BE-156: a read whose older findings could not be read again by key is partial: the check closes nothing
-        // and the board says why, where a log line used to be all there was.
-        String recheckFailure = normalize(result.recheckFailure)
-        return [systemEnumId: systemEnumId, statusEnumId: recheckFailure ? "AUDSR_PARTIAL" : "AUDSR_COMPLETE",
+        // and the board says why, where a log line used to be all there was. DAR-BE-447 (4): so is a side a verify pass
+        // left unchecked (a lookup that failed twice, a sweep that could not finish).
+        List<String> why = ([normalize(result.recheckFailure)] + (unchecked ?: [])).findAll { it } as List<String>
+        return [systemEnumId: systemEnumId, statusEnumId: why ? "AUDSR_PARTIAL" : "AUDSR_COMPLETE",
                 recordCount: result.recordCount != null ? (result.recordCount as Long) : null, readStamp: readAt,
-                reason: recheckFailure ? truncate(recheckFailure, REASON_MAX) : null]
+                reason: why ? truncate(why.join(" "), REASON_MAX) : null]
     }
 
     /**

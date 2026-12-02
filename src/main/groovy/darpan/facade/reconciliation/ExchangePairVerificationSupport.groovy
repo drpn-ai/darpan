@@ -49,7 +49,7 @@ class ExchangePairVerificationSupport {
         List<String> warnings = []
         Map<String, Object> result = [performed: false, appendedCount: 0, sweepExchangeCount: 0,
                 matchedCount: 0, confirmedPresentCount: 0, pendingCount: 0, inTransitCount: 0,
-                sweepTruncated: false, lookupFailed: false, warnings: warnings, auditNote: null]
+                sweepTruncated: false, lookupFailed: false, warnings: warnings, auditNote: null, unchecked: []]
         File manifestFile = (File) args.manifestFile   // OPTIONAL: no sidecar just means zero OMS exchanges
         File diffFile = (File) args.diffFile
         Closure shopifySweep = (Closure) args.shopifySweep
@@ -66,11 +66,18 @@ class ExchangePairVerificationSupport {
         Set<String> omsExchangeExternalIds = readManifestExternalIds(manifestFile, warnings)
 
         Map sweep = invokeSweep(shopifySweep, windowStartMillis, windowEndMillis, warnings)
-        if (sweep == null) { result.lookupFailed = true; return result }
+        // DAR-BE-447 (4): what the check could not check, for the caller to read the Shopify side partial.
+        if (sweep == null) {
+            result.lookupFailed = true
+            ((List) result.unchecked).add("The exchange presence check could not read the exchanges in Shopify.")
+            return result
+        }
         result.performed = true
+        // A shopify-darpan build from before DAR-BE-447 (1) may still stop at a page cap.
         result.sweepTruncated = sweep.truncated == true
         if (result.sweepTruncated) {
-            warnings.add("Shopify exchange sweep hit its page cap — presence coverage for this window is partial.".toString())
+            warnings.add("Shopify exchange sweep stopped before the last page.")
+            ((List) result.unchecked).add("The exchange presence check read only part of the exchanges in Shopify.")
         }
 
         long graceFloor = nowMillis - graceHours * 3600000L
@@ -108,7 +115,11 @@ class ExchangePairVerificationSupport {
         if (candidates) {
             List<String> candidateIds = candidates.collect { it.get('externalId').toString() }.unique()
             Map omsPairs = invokeChunkedOmsPairLookup(omsPairLookup, candidateIds, warnings)
-            if (omsPairs == null) { result.lookupFailed = true; return result }
+            if (omsPairs == null) {
+                result.lookupFailed = true
+                ((List) result.unchecked).add("The exchange presence check could not look up ${candidateIds.size()} exchange(s) in ${omsSideLabel}.".toString())
+                return result
+            }
             Map ordersByExternalId = (Map) (omsPairs.ordersByExternalId ?: [:])
             candidates.each { Map exchange ->
                 String externalId = exchange.get('externalId').toString()
@@ -147,6 +158,7 @@ class ExchangePairVerificationSupport {
                 logger.warn("Exchange presence check could not write diff rows", e)
                 warnings.add("Exchange presence check could not write diff rows.")
                 result.lookupFailed = true
+                ((List) result.unchecked).add("The exchange presence check could not record what it found.")
                 return result
             }
             result.appendedCount = rows.size()
@@ -192,7 +204,7 @@ class ExchangePairVerificationSupport {
     private static Map invokeSweep(Closure shopifySweep, long windowStartMillis, long windowEndMillis, List<String> warnings) {
         Map sweepResult
         try {
-            sweepResult = (Map) shopifySweep.call(windowStartMillis, windowEndMillis)
+            sweepResult = VerificationGaps.retryOnce { shopifySweep.call(windowStartMillis, windowEndMillis) }
         } catch (Exception e) {
             logger.warn("Shopify exchange sweep failed", e)
             warnings.add("Shopify exchange sweep failed, so exchange presence was not checked.")
@@ -216,7 +228,7 @@ class ExchangePairVerificationSupport {
         for (List<String> chunk : externalIds.collate(OMS_PAIR_LOOKUP_CHUNK_SIZE)) {
             Map chunkResult
             try {
-                chunkResult = (Map) omsPairLookup.call(chunk)
+                chunkResult = VerificationGaps.retryOnce { omsPairLookup.call(chunk) }
             } catch (Exception e) {
                 logger.warn("OMS pair lookup failed", e)
                 warnings.add("OMS pair lookup failed for some exchanges; they are left as reported.")

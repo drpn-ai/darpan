@@ -576,6 +576,7 @@ class ReturnPresenceVerificationSupportTests {
         assertFalse(((List) result.warnings).any { it.toString().contains("OMS unreachable") }, "${result.warnings}")
         assertTrue(((List) result.warnings).any { it.toString().contains("Cancellation-refund lookup failed") }, "${result.warnings}")
         assertTrue(((List) result.failureDetails).any { it.toString().contains("OMS unreachable") }, "${result.failureDetails}")
+        assertEquals(["The return presence check could not look up 1 order(s) in HotWax OMS."], result.unchecked)
     }
 
     @Test
@@ -606,7 +607,8 @@ class ReturnPresenceVerificationSupportTests {
     }
 
     @Test
-    void oneFailedChunkDoesNotDiscardASucceedingChunk() {
+    void aChunkThatFailsOnceIsAskedAgain() {
+        // DAR-BE-447 (4): a lookup that does not answer is asked once more before anything is left unchecked.
         List rows = (1..150).collect { int i ->
             missingInOmsRow("refund-${i}".toString(), OLD, "REFUND", "order-${i}".toString())
         }
@@ -620,11 +622,31 @@ class ReturnPresenceVerificationSupportTests {
                     errors: []]
         })
 
+        assertEquals(3, calls)
+        assertEquals(150, result.cancelledRefundSuppressedCount)
+        assertEquals([], result.unchecked)
+        assertEquals(0, ((List) parseDocument(diff).differences).size())
+    }
+
+    @Test
+    void aChunkThatFailsTwiceIsLeftUncheckedAndSaysSo() {
+        List rows = (1..150).collect { int i ->
+            missingInOmsRow("refund-${i}".toString(), OLD, "REFUND", "order-${i}".toString())
+        }
+        File diff = writeDiffDocument(rows)
+
+        Map result = verifyWithLookup(diff, { List ids ->
+            if (ids.contains("order-1")) return [ok: false, ordersByExternalId: [:], errors: ["boom"]]
+            return [ok: true, ordersByExternalId: ids.collectEntries { [(it): [[statusId: "ORDER_CANCELLED"]]] },
+                    errors: []]
+        })
+
+        // The succeeding chunk is kept; the failed one is named, and the pass says what it left unchecked.
         assertEquals(50, result.cancelledRefundSuppressedCount)
-        // OC97b: the failed chunk is named in the warnings; the lookup's own words go to the alerts room.
         assertTrue(((List) result.warnings).any { it.toString().contains("did not complete") }, "${result.warnings}")
         assertFalse(((List) result.warnings).any { it.toString().contains("boom") }, "${result.warnings}")
         assertTrue(((List) result.failureDetails).any { it.toString().contains("boom") }, "${result.failureDetails}")
+        assertEquals(["The return presence check could not look up 100 order(s) in HotWax OMS."], result.unchecked)
         assertEquals(100, ((List) parseDocument(diff).differences).size())
     }
 
@@ -1136,6 +1158,8 @@ class ReturnPresenceVerificationSupportTests {
         assertFalse(((List) result.warnings).any { it.toString().contains("THROTTLED") }, "${result.warnings}")
         assertTrue(((List) result.warnings).any { it.toString().contains("Order-line pairing lookup did not complete") }, "${result.warnings}")
         assertTrue(((List) result.failureDetails).any { it.toString().contains("THROTTLED") }, "${result.failureDetails}")
+        assertEquals(2, lineLookupCalls.size(), "asked once more before it is left unchecked")
+        assertEquals(["The return presence check could not look up 1 order(s) in HotWax OMS."], result.unchecked)
     }
 
     @Test

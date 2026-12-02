@@ -298,7 +298,8 @@ class ExchangePairVerificationSupportTests {
                 shopifySweep: { long s, long e -> sweepOk([sweepExchange("888")], true) }])
         assertTrue(result.sweepTruncated as boolean)
         assertTrue(result.auditNote.toString().contains("Sweep truncated"))
-        assertTrue((result.warnings as List).any { it.toString().contains("page cap") })
+        assertTrue((result.warnings as List).any { it.toString().contains("stopped before the last page") })
+        assertEquals(["The exchange presence check read only part of the exchanges in Shopify."], result.unchecked)
     }
 
     @Test
@@ -347,6 +348,32 @@ class ExchangePairVerificationSupportTests {
             assertTrue(warnings.any { it.startsWith(pair[1] as String) }, "${pair[1]}: ${warnings}")
             assertFalse(warnings.any { it.contains("SECRET") || it.contains("myshopify") || it.contains("example.com") }, "${warnings}")
         }
+    }
+
+    @Test
+    void aSweepOrPairLookupThatFailsOnceIsAskedAgain() {
+        // DAR-BE-447 (4): asked once more before anything is left unchecked.
+        int sweeps = 0, lookups = 0
+        Map result = runCheck([manifestFile: manifestFile([]),
+                shopifySweep: { long s, long e -> sweeps++; sweeps == 1 ? [ok: false, errors: ["throttled"]] : sweepOk([sweepExchange("999")]) },
+                omsPairLookup: { List ids -> lookups++; lookups == 1 ? [ok: false, errors: ["timeout"]] : omsLookupWithExchange(ids as List<String>) }])
+        assertEquals([2, 2], [sweeps, lookups])
+        assertFalse((Boolean) result.lookupFailed)
+        assertEquals(1, result.confirmedPresentCount)
+        assertEquals([], result.unchecked)
+    }
+
+    @Test
+    void aSweepOrPairLookupThatFailsTwiceSaysWhatItLeftUnchecked() {
+        Map sweepDown = runCheck([manifestFile: manifestFile([]), shopifySweep: { long s, long e -> [ok: false, errors: ["down"]] }])
+        Map lookupDown = runCheck([manifestFile: manifestFile([]),
+                shopifySweep: { long s, long e -> sweepOk([sweepExchange("999"), sweepExchange("998")]) },
+                omsPairLookup: { List ids -> [ok: false, errors: ["down"]] }])
+        Map partSwept = runCheck([manifestFile: manifestFile([]),
+                shopifySweep: { long s, long e -> sweepOk([]) + [truncated: true] }])
+        assertEquals(["The exchange presence check could not read the exchanges in Shopify."], sweepDown.unchecked)
+        assertEquals(["The exchange presence check could not look up 2 exchange(s) in HotWax."], lookupDown.unchecked)
+        assertEquals(["The exchange presence check read only part of the exchanges in Shopify."], partSwept.unchecked)
     }
 
     @Test

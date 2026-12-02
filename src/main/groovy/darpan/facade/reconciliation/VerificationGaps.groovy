@@ -1,0 +1,67 @@
+package darpan.facade.reconciliation
+
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
+
+/**
+ * DAR-BE-447 (4). Aditi 2026-12-02: "nothing should be left unchecked EVER". A verify lookup is asked once more when it
+ * throws or does not answer ok; a pass that still could not check some records names the side it left unchecked on the
+ * compare's result (uncheckedBySide), and the audit reads that side as partial: the check closes nothing and reads again
+ * next run, where it used to be a complete run with rows "left as reported".
+ */
+class VerificationGaps {
+
+    private static final Logger logger = LoggerFactory.getLogger(VerificationGaps)
+
+    /** The compare result's key: side (FILE_1 / FILE_2, or ANY for every side) to the neutral reasons it was left unchecked. */
+    static final String KEY = "uncheckedBySide"
+    private static final String ANY = "ANY"
+
+    /** The attempt's answer, tried once more when the first try threw or did not answer ok; the second try's throw is the caller's. */
+    static Map retryOnce(Closure attempt) {
+        try {
+            Object first = attempt.call()
+            if (first instanceof Map && ((Map) first).get("ok") == true) return (Map) first
+            logger.warn("Verify lookup did not answer ok ({}); asking once more", first instanceof Map ? ((Map) first).get("errors") : first)
+        } catch (Exception e) {
+            logger.warn("Verify lookup failed; asking once more", e)
+        }
+        return (Map) attempt.call()
+    }
+
+    /** Record that a pass left records on side (FILE_1 / FILE_2; null when it cannot tell, which is every side) unchecked. */
+    static void note(Map compareResult, String side, String reason) {
+        if (compareResult == null || !reason) return
+        Map<String, List<String>> gaps = compareResult.get(KEY) instanceof Map ? (Map<String, List<String>>) compareResult.get(KEY) : [:]
+        String key = side?.trim() ?: ANY
+        List<String> reasons = gaps.get(key) ?: []
+        if (!reasons.contains(reason)) reasons.add(reason)
+        gaps.put(key, reasons)
+        compareResult.put(KEY, gaps)
+    }
+
+    /** The missing-record lookup's per-side outcomes (MissingDiffVerificationSupport sideOutcomes): each side it left records unchecked on. */
+    static void noteSideOutcomes(Map compareResult, Map sideOutcomes) {
+        (sideOutcomes ?: [:]).each { Object side, Object outcome ->
+            Object unchecked = outcome instanceof Map ? ((Map) outcome).get("unchecked") : null
+            if (unchecked instanceof Number && ((Number) unchecked).longValue() > 0L)
+                note(compareResult, side as String, "The missing-record lookup could not check ${unchecked} record(s).".toString())
+        }
+    }
+
+    /** A pass's own unchecked reasons (its result's `unchecked`), on the side it looked up. */
+    static void notePass(Map compareResult, String side, Map verification) {
+        Object reasons = verification?.get("unchecked")
+        if (reasons instanceof List) ((List) reasons).each { note(compareResult, side, it as String) }
+    }
+
+    /** The reasons side's records were left unchecked: its own, then those that named no side. */
+    static List<String> reasonsFor(Map compareResult, String side) {
+        Object gaps = compareResult?.get(KEY)
+        if (!(gaps instanceof Map)) return []
+        List<String> out = []
+        (((Map) gaps).get(side) ?: []).each { out.add(it as String) }
+        (((Map) gaps).get(ANY) ?: []).each { if (!out.contains(it as String)) out.add(it as String) }
+        return out
+    }
+}

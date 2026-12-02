@@ -318,6 +318,7 @@ class RunVerificationSupport {
             // Preparing reads the connector registry and the source row; a shape this code cannot
             // read must degrade to an unverified run with a visible reason, never a failed one.
             alertVerificationFailure(ec, args, "missing-diff", "The missing-diff pass could not be prepared: ${reasonOf(t)}".toString())
+            VerificationGaps.note(serviceResult, null, "The missing-record lookup could not start.")
             prepared = skipped(SKIP_NO_LOOKUP, "it could not be prepared")
             if (ec?.message?.hasError()) ec.message.clearErrors()
         }
@@ -355,6 +356,11 @@ class RunVerificationSupport {
         // DAR-BE-320 phase 1b: each side's lookup outcome (side FILE_1 / FILE_2 -> candidates, gate, looked up, found or why
         // skipped) travels with the compare result to the audit's source reads.
         if (serviceResult != null && verification.sideOutcomes instanceof Map) serviceResult.verificationSides = verification.sideOutcomes
+        // DAR-BE-447 (4): each side the lookup left records unchecked on is read partial by the audit; a failure no side
+        // owns (the pass threw, or a lookup raised an error) leaves every side partial.
+        VerificationGaps.noteSideOutcomes(serviceResult, (Map) verification.sideOutcomes)
+        boolean sideNamed = ((Map) (verification.sideOutcomes ?: [:])).values().any { it instanceof Map && ((it.unchecked ?: 0) as long) > 0L }
+        if (verification.lookupFailed && !sideNamed) VerificationGaps.note(serviceResult, null, "The missing-record lookup could not finish.")
         // verifiedSystems names the sides this pass actually rechecked — several passes share the
         // VERIFY stage code, so without it a run that ran two of them shows two identical rows.
         RunObservability.endStep(ec, verifyStep,
@@ -419,6 +425,7 @@ class RunVerificationSupport {
             Map unprepared = [appendedCount: 0, warnings: []] as Map
             settleCheckErrors(ec, alertRun, EXCHANGE_CHECK, unprepared, [normalize(t.message) ?: t.class.simpleName])
             applyExchangeOutcome(serviceResult, unprepared, null)
+            VerificationGaps.note(serviceResult, null, "The exchange presence check could not start.")
             return false
         }
         if (prepared == null) return false
@@ -429,11 +436,16 @@ class RunVerificationSupport {
         try {
             verification = (Map) ((Closure) prepared.run).call()
         } catch (Throwable t) {
-            verification = [performed: true, appendedCount: 0, lookupFailed: true, sweepExchangeCount: 0, warnings: [], auditNote: null] as Map
+            verification = [performed: true, appendedCount: 0, lookupFailed: true, sweepExchangeCount: 0, warnings: [], auditNote: null,
+                            unchecked: ["The exchange presence check could not finish."]] as Map
             checkErrors << (normalize(t.message) ?: t.class.simpleName)
         }
         if (settleCheckErrors(ec, alertRun, EXCHANGE_CHECK, verification, checkErrors)) verification.lookupFailed = true
         applyExchangeOutcome(serviceResult, verification, (String) prepared.omsFileSide)
+        // DAR-BE-447 (4): the sweep and its lookups read Shopify's exchanges, so a gap is the Shopify side's.
+        if (verification.lookupFailed && !verification.unchecked) verification.unchecked = ["The exchange presence check could not finish."]
+        String omsFileSide = normalize(prepared.omsFileSide)
+        VerificationGaps.notePass(serviceResult, omsFileSide == "FILE_1" ? "FILE_2" : omsFileSide == "FILE_2" ? "FILE_1" : null, verification)
         RunObservability.endStep(ec, exchangeStep,
                 verification.lookupFailed ? RunObservability.STATUS_FAILED : RunObservability.STATUS_SUCCESS,
                 [recordCount : verification.sweepExchangeCount ?: 0,
@@ -464,6 +476,7 @@ class RunVerificationSupport {
         } catch (Throwable t) {
             Map unprepared = [performed: false, rewritten: false, warnings: []] as Map
             settleCheckErrors(ec, alertRun, RETURNS_CHECK, unprepared, [normalize(t.message) ?: t.class.simpleName])
+            VerificationGaps.note(serviceResult, null, "The return presence check could not start.")
             applyVerificationOutcome(serviceResult, unprepared, missingCount(serviceResult, "missingInFile1Count"),
                     missingCount(serviceResult, "missingInFile2Count"))
             return false
@@ -480,11 +493,15 @@ class RunVerificationSupport {
             verification = (Map) ((Closure) prepared.run).call()
         } catch (Throwable t) {
             checkFailed = true
-            verification = [performed: false, rewritten: false, removedCount: 0, warnings: []] as Map
+            verification = [performed: false, rewritten: false, removedCount: 0, warnings: [],
+                            unchecked: ["The return presence check could not finish."]] as Map
             checkErrors << (normalize(t.message) ?: t.class.simpleName)
         }
-        settleCheckErrors(ec, alertRun, RETURNS_CHECK, verification, checkErrors)
+        if (settleCheckErrors(ec, alertRun, RETURNS_CHECK, verification, checkErrors) && !verification.unchecked)
+            verification.unchecked = ["The return presence check could not finish."]
         applyVerificationOutcome(serviceResult, verification, missingInFile1, missingInFile2, args?.get("runResultId") as String)
+        // DAR-BE-447 (4): its lookups read the OMS, so a gap is the OMS side's.
+        VerificationGaps.notePass(serviceResult, normalize(prepared.omsFileSide), verification)
         RunObservability.endStep(ec, returnsStep,
                 checkFailed ? RunObservability.STATUS_FAILED : RunObservability.STATUS_SUCCESS,
                 [recordCount : (verification.removedCount ?: 0),
@@ -794,6 +811,8 @@ class RunVerificationSupport {
             if (serviceResult != null) {
                 applyVerificationOutcome(serviceResult, [performed: false, rewritten: false,
                         warnings: ["Rebuilt return pairing could not run; the differences are left as reported."]] as Map, 0L, 0L)
+                // DAR-BE-447 (4): rows it would have paired were not judged; the audit reads every side partial.
+                VerificationGaps.note(serviceResult, null, "The rebuilt return pairing could not finish.")
             }
             return false
         } finally {
@@ -846,6 +865,7 @@ class RunVerificationSupport {
         String shopifyLabel = normalize(shopifySide.get("label"))
         return [omsLabel    : omsLabel,
                 shopifyLabel: shopifyLabel,
+                omsFileSide : normalize(omsSide.get("fileSide")),
                 run         : {
                     Map verification = ReturnPresenceVerificationSupport.verifyReturnPresenceForRun([
                             diffFile            : diffFile,

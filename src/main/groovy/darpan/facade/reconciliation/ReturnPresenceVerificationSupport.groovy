@@ -212,17 +212,24 @@ class ReturnPresenceVerificationSupport {
         List<String> warnings = []
         // OC97b: a lookup's own words go to Darpan's alerts room through the caller, never into warnings.
         List<String> failureDetails = []
+        // DAR-BE-447 (4): what the pass could not check, said once per reason; the caller reads the OMS side partial.
+        List<String> unchecked = []
+        Set<String> uncheckedOrders = new LinkedHashSet<String>()
+        Closure<Map<String, Object>> uncheckedInert = { Map<String, Object> out ->
+            unchecked.add("The return presence check could not finish.")
+            return out
+        }
         Map<String, Object> inert = [performed: false, rewritten: false, pendingCount: 0,
                 preWindowSuppressedCount: 0, malformedCount: 0, removedCount: 0,
                 removedMissingInFile1: 0, removedMissingInFile2: 0, cancelledRefundSuppressedCount: 0,
-                warnings: warnings, auditNote: null, failureDetails: failureDetails] as Map<String, Object>
+                warnings: warnings, auditNote: null, failureDetails: failureDetails, unchecked: unchecked] as Map<String, Object>
         if (diffFile == null || !diffFile.isFile()) {
             warnings.add("Return presence check skipped: diff file was not available.")
-            return inert
+            return uncheckedInert(inert)
         }
         if (!omsSide || !shopifySide || omsSide == shopifySide) {
             warnings.add("Return presence check skipped: could not tell which side is ${omsSideLabel} and which is ${shopifySideLabel}.".toString())
-            return inert
+            return uncheckedInert(inert)
         }
 
         // Pass 1 — stream the already-written diff document one row at a time (diff files reach GB
@@ -373,11 +380,11 @@ class ReturnPresenceVerificationSupport {
         }
         if (!scan.headerFound) {
             warnings.add("Return presence check skipped: diff document has no differences section.")
-            return inert
+            return uncheckedInert(inert)
         }
         if (!scan.complete) {
             warnings.add("Return presence check skipped: ${scan.problem()}".toString())
-            return inert
+            return uncheckedInert(inert)
         }
         // M2 posture (carried over from the retired matching code): surface malformed counts as an
         // ordinary (actionable) warning, deliberately NOT folded into the AUDIT_NOTE_PREFIX sentence,
@@ -398,8 +405,9 @@ class ReturnPresenceVerificationSupport {
             orderIds.collate(ORDER_LOOKUP_CHUNK_SIZE).each { List<String> chunk ->
                 Map chunkResult
                 try {
-                    chunkResult = (Map) cancelledOrderLookup.call(chunk)
+                    chunkResult = VerificationGaps.retryOnce { cancelledOrderLookup.call(chunk) }
                 } catch (Throwable t) {
+                    uncheckedOrders.addAll(chunk)
                     // `return` skips THIS chunk only — one failed chunk must not discard a
                     // succeeding one, since each chunk is an independent batch of orders.
                     warnings.add("Cancellation-refund lookup failed for ${chunk.size()} order(s); those are left as reported.".toString())
@@ -407,6 +415,7 @@ class ReturnPresenceVerificationSupport {
                     return
                 }
                 if (chunkResult?.ok != true) {
+                    uncheckedOrders.addAll(chunk)
                     warnings.add("Cancellation-refund lookup did not complete for ${chunk.size()} order(s); those are left as reported.".toString())
                     if (chunkResult?.errors) failureDetails.add("Cancellation-refund lookup: ${((List) chunkResult.errors).join('; ')}".toString())
                     return
@@ -436,7 +445,7 @@ class ReturnPresenceVerificationSupport {
         if (returnLinesLookup != null && !lineCandidates.isEmpty()) {
             Set<String> alreadyRemoved = removeIdsBySide.get(omsSide) ?: ([] as Set<String>)
             List<Map<String, Object>> open = lineCandidates.findAll { !alreadyRemoved.contains(it.rowId) }
-            Set<String> pairedRowIds = pairByOrderLine(open, returnLinesLookup, warnings, failureDetails,
+            Set<String> pairedRowIds = pairByOrderLine(open, returnLinesLookup, warnings, failureDetails, uncheckedOrders,
                     ((args?.spentReturnLines ?: []) as List).collect { it?.toString() } as Set<String>)
             if (pairedRowIds) {
                 Set<String> omsRemovals = removeIdsBySide.computeIfAbsent(omsSide) { new LinkedHashSet<String>() }
@@ -446,6 +455,7 @@ class ReturnPresenceVerificationSupport {
             }
         }
 
+        if (uncheckedOrders) unchecked.add("The return presence check could not look up ${uncheckedOrders.size()} order(s) in ${omsSideLabel}.".toString())
         int removedCount = (removeIdsBySide.values()*.size().sum() ?: 0) as int
         String auditNote = buildAuditNote(pendingCount, preWindowCount, graceHours, cancelledRefundCount, siblingReturnCount,
                 cancelledItemCount, linePairedCount)
@@ -453,7 +463,7 @@ class ReturnPresenceVerificationSupport {
             return [performed: true, rewritten: false, pendingCount: 0, preWindowSuppressedCount: 0,
                     malformedCount: malformedCount, removedCount: 0, removedMissingInFile1: 0, removedMissingInFile2: 0,
                     cancelledRefundSuppressedCount: 0, siblingReturnSuppressedCount: 0, cancelledItemSuppressedCount: 0,
-                    linePairedCount: 0, warnings: warnings, auditNote: auditNote, failureDetails: failureDetails] as Map<String, Object>
+                    linePairedCount: 0, warnings: warnings, auditNote: auditNote, failureDetails: failureDetails, unchecked: unchecked] as Map<String, Object>
         }
 
         // Pass 2 — remove by side; the counts are the rows actually removed, so a repeated id counts every row (S20 F6).
@@ -470,7 +480,7 @@ class ReturnPresenceVerificationSupport {
                 siblingReturnSuppressedCount: siblingReturnCount,
                 cancelledItemSuppressedCount: cancelledItemCount,
                 linePairedCount: linePairedCount,
-                warnings: warnings, auditNote: auditNote, failureDetails: failureDetails, keptByBucket: keptByBucket] as Map<String, Object>
+                warnings: warnings, auditNote: auditNote, failureDetails: failureDetails, keptByBucket: keptByBucket, unchecked: unchecked] as Map<String, Object>
     }
 
     /**
@@ -480,7 +490,7 @@ class ReturnPresenceVerificationSupport {
      * coverage pairs nothing. A failed, not-ok or throwing lookup pairs nothing for that chunk.
      */
     private static Set<String> pairByOrderLine(List<Map<String, Object>> candidates, Closure returnLinesLookup,
-                                               List<String> warnings, List<String> failureDetails,
+                                               List<String> warnings, List<String> failureDetails, Set<String> uncheckedOrders,
                                                Set<String> alreadySpent = [] as Set) {
         Set<String> paired = new LinkedHashSet<String>()
         List<String> orderIds = candidates.collect { it.orderId as String }.unique()
@@ -489,13 +499,15 @@ class ReturnPresenceVerificationSupport {
         orderIds.collate(ORDER_LOOKUP_CHUNK_SIZE).each { List<String> chunk ->
             Map chunkResult
             try {
-                chunkResult = (Map) returnLinesLookup.call(chunk)
+                chunkResult = VerificationGaps.retryOnce { returnLinesLookup.call(chunk) }
             } catch (Throwable t) {
+                uncheckedOrders.addAll(chunk)
                 warnings.add("Order-line pairing lookup failed for ${chunk.size()} order(s); those are left as reported.".toString())
                 failureDetails.add("Order-line pairing lookup: ${normalize(t.message) ?: t.class.simpleName}".toString())
                 return
             }
             if (chunkResult?.ok != true) {
+                uncheckedOrders.addAll(chunk)
                 warnings.add("Order-line pairing lookup did not complete for ${chunk.size()} order(s); those are left as reported.".toString())
                 if (chunkResult?.errors) failureDetails.add("Order-line pairing lookup: ${((List) chunkResult.errors).join('; ')}".toString())
                 return

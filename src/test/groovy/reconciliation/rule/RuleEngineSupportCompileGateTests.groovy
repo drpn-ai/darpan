@@ -3,6 +3,7 @@ package reconciliation.rule
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 
+import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertNull
 import static org.junit.jupiter.api.Assertions.assertThrows
@@ -185,4 +186,36 @@ end'''
         assertTrue(drl.contains('rule "R1"'), drl)
         assertTrue(drl.contains('this["status"] == "Pending"'), drl)
     }
+
+    // DAR-BE-447 (6), Aditi 2026-12-02: "nothing should be left unchecked EVER". A rule that cannot run is refused where it
+    // is saved and fails the compile, where the compile used to skip it with a warning and the run checked the rest.
+
+    @Test
+    void aRuleWithNothingToRunCannotRun() {
+        assertEquals("Rule R9 has no rule logic or rule text, so it cannot run.", RuleEngineSupport.unrunnableReason("R9", " ", null))
+    }
+
+    @Test
+    void ruleTextThatDoesNotParseCannotRun() {
+        assertEquals("Rule R9's rule text could not be parsed, so it cannot run: status maybe Pending",
+                RuleEngineSupport.unrunnableReason("R9", "status maybe Pending", null))
+    }
+
+    @Test
+    void aRuleThatParsesCanRun() {
+        assertNull(RuleEngineSupport.unrunnableReason("R1", "status is Pending", null))
+        assertNull(RuleEngineSupport.unrunnableReason("R1", null, generated("=")))
+    }
+
+    @Test
+    void theCompileFailsOnARuleThatCannotRunInsteadOfSkippingIt() {
+        List rules = [[ruleId: "R1", ruleText: "status is Pending", sequenceNum: 10],
+                      [ruleId: "R2", ruleText: "status maybe Pending", sequenceNum: 20]]
+        List<String> warnings = []
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException) {
+            RuleEngineSupport.buildRuleSetDrl("RS3", "reconciliation.rules.t.rs3", rules, warnings)
+        }
+        assertEquals("Rule R2's rule text could not be parsed, so it cannot run: status maybe Pending", refused.message)
+    }
 }
+

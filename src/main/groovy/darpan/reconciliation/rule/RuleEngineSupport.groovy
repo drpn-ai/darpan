@@ -397,6 +397,18 @@ class RuleEngineSupport {
         if (violation) throw new IllegalArgumentException(violation)
     }
 
+    /**
+     * DAR-BE-447 (6), Aditi 2026-12-02: "nothing should be left unchecked EVER". Why a rule cannot run, or null: no logic and
+     * no text, or text that does not parse. Rule logic is judged by compileGateViolation.
+     */
+    static String unrunnableReason(String ruleName, String ruleText, String ruleLogic) {
+        if (normalize(ruleLogic)) return null
+        String text = normalize(ruleText)
+        if (!text) return "Rule ${ruleName} has no rule logic or rule text, so it cannot run.".toString()
+        if (!parseCondition(text)) return "Rule ${ruleName}'s rule text could not be parsed, so it cannot run: ${text}".toString()
+        return null
+    }
+
     // Package-visible (not private) so the compile-time fail-closed gate can be exercised directly by
     // RuleEngineSupportCompileGateTests without booting a full Moqui/DB context.
     static String buildRuleSetDrl(String ruleSetId, String packageName, List rules, List<String> warnings) {
@@ -436,7 +448,7 @@ class RuleEngineSupport {
                         generatedRules++
                         hasRawBlocks = true
                     } else {
-                        warnings.add("Rule ${ruleName} DRL block had no executable rule after header cleanup.")
+                        throw new IllegalArgumentException("Rule ${ruleName} holds a DRL block with no rule in it, so it cannot run.".toString())
                     }
                 } else {
                     drl.append(buildRuleBlock(ruleName, trimmed, salience)).append("\n")
@@ -445,16 +457,11 @@ class RuleEngineSupport {
                 return
             }
 
-            if (!ruleText) {
-                warnings.add("Rule ${ruleName} has no ruleLogic or ruleText and was skipped.")
-                return
-            }
-
+            // DAR-BE-447 (6): a rule that cannot run fails the compile; it used to be skipped with a warning while the
+            // run checked the rest. save#Rule refuses it first (unrunnableReason).
+            String unrunnable = unrunnableReason(ruleName, ruleText, null)
+            if (unrunnable) throw new IllegalArgumentException(unrunnable)
             String parsed = parseCondition(ruleText)
-            if (!parsed) {
-                warnings.add("Rule ${ruleName} ruleText could not be parsed and was skipped: ${ruleText}")
-                return
-            }
             drl.append(buildRuleBlock(ruleName, parsed, salience)).append("\n")
             generatedRules++
             hasParsedRules = true

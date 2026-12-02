@@ -533,6 +533,26 @@ class ConfigTransferSmokeTests {
         assertTrue((block.message as String).contains("darpan.rule.RuleSet") && (block.message as String).contains("fakeColumn"), block.message)
     }
 
+    /**
+     * DAR-ADMIN-019: a value longer than its column holds on this instance blocks the plan, so the apply is never the first
+     * to refuse it. UAT 2026-12-02: an R9 run description of 288 characters planned clean, then the apply failed with "Data
+     * too long for column 'DESCRIPTION'" (RuleSet.description is text-medium, VARCHAR(255) on MySQL and H2).
+     */
+    @Test
+    void aValueLongerThanItsColumnBlocksThePlan() {
+        Map bundle = copy(exportSource())
+        (bundle.runs as List<Map>)[0].fields.description = "d" * 256
+        Map plan = importInto(DST, bundle, [(AUTH_REF): "CREATE"]).result.plan as Map
+        Map block = (plan.blocking as List<Map>).find { it.code == "VALUE_TOO_LONG" }
+        assertNotNull(block, "${plan.blocking}")
+        assertEquals("RUN:XFER_RS", block.ref)
+        assertTrue(["RuleSet.description", "256", "255"].every { (block.message as String).contains(it) }, block.message as String)
+
+        (bundle.runs as List<Map>)[0].fields.description = "d" * 255
+        Map fits = importInto(DST, bundle, [(AUTH_REF): "CREATE"]).result.plan as Map
+        assertNull((fits.blocking as List<Map>).find { it.code == "VALUE_TOO_LONG" }, "255 fits: ${fits.blocking}")
+    }
+
     @Test
     void aRetiredGraceDaysIsDroppedOnImportNotRefused() {
         // DAR-BE-206: bundles and config versions made before a check's graceDays was retired still carry it.

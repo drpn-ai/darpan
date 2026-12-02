@@ -475,7 +475,7 @@ class ConfigTransferImporter {
     /**
      * A record's columns: each must exist here (UNKNOWN_FIELD), be one a transfer writes in that part of the record
      * (FIELD_NOT_ALLOWED: never a key, the tenant, a stamp, a secret, an id column sent as a plain value, or a list column
-     * this instance retired, retiredListRefs), name
+     * this instance retired, retiredListRefs), fit its column here (VALUE_TOO_LONG), name
      * reference data this instance has (MISSING_REFERENCE_DATA), and a lookups column must read as lookups.
      */
     private static void checkFields(Map ctx, Map spec, Map rec, String ownerRef) {
@@ -493,6 +493,14 @@ class ConfigTransferImporter {
                 } else if (!(name in columns)) {
                     block(ctx, "FIELD_NOT_ALLOWED", ownerRef, "${shortName(entityName)}.${name} is not a column a transfer writes " +
                             "as ${part}; the bundle was edited. Export it again.")
+                } else if (part == "fields") {
+                    // DAR-ADMIN-019: the database refuses an overlong value only at the apply, which then fails whole.
+                    String value = text(((Map) rec.fields).get(name))
+                    Integer limit = value ? columnLimit(ec, ed, name) : null
+                    if (limit != null && value.length() > limit) {
+                        block(ctx, "VALUE_TOO_LONG", ownerRef, "${shortName(entityName)}.${name} of ${rec.label ?: ownerRef} is " +
+                                "${value.length()} characters; this instance's column holds ${limit}. Shorten it at the source.")
+                    }
                 }
             }
         }
@@ -525,6 +533,20 @@ class ConfigTransferImporter {
             (rows ?: []).each { checkFields(ctx, childSpec, (Map) it, ownerRef) }
         }
         if (spec.links) ((rec.links ?: []) as List<Map>).each { checkFields(ctx, spec.links as Map, it, ownerRef) }
+    }
+
+    /**
+     * DAR-ADMIN-019. The most characters a column holds on this instance's database, from the SQL type Moqui creates it with
+     * (text-medium is VARCHAR(255) on MySQL and H2, TEXT on Postgres), or null when it has no length. Counted in Java chars,
+     * which a code-point limit never exceeds. A JSON column whose refs are rewritten is measured as the bundle carries it:
+     * ids land on ids of the same length.
+     */
+    static Integer columnLimit(def ec, def ed, String field) {
+        String type = ed.getFieldInfo(field)?.type as String
+        if (!type) return null
+        String sqlType = ec.entity.getFieldSqlType(type, ed) as String
+        def m = sqlType =~ /(?i)CHAR2?\s*\(\s*(\d+)/
+        return m.find() ? (m.group(1) as Integer) : null
     }
 
     /**

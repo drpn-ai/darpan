@@ -413,6 +413,20 @@ class RunObservability {
         }
     }
 
+    /**
+     * DAR-BE-443. What a read's step keeps of its extract's requestMetadata: how many requests it sent and pages it read, the
+     * source system's total and slowest request time, its retries, where it was answered from, and for a copied shared read
+     * the execution whose read it is (its time was that read's). The query text and endpoint stay on the extract file.
+     */
+    static final List<String> READ_TIMING_KEYS = ["pageCount", "requestsSent", "totalRequestMs", "slowestRequestMs", "pageRetries",
+                                                  "answeredFrom", "sharedReadFrom"].asImmutable()
+
+    static Map<String, Object> readTiming(Object requestMetadata) {
+        if (!(requestMetadata instanceof Map)) return [:]
+        Map metadata = (Map) requestMetadata
+        return READ_TIMING_KEYS.findAll { metadata.get(it) != null }.collectEntries { [(it): metadata.get(it)] } as Map<String, Object>
+    }
+
     /** Close a step with a terminal status + optional record count; logs the stage duration. */
     static void endStep(def ec, Object step, String statusEnumId, Map<String, Object> metrics) {
         if (step == null) return
@@ -421,12 +435,16 @@ class RunObservability {
             ec.transaction.runUseOrBegin(30, "Error ending reconciliation step", {
                 // DAR-BE-350. A read's last page count (heartbeats write it through their own copy of the row, so read it
                 // fresh) is kept before recordCount takes the connector's count: the next run's estimate is in pages.
-                if (metrics?.get("metricsJson") == null && step.get("reconciliationRunStepId") != null) {
-                    def fresh = ec.entity.find(RUN_STEP_ENTITY).condition("reconciliationRunStepId", step.get("reconciliationRunStepId"))
-                            .useCache(false).one()
-                    if (fresh?.get("heartbeatDate") != null && fresh.get("recordCount") != null) {
-                        step.set("metricsJson", JsonOutput.toJson([readCount: fresh.get("recordCount")]))
+                // DAR-BE-443. Beside it, the read's own request timing (READ_TIMING_KEYS of the extract's requestMetadata).
+                if (metrics?.get("metricsJson") == null) {
+                    Map<String, Object> kept = [:]
+                    if (step.get("reconciliationRunStepId") != null) {
+                        def fresh = ec.entity.find(RUN_STEP_ENTITY).condition("reconciliationRunStepId", step.get("reconciliationRunStepId"))
+                                .useCache(false).one()
+                        if (fresh?.get("heartbeatDate") != null && fresh.get("recordCount") != null) kept.readCount = fresh.get("recordCount")
                     }
+                    kept.putAll(readTiming(metrics?.get("requestMetadata")))
+                    if (kept) step.set("metricsJson", JsonOutput.toJson(kept))
                 }
                 step.set("statusEnumId", statusEnumId)
                 step.set("completedDate", now)

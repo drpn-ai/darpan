@@ -3977,6 +3977,8 @@ class AutomationExecutionSupportTests {
                         fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
                         fileName     : "${call.params.fileSide}.json".toString(),
                         recordCount  : 5,
+                        // DAR-BE-443: the read's own timing, which its step keeps
+                        requestMetadata: [requestsSent: 3, totalRequestMs: 4200L, slowestRequestMs: 2000L],
                 ]
             }
             if (call.serviceName == "reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope") {
@@ -4026,6 +4028,11 @@ class AutomationExecutionSupportTests {
                 "expected every step of a successful run to be closed SUCCESS, not left RUNNING")
         assertEquals(5, steps.find { it.stageCode == "EXTRACT_FILE1" }.recordCount,
                 "expected the extract step to carry its record count")
+        ["EXTRACT_FILE1", "EXTRACT_FILE2"].each { String stage ->
+            assertEquals([requestsSent: 3, totalRequestMs: 4200, slowestRequestMs: 2000],
+                    new groovy.json.JsonSlurper().parseText(steps.find { it.stageCode == stage }.metricsJson as String),
+                    "DAR-BE-443: ${stage} keeps its read's request timing")
+        }
     }
 
     // --- DAR-BE-015 Task 5: run errors go to Darpan. DAR-BE-378: never a client chat room; notify-me subscribers get the line ---

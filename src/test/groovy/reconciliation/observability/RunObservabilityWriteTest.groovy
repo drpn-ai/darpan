@@ -145,6 +145,39 @@ class RunObservabilityWriteTest {
         assertEquals('{"readCount":8450}', step.get("metricsJson"))
     }
 
+    // DAR-BE-443: a read's own request timing (the extract's requestMetadata) is kept beside its page count, so after a run
+    // a slow read shows how much of it was the source system's time; nothing else in requestMetadata (the query text, the
+    // endpoint) is kept on the step.
+    @Test
+    void endingAReadKeepsItsRequestTimingBesideItsPageCount() {
+        def ec = new FakeEc()
+        String runId = RunObservability.beginRun(ec, [savedRunId: "SR1", companyUserGroupId: "KREWE"])
+        def step = RunObservability.beginStep(ec, runId, [companyUserGroupId: "KREWE"], RunObservability.STAGE_EXTRACT_FILE1)
+        RunObservability.heartbeatStageProgress(ec, runId, RunObservability.STAGE_EXTRACT_FILE1, 8450, null)
+
+        RunObservability.endStep(ec, step, RunObservability.STATUS_SUCCESS, [recordCount: 120, requestMetadata: [
+                endpoint: "https://acct.suitetalk.api.netsuite.com/services/rest/query/v1/suiteql", windowFrom: "2026-11-01",
+                pageCount: 9, requestsSent: 10, totalRequestMs: 108000L, slowestRequestMs: 15000L, pageRetries: 1,
+                answeredFrom: "NetSuite"]])
+
+        assertEquals([readCount: 8450, pageCount: 9, requestsSent: 10, totalRequestMs: 108000, slowestRequestMs: 15000,
+                      pageRetries: 1, answeredFrom: "NetSuite"],
+                new groovy.json.JsonSlurper().parseText(step.get("metricsJson") as String))
+    }
+
+    @Test
+    void aCopiedSharedReadSaysWhoseReadItIsAndAReadWithNoTimingKeepsNone() {
+        def ec = new FakeEc()
+        String runId = RunObservability.beginRun(ec, [savedRunId: "SR1", companyUserGroupId: "KREWE"])
+        def copied = RunObservability.beginStep(ec, runId, [companyUserGroupId: "KREWE"], RunObservability.STAGE_EXTRACT_FILE1)
+        RunObservability.endStep(ec, copied, RunObservability.STATUS_SUCCESS, [recordCount: 5, requestMetadata: [sharedReadFrom: "EX9"]])
+        assertEquals('{"sharedReadFrom":"EX9"}', copied.get("metricsJson"), "a copy's time was the reader's, so it names the reader")
+
+        def untimed = RunObservability.beginStep(ec, runId, [companyUserGroupId: "KREWE"], RunObservability.STAGE_EXTRACT_FILE2)
+        RunObservability.endStep(ec, untimed, RunObservability.STATUS_SUCCESS, [recordCount: 5, requestMetadata: [endpoint: "x"]])
+        assertNull(untimed.get("metricsJson"), "no timing and no page count: nothing to keep")
+    }
+
     @Test
     void endingAStepThatNeverHeartbeatedOrNamesItsOwnMetricsKeepsNoPageCount() {
         def ec = new FakeEc()

@@ -671,7 +671,8 @@ class AutomationExecutionSupport {
                             readByOtherSideKeys(ec, automation, file2Result, FILE_SIDE_2, file1Source, window, windowParams, extract) :
                             side1ByChange ? readWholeShared(file1Source) :
                             extract.call(ec, automation, file1Source, window, windowParams), file1Source)
-                    RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS, [recordCount: file1Result.recordCount])
+                    RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS, [recordCount: file1Result.recordCount,
+                            requestMetadata: file1Result.requestMetadata])
                     openStep = null
                     stampExtract(ec, execution, "file1", file1Result)
                     // Task 2c: refresh the clock after source-1 extraction, a real (possibly slow) I/O call —
@@ -697,7 +698,8 @@ class AutomationExecutionSupport {
                             readByOtherSideKeys(ec, automation, file1Result, FILE_SIDE_1, file2Source, window, windowParams, extract) :
                             parallelSide2 != null ? joinParallelSourceExtract(parallelSide2) :
                             extract.call(ec, automation, file2Source, window, windowParams), file2Source)
-                    RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS, [recordCount: file2Result.recordCount])
+                    RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS, [recordCount: file2Result.recordCount,
+                            requestMetadata: file2Result.requestMetadata])
                     openStep = null
                     stampExtract(ec, execution, "file2", file2Result)
                 }

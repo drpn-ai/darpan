@@ -162,7 +162,9 @@
         </in-parameters>
         <out-parameters>
             <parameter name="checked" type="Integer"><description>Findings checked since `since`.</description></parameter>
-            <parameter name="closed" type="Integer"><description>Of those, the ones now closed.</description></parameter>
+            <parameter name="closed" type="Integer"><description>Of those, the ones now closed; the rest were refreshed and stay open.</description></parameter>
+            <parameter name="notChecked" type="Integer"><description>DAR-BE-444 (c). Open findings not checked since `since`: their
+                read has not come back, or never read their record.</description></parameter>
         </out-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
@@ -172,6 +174,7 @@
             <if condition="progressResult.error"><return error="true" message="${progressResult.error}"/></if>
             <set field="checked" from="progressResult.checked"/>
             <set field="closed" from="progressResult.closed"/>
+            <set field="notChecked" from="progressResult.notChecked"/>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
             <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>

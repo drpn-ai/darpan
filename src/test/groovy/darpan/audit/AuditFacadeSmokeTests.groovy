@@ -409,6 +409,8 @@ class AuditFacadeSmokeTests {
         Map progress = call("get#AuditRecheckProgress", [audit: "recheck-all", period: "2026-11", statement: "R1", since: since])
         assertFalse(progress.hadError as boolean, progress.errorText as String)
         assertEquals([2, 1], [progress.checked, progress.closed])
+        // DAR-BE-444 (c): F-RCA5 is open and its read has not come back: the re-check has not reached it (yet, or ever).
+        assertEquals(1, progress.notChecked)
     }
 
     private void finding(String id, String statementId, String checkId, String key, String period, String state) {

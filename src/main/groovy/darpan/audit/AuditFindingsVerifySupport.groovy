@@ -116,7 +116,15 @@ class AuditFindingsVerifySupport {
                 .condition("statementId", EntityCondition.IN, statementIds).condition("period", normalize(period))
                 .condition("lastCheckedStamp", EntityCondition.GREATER_THAN_EQUAL_TO, since)
                 .selectField("findingId,stateEnumId").list()*.getMap() : []
-        return [checked: checked.size(), closed: checked.count { it.stateEnumId == "AUDFS_FIXED" } as int]
+        // DAR-BE-444 (c): open findings it has not reached: a read that has not come back, or one that never read the key.
+        long notChecked = statementIds && since ? find(ec, tenantId, "darpan.audit.AuditFinding")
+                .condition("statementId", EntityCondition.IN, statementIds).condition("period", normalize(period))
+                .condition("stateEnumId", "AUDFS_OPEN")
+                .condition(ec.entity.conditionFactory.makeCondition([
+                        ec.entity.conditionFactory.makeCondition("lastCheckedStamp", EntityCondition.EQUALS, null),
+                        ec.entity.conditionFactory.makeCondition("lastCheckedStamp", EntityCondition.LESS_THAN, since)], EntityCondition.OR))
+                .count() : 0L
+        return [checked: checked.size(), closed: checked.count { it.stateEnumId == "AUDFS_FIXED" } as int, notChecked: notChecked as int]
     }
 
     /**

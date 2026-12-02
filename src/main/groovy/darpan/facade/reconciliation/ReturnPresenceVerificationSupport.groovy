@@ -238,7 +238,7 @@ class ReturnPresenceVerificationSupport {
         // the window-start gate, using that row's own embedded record data — never a fresh join.
         // SUPERSEDED-SIBLING SUPPRESSION (2026-08-20) — see the class doc. Read once, before the
         // streaming pass, so the per-row test is a set membership rather than a file touch.
-        Set<String> omsOrderIds = readOmsOrderIds(args?.omsExtractFile as File, warnings)
+        Set<String> omsOrderIds = readOmsOrderIds(args?.omsExtractFile as File, warnings, unchecked, omsSideLabel)
 
         JsonSlurper slurper = new JsonSlurper()
         Map<String, Set<String>> removeIdsBySide = [:]
@@ -621,7 +621,8 @@ class ReturnPresenceVerificationSupport {
      * An extract that is there but cannot be read says so in {@code warnings} (DAR-OPS-029 S20): the rule then
      * suppresses nothing, which over-reports, and the run must say why.
      */
-    protected static Set<String> readOmsOrderIds(File omsExtractFile, List<String> warnings = null) {
+    protected static Set<String> readOmsOrderIds(File omsExtractFile, List<String> warnings = null, List<String> unchecked = null,
+                                                 String omsSideLabel = "OMS") {
         Set<String> ids = new HashSet<String>()
         if (omsExtractFile == null || !omsExtractFile.isFile()) return ids
         try {
@@ -648,6 +649,7 @@ class ReturnPresenceVerificationSupport {
             // Fail open: an unreadable extract must not suppress anything, and must not fail the run.
             logger.warn("Return presence check could not read the OMS extract", e)
             warnings?.add("Return presence check could not read the OMS extract; the superseded-return rule did not run, so those returns are left as reported.")
+            unchecked?.add("The return presence check could not read the ${omsSideLabel} extract, so its superseded-return rule did not run.".toString())
             return new HashSet<String>()
         }
         return ids

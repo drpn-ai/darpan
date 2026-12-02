@@ -854,6 +854,9 @@ class ReturnPresenceVerificationSupportTests {
             assertEquals(["27051229315"], ((List) parseDocument(diff).differences).collect { it.primaryId })
             assertTrue((result.warnings as List).any { it.toString().contains("could not read the OMS extract") },
                     "warnings: ${result.warnings}")
+            // DAR-BE-447 (4): the rows it could not judge make the side partial, not a complete read.
+            assertEquals(["The return presence check could not read the HotWax OMS extract, so its superseded-return rule did not run."],
+                    result.unchecked)
         } finally {
             extract.setReadable(true)
         }

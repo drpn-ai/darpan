@@ -112,6 +112,9 @@
     <darpan.reconciliation.SourceSystemConnectorField systemEnumId="OMS_RETURNS_GQL" fieldPath="$.records[*].returnRefundDiscrepancy"
             label="HotWax refund discrepancy" fieldType="number" sequenceNum="18"
             description="DAR-BE-445: what Shopify refunded short of the HotWax total: the return's SHPFI_REFUND_DISCREP and SHPFI_PEND_REF_DISC lines, netted (a pair nets to 0; 0 when none). Gorjana's POS memos carry it as a POS Tax Variance line (returnMemoTotal). Only on a side with the withReturnCredit option."/>
+    <darpan.reconciliation.SourceSystemConnectorField systemEnumId="OMS_RETURNS_GQL" fieldPath="$.records[*].orderSalesChannelEnumId"
+            label="Origin order sales channel" fieldType="string" sequenceNum="19"
+            description="DAR-BE-446: the sales channel of the order the return came from (POS_SALES_CHANNEL, WEB_SALES_CHANNEL), on the orders lookup the read already makes. Absent on a return with no origin order (gorjana's Happiness Guarantee returns)."/>
 
     <!-- Shopify orders. The two primary-ID candidates, then (DAR-BE-063) the order fields the bulk
          extract always selects (ShopifySourceCatalog ORDER_SOURCE defaultBulkSelectedFieldPaths) that a

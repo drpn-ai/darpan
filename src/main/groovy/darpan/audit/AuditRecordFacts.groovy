@@ -121,7 +121,8 @@ class AuditRecordFacts {
                 locationName: text("facilityName"),
                 // DAR-UI-081 (Aditi: "add order sales channel and shipping method", "add the IF id"): NetSuite's channel
                 // (custbody_hc_sales_channel), HotWax's ship group method, a NetSuite line's item fulfillments.
-                salesChannel: text("salesChannel") ?: channelWords(text("sourceName") ?: text("salesChannelEnumId")),
+                salesChannel: text("salesChannel") ?: channelWords(text("sourceName") ?: text("salesChannelEnumId") ?:
+                        text("orderSalesChannelEnumId")),   // DAR-BE-446: a HotWax return's, its origin order's
                 // DAR-BE-372: an R10 NetSuite line carries its HotWax item's method (omsItemShipmentMethodTypeId).
                 shipMethod : text("shipmentMethodTypeId") ?: text("omsItemShipmentMethodTypeId") ?: shipMethods(data.get("shipGroups")),
                 fulfillments: (data.get("fulfillments") instanceof List ? ((List) data.get("fulfillments")).collect { it?.toString() }.findAll() : []) ?: null,
@@ -130,7 +131,8 @@ class AuditRecordFacts {
                 returnDate : recordType == "return" ? dayOf(text("returnDate") ?: text("entryDate") ?: text("closedAt"), zone)?.toString() : null,
                 heldBy     : heldBy ? [id: heldBy, status: statusWords(text("openReturnOnOrderStatus"))] : null,
                 exchange   : exchange ? [id: exchange, netsuiteId: text("exchangeOrderNetsuiteId")] : null,
-                channel    : text("returnChannelEnumId"),
+                // DAR-BE-446: else HotWax's placeholder account the return is from (633014: HAPPINESS_GUARANTEE).
+                channel    : text("returnChannelEnumId") ?: text("returnFromAccount"),
                 warrantyId : text("warrantyId"),
                 // Aditi: "order and return totals are missing": an order's own total, else the one its item or return carries.
                 orderTotal : amount(text("grandTotal") ?: text("totalPrice") ?: text("orderGrandTotal")),
@@ -213,7 +215,8 @@ class AuditRecordFacts {
     }
 
     private static String channelWords(String code) {
-        String bare = code?.replaceFirst(/(?i)_?(SALES_)?CHANNEL$/, '')?.trim()
+        // DAR-BE-446: HotWax spells it CHANNEL, CHNL or CNL (gorjana FUEGO_SALES_CHNL, AFTSHIP_SALES_CNL).
+        String bare = code?.replaceFirst(/(?i)_?(SALES_)?(CHANNEL|CHNL|CNL)$/, '')?.trim()
         if (!bare) return null
         return bare.equalsIgnoreCase("pos") ? "POS" : words(bare)
     }

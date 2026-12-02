@@ -274,6 +274,40 @@ class TenantQueryFacadeSmokeTests {
         assertEquals([b], call("list#TenantQueries", [:]).pinnedQueryIds)
     }
 
+    /** DRP-187: /rpc/json's transition (moqui-runtime webroot rpc.xml) begins a transaction around every call, and
+     *  moqui-jexl refuses to start a script inside one; the call runs as that request makes it. */
+    private Map callInRequestTransaction(String name, Map p) {
+        boolean began = ec.transaction.begin(null)
+        assertTrue(began, "the test begins the request's transaction")
+        try {
+            Map out = call(name, p)
+            assertTrue(ec.transaction.isTransactionInPlace(), "the request's transaction is back after ${name}")
+            return out
+        } finally {
+            ec.transaction.commit(began)
+        }
+    }
+
+    @Test
+    void aQueryRunsFromInsideTheRequestsTransaction() {
+        Map out = callInRequestTransaction("run#TenantQuery", [scriptBody: "{ 'summary': 'hello' }"])
+        assertTrue(out.ok as boolean, "${out.errors}")
+        assertNull(out.result.error, "${out.result.error}")
+        assertEquals("hello", out.result.summary)
+    }
+
+    @Test
+    void aScheduleSendsFromInsideTheRequestsTransaction() {
+        String id = saveHello("Hello in a request")
+        Map saved = call("save#TenantQuerySchedule", [tenantQueryId: id, dailyAt: "09:00", chatSpaceId: "QT_SPACE"])
+        assertTrue(saved.ok as boolean, "${saved.errors}")
+        Map out = callInRequestTransaction("run#TenantQuerySchedule", [scheduleId: saved.schedule.scheduleId, send: true])
+        assertTrue(out.ok as boolean, "${out.errors}")
+        assertTrue(out.outcome.status != "IN_TRANSACTION", "${out.outcome}")
+        assertEquals("hi", out.outcome.result?.summary, "${out.outcome}")
+        assertEquals(1, posts.size())
+    }
+
     @Test
     void readTextDescribesTheRead() {
         assertEquals("Reads dataset D1, last 30 days, status = B, 2 fields",

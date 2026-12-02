@@ -1,5 +1,6 @@
 package darpan.query
 
+import darpan.common.TransactionDetachSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.reconciliation.notification.TenantNotificationSupport
@@ -76,6 +77,17 @@ class TenantQuerySupport {
         return [query: toQueryMap(ownQuery(ec, tenantId, out.userScriptId as String)), notes: out.notes]
     }
 
+    /**
+     * DRP-187: a moqui-jexl service that starts a script, called outside the caller's transaction. Moqui's /rpc/json
+     * transition (moqui-runtime webroot rpc.xml) begins one around every call, and moqui-jexl refuses to start a script
+     * inside an open transaction; the caller's is resumed for the reply.
+     */
+    private static Map runScript(def ec, String verbNoun, Map params) {
+        return (Map) TransactionDetachSupport.runDetachedFromCallerTransaction(ec) { ->
+            ec.service.sync().name("${JEXL}.${verbNoun}").parameters(params).call()
+        }
+    }
+
     static Map runQuery(def ec, String tenantId, Map p) {
         String id = (p.tenantQueryId as String)?.trim() ?: null
         if (id && ownQuery(ec, tenantId, id) == null) { ec.message.addError("Query '${id}' was not found."); return null }
@@ -85,7 +97,7 @@ class TenantQuerySupport {
         if (p.scriptBody != null) params.scriptBody = p.scriptBody
         if (p.readSpecJson != null) params.readSpecJson = p.readSpecJson
         if (!id && p.scriptBody == null) { ec.message.addError("Write a query, or choose a saved one."); return null }
-        Map out = ec.service.sync().name("${JEXL}.run#UserScript").parameters(params).call()
+        Map out = runScript(ec, "run#UserScript", params)
         if (ec.message.hasError()) return null
         Map normalized = (Map) out.normalizedResult ?: [:]
         List files = ((List<Map>) (normalized.files ?: [])).collect { Map f ->
@@ -214,7 +226,7 @@ class TenantQuerySupport {
                     : (run.nothing ? "Nothing to send: the query returned nothing." : "Preview only: nothing was sent. It would go to ${where}.".toString())
             return [status: status, message: message, result: [summary: run.summary, files: run.files], readCounts: run.readCounts]
         }
-        Map out = ec.service.sync().name("${JEXL}.run#UserScriptDeployment").parameters([scriptDeploymentId: scheduleId, deliver: send]).call()
+        Map out = runScript(ec, "run#UserScriptDeployment", [scriptDeploymentId: scheduleId, deliver: send])
         if (ec.message.hasError()) return null
         return [status: out.status, message: out.message, result: out.normalizedResult, readCounts: out.readCounts, deliveries: out.deliveries]
     }

@@ -370,9 +370,11 @@ class AuditAutomationSmokeTests {
                 past.collect { [it.auditPeriod, it.childWindowStartDate, it.childWindowEndDate, it.auditVerifyKeys] },
                 "October's findings are read over October and recorded under it")
         Map current = AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime, [auditVerifyKeys: ["V1"], auditVerifyPeriod: "2026-11"])[0]
-        assertEquals([morning.auditPeriod, morning.childWindowStartDate, morning.childWindowEndDate, morning.auditReportDate],
-                [current.auditPeriod, current.childWindowStartDate, current.childWindowEndDate, current.auditReportDate],
+        assertEquals([morning.auditPeriod, morning.childWindowStartDate, morning.childWindowEndDate],
+                [current.auditPeriod, current.childWindowStartDate, current.childWindowEndDate],
                 "the morning's own period reads the morning's window")
+        assertEquals([Date.valueOf("2026-11-01"), Date.valueOf("2026-11-02")], [morning.auditReportDate, current.auditReportDate],
+                "a verify, asked for now like a play, reports on its own day; the morning on the day before")
         IllegalStateException ended = assertThrows(IllegalStateException) {
             AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime, [auditVerifyKeys: ["V1"], auditVerifyPeriod: "2026-09"])
         }

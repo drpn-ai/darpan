@@ -319,6 +319,30 @@ class AuditMorningsSmokeTests {
     }
 
     /**
+     * DAR-BE-443 regression (UAT 2026-12-02, gorjana R9): a play of November at 15:58 recorded its findings as seen that day;
+     * the re-check a minute later reported the morning's day (the day before) and the ledger took it as an older morning, so
+     * no finding's lastChecked moved. A verify, like a play, is asked for now and reports on its own day.
+     */
+    @Test
+    void aVerifyAfterAPlayTheSameDayRefreshesItsFindings() {
+        List<String> autos = ["MORNINGS_AUTO_PLAYVERIFY"]
+        List<String> checks = ["MORNINGS_CHK_PLAYVERIFY"]
+        sharingChecks(autos, checks, "play-verify")
+        List<Map> rows = fixture("component://darpan/data/test/mornings-invoices-morning-1.json")
+        mornings("2026-10-01", autos, rows, rows, rows, null, null,
+                [auditWindowFromDate: Date.valueOf("2026-09-01"), auditWindowThruDate: Date.valueOf("2026-09-30"), auditFullRead: true])
+        def played = ec.entity.find("darpan.audit.AuditFinding").condition("checkId", checks[0]).condition("recordKey", "INV9000003")
+                .disableAuthz().useCache(false).one()
+        assertEquals(["2026-09", Date.valueOf("2026-10-02")], [played?.period, played?.lastSeenDate], "the play records September, seen on its own day")
+        Timestamp before = new Timestamp(System.currentTimeMillis())
+        mornings("2026-10-01", autos, rows, rows, rows, [(autos[0]): ["INV9000003"]], "2026-09")
+        def finding = ec.entity.find("darpan.audit.AuditFinding").condition("checkId", checks[0]).condition("recordKey", "INV9000003")
+                .disableAuthz().useCache(false).one()
+        assertFalse(finding.lastCheckedStamp == null || ((Timestamp) finding.lastCheckedStamp).before(before),
+                "the re-check after the play refreshed it: ${finding.lastCheckedStamp}")
+    }
+
+    /**
      * DAR-BE-320 (review): a shared read is never stuck behind a reader that is gone. A row left READING by a run that no
      * longer runs is taken over at once, not waited out; a reader that was taken over cannot overwrite its successor's row;
      * a read that fails marks its row failed, so its waiters do not wait for it.
@@ -635,7 +659,7 @@ class AuditMorningsSmokeTests {
 
     /** The morning of each automation in turn, every one answered by the same NetSuite stub (DAR-BE-320: shared reads). */
     private void mornings(String day, List<String> automationIds, List<Map> main, List<Map> changed = main, List<Map> pool = main,
-                          Map<String, List<String>> verifyKeys = null, String verifyPeriod = null) {
+                          Map<String, List<String>> verifyKeys = null, String verifyPeriod = null, Map extraInput = [:]) {
         stubReads = []
         AutomationExecutionSupport.resetExecutionHooks()
         AutomationExecutionSupport.setSourceExtractor { def ignoredEc, def ignoredAutomation, def source,
@@ -661,7 +685,7 @@ class AuditMorningsSmokeTests {
             Map result = AutomationExecutionSupport.executeAutomation(ec, [automationId: automationId, scheduledFireTime: fire,
                     sparkMaster: "local[1]", sparkAppName: "AuditMorningsSmokeTests"] +
                     (verifyKeys ? [auditVerifyKeys: verifyKeys[automationId]] : [:]) +
-                    (verifyPeriod ? [auditVerifyPeriod: verifyPeriod] : [:]))
+                    (verifyPeriod ? [auditVerifyPeriod: verifyPeriod] : [:]) + extraInput)
             assertFalse(ec.message.hasError(), ec.message.errorsString)
             assertEquals(1, result.executedCount, "${day} ${automationId}: ${result}")
             def execution = ec.entity.find("darpan.reconciliation.ReconciliationAutomationExecution")

@@ -284,6 +284,22 @@ class AuditAutomationSmokeTests {
         assertEquals(["AUDFS_OPEN", 2L], [finding("B1").stateEnumId, finding("B1").timesSeen as Long])
     }
 
+    // DAR-BE-444 (d). A row a "not mine" node hands to another check is no finding of this one, but it is kept as the finding
+    // it would be (the statement that counts the row, Unexplained: no cause held), with the owner's key (the first field), so
+    // the row stays with this check when the owner never examines it.
+    @Test
+    void aHandedOffRowIsKeptAsTheFindingItWouldBe() {
+        String key = "H1\u001F2"
+        Map handed = row("MISSING_IN_FILE_2", key, "missing in NetSuite", "CONC_X", true)
+        ((Map) handed.conclusion).owner = "approved-orders"
+        List<Map> handOffs = []
+        List<Map> findings = AuditAutomationSupport.findingsFrom(ec, TENANT, checks()[0], new File(diff("handoff", [handed,
+                row("MISSING_IN_FILE_2", "H2", "missing in NetSuite")])), omsSource, nsSource, [:], null, null, null, null, handOffs)
+        assertEquals(["H2"], findings*.recordKey, "the handed row is not this check's finding")
+        assertEquals([["approved-orders", "H1", "R4", key, AuditAutomationSupport.conclusionEnumId(ec, "UNEXPLAINED")]], handOffs.collect {
+            [it.ownerCheckCode, it.ownerKey, it.finding.statementCode, it.finding.recordKey, it.finding.conclusionEnumId] })
+    }
+
     // DAR-UI-072. The run keeps the automation execution that read it, so the audit can hand out what each system's read wrote.
     @Test
     void aCheckRunKeepsTheAutomationExecutionThatReadIt() {

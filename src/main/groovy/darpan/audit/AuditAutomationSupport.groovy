@@ -4,6 +4,7 @@ import darpan.common.DarpanEntityConstants
 import darpan.facade.common.TenantScopedFinder
 import darpan.facade.reconciliation.DiffDocumentStreamSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.conclusion.ConclusionKeySupport
 import darpan.reconciliation.conclusion.ConclusionTreeSupport
 import darpan.reconciliation.conclusion.RunConclusionSupport
 import groovy.json.JsonSlurper
@@ -583,7 +584,7 @@ class AuditAutomationSupport {
     static List<Map> findingsFrom(def ec, String tenantId, Map check, File diff, def file1Source, def file2Source,
                                   Map<String, Map> explained, Map<String, String> sideConfigIds = null,
                                   Set<String> unjudgedStatementIds = null, Map outsideRules = null,
-                                  Set<String> unjudgedKeys = null) {
+                                  Set<String> unjudgedKeys = null, List<Map> handOffs = null) {
         List<Map> links = tenantRows(ec, "darpan.audit.AuditStatementCheck", tenantId).condition("checkId", check.checkId)
                 .orderBy("sequenceNum").list()*.getMap()
         // DAR-UI-063. A statement turned off records no findings, so this run does not judge it (OC33: it closes nothing).
@@ -611,6 +612,8 @@ class AuditAutomationSupport {
         Set<String> targeted = normalize(check.savedRunId) ?
                 AuditSettingsSupport.targetedBuckets(ec, tenantId, check.savedRunId as String) : ([] as Set<String>)
         Map<String, Map> outside = new LinkedHashMap<>()
+        // DAR-BE-444 (d): rows a "not mine" node hands to another check, as the finding each would be here.
+        Map<String, Map> handed = new LinkedHashMap<>()
         DiffDocumentStreamSupport.DiffRowScan scan = DiffDocumentStreamSupport.forEachRow(diff) { Map raw ->
             // The document on disk names a row diffType / primaryId / message; the compare's in-memory rows say
             // type / id / note. Read either.
@@ -622,8 +625,25 @@ class AuditAutomationSupport {
             boolean expected = raw.conclusion instanceof Map && ((Map) raw.conclusion).expected == true &&
                     (code != ConclusionTreeSupport.UNEXPLAINED || ((Map) raw.conclusion).unexplainedExpected == true)
             String ruleId = normalize(raw.ruleId)
+            String owner = expected ? normalize(((Map) raw.conclusion).owner) : null
             boolean owned = false, unowned = false
             links.each { Map link ->
+                // DAR-BE-444 (d): kept under the statement that would count the row were it not expected, with no cause held.
+                if (owner && handOffs != null && row.id && codeById.get(link.statementId as String) &&
+                        AuditAutomationSupport.countsRow(link, type, ruleId, false, code, targeted)) {
+                    String handedKey = "${codeById.get(link.statementId as String)}|${row.id}".toString()
+                    if (AuditAutomationSupport.keeps(keptRank, "handed|${handedKey}".toString(), rank)) {
+                        List<Map> records = AuditAutomationSupport.recordsOf(check, row, file1Source, file2Source, sideConfigIds)
+                        handed.put(handedKey, [ownerCheckCode: owner, ownerKey: ConclusionKeySupport.firstField(row.id as String),
+                                finding: [statementCode   : codeById.get(link.statementId as String),
+                                          recordKey       : row.id as String,
+                                          headline        : AuditAutomationSupport.headline(check, row, records),
+                                          ruleText        : row.note,
+                                          conclusionEnumId: AuditAutomationSupport.conclusionEnumId(ec, ConclusionTreeSupport.UNEXPLAINED),
+                                          records         : records,
+                                          checks          : AuditAutomationSupport.checksOf(row.checks)] + AuditAutomationSupport.amountsOf(check, row)])
+                    }
+                }
                 // Qualified: from a closure nested in a closure, Groovy resolves a bare static call through the outer
                 // closure's metaclass and fails with "argument type mismatch".
                 if (expected && row.id && AuditAutomationSupport.matchesDiffType(link.diffTypes as String, type) &&
@@ -663,6 +683,7 @@ class AuditAutomationSupport {
         // OC47 (S21a): a file cut off mid-rows, without its differences section, or with a row that does not parse reads as
         // fewer rows; judged as it reads, the missing rows' findings would close. Nothing is judged from it.
         if (!scan.complete) throw new IncompleteResultException(scan.problem())
+        handOffs?.addAll(handed.keySet().sort().collect { handed.get(it) })
         if (outsideRules != null) {
             List<String> outsideKeys = outside.keySet().sort()
             outsideRules.put("count", outsideKeys.size())

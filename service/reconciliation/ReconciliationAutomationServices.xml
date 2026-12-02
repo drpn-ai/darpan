@@ -134,6 +134,11 @@
                 <description>DAR-BE-443. With auditVerifyKeys: the period the findings belong to. The verify reads that period's
                     window and records under it, not the fire morning's; refused once the period is no longer recordable.</description>
             </parameter>
+            <parameter name="auditVerifyReportDate" type="Date">
+                <description>DAR-BE-444 (c). With auditVerifyKeys and auditVerifyPeriod: the report date the verify records under.
+                    Re-check and Resolve send the latest date the period's runs recorded, so a close is never backdated (it would
+                    write only a FIXED event) and never stamped ahead of the mornings (DRP-185). Blank: the day of the fire.</description>
+            </parameter>
             <parameter name="auditFullRead" type="Boolean">
                 <description>DAR-BE-122. Read every source for the whole window, not just the days since the checks' last
                     complete read.</description>

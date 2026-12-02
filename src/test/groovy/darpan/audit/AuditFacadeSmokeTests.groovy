@@ -354,6 +354,7 @@ class AuditFacadeSmokeTests {
             // Its own rows go, so the audits list and the audit-wide reads of the other tests stay as they are.
             disabled {
                 ec.entity.find("darpan.audit.AuditFinding").condition("findingId", EntityCondition.LIKE, "F-RCA%").deleteAll()
+                ec.entity.find("darpan.audit.AuditCheckRun").condition("checkRunId", EntityCondition.LIKE, "RCA-CR%").deleteAll()
                 ec.entity.find("darpan.audit.AuditCheck").condition("checkId", EntityCondition.LIKE, "${MINE}_RCA_%".toString()).deleteAll()
                 ec.entity.find("darpan.audit.AuditStatement").condition("statementId", EntityCondition.LIKE, "${MINE}_RCA_%".toString()).deleteAll()
                 ec.entity.find("darpan.audit.Audit").condition("auditId", "${MINE}_RCA".toString()).deleteAll()
@@ -371,6 +372,19 @@ class AuditFacadeSmokeTests {
         assertEquals([["${MINE}_AUTO".toString(), ["500\u001F01", "500\u001F02"], "2026-11"]],
                 sent.collect { [it.automationId, it.auditVerifyKeys, it.auditVerifyPeriod] })
         assertEquals([2, 1, 1], [out.findings, out.runs, out.skipped])
+        // DAR-BE-444 (c): no run of these checks recorded 2026-11 here, so no day is sent: the verify reports on its own day.
+        assertEquals([[null, "2026-11"]], sent.collect { [it.auditVerifyReportDate, it.auditVerifyPeriod] })
+        // With runs recorded, it records under the period's latest day (Nov 25), never a later period's (Dec 1).
+        disabled {
+            [["RCA-CR1", "2026-11", "2026-11-20"], ["RCA-CR2", "2026-11", "2026-11-25"], ["RCA-CR3", "2026-12", "2026-12-01"]].each {
+                insert("darpan.audit.AuditCheckRun", [checkRunId: it[0], companyUserGroupId: MINE, checkId: "${MINE}_RCA_RUN".toString(),
+                        reportDate: Date.valueOf(it[2]), period: it[1], windowFromDate: Date.valueOf(it[2]), windowThruDate: Date.valueOf(it[2]),
+                        statusEnumId: "AUDCS_RAN", runStamp: new java.sql.Timestamp(System.currentTimeMillis())])
+            }
+        }
+        sent.clear()
+        AuditFindingsVerifySupport.verify(ec, MINE, audit, "R1", "2026-11") { Map p -> sent << p; [submitted: true] }
+        assertEquals([[Date.valueOf("2026-11-25"), "2026-11"]], sent.collect { [it.auditVerifyReportDate, it.auditVerifyPeriod] })
 
         sent.clear()
         AuditFindingsVerifySupport.verify(ec, MINE, audit, null, "2026-11") { Map p -> sent << p; [submitted: true] }

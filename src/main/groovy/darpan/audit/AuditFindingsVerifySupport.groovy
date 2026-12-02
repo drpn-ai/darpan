@@ -69,14 +69,29 @@ class AuditFindingsVerifySupport {
         Timestamp since = ec.user.nowTimestamp
         Closure<Map> send = submit ?: { Map params -> AutomationScheduler.submitExecuteAutomationService(ec, params, tenantId) }
         int submitted = 0
+        Map<String, java.sql.Date> dayByAutomation = [:]
         (plan.runs as List<Map>).eachWithIndex { Map run, int i ->
-            Map out = send([automationId: run.automationId, scheduledFireTime: batchFireTime(since, i), auditVerifyKeys: run.recordKeys,
-                            auditVerifyPeriod: normalize(period)]) ?: [:]
+            String automationId = run.automationId as String
+            if (!dayByAutomation.containsKey(automationId)) dayByAutomation.put(automationId, latestReportDate(ec, tenantId,
+                    automationByCheck.findAll { k, v -> v == automationId }.keySet(), normalize(period)))
+            java.sql.Date day = dayByAutomation.get(automationId)
+            Map out = send([automationId: automationId, scheduledFireTime: batchFireTime(since, i), auditVerifyKeys: run.recordKeys,
+                            auditVerifyPeriod: normalize(period)] + (day ? [auditVerifyReportDate: day] : [:])) ?: [:]
             if (out.submitted == true) submitted++
             else ec.message.addError("Re-check of ${run.automationId} could not start: ${out.error ?: 'not submitted'}")
         }
         return [findings: open.size() - (plan.skipped as List).size(), runs: submitted, skipped: (plan.skipped as List).size(),
                 checkedSince: since]
+    }
+
+    /**
+     * DAR-BE-444 (c). The latest report date these checks' runs recorded in the period: a verify records under it, so what it
+     * closes is not backdated. Null when none ran in the period (the verify then reports as a morning would).
+     */
+    static java.sql.Date latestReportDate(def ec, String tenantId, Collection<String> checkIds, String period) {
+        if (!checkIds || !period) return null
+        return find(ec, tenantId, "darpan.audit.AuditCheckRun").condition("checkId", EntityCondition.IN, checkIds)
+                .condition("period", period).selectField("reportDate").orderBy("-reportDate").limit(1).list().find()?.reportDate as java.sql.Date
     }
 
     /**

@@ -118,6 +118,20 @@ class AuditAutomationSmokeTests {
                 "DAR-BE-438: the 14th's run reads the 1st to the end of the 13th, in Los Angeles, and reports the 13th")
     }
 
+    // DAR-BE-444 (c), gorjana R1 2026-12-02: a re-check fired on Dec 2 before PT midnight reported Nov 30 and its closes
+    // landed backdated (a FIXED event, the finding still open). A verify of one period records under the day it is given,
+    // in that period's window, whenever it fires; without one it reports as a morning would.
+    @Test
+    void aVerifyRecordsUnderTheDayItIsGivenNotTheDayBeforeItsFire() {
+        Map audit = AuditAutomationSupport.auditFor(ec, TENANT, AuditAutomationSupport.checksFor(ec, automation))
+        List<Map> pinned = AuditAutomationSupport.resolveWindows(ec, automation, audit, at("2026-11-03", "09:00:00"),
+                [auditVerifyKeys: ["K1"], auditVerifyReportDate: Date.valueOf("2026-10-31"), auditVerifyPeriod: "2026-10"])
+        assertEquals([["2026-10", Date.valueOf("2026-10-31"), at("2026-10-01", "00:00:00"), at("2026-11-01", "00:00:00"), ["K1"]]],
+                pinned.collect { [it.auditPeriod, it.auditReportDate, it.childWindowStartDate, it.childWindowEndDate, it.auditVerifyKeys] })
+        List<Map> morning = AuditAutomationSupport.resolveWindows(ec, automation, audit, at("2026-11-03", "09:00:00"), [auditVerifyKeys: ["K1"]])
+        assertEquals([Date.valueOf("2026-11-02")], morning*.auditReportDate, "no day given: the day before the fire")
+    }
+
     // DAR-BE-438 (RAILS 2026-12-01): the 1st's run closes the month just ended. It used to read the new month's first hours
     // and leave the old month's last day after the previous run unread.
     @Test

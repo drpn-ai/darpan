@@ -119,9 +119,12 @@ class AuditPlay {
             ec.message.addError("Finding ${findingId} cannot be re-checked: its check has no automation yet (play the audit once).")
             return false
         }
+        // DAR-BE-444 (c): under the latest day its period recorded (else the day it was last seen), never backdated.
+        java.sql.Date day = AuditFindingsVerifySupport.latestReportDate(ec, tenantId, [finding.checkId as String], finding.period as String) ?:
+                (finding.lastSeenDate as java.sql.Date)
         Map submitted = AutomationScheduler.submitExecuteAutomationService(ec, [automationId: check.automationId,
                 scheduledFireTime: ec.user.nowTimestamp, auditVerifyKeys: [finding.recordKey as String],
-                auditVerifyPeriod: finding.period as String], tenantId)
+                auditVerifyPeriod: finding.period as String] + (day ? [auditVerifyReportDate: day] : [:]), tenantId)
         if (submitted.error) ec.message.addError("Finding ${findingId} could not be re-checked: ${submitted.error}")
         return submitted.submitted == true
     }

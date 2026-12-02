@@ -122,7 +122,7 @@ class AuditHandOffSupport {
             mine.findAll { it.stateCode in [PENDING, ASKED] && it.reportDate < day && handedKeys.contains(it.recordKey as String) }*.delete()
         }
         // The owner already recorded this day: its morning keys are gone, so it reads these by key.
-        toAsk.each { String code, List<String> keys -> ask(ec, tenantId, code, day, keys) }
+        toAsk.each { String code, List<String> keys -> ask(ec, tenantId, code, day, window.auditPeriod as String, keys) }
         return [kept: kept, held: held]
     }
 
@@ -159,7 +159,7 @@ class AuditHandOffSupport {
                     period: rows[0].period, checkStamp: now(), findings: findings])
             logger.info("Audit check ${code} could not examine ${rows.size()} record(s) handed to it on ${day}: kept by check ${fromCheckId}")
         }
-        if (toAsk) ask(ec, tenantId, code, day, toAsk)
+        if (toAsk) ask(ec, tenantId, code, day, window.auditPeriod as String, toAsk)
         return [covered: covered.size(), kept: kept.size(), asked: toAsk.size()]
     }
 
@@ -179,11 +179,11 @@ class AuditHandOffSupport {
     }
 
     /**
-     * The owner's automation reads these keys by key, reporting under day: a verify fired on the next calendar day in the
-     * automation's zone (AuditPeriods.reportDayOfFire), seconds past midnight, so it is never the morning's own fire (an
+     * The owner's automation reads these keys by key, reporting under day in period (auditVerifyReportDate, DAR-BE-444 c). It
+     * fires on the next calendar day in the automation's zone, seconds past midnight, so it is never the morning's own fire (an
      * execution is unique on its automation and fire time). Batches of AuditRecheckSupport.MAX_KEYS, each its own second.
      */
-    private static void ask(def ec, String tenantId, String ownerCode, Date day, List<String> ownerKeys) {
+    private static void ask(def ec, String tenantId, String ownerCode, Date day, String period, List<String> ownerKeys) {
         Map owner = ownersByCode(ec, tenantId, [ownerCode])[ownerCode]
         String automationId = normalize(owner?.automationId)
         if (!automationId) return
@@ -193,7 +193,7 @@ class AuditHandOffSupport {
         long offset = 1 + (System.currentTimeMillis() % 600_000L) / 1000L
         ownerKeys.unique().collate(AuditRecheckSupport.MAX_KEYS).eachWithIndex { List<String> batch, int i ->
             Map out = submit.call(ec, [automationId: automationId, scheduledFireTime: Timestamp.from(midnight.plusSeconds(offset + i)),
-                                       auditVerifyKeys: batch], tenantId) ?: [:]
+                                       auditVerifyKeys: batch, auditVerifyReportDate: day, auditVerifyPeriod: period], tenantId) ?: [:]
             if (out.submitted != true) {
                 logger.warn("Audit check ${ownerCode}: by-key read of ${batch.size()} handed record(s) for ${day} not started: ${out.error ?: 'not submitted'}")
                 return

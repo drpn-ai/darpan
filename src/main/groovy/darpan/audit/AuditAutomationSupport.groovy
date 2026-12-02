@@ -145,6 +145,9 @@ class AuditAutomationSupport {
                 (checksFor(ec, automation)*.checkId.collect { it as String })
         // DAR-BE-123: a verify reads its findings' records by key in each window (see AutomationExecutionSupport).
         Map verify = explicit?.auditVerifyKeys ? [auditVerifyKeys: explicit.auditVerifyKeys] : [:]
+        // DAR-BE-444 (c): a verify told the day its period was last recorded (auditVerifyReportDate) records under that day,
+        // never backdated (gorjana R1, 2026-12-02: FIXED events only) and never ahead of the mornings (DRP-185).
+        LocalDate verifyDay = verify && explicit.auditVerifyReportDate ? toLocalDate(explicit.auditVerifyReportDate) : null
         if (explicit?.auditWindowFromDate && explicit?.auditWindowThruDate) {
             return pickedWindows(ec, audit, zone, fireDay, toLocalDate(explicit.auditWindowFromDate), toLocalDate(explicit.auditWindowThruDate),
                     checkIds, verify)
@@ -153,7 +156,7 @@ class AuditAutomationSupport {
         // DAR-BE-443 regression (UAT 2026-12-02): a verify reads and records its findings' period, not the fire's. "Re-check
         // all" of month-close 2026-11 on Dec 2 read the Dec 2 morning's window and recorded under 2026-12: nothing moved.
         String verifyPeriod = explicit?.auditVerifyKeys ? normalize(explicit.auditVerifyPeriod as String) : null
-        if (verifyPeriod) return [verifyWindow(ec, audit, zone, reportDay, fireDay, verifyPeriod, verify)]
+        if (verifyPeriod) return [verifyWindow(ec, audit, zone, verifyDay ?: reportDay, verifyDay ?: fireDay, verifyPeriod, verify)]
         Map out = AutomationExecutionSupport.dispatchInternalService(ec, "audit.AuditReportServices.get#AuditWindow",
                 [companyUserGroupId: audit.companyUserGroupId, auditId: audit.auditId, reportDate: Date.valueOf(reportDay)])
         if (ec.message.hasError()) {

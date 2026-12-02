@@ -61,7 +61,6 @@ class NothingLeftUncheckedGuardTests {
             "darpan/darpan/peak/PeakPeriodLoader.groovy :: Peak period {} (tenant {}) left out of scheduling: its peak ": NOT_RECORDS,
             "darpan/darpan/peak/PeakPeriodLoader.groovy :: Peak period {} (tenant {}) left out of scheduling: peak hour": NOT_RECORDS,
             "darpan/darpan/pulse/SyncPulseSupport.groovy :: This pulse was skipped: \${normalize(admitted.error) ?: 'no r": "the whole pulse did not run (no run slot) and says so; it passes nothing",
-            "darpan/darpan/reconciliation/core/CompareDatasetSupport.groovy :: \${sideRef} has \${count} record(s) with a blank key; they are": "Aditi 2026-12-02 (DAR-BE-447 step 3 dropped): a record with no key is out of the check's scope; the alerts room hears the count, and a filter keeps it out (Gorjana RS_100518 #GORWS)",
             "darpan/darpan/reconciliation/core/JsonRecordLines.groovy :: {} of the records array's elements in {} are not objects and": "array elements that are not records (not objects)",
             "darpan/darpan/reconciliation/core/RuleSetCompareScopeAdapter.groovy :: every record under them is reported as a duplicate finding a": "each record is reported as a duplicate finding",
             "darpan/darpan/reconciliation/notification/AstronomyFacts.groovy :: Each year the Sun passes in front of Ophiuchus, a constellat": NOT_RECORDS,

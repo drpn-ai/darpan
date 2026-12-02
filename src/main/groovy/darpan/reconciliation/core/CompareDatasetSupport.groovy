@@ -350,14 +350,9 @@ class CompareDatasetSupport {
         return jsonRecords(rawDf, pathInfos, pathLabel, idNormalizers, fieldExpressions).filter(HAS_KEY)
     }
 
-    /** OC15: a JSON side's [idDf, dataDf, keylessCount]: the records left out for a null or blank single-field key, counted. */
+    /** A JSON side's [idDf, dataDf]; a record with a null or blank single-field key is ignored (Aditi 2026-12-02). */
     static Map<String, Object> buildJsonFrames(Dataset rawDf, List<Map> pathInfos, String label, List<String> idNormalizers, List<String> fieldExpressions) {
         return framesOf(jsonRecords(rawDf, pathInfos, label, idNormalizers, fieldExpressions))
-    }
-
-    /** OC15: the run warning for a side's keyless records. */
-    static String keylessRecordWarning(Object sideRef, long count) {
-        return "${sideRef} has ${count} record(s) with a blank key; they are left out of the compare.".toString()
     }
 
     /** Every record with its compare_id, keyless ones included (a blank composite field has already failed loudly). */
@@ -382,7 +377,7 @@ class CompareDatasetSupport {
 
     private static Map<String, Object> framesOf(Dataset records) {
         Dataset dataDf = records.filter(HAS_KEY)
-        return [idDf: distinctKeys(dataDf), dataDf: dataDf, keylessCount: records.filter("NOT (${HAS_KEY})").count()] as Map<String, Object>
+        return [idDf: distinctKeys(dataDf), dataDf: dataDf] as Map<String, Object>
     }
 
     private static Dataset distinctKeys(Dataset dataDf) {
@@ -429,7 +424,7 @@ class CompareDatasetSupport {
         return csvRecords(rawDf, idSpecs, label).filter(HAS_KEY)
     }
 
-    /** OC15: a CSV side's [idDf, dataDf, keylessCount], as buildJsonFrames. */
+    /** A CSV side's [idDf, dataDf], as buildJsonFrames. */
     static Map<String, Object> buildCsvFrames(Dataset rawDf, List<Map> idSpecs, String label = null) {
         return framesOf(csvRecords(rawDf, idSpecs, label))
     }

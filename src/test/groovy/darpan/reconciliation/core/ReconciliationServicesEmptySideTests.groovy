@@ -105,8 +105,9 @@ class ReconciliationServicesEmptySideTests {
     }
 
     @Test
-    void aRecordWithABlankKeyIsCountedNotLost() {
-        // OC15 on the mapping path: the third HotWax record has no id; it is in no bucket, so the run says how many.
+    void aRecordWithABlankKeyIsIgnored() {
+        // Aditi 2026-12-02 (gorjana RS_100518, #GORWS wholesale orders with no HotWax order id): a record with no key is
+        // not a record of the check's subject, so it is ignored: in no bucket and not reported, no warning in the alerts room.
         File hotwax = file("keyless-hw.json", '{"metadata":{},"records":[{"id":"A"},{"id":"B"},{"id":"  "},{"name":"no id"}]}')
         File shopify = file("keyless-sh.json", '{"metadata":{},"records":[{"id":"A"}]}')
         Map result = ReconciliationServices.reconcileUnifiedFiles(stubEc([
@@ -116,9 +117,8 @@ class ReconciliationServicesEmptySideTests {
 
         assertEquals(1L, result.matchedCount)
         assertEquals(1L, result.onlyInFile1Count, "B; the keyless records are not missing, they have no key")
-        assertTrue(((List<String>) result.processingWarnings).any { it.startsWith("FILE_1 (HotWax) has 2 record(s) with a blank key") },
-                "both keyless records are counted: ${result.processingWarnings}")
-        assertTrue(((List<String>) result.processingWarnings).every { !it.startsWith("FILE_2 (Shopify) has") })
+        assertTrue(((List<String>) (result.processingWarnings ?: [])).every { !it.contains("blank key") },
+                "a keyless record is ignored, never warned about: ${result.processingWarnings}")
     }
 
     @Test

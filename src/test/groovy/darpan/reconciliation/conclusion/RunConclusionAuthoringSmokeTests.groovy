@@ -325,14 +325,17 @@ class RunConclusionAuthoringSmokeTests {
         boolean was = ec.artifactExecution.disableAuthz()
         try {
             run("TCON_RS7", MINE, null)
-            ["TCON_RS_SCOPE", "TCON_RS7_SCOPE"].each { String scope ->
-                insert("darpan.rule.RuleSetCompareSource", [compareScopeId: scope, fileSide: "FILE_1", systemEnumId: "OMS", companyUserGroupId: MINE])
-                insert("darpan.rule.RuleSetCompareSource", [compareScopeId: scope, fileSide: "FILE_2", systemEnumId: "NETSUITE", companyUserGroupId: MINE])
+            // As on gorjana: R1 reads HotWax order lines and R7 HotWax orders, two endpoints about the same orders.
+            [TCON_RS_SCOPE: "OMS_ORDER_ITEMS_GQL", TCON_RS7_SCOPE: "OMS_GQL"].each { String scope, String hotwax ->
+                insert("darpan.rule.RuleSetCompareSource", [compareScopeId: scope, fileSide: "FILE_1", systemEnumId: hotwax, companyUserGroupId: MINE])
+                insert("darpan.rule.RuleSetCompareSource", [compareScopeId: scope, fileSide: "FILE_2", systemEnumId: "NETSUITE_SUITEQL", companyUserGroupId: MINE])
             }
             insert("darpan.rule.RuleSetConclusionRule", [compareScopeId: "TCON_RS7_SCOPE", sequenceNum: 10L, conclusionEnumId: "CONC_TCON_OPEN",
                     appliesToBucket: "MISSING_FROM_FILE_2", outcome: "EXPECTED", companyUserGroupId: MINE])
-            insert("darpan.audit.AuditCheck", [checkId: "TCON_CHK_R1", companyUserGroupId: MINE, checkCode: "tcon-r1", label: "R1", savedRunId: "TCON_RS"])
-            insert("darpan.audit.AuditCheck", [checkId: "TCON_CHK_R7", companyUserGroupId: MINE, checkCode: "tcon-r7", label: "R7", savedRunId: "TCON_RS7"])
+            insert("darpan.audit.AuditCheck", [checkId: "TCON_CHK_R1", companyUserGroupId: MINE, checkCode: "tcon-r1", label: "R1", savedRunId: "TCON_RS",
+                    file1RecordType: "orderItem", file2RecordType: "salesOrderLine"])
+            insert("darpan.audit.AuditCheck", [checkId: "TCON_CHK_R7", companyUserGroupId: MINE, checkCode: "tcon-r7", label: "R7", savedRunId: "TCON_RS7",
+                    file1RecordType: "order", file2RecordType: "salesOrder"])
         } finally {
             if (!was) ec.artifactExecution.enableAuthz()
         }

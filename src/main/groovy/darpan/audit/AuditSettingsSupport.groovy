@@ -262,46 +262,92 @@ class AuditSettingsSupport {
 
     /**
      * DAR-BE-444 (e). Pure. One order cause, two copies (gorjana: R7 expected "Store sale returned in full right away", R1 over the
-     * same orders did not, and opened 150 findings R7 expected). Until the brain owns order causes (DAR-BE-151), runs reading the
-     * same two endpoints (pairByRun: run -> "endpoint|endpoint", null when not known) should expect the same causes: each run
-     * answers the causes another such run expects and it does not (it lacks them, or counts them), with the runs that expect
-     * them. Runs with no gap are left out.
+     * same orders did not, and opened 150 findings R7 expected). Until the brain owns order causes (DAR-BE-151), sibling runs
+     * should expect the same causes: each run answers the causes a sibling expects and it does not (it lacks them, or counts
+     * them), with the siblings that expect them. keyByRun: run -> sidesKey, null when not known. Runs with no gap are left out.
      */
-    static Map<String, List<Map>> causeGaps(Map<String, String> pairByRun, Map<String, List<Map>> rulesByRun) {
-        Map<String, Set<String>> expected = pairByRun.keySet().collectEntries { String run ->
-            [(run): AuditSettingsSupport.nodesOf(rulesByRun.get(run) ?: []).findAll { it.outcome == "EXPECTED" }*.conclusion as Set<String>]
-        }
+    static Map<String, List<Map>> causeGaps(Map<String, List<Map>> keyByRun, Map<String, List<Map>> rulesByRun) {
+        Map<String, List<Map>> nodes = keyByRun.keySet().collectEntries { String run -> [(run): AuditSettingsSupport.nodesOf(rulesByRun.get(run) ?: [])] }
         Map<String, List<Map>> out = new TreeMap<>()
-        pairByRun.each { String run, String pair ->
-            if (!pair) return
+        keyByRun.each { String run, List<Map> key ->
+            if (!key) return
+            Set<String> expects = nodes.get(run).findAll { it.outcome == "EXPECTED" }*.conclusion as Set<String>
+            // A run judges the buckets its tree has nodes for (a node with no bucket, or an empty tree, judges every one): a
+            // one-direction statement such as R7 has none for the other direction, so a cause there is not its to expect.
+            Set<String> judged = nodes.get(run) ? nodes.get(run)*.bucket as Set<String> : [null] as Set<String>
             Map<String, List<String>> lacking = new TreeMap<>()
-            pairByRun.each { String other, String otherPair ->
-                if (other == run || otherPair != pair) return
-                (expected.get(other) - expected.get(run)).each { String c -> lacking.computeIfAbsent(c) { [] } << other }
+            keyByRun.each { String other, List<Map> otherKey ->
+                if (other == run || !siblings(key, otherKey)) return
+                // A hand-off (an EXPECTED node naming the check that reports its rows) is not a cause the siblings share.
+                nodes.get(other).findAll { it.outcome == "EXPECTED" && !it.owner && it.bucket != NO_BUCKET }.each { Map n ->
+                    if (expects.contains(n.conclusion as String)) return
+                    if (n.bucket != null && !judged.contains(null) && !judged.contains(n.bucket as String)) return
+                    List<String> on = lacking.computeIfAbsent(n.conclusion as String) { [] }
+                    if (!on.contains(other)) on << other
+                }
             }
             if (lacking) out.put(run, lacking.collect { String c, List<String> runs -> [conclusion: c, expectedOn: runs.sort()] as Map })
         }
         return out
     }
 
-    /** DAR-BE-444 (e). causeGaps over the tenant's audit checks' runs, each run's endpoints read from its compare sources. */
+    /**
+     * A two-sided run's sides ([systemEnumId, recordType] each: its endpoint and its check's record type for that side) as
+     * [system: root system, subject: subjectOf(recordType)], ordered; null for a one-sided run. The endpoint alone does not
+     * say which records are read: R7 reads HotWax orders (OMS_GQL) and R1 HotWax order lines (OMS_ORDER_ITEMS_GQL).
+     */
+    static List<Map> sidesKey(List<Map> sides) {
+        if (sides == null || sides.size() != 2 || sides.any { !it?.systemEnumId }) return null
+        return sides.collect { Map side ->
+            [system: AuditAutomationSupport.rootSystem(side.systemEnumId as String), subject: subjectOf(side.recordType as String)]
+        }.sort { Map a, Map b -> a.system <=> b.system ?: (a.subject == null ? 1 : 0) <=> (b.subject == null ? 1 : 0) ?: a.subject <=> b.subject }
+    }
+
+    /** Same systems, and the same subject on each side both name, at least one of them: one subject read from the same systems. */
+    private static boolean siblings(List<Map> a, List<Map> b) {
+        if (!a || !b || a*.system != b*.system) return false
+        boolean shared = false
+        for (int i = 0; i < a.size(); i++) {
+            if (a[i].subject == null || b[i].subject == null) continue
+            if (a[i].subject != b[i].subject) return false
+            shared = true
+        }
+        return shared
+    }
+
+    /** A check's record type as the subject a cause is about: an order line or a sales order is about its order, an RMA its return. */
+    static String subjectOf(String recordType) {
+        String type = normalize(recordType)
+        if (!type) return null
+        String lower = type.toLowerCase()
+        return lower.contains("order") ? "order" : lower.contains("return") || lower == "rma" ? "return" : type
+    }
+
+    /** DAR-BE-444 (e). causeGaps over the tenant's audit checks' runs: each run's endpoints, and its check's record types. */
     static Map<String, List<Map>> causeGapsOf(def ec, String tenantId) {
-        List<String> runIds = rows(ec, "darpan.audit.AuditCheck", tenantId).list()*.savedRunId.findAll { it }.collect { it as String }.unique()
+        // EntityList.findAll unboxes the closure's answer: a Boolean, never a null id.
+        List checks = rows(ec, "darpan.audit.AuditCheck", tenantId).list().findAll { it.savedRunId != null }
+        List<String> runIds = checks*.savedRunId.collect { it as String }.unique()
         if (runIds.size() < 2) return [:]
+        Map<String, Map<String, String>> typesByRun = [:]
+        checks.each { def c ->
+            Map<String, String> t = typesByRun.computeIfAbsent(c.savedRunId as String) { [:] }
+            if (!t.FILE_1 && c.file1RecordType) t.FILE_1 = c.file1RecordType as String
+            if (!t.FILE_2 && c.file2RecordType) t.FILE_2 = c.file2RecordType as String
+        }
         Map<String, String> runOfScope = rows(ec, "darpan.rule.RuleSetCompareScope", tenantId).condition("ruleSetId", EntityCondition.IN, runIds)
                 .list().collectEntries { [(it.compareScopeId as String): it.ruleSetId as String] }
         if (!runOfScope) return [:]
-        Map<String, Set<String>> endpoints = [:]
+        Map<String, List<Map>> sides = [:]
         rows(ec, "darpan.rule.RuleSetCompareSource", tenantId).condition("compareScopeId", EntityCondition.IN, runOfScope.keySet() as List)
-                .list().each { endpoints.computeIfAbsent(runOfScope[it.compareScopeId as String]) { new TreeSet<String>() } << (it.systemEnumId as String) }
+                .list().each { def s ->
+                    String run = runOfScope[s.compareScopeId as String]
+                    sides.computeIfAbsent(run) { [] } << [systemEnumId: s.systemEnumId, recordType: typesByRun.get(run)?.get(s.fileSide as String)]
+                }
         Map<String, List<Map>> rulesByRun = [:]
         rows(ec, "darpan.rule.RuleSetConclusionRule", tenantId).condition("compareScopeId", EntityCondition.IN, runOfScope.keySet() as List)
                 .orderBy("sequenceNum").list().each { rulesByRun.computeIfAbsent(runOfScope[it.compareScopeId as String]) { [] } << it.getMap() }
-        Map<String, String> pairByRun = runIds.collectEntries { String run ->
-            Set<String> e = endpoints.get(run)
-            [(run): e != null && e.size() == 2 ? e.join("|") : null]
-        }
-        return causeGaps(pairByRun, rulesByRun)
+        return causeGaps(runIds.collectEntries { [(it): sidesKey(sides.get(it))] } as Map<String, List<Map>>, rulesByRun)
     }
 
     /** The settings' view of one run's gaps: [causesOthersExpect: [conclusion, label, expectedOn: check codes]], or nothing. */
@@ -326,7 +372,7 @@ class AuditSettingsSupport {
     private static List<Map> nodesOf(List<Map> rules) {
         return chainsOf(rules).collect { Map chain ->
             Set<String> buckets = chain.buckets as Set<String>
-            [conclusion: chain.conclusion, outcome: chain.outcome,
+            [conclusion: chain.conclusion, outcome: chain.outcome, owner: chain.owner,
              bucket: buckets.size() > 1 ? NO_BUCKET : buckets ? buckets.first() : null]
         } as List<Map>
     }
@@ -346,7 +392,7 @@ class AuditSettingsSupport {
                  n = normalize(n.parentSequenceNum) ? bySeq[n.parentSequenceNum as int] : null) {
                 if (normalize(n.appliesToBucket)) buckets.add(normalize(n.appliesToBucket))
             }
-            return [conclusion: conclusion, outcome: normalize(rule.outcome), buckets: buckets]
+            return [conclusion: conclusion, outcome: normalize(rule.outcome), owner: normalize(rule.ownerCheckCode), buckets: buckets]
         } as List<Map>
     }
 

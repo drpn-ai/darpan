@@ -130,6 +130,15 @@ class RunConclusionStepTests {
         assertEquals("ANY", rules[1].conditions[0].quantifier)
     }
 
+    // DAR-BE-444 (d): the conclude step needs a "not mine" rule's owner to mark its rows; dropped here, no row would name it.
+    @Test
+    void buildRulesCarriesTheCheckThatReportsAnExpectedRulesRows() {
+        List<Map> rules = RunConclusionStep.buildRules([[sequenceNum: 10, conclusionEnumId: "P", outcome: "EXPECTED",
+                                                         ownerCheckCode: "approved-orders-not-in-netsuite"],
+                                                        [sequenceNum: 20, conclusionEnumId: "Q"]], [], [:])
+        assertEquals(["approved-orders-not-in-netsuite", null], rules*.ownerCheckCode)
+    }
+
     @Test
     void aConditionWithNoQuantifierIsAll() {
         List<Map> rules = RunConclusionStep.buildRules([[sequenceNum: 10, conclusionEnumId: "P"]],

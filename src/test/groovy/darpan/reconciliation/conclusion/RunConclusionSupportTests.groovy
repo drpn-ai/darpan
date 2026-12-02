@@ -856,6 +856,21 @@ class RunConclusionSupportTests {
         assertEquals("CONC_NEVER_REACHED_NS", ((Map) ((Map) d.differences[1]).conclusion).code)
     }
 
+    // DAR-BE-444 (d): an EXPECTED "not mine" rule's rows say which check reports them, so the audit can keep a row that check
+    // never reports (gorjana R1 -> R7, exchange orders); a row of an expected rule without an owner, and a counted row, say none.
+    @Test
+    void aNotMineRulesRowsNameTheCheckThatReportsThem() {
+        List rules = [BACKORDER_RULES[0] + [outcome: "EXPECTED"],
+                      NEVER_REACHED_RULES[0] + [outcome: "EXPECTED", ownerCheckCode: "approved-orders-not-in-netsuite"]]
+        File nsExtract = extract("ns-owner.json", [])
+        sidecar(nsExtract, [[orderId: "O1", orderLineId: "1", quantityBackordered: "2"]])
+        File doc = writeDiffDocument([missingRow("O1${SEP}1", FILE1, FILE2), missingRow("O2${SEP}1", FILE1, FILE2)],
+                [totalDifferences: 2, onlyInFile1Count: 2, onlyInFile2Count: 0])
+        RunConclusionSupport.concludeRun(args(doc, rules, nsExtract))
+        Map d = (Map) new JsonSlurper().parse(doc)
+        assertEquals([null, "approved-orders-not-in-netsuite"], d.differences.collect { ((Map) it.conclusion).owner })
+    }
+
     // DAR-BE-198 (b): a run whose Unexplained is expected (gorjana R6: an HG credit memo that is not the tax-counted-twice
     // case is not a finding) marks those rows expected, with the marker the audit reads; a named cause is unchanged, and a
     // run that does not say so keeps Unexplained counted (DAR-BE-196).

@@ -434,6 +434,8 @@ class RunConclusionStep {
                     suggestedFilter  : parseJson(row.suggestedFilterJson),
                     // DAR-BE-157: HIDE drops the rows this rule concludes from the result.
                     outcome          : row.containsKey("outcome") ? normalize(row.outcome) : null,
+                    // DAR-BE-444 (d): the check that reports an EXPECTED "not mine" rule's rows.
+                    ownerCheckCode   : row.containsKey("ownerCheckCode") ? normalize(row.ownerCheckCode) : null,
                     conditions       : conditionsBySeq.get(row.sequenceNum as int) ?: []]
         }
     }

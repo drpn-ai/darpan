@@ -261,6 +261,9 @@ class RunConclusionSupport {
                 .collect { it.get("conclusionEnumId")?.toString() }.findAll { it } as Set<String>
         Set<String> expectedCodes = rules.findAll { it.get("outcome")?.toString() == OUTCOME_EXPECTED }
                 .collect { it.get("conclusionEnumId")?.toString() }.findAll { it } as Set<String>
+        // DAR-BE-444 (d): an EXPECTED "not mine" rule names the check that reports its rows (by code, as expectedCodes).
+        Map<String, String> ownerByCode = rules.findAll { it.get("outcome")?.toString() == OUTCOME_EXPECTED && it.get("ownerCheckCode") }
+                .collectEntries { [(it.get("conclusionEnumId")?.toString()): it.get("ownerCheckCode").toString()] }
         Map<String, Integer> hidden = new LinkedHashMap<>()
         Map<String, Integer> hiddenByBucket = new LinkedHashMap<>()
         // DAR-BE-432: hidden rule rows by the key RuleDiffSupport.fieldTally groups them under ("R:<ruleId>", else "F:<field>")
@@ -357,6 +360,7 @@ class RunConclusionSupport {
                              question: conclusion.question,
                              path    : conclusion.path]
             if (byRun) concluded.unexplainedExpected = true
+            if (expected && !byRun && ownerByCode.get(code)) concluded.owner = ownerByCode.get(code)
             return row + otherSideIds(slurper, row, sides) + firstKeyRecords(row, index) + (lookedUp ? [lookedUp: lookedUp] : [:]) +
                     [conclusion: concluded]
         }, { Map summary ->

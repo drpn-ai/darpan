@@ -612,6 +612,44 @@
         </index>
     </entity>
 
+    <entity entity-name="AuditHandOff" package="darpan.audit" use="transactional">
+        <description>DAR-BE-444 (d). A row one check's conclusion tree hands to another ("not mine": an EXPECTED rule naming the
+            owner's checkCode) on one report date, until the owner settles it. Only the check that finally reports a row speaks
+            about it (Aditi 2026-12-02): when the owner examines the row's key (its first field) it says nothing more here
+            (COVERED); when the owner cannot examine it even by key, the row is recorded as the handing check's finding for that
+            report date (KEPT), so a hand-off never loses a row (gorjana R1 -> R7: 19 exchange orders no statement reported).
+            Never shown to users.</description>
+        <field name="handOffId" type="id" is-pk="true"/>
+        <field name="companyUserGroupId" type="id" not-null="true"/>
+        <field name="fromCheckId" type="id" not-null="true"><description>The check whose tree handed the row.</description></field>
+        <field name="ownerCheckCode" type="text-short" not-null="true"><description>The owner's checkCode, as the rule names it.</description></field>
+        <field name="reportDate" type="date" not-null="true"/>
+        <field name="period" type="text-short" not-null="true"/>
+        <field name="recordKey" type="text-medium" not-null="true"><description>The handing check's record key.</description></field>
+        <field name="ownerKey" type="text-medium" not-null="true"><description>The key the owner is asked about: the first field.</description></field>
+        <field name="firstHandedDate" type="date" not-null="true">
+            <description>The first report date this record was handed and left unsettled; a row unsettled for two report dates is
+                kept, so an owner whose read keeps failing cannot hide it.</description>
+        </field>
+        <field name="stateCode" type="text-short" not-null="true">
+            <description>PENDING (the owner has not judged it), ASKED (the owner is reading it by key), COVERED (the owner examined
+                it), KEPT (the owner could not: recorded as the handing check's finding).</description>
+        </field>
+        <field name="findingJson" type="text-very-long"><description>The finding it is, if kept (findingsFrom's map).</description></field>
+        <field name="createdDate" type="date-time"/>
+        <field name="settledDate" type="date-time"/>
+        <relationship type="one" related="darpan.audit.AuditCheck" fk-name="AUDHO_CHECK">
+            <key-map field-name="fromCheckId" related="checkId"/>
+        </relationship>
+        <relationship type="one" related="moqui.security.UserGroup" short-alias="companyUserGroup" fk-name="AUDHO_COMPANY_GRP">
+            <key-map field-name="companyUserGroupId" related="userGroupId"/>
+        </relationship>
+        <index name="AUDHO_OWNER"><index-field name="companyUserGroupId"/><index-field name="ownerCheckCode"/>
+            <index-field name="reportDate"/><index-field name="stateCode"/></index>
+        <index name="AUDHO_FROM" unique="true"><index-field name="fromCheckId"/><index-field name="reportDate"/>
+            <index-field name="recordKey"/></index>
+    </entity>
+
     <entity entity-name="AuditSharedRead" package="darpan.audit" use="transactional">
         <description>DAR-BE-320. One read several audit checks of a morning share (gorjana R10, R11 and R12 read one NetSuite
             query): the first check to need it reads, single flight under this row, and the others copy its file. Keyed

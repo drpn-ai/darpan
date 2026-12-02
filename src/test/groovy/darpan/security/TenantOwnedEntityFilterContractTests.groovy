@@ -103,6 +103,11 @@ class TenantOwnedEntityFilterContractTests {
             "darpan.audit.AuditSharedRead": "DARPAN_SCOPE_AUD_SHARED_READ",
     ].asImmutable()
 
+    /** DAR-BE-444 (d): rows one audit check hands to another until the owner settles them. */
+    static final Map<String, String> DAR_BE_444_FILTERS = [
+            "darpan.audit.AuditHandOff": "DARPAN_SCOPE_AUD_HAND_OFF",
+    ].asImmutable()
+
     /** DAR-BE-265: the download trail carries the tenant the file was read for. */
     static final Map<String, String> DAR_BE_265_FILTERS = [
             "darpan.admin.DataExportLog": "DARPAN_SCOPE_DATA_EXPORT_LOG",
@@ -119,10 +124,12 @@ class TenantOwnedEntityFilterContractTests {
     // DAR-BE-328 plans 1 and 3: 7 darpan.peak.* / darpan.pulse.*; DAR-BE-334: 3 jexl.script.*)
     // 3.5.3 shipped DAR-BE-320's AuditSharedRead row (pinned in DAR_BE_320_FILTERS)
     // 3.6.0 shipped OC104's DARPAN_SCOPE_RECORD_ID_INDEX_DROP (DAR-OPS-029 S14, the ID index's drop marker)
-    static final Map<String, String> PENDING_NEXT_PACK = [:].asImmutable() as Map<String, String>
+    static final Map<String, String> PENDING_NEXT_PACK = [
+            "DARPAN_SCOPE_AUD_HAND_OFF": "darpan.audit.AuditHandOff",   // DAR-BE-444 (d)
+    ].asImmutable() as Map<String, String>
 
     /** Every filter row this class pins by id, with its entity. */
-    static final Map<String, String> NAMED_FILTERS = (DAR_BE_076_FILTERS + DAR_BE_088_FILTERS + DAR_BE_089_FILTERS + DAR_BE_090_FILTERS + DAR_BE_103_FILTERS + DAR_BE_107_FILTERS + DAR_BE_108_FILTERS + DAR_BE_135_FILTERS + DAR_BE_138_FILTERS + DAR_BE_265_FILTERS + DAR_BE_320_FILTERS).asImmutable()
+    static final Map<String, String> NAMED_FILTERS = (DAR_BE_076_FILTERS + DAR_BE_088_FILTERS + DAR_BE_089_FILTERS + DAR_BE_090_FILTERS + DAR_BE_103_FILTERS + DAR_BE_107_FILTERS + DAR_BE_108_FILTERS + DAR_BE_135_FILTERS + DAR_BE_138_FILTERS + DAR_BE_265_FILTERS + DAR_BE_320_FILTERS + DAR_BE_444_FILTERS).asImmutable()
 
     /** Entities deliberately NOT in the filter set, each with the reason. */
     static final Map<String, String> EXCLUDED = [

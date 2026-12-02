@@ -419,10 +419,22 @@ class AuditAutomationSupport {
         List<Map> findings = null
         Map recorded = null
         String notRecordedReason = FINDINGS_NOT_RECORDED_REASON
+        // DAR-BE-444 (d): rows this check's tree hands to another check, and what the hand-off guard answers for them.
+        List<Map> handOffs = []
+        Map handed = [kept: [], held: [] as Set]
         // From here the check's health reads ran (or partial): any failure to judge or record its findings restates it.
         try {
             findings = diff != null ? findingsFrom(ec, tenantId, check, diff, file1Source, file2Source, explained, sideConfigIds,
-                    unjudgedStatementIds, outsideRules, unjudged).findAll { !unjudged.contains(it.recordKey as String) } : []
+                    unjudgedStatementIds, outsideRules, unjudged, handOffs).findAll { !unjudged.contains(it.recordKey as String) } : []
+            // A row its owner cannot examine stays this check's finding; one it may still judge is left out of this close.
+            try {
+                handed = AuditHandOffSupport.handOff(ec, tenantId, check, window,
+                        handOffs.findAll { !unjudged.contains(((Map) it.finding).recordKey as String) }, examined)
+            } catch (Exception e) {
+                logger.error("Audit check ${check.checkId} (${window.auditPeriod}): hand-offs not stored: ${sanitizeErrorDetail(e)}")
+                ec.message.clearErrors()
+            }
+            findings = findings + ((handed.kept ?: []) as List<Map>)
             // D11: the outside-rules group rides with the findings; the ledger stores it on the morning's run (S13).
             // A verify writes no run, so it never replaces the morning run's group.
             recorded = call(ec, "${LEDGER}.record#CheckFindings", base + [checkStamp: now, findings: findings] +
@@ -446,10 +458,17 @@ class AuditAutomationSupport {
         // by finding, not by record (a record still breaking one statement never keeps another's fixed finding open), and
         // never a statement this run did not judge.
         call(ec, "${LEDGER}.close#ResolvedFindings", base + [checkStamp: now, checkStatusEnumId: run.checkStatusEnumId,
-                                                            examinedRecordKeys: examined,
+                                                            examinedRecordKeys: handed.held ? examined.findAll { !((Set) handed.held).contains(it) } : examined,
                                                             reportedFindingIds: (recorded.findingIds ?: []) as List,
                                                             unjudgedStatementIds: unjudgedStatementIds as List,
                                                             explanations: explained])
+        // DAR-BE-444 (d): as an owner, settle what other checks handed it for this day against what it examined.
+        try {
+            AuditHandOffSupport.settle(ec, tenantId, check, window, examined, run.checkStatusEnumId as String)
+        } catch (Exception e) {
+            logger.error("Audit check ${check.checkId} (${window.auditPeriod}): hand-offs to it not settled: ${sanitizeErrorDetail(e)}")
+            ec.message.clearErrors()
+        }
     }
 
     /**
@@ -635,6 +654,8 @@ class AuditAutomationSupport {
                     if (AuditAutomationSupport.keeps(keptRank, "handed|${handedKey}".toString(), rank)) {
                         List<Map> records = AuditAutomationSupport.recordsOf(check, row, file1Source, file2Source, sideConfigIds)
                         handed.put(handedKey, [ownerCheckCode: owner, ownerKey: ConclusionKeySupport.firstField(row.id as String),
+                                // the reason a finding this guard kept closes with once the owner covers the row
+                                handedAs: [conclusionEnumId: AuditAutomationSupport.conclusionEnumId(ec, code), diagnosisText: row.conclusionLabel],
                                 finding: [statementCode   : codeById.get(link.statementId as String),
                                           recordKey       : row.id as String,
                                           headline        : AuditAutomationSupport.headline(check, row, records),

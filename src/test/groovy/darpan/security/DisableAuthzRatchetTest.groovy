@@ -104,7 +104,10 @@ class DisableAuthzRatchetTest {
     // sweep's select and delete of rows past darpan.idindex.months (2). KEPT BARE.
     // 34 since DAR-BE-320: AuditSharedReadSupport.inNewTransaction, the shared morning read's own bookkeeping row written by
     // a scheduled run with no user; its reads go through TenantScopedFinder with the row's tenant checked. Restored in finally.
-    static final int BASELINE = 34
+    // 35 since DAR-BE-444 (d): AuditHandOffSupport.write, the audit run's own hand-off rows (AuditHandOff) written by a scheduled
+    // run with no user, as AuditSharedReadSupport's; its reads go through TenantScopedFinder.findGlobalUnscoped with an explicit
+    // companyUserGroupId condition. Restored in finally.
+    static final int BASELINE = 35
 
     /**
      * Allowlisted files matched by their path <em>relative to srcRoot</em>

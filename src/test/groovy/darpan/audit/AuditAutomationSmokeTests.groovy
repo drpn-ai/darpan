@@ -94,6 +94,7 @@ class AuditAutomationSmokeTests {
     @AfterAll
     void cleanup() {
         AuditAutomationSupport.resetForTests()
+        AuditHandOffSupport.resetForTests()
         dir?.deleteDir()
         ReconciliationSmokeTestSupport.cleanupMoqui(ec)
     }
@@ -298,6 +299,93 @@ class AuditAutomationSmokeTests {
         assertEquals(["H2"], findings*.recordKey, "the handed row is not this check's finding")
         assertEquals([["approved-orders", "H1", "R4", key, AuditAutomationSupport.conclusionEnumId(ec, "UNEXPLAINED")]], handOffs.collect {
             [it.ownerCheckCode, it.ownerKey, it.finding.statementCode, it.finding.recordKey, it.finding.conclusionEnumId] })
+    }
+
+    // DAR-BE-444 (d). Only the check that finally reports a row speaks about it, and a hand-off never loses one. TAUTO_CHECK's
+    // tree hands order lines to owner-check (gorjana R1 -> R7); the owner covers what it examines, reads the rest by key, and
+    // what it cannot examine even then stays TAUTO_CHECK's finding.
+    @Test
+    void aHandedRowIsTheOwnersToReportAndStaysHereWhenTheOwnerCannotSeeIt() {
+        Map ownerAutomation = [automationId: "TAUTO_OWNER_AUTO", companyUserGroupId: TENANT, windowTimeZone: "America/Los_Angeles"]
+        Connection connection = ec.entity.getConnection(ec.entity.getEntityGroupName("darpan.audit.AuditCheck"))
+        try {
+            Statement statement = connection.createStatement()
+            statement.execute("SET REFERENTIAL_INTEGRITY FALSE")
+            try {
+                ReconciliationSmokeTestSupport.insertEntityDirect(ec, "darpan.audit.AuditCheck", [checkId: "TAUTO_OWNER", companyUserGroupId: TENANT,
+                        checkCode: "owner-check", label: "orders vs NetSuite", automationId: "TAUTO_OWNER_AUTO", file1RecordType: "order",
+                        file2RecordType: "salesOrder", headlineTemplate: "Order {recordKey}: {note}"])
+            } finally {
+                statement.execute("SET REFERENTIAL_INTEGRITY TRUE")
+                statement.close()
+            }
+        } finally {
+            connection.close()
+        }
+        insert("darpan.audit.AuditStatementCheck", [checkId: "TAUTO_OWNER", statementId: "TAUTO_R4", companyUserGroupId: TENANT,
+                sequenceNum: 3L, diffTypes: "MISSING_IN_FILE_2"])
+        List<Map> asked = []
+        AuditHandOffSupport.submit = { def c, Map params, String tenantId -> asked << params; [submitted: true] }
+        try {
+            String sep = "\u001F"
+            Closure<Map> handedRow = { String key, String owner ->
+                Map r = row("MISSING_IN_FILE_2", key, "missing in NetSuite", "CONC_X", true)
+                ((Map) r.conclusion).owner = owner
+                r
+            }
+            Closure<Map> state = { String key, String day ->
+                ec.entity.find("darpan.audit.AuditHandOff").condition("recordKey", key).condition("reportDate", Date.valueOf(day))
+                        .useCache(false).one()?.stateCode
+            }
+            Closure recordHere = { String day, List<Map> rows, List<String> keys ->
+                AuditAutomationSupport.recordWindow(ec, automation, checks(), window(day, keys, []), omsSource, nsSource,
+                        [recordCount: keys.size()], [recordCount: 0], [diffLocation: diff("ho-${day}-${keys.size()}", rows)], null)
+            }
+            Closure recordOwner = { String day, List<String> keys, List<String> verifyKeys ->
+                Map w = window(day, keys, keys) + (verifyKeys ? [auditVerifyKeys: verifyKeys] : [:])
+                AuditAutomationSupport.recordWindow(ec, ownerAutomation, AuditAutomationSupport.checksFor(ec, ownerAutomation), w,
+                        omsSource, nsSource, [recordCount: keys.size()], [recordCount: keys.size()],
+                        [diffLocation: diff("ho-owner-${day}-${verifyKeys ? 'v' : 'm'}", [])], null)
+            }
+
+            // Jul 10: this check records first. HO1 and HO2 wait for the owner; neither is a finding here.
+            recordHere("2026-07-10", [handedRow("HO1${sep}1", "owner-check"), handedRow("HO2${sep}1", "owner-check")],
+                    ["HO1${sep}1".toString(), "HO2${sep}1".toString()])
+            assertFalse(ec.message.hasError(), ec.message.errorsString)
+            assertEquals([0L, 0L], [count("HO1${sep}1"), count("HO2${sep}1")])
+            assertEquals(["PENDING", "PENDING"], [state("HO1${sep}1", "2026-07-10"), state("HO2${sep}1", "2026-07-10")])
+            // The owner's morning held HO1 only: HO1 is its to report; HO2 it reads by key, reporting under Jul 10.
+            recordOwner("2026-07-10", ["HO1"], null)
+            assertEquals(["COVERED", "ASKED"], [state("HO1${sep}1", "2026-07-10"), state("HO2${sep}1", "2026-07-10")])
+            // Fired on Jul 11 in the owner automation's zone (no automation row here, so UTC): a verify reports the day before.
+            assertEquals([["TAUTO_OWNER_AUTO", ["HO2"], "2026-07-11"]], asked.collect {
+                [it.automationId, it.auditVerifyKeys, (it.scheduledFireTime as Timestamp).toInstant().atZone(ZoneId.of("UTC")).toLocalDate().toString()] })
+            // Even by key the owner cannot examine HO2 (its read sets such orders aside): HO2 stays this check's finding.
+            recordOwner("2026-07-10", [], ["HO2"])
+            assertEquals("KEPT", state("HO2${sep}1", "2026-07-10"))
+            Map ho2 = finding("HO2${sep}1")
+            assertEquals(["TAUTO_R4", "AUDFS_OPEN", AuditAutomationSupport.conclusionEnumId(ec, "UNEXPLAINED")],
+                    [ho2.statementId, ho2.stateEnumId, ho2.conclusionEnumId])
+            assertEquals(0L, count("HO1${sep}1"), "the owner reports HO1; this check never speaks about it")
+
+            // Jul 11: the owner records first and now holds HO2; this check hands HO2 again (left out of its close, so its
+            // kept finding does not flap) and HO3, which the owner is asked about by key, and HO4, whose owner does not exist.
+            asked.clear()
+            recordOwner("2026-07-11", ["HO2"], null)
+            recordHere("2026-07-11", [handedRow("HO2${sep}1", "owner-check"), handedRow("HO3${sep}1", "owner-check"),
+                                      handedRow("HO4${sep}1", "no-such-check")],
+                    ["HO2${sep}1".toString(), "HO3${sep}1".toString(), "HO4${sep}1".toString()])
+            assertEquals("AUDFS_OPEN", finding("HO2${sep}1").stateEnumId, "held while the owner judges it")
+            assertEquals(["KEPT", "AUDFS_OPEN"], [state("HO4${sep}1", "2026-07-11"), finding("HO4${sep}1").stateEnumId],
+                    "a hand-off to no check is kept at once")
+            assertEquals([["HO2", "HO3"]], asked*.auditVerifyKeys, "the owner already recorded Jul 11, so it reads them by key")
+            recordOwner("2026-07-11", ["HO2", "HO3"], ["HO2", "HO3"])
+            assertEquals(["COVERED", "COVERED"], [state("HO2${sep}1", "2026-07-11"), state("HO3${sep}1", "2026-07-11")])
+            assertEquals("AUDFS_FIXED", finding("HO2${sep}1").stateEnumId, "the owner reports it now: the kept finding closes")
+            assertEquals(0L, count("HO3${sep}1"))
+        } finally {
+            AuditHandOffSupport.resetForTests()
+        }
     }
 
     // DAR-UI-072. The run keeps the automation execution that read it, so the audit can hand out what each system's read wrote.

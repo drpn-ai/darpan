@@ -23,9 +23,10 @@
 
     <service verb="save" noun="RunConclusions" allow-remote="true" authenticate="true">
         <description>Replaces a run's conclusion tree: [{key, parent, conclusion, bucket, question, outcome, engine,
-            suggestedFilterJson, conditions: [{subject, presence, keyScope, quantifier, field, operator, values, checkLabel}]}].
+            suggestedFilterJson, owner, conditions: [{subject, presence, keyScope, quantifier, field, operator, values, checkLabel}]}].
             All or nothing; an empty list clears it, absent keeps it (DAR-BE-198: lookups can be set alone). A node that does not
-            name outcome (HIDE, EXPECTED), engine (BRAIN) or suggestedFilterJson keeps its rule's: same key, same conclusion.</description>
+            name outcome (HIDE, EXPECTED), engine (BRAIN), suggestedFilterJson or owner keeps its rule's: same key, same conclusion.
+            owner (DAR-BE-444): on an EXPECTED "not mine" node, the checkCode of this tenant's check that reports its rows.</description>
         <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="savedRunId" required="true"/>

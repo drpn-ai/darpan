@@ -368,6 +368,12 @@
                 text (fixActionTemplate) for the audit, which reads a cause's fix by its conclusionEnumId; the tree never compiles
                 it. Nullable with no default.</description>
         </field>
+        <field name="ownerCheckCode" type="text-short">
+            <description>DAR-BE-444 (d). On an EXPECTED rule that means "not mine": the checkCode of the same tenant's AuditCheck
+                that reports these rows. Never shown to users. A row the owner does not examine for the same report date stays
+                this check's finding, so a hand-off can never lose it. A code, not a checkId (ids are minted per instance): a
+                transfer copies it as a plain value and it still names the right check. Validated on save, no FK.</description>
+        </field>
         <field name="companyUserGroupId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <field name="lastUpdatedDate" type="date-time"/>

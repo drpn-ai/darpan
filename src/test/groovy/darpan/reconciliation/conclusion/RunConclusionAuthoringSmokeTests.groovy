@@ -289,6 +289,33 @@ class RunConclusionAuthoringSmokeTests {
         assertTrue((refused.errorText as String).contains("EXPECTED or COUNTS"), refused.errorText as String)
     }
 
+    // DAR-BE-444 (d): a "not mine" node names the check that reports its rows by that check's code, one of the active tenant's
+    // checks only; another tenant's check of the same code is not found. Read back as `owner`; a save without it keeps it.
+    @Test
+    @Order(9)
+    void aNotMineNodeNamesOneOfThisTenantsChecks() {
+        boolean was = ec.artifactExecution.disableAuthz()
+        try {
+            insert("darpan.audit.AuditCheck", [checkId: "TCON_CHK_MINE", companyUserGroupId: MINE, checkCode: "tcon-owner", label: "Owner"])
+            insert("darpan.audit.AuditCheck", [checkId: "TCON_CHK_THEIRS", companyUserGroupId: OTHER, checkCode: "tcon-theirs", label: "Theirs"])
+        } finally {
+            if (!was) ec.artifactExecution.enableAuthz()
+        }
+        Closure<Map> tree = { String owner -> [savedRunId: "TCON_RS", conclusions: [[key: "a", conclusion: "CONC_TCON_OPEN",
+                bucket: "MISSING_FROM_FILE_2", outcome: "EXPECTED", owner: owner,
+                conditions: [[subject: "FILE_1", presence: "KEPT", checkLabel: "In HotWax"]]]]] }
+        Map refused = facade("save#RunConclusions", tree("tcon-theirs"))
+        assertTrue(refused.hadError as boolean)
+        assertEquals("'tcon-theirs' is not one of this tenant's audit checks.", refused.errorText?.trim())
+        Map saved = facade("save#RunConclusions", tree("tcon-owner"))
+        assertFalse(saved.hadError as boolean, saved.errorText as String)
+        Closure<Map> node = { -> ((List<Map>) ((Map) facade("get#RunConclusions", [savedRunId: "TCON_RS"]).conclusions).conclusions)[0] }
+        assertEquals("tcon-owner", node().owner)
+        Map kept = facade("save#RunConclusions", [savedRunId: "TCON_RS", conclusions: [node().findAll { k, v -> k != "owner" }]])
+        assertFalse(kept.hadError as boolean, kept.errorText as String)
+        assertEquals("tcon-owner", node().owner, "a node that does not name it keeps it")
+    }
+
     private def row(String entity, String id) {
         return ec.entity.find(entity).condition("enumId", id).disableAuthz().useCache(false).one()
     }

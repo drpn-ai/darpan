@@ -4,6 +4,7 @@ import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import groovy.json.JsonOutput
+import org.moqui.entity.EntityCondition
 
 import static darpan.common.ValueSupport.normalize
 
@@ -51,6 +52,8 @@ class RunConclusionAuthoringSupport {
              question   : r.questionText, fix: r.fixActionTemplate,
              // DAR-BE-198: read back so a save can keep them (the editor does not send them).
              outcome    : r.outcome ?: null, engine: r.engine ?: null, suggestedFilterJson: r.suggestedFilterJson ?: null,
+             // DAR-BE-444 (d): the check that reports this node's rows (EXPECTED "not mine" nodes); read back so a save keeps it.
+             owner      : r.ownerCheckCode ?: null,
              conditions : conditions.findAll { it.sequenceNum == r.sequenceNum }.collect { c ->
                  [subject : c.subject, presence: c.presence ?: "ANY", keyScope: c.keyScope ?: "FULL", quantifier: c.quantifier ?: "ALL",
                   field   : c.fieldExpression, operator: c.operator,
@@ -116,6 +119,14 @@ class RunConclusionAuthoringSupport {
         ((List<String>) converted.errors).each { ec.message.addError(it) }
         if (ec.message.hasError()) return null
         List<Map<String, Object>> nodes = (List<Map<String, Object>>) converted.rows
+        // DAR-BE-444 (d): an owner is one of this tenant's checks (TenantScopedFinder keeps another tenant's out).
+        Set<String> owners = nodes.collect { it.ownerCheckCode as String }.findAll { it } as Set<String>
+        if (owners) {
+            Set<String> known = TenantScopedFinder.findTenantScoped(ec, "darpan.audit.AuditCheck")
+                    .condition("checkCode", EntityCondition.IN, owners).useCache(false).list()*.checkCode as Set<String>
+            (owners - known).sort().each { ec.message.addError("'${it}' is not one of this tenant's audit checks.".toString()) }
+            if (ec.message.hasError()) return null
+        }
 
         String compareScopeId = scope.compareScopeId as String
         String tenantId = scope.companyUserGroupId as String
@@ -131,7 +142,7 @@ class RunConclusionAuthoringSupport {
                     parentSequenceNum: node.parentSequenceNum, conclusionEnumId: node.conclusionEnumId,
                     appliesToBucket: node.appliesToBucket, questionText: node.questionText,
                     fixActionTemplate: node.fixActionTemplate, outcome: node.outcome, engine: node.engine,
-                    suggestedFilterJson: node.suggestedFilterJson, companyUserGroupId: tenantId,
+                    suggestedFilterJson: node.suggestedFilterJson, ownerCheckCode: node.ownerCheckCode, companyUserGroupId: tenantId,
                     createdDate: now, lastUpdatedDate: now]).create()
             ((List<Map>) node.conditions).eachWithIndex { Map c, int j ->
                 ec.entity.makeValue(CONDITION).setAll(c + [compareScopeId: compareScopeId, sequenceNum: node.sequenceNum,
@@ -192,12 +203,18 @@ class RunConclusionAuthoringSupport {
             String engine = n.containsKey("engine") ? normalize(n.engine)?.toUpperCase() : (prior?.engine as String)
             if (engine && engine != "BRAIN") { errors << "'${label}' has engine '${engine}'; it is BRAIN, or blank.".toString(); break }
             String suggestedFilterJson = n.containsKey("suggestedFilterJson") ? normalize(n.suggestedFilterJson) : (prior?.suggestedFilterJson as String)
+            // DAR-BE-444 (d): only a "not mine" node names another check; a counted row named to another would be reported twice.
+            String owner = n.containsKey("owner") ? normalize(n.owner) : (prior?.ownerCheckCode as String)
+            if (owner && outcome != RunConclusionSupport.OUTCOME_EXPECTED) {
+                errors << "'${label}' names the check that reports its rows, so its outcome is EXPECTED.".toString(); break
+            }
             int seq = (nodes.size() + 1) * 10
             seqByKey.put(key, seq)
             depthByKey.put(key, depth)
             nodes << [sequenceNum: seq, parentSequenceNum: parent ? seqByKey.get(parent) : null, conclusionEnumId: conclusion,
                       appliesToBucket: bucket, questionText: question, fixActionTemplate: fix, outcome: outcome ?: null,
-                      engine: engine ?: null, suggestedFilterJson: suggestedFilterJson ?: null, conditions: conditions] as Map<String, Object>
+                      engine: engine ?: null, suggestedFilterJson: suggestedFilterJson ?: null, ownerCheckCode: owner ?: null,
+                      conditions: conditions] as Map<String, Object>
         }
         return [rows: errors ? null : nodes, errors: errors]
     }

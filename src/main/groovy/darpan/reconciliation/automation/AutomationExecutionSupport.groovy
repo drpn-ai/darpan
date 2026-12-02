@@ -642,6 +642,11 @@ class AutomationExecutionSupport {
                             { -> RunObservability.checkpointCancel(ec, mintedRunResultId); heartbeatAutomationRun(ec, automation, execution, mintedRunResultId) })
                     return (Map) shared.result
                 }
+                // DAR-BE-443: a one-sided audit check that reads its whole window shares it whenever it does, not only after a
+                // refused read by change: a first morning (no complete read yet, as on the month-close morning) too. gorjana R10
+                // and R11 read the same 439,621 NetSuite lines twice on 2026-12-01, 115 minutes each. Keyed as DAR-BE-430's
+                // (source, filters, window), so only identical reads share; pairs keep their reads.
+                boolean side1WholeShared = side1ByChange || (evaluateMode && audit != null && !replayFrom && file2Source == null)
                 // DAR-BE-192: a side read by the other side's keys waits for them. Side 1 can be that side (it holds the
                 // expected value of a money check), and then side 2 is read first.
                 boolean side1ByKeys = !evaluateMode && file2Source != null && readsByOtherSideKeys(file1Source)
@@ -669,7 +674,7 @@ class AutomationExecutionSupport {
                     }
                     file1Result = byChangeFirst.changed != null ? (Map<String, Object>) byChangeFirst.changed : normalizeSourceResult(side1ByKeys ?
                             readByOtherSideKeys(ec, automation, file2Result, FILE_SIDE_2, file1Source, window, windowParams, extract) :
-                            side1ByChange ? readWholeShared(file1Source) :
+                            side1WholeShared ? readWholeShared(file1Source) :
                             extract.call(ec, automation, file1Source, window, windowParams), file1Source)
                     RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS, [recordCount: file1Result.recordCount,
                             requestMetadata: file1Result.requestMetadata])

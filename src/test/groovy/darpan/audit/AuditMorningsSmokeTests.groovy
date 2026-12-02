@@ -180,8 +180,9 @@ class AuditMorningsSmokeTests {
     /**
      * DAR-BE-320 (read economy; gorjana R10, R11 and R12 read one NetSuite query): checks of one morning that read the same
      * source over the same window from the same start share one read. The first check reads it; the second copies its file
-     * and judges it with its own rules, and each re-reads only its own open findings by key. A first morning (no complete
-     * read yet) is not shared: each check reads its whole window.
+     * and judges it with its own rules, and each re-reads only its own open findings by key. DAR-BE-443: a first morning (no
+     * complete read yet) shares the whole-window read too (gorjana R10 and R11 on 2026-12-01: the same 439,621 NetSuite lines
+     * read twice, 115 minutes each).
      */
     @Test
     void twoChecksOfOneMorningReadingTheSameSourceShareOneRead() {
@@ -199,8 +200,16 @@ class AuditMorningsSmokeTests {
             upsert("darpan.audit.AuditStatementCheck", [statementId: "MORNINGS_R2", checkId: c], link + [checkId: c])
         }
         List<Map> rows = fixture("component://darpan/data/test/mornings-invoices-morning-1.json")
+        Timestamp before1 = new Timestamp(System.currentTimeMillis())
         mornings("2026-09-14", autos, rows, rows, rows)
-        assertEquals(["window", "window"], stubReads*.kind, "a first morning reads each check's whole window, unshared")
+        assertEquals(["window"], stubReads*.kind, "a first morning reads the whole window once for both checks")
+        assertEquals(1, ec.entity.find("darpan.audit.AuditSharedRead").condition("companyUserGroupId", TENANT)
+                .condition("statusEnumId", AuditSharedReadSupport.DONE).condition("completedDate", EntityCondition.GREATER_THAN_EQUAL_TO, before1)
+                .disableAuthz().useCache(false).count(), "the first morning's whole-window read is shared")
+        checks.each { String c ->
+            assertTrue(ec.entity.find("darpan.audit.AuditFinding").condition("checkId", c).condition("recordKey", "INV9000003")
+                    .disableAuthz().useCache(false).count() == 1, "${c}: judged from the first morning's shared read")
+        }
 
         List<Map> rows2 = fixture("component://darpan/data/test/mornings-invoices-morning-2.json")
         Timestamp before = new Timestamp(System.currentTimeMillis())

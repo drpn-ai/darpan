@@ -62,6 +62,12 @@ class AuditSettingsSupport {
         ZoneId zone = ZoneId.of(tenantZone(ec))
         Map levels = AuditReportAssembler.priorityLevels(ec, tenantId, statements)
         Map<String, List<Map>> reasons = reasonsOf(ec, tenantId, checksByStatement, (Map<String, Map<String, String>>) levels.overrides)
+        // DAR-BE-444 (e): causes another run over the same records expects and this check's run does not.
+        Map<String, List<Map>> gaps = causeGapsOf(ec, tenantId)
+        Map<String, List<String>> checkCodesByRun = [:]
+        rows(ec, "darpan.audit.AuditCheck", tenantId).list().each { def c ->
+            if (c.savedRunId) checkCodesByRun.computeIfAbsent(c.savedRunId as String) { [] } << (c.checkCode as String)
+        }
         return [audit     : [id: audit.auditCode, name: audit.auditName, period: periods[audit.periodEnumId as String]],
                 playableFrom: AuditPlay.playableFrom(ec, tenantId, audit, LocalDate.now(zone), zone),
                 // DAR-BE-328: the instant today's peak hours end, only while now is inside them; play notes it.
@@ -78,7 +84,8 @@ class AuditSettingsSupport {
                      // DAR-BE-348: a statement with no level reads P2.
                      priority: ((Map) levels.statementLevels)[st.statementId as String] ?: AuditPriority.DEFAULT_LEVEL,
                      checks: checksByStatement[st.statementId as String].collect { Map c ->
-                         [id: c.checkCode, label: c.label, savedRunId: c.savedRunId, runName: c.savedRunId ? runNames[c.savedRunId as String] : null]
+                         [id: c.checkCode, label: c.label, savedRunId: c.savedRunId, runName: c.savedRunId ? runNames[c.savedRunId as String] : null] +
+                                 causesOthersExpect(ec, gaps.get(c.savedRunId as String), checkCodesByRun)
                      },
                      reasons: reasons[st.statementId as String]]
                 },
@@ -251,6 +258,60 @@ class AuditSettingsSupport {
             }
             [(statementId): out]
         } as Map<String, List<Map>>
+    }
+
+    /**
+     * DAR-BE-444 (e). Pure. One order cause, two copies (gorjana: R7 expected "Store sale returned in full right away", R1 over the
+     * same orders did not, and opened 150 findings R7 expected). Until the brain owns order causes (DAR-BE-151), runs reading the
+     * same two endpoints (pairByRun: run -> "endpoint|endpoint", null when not known) should expect the same causes: each run
+     * answers the causes another such run expects and it does not (it lacks them, or counts them), with the runs that expect
+     * them. Runs with no gap are left out.
+     */
+    static Map<String, List<Map>> causeGaps(Map<String, String> pairByRun, Map<String, List<Map>> rulesByRun) {
+        Map<String, Set<String>> expected = pairByRun.keySet().collectEntries { String run ->
+            [(run): AuditSettingsSupport.nodesOf(rulesByRun.get(run) ?: []).findAll { it.outcome == "EXPECTED" }*.conclusion as Set<String>]
+        }
+        Map<String, List<Map>> out = new TreeMap<>()
+        pairByRun.each { String run, String pair ->
+            if (!pair) return
+            Map<String, List<String>> lacking = new TreeMap<>()
+            pairByRun.each { String other, String otherPair ->
+                if (other == run || otherPair != pair) return
+                (expected.get(other) - expected.get(run)).each { String c -> lacking.computeIfAbsent(c) { [] } << other }
+            }
+            if (lacking) out.put(run, lacking.collect { String c, List<String> runs -> [conclusion: c, expectedOn: runs.sort()] as Map })
+        }
+        return out
+    }
+
+    /** DAR-BE-444 (e). causeGaps over the tenant's audit checks' runs, each run's endpoints read from its compare sources. */
+    static Map<String, List<Map>> causeGapsOf(def ec, String tenantId) {
+        List<String> runIds = rows(ec, "darpan.audit.AuditCheck", tenantId).list()*.savedRunId.findAll { it }.collect { it as String }.unique()
+        if (runIds.size() < 2) return [:]
+        Map<String, String> runOfScope = rows(ec, "darpan.rule.RuleSetCompareScope", tenantId).condition("ruleSetId", EntityCondition.IN, runIds)
+                .list().collectEntries { [(it.compareScopeId as String): it.ruleSetId as String] }
+        if (!runOfScope) return [:]
+        Map<String, Set<String>> endpoints = [:]
+        rows(ec, "darpan.rule.RuleSetCompareSource", tenantId).condition("compareScopeId", EntityCondition.IN, runOfScope.keySet() as List)
+                .list().each { endpoints.computeIfAbsent(runOfScope[it.compareScopeId as String]) { new TreeSet<String>() } << (it.systemEnumId as String) }
+        Map<String, List<Map>> rulesByRun = [:]
+        rows(ec, "darpan.rule.RuleSetConclusionRule", tenantId).condition("compareScopeId", EntityCondition.IN, runOfScope.keySet() as List)
+                .orderBy("sequenceNum").list().each { rulesByRun.computeIfAbsent(runOfScope[it.compareScopeId as String]) { [] } << it.getMap() }
+        Map<String, String> pairByRun = runIds.collectEntries { String run ->
+            Set<String> e = endpoints.get(run)
+            [(run): e != null && e.size() == 2 ? e.join("|") : null]
+        }
+        return causeGaps(pairByRun, rulesByRun)
+    }
+
+    /** The settings' view of one run's gaps: [causesOthersExpect: [conclusion, label, expectedOn: check codes]], or nothing. */
+    private static Map causesOthersExpect(def ec, List<Map> gaps, Map<String, List<String>> checkCodesByRun) {
+        if (!gaps) return [:]
+        return [causesOthersExpect: gaps.collect { Map g ->
+            def e = ec.entity.find("moqui.basic.Enumeration").condition("enumId", g.conclusion).useCache(true).one()
+            [conclusion: g.conclusion, label: (e?.description ?: g.conclusion) as String,
+             expectedOn: ((List<String>) g.expectedOn).collectMany { checkCodesByRun.get(it) ?: [it] }.unique()]
+        }]
     }
 
     /** NO_BUCKET: a node whose path names two buckets, which no row can match (ConclusionTreeSupport.matches reads each). */

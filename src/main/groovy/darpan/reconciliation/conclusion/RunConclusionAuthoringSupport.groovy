@@ -5,6 +5,8 @@ import darpan.facade.common.TenantScopedFinder
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import groovy.json.JsonOutput
 import org.moqui.entity.EntityCondition
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
 import static darpan.common.ValueSupport.normalize
 
@@ -19,6 +21,8 @@ import static darpan.common.ValueSupport.normalize
  * at most three levels). Everything the conclude step would misread is refused, in words, before anything is written.</p>
  */
 class RunConclusionAuthoringSupport {
+
+    private static final Logger logger = LoggerFactory.getLogger(RunConclusionAuthoringSupport.class)
 
     static final String RULE = "darpan.rule.RuleSetConclusionRule"
     static final String CONDITION = "darpan.rule.RuleSetConclusionCondition"
@@ -149,7 +153,36 @@ class RunConclusionAuthoringSupport {
                         conditionSeq: j + 1, companyUserGroupId: tenantId]).create()
             }
         }
+        warnOfDroppedSharedCauses(ec, tenantId, savedRunId, priorByKey.values(), nodes)
         return get(ec, savedRunId)
+    }
+
+    /**
+     * DAR-BE-444 (e). A cause this run expected and no longer does, while another check over the same two endpoints still
+     * expects it (gorjana R1/R7, CONC_100715): the run now reports those records and the other expects them. Said as a warning,
+     * not refused: refusing would leave no order in which both trees can drop a shared cause. `darpan audit settings` lists
+     * the gap (causesOthersExpect) until the trees agree. Never fails the save.
+     */
+    private static void warnOfDroppedSharedCauses(def ec, String tenantId, String savedRunId, Collection prior, List<Map<String, Object>> nodes) {
+        try {
+            Set<String> before = prior.findAll { it.outcome == RunConclusionSupport.OUTCOME_EXPECTED }.collect { it.conclusionEnumId as String } as Set<String>
+            Set<String> after = nodes.findAll { it.outcome == RunConclusionSupport.OUTCOME_EXPECTED }.collect { it.conclusionEnumId as String } as Set<String>
+            Set<String> dropped = before - after
+            if (!dropped) return
+            List<Map> gaps = darpan.audit.AuditSettingsSupport.causeGapsOf(ec, tenantId).get(savedRunId) ?: []
+            Map<String, List<String>> codesByRun = [:]
+            TenantScopedFinder.findTenantScoped(ec, "darpan.audit.AuditCheck").useCache(false).list().each { def c ->
+                if (c.savedRunId) codesByRun.computeIfAbsent(c.savedRunId as String) { [] } << (c.checkCode as String)
+            }
+            gaps.findAll { dropped.contains(it.conclusion as String) }.each { Map g ->
+                def e = ConclusionCatalogSupport.visibleConclusion(ec, g.conclusion as String)
+                String checks = ((List<String>) g.expectedOn).collectMany { codesByRun.get(it) ?: [it] }.unique().join(", ")
+                ec.message.addMessage(("'${e?.description ?: g.conclusion}' is still expected on ${checks}, which reads the same records; " +
+                        "this run now reports them. Change both trees, or keep it expected here.").toString(), "warning")
+            }
+        } catch (Exception ex) {
+            logger.warn("Shared-cause check after saving run ${savedRunId} failed: ${ex.message}")
+        }
     }
 
     /**

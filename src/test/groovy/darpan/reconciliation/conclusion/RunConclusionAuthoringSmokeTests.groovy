@@ -316,6 +316,38 @@ class RunConclusionAuthoringSmokeTests {
         assertEquals("tcon-owner", node().owner, "a node that does not name it keeps it")
     }
 
+    // DAR-BE-444 (e): a save that stops expecting a cause another check over the same two endpoints still expects says so
+    // (it is saved: refusing would leave no order in which both trees can drop a shared cause), and the check's settings
+    // list the gap until the trees agree.
+    @Test
+    @Order(10)
+    void aSaveThatDropsACauseASiblingExpectsWarnsAndTheSettingsListIt() {
+        boolean was = ec.artifactExecution.disableAuthz()
+        try {
+            run("TCON_RS7", MINE, null)
+            ["TCON_RS_SCOPE", "TCON_RS7_SCOPE"].each { String scope ->
+                insert("darpan.rule.RuleSetCompareSource", [compareScopeId: scope, fileSide: "FILE_1", systemEnumId: "OMS", companyUserGroupId: MINE])
+                insert("darpan.rule.RuleSetCompareSource", [compareScopeId: scope, fileSide: "FILE_2", systemEnumId: "NETSUITE", companyUserGroupId: MINE])
+            }
+            insert("darpan.rule.RuleSetConclusionRule", [compareScopeId: "TCON_RS7_SCOPE", sequenceNum: 10L, conclusionEnumId: "CONC_TCON_OPEN",
+                    appliesToBucket: "MISSING_FROM_FILE_2", outcome: "EXPECTED", companyUserGroupId: MINE])
+            insert("darpan.audit.AuditCheck", [checkId: "TCON_CHK_R1", companyUserGroupId: MINE, checkCode: "tcon-r1", label: "R1", savedRunId: "TCON_RS"])
+            insert("darpan.audit.AuditCheck", [checkId: "TCON_CHK_R7", companyUserGroupId: MINE, checkCode: "tcon-r7", label: "R7", savedRunId: "TCON_RS7"])
+        } finally {
+            if (!was) ec.artifactExecution.enableAuthz()
+        }
+        Closure<Map> tree = { String outcome -> [savedRunId: "TCON_RS", conclusions: [[key: "a", conclusion: "CONC_TCON_OPEN",
+                bucket: "MISSING_FROM_FILE_2", outcome: outcome, conditions: [[subject: "FILE_1", presence: "KEPT", checkLabel: "In HotWax"]]]]] }
+        Map both = facade("save#RunConclusions", tree("EXPECTED"))
+        assertFalse(both.hadError as boolean, both.errorText as String)
+        assertFalse((both.messages ?: []).any { (it as String).contains("tcon-r7") }, "both expect it: nothing to say")
+        Map dropped = facade("save#RunConclusions", tree(null))
+        assertFalse(dropped.hadError as boolean, dropped.errorText as String)
+        assertTrue((dropped.messages ?: []).any { (it as String).contains("expected on tcon-r7") }, "${dropped.messages}")
+        Map gaps = darpan.audit.AuditSettingsSupport.causeGapsOf(ec, MINE)
+        assertEquals([[conclusion: "CONC_TCON_OPEN", expectedOn: ["TCON_RS7"]]], gaps.TCON_RS)
+    }
+
     private def row(String entity, String id) {
         return ec.entity.find(entity).condition("enumId", id).disableAuthz().useCache(false).one()
     }

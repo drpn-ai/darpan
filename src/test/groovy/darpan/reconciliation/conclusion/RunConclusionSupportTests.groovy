@@ -547,6 +547,30 @@ class RunConclusionSupportTests {
                 ((List<Map>) ((Map) row.firstKeyRecords).file2).collect { [it.presence, ((Map) it.record)._excludedBy] })
     }
 
+    // DAR-BE-444 (b), gorjana R1 Dec 1 full read (about 281,000 lines a side): the Keep's set-aside records filled the side
+    // file past its 50,000 cap. The rows file still names every one and the extractor's own part (the records the extract
+    // lacks) was whole, so an absent record is absent: before, the whole side read UNKNOWN and 170 orders read Unexplained.
+    @Test
+    void aSideFileFilledOnlyByTheKeepLeavesPresenceKnown() {
+        assertEquals("CONC_NEVER_REACHED_NS", concludeOverTruncatedSideFile([total: 0, kept: 0, truncated: false]).code)
+    }
+
+    // ...while an extractor part that hit the cap may hold the record: unknown, as before.
+    @Test
+    void aSideFileWhoseExtractorPartHitTheCapStaysUnknown() {
+        Map conclusion = concludeOverTruncatedSideFile([total: 60000, kept: 50000, truncated: true])
+        assertEquals("UNKNOWN", ((List) conclusion.systems).find { it.side == "FILE_2" }.presence)
+    }
+
+    private Map concludeOverTruncatedSideFile(Map extractorPart) {
+        File doc = writeDiffDocument([missingRow("M5${SEP}01", FILE1, FILE2)])
+        File ns = keepExtract("ns-${System.nanoTime()}.json", [[orderId: "M6", orderLineId: "01"], [orderId: "M7", orderLineId: "01"]], [1], [KEEP_COUNTS])
+        KeepArtifacts.writeSummary(ns, parse(KeepArtifacts.keepFile(ns)) + [extractorSideFile: extractorPart])
+        sidecar(ns, [[orderId: "M7", orderLineId: "01"]], true)
+        RunConclusionSupport.concludeRun(args(doc, NEVER_REACHED_RULES, ns))
+        return onlyConclusion(doc)
+    }
+
     @Test
     void zeroSetAsideIsKnown() {
         File doc = writeDiffDocument([missingRow("M5${SEP}01", FILE1, FILE2)])

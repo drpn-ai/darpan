@@ -564,7 +564,12 @@ class RunConclusionSupport {
                     : configuredExclusions((Map) (head.metadata instanceof Map ? head.metadata : [:]))
             // Extractors write no sidecar when nothing was excluded, so a missing one is only unknown
             // when the side's own metadata does not prove that every rule dropped nothing.
-            boolean unknown = exclusions && (sidecar.present ? sidecar.truncated == true : !excludedNothing(exclusions))
+            // DAR-BE-444 (b): under a Keep that wrote the side file, only the extractor's part (its mark) holds records the
+            // extract lacks; Spark's part repeats the rows file, which names every set-aside record. Spark's part filling the
+            // file past its cap (gorjana R1, a full month) leaves presence known.
+            Object extractorPart = keep?.get(darpan.reconciliation.source.KeepStepSupport.EXTRACTOR_SIDE_FILE)
+            boolean truncated = extractorPart instanceof Map ? ((Map) extractorPart).get("truncated") == true : sidecar.truncated == true
+            boolean unknown = exclusions && (sidecar.present ? truncated : !excludedNothing(exclusions))
             return [keptFull: keptFull, keptFirst: keptFirst, excludedFull: excludedFull,
                     excludedFirst: excludedFirst, unknownWhenAbsent: unknown, byFirst: byFirst, byFirstOmitted: byFirstOmitted]
         }

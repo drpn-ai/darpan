@@ -110,7 +110,7 @@ import static darpan.common.ValueSupport.normalizeInt
  *         and must stay visible rather than be explained away.
  *     (3) ANY-RECORD-CANCELLED — an order group with mixed statuses suppresses if ANY record is
  *         cancelled; real groups routinely carry several records.
- *     (4) FAIL CLOSED — a capped, failed, not-ok or throwing lookup suppresses nothing and never fails
+ *     (4) FAIL CLOSED — a failed, not-ok or throwing lookup suppresses nothing and never fails
  *         the run, so a degraded OMS over-reports rather than silently under-reports. The field path
  *         has no failure mode to fail closed over: a blank/absent value simply suppresses nothing.
  *
@@ -140,9 +140,6 @@ class ReturnPresenceVerificationSupport {
     static final String AUDIT_NOTE_PREFIX = "Return presence check: "
     /** Matches lookup#HotWaxOmsOrdersByExternalId's PAIR_LOOKUP_MAX_IDS. Keep the two in sync. */
     static final int ORDER_LOOKUP_CHUNK_SIZE = 100
-    /** Orders the cancellation check and the order + line pairing each look up per run (100 per call).
-     *  Past it they check this many and name the rest (DAR-BE-180), never none. */
-    static final int DEFAULT_MAX_ORDER_LOOKUPS = 1000
     static final String CANCELLED_ORDER_STATUS_ID = "ORDER_CANCELLED"
     /** Order-level cancellation marker stamped on every Shopify event row by ShopifyReturnRefsSupport. */
     static final String ORDER_CANCELLED_AT_FIELD = "orderCancelledAt"
@@ -180,7 +177,6 @@ class ReturnPresenceVerificationSupport {
      *                        matching lookup#HotWaxOmsOrdersByExternalId. Each value is an order GROUP
      *                        (one order Map or a List of them, each with a statusId). Absent disables
      *                        cancellation-refund suppression entirely
-     *   maxOrderLookups   : optional cap on candidate orders, default DEFAULT_MAX_ORDER_LOOKUPS
      *   returnLinesLookup : optional Closure<Map> — List<String> orderIds ->
      *                        [ok: Boolean, returnLinesByExternalId: Map<String, List<Map>>, errors: List<String>],
      *                        matching lookup#HotWaxOmsReturnLinesByOrderExternalId. Absent disables
@@ -208,7 +204,6 @@ class ReturnPresenceVerificationSupport {
                 : null
         Closure cancelledOrderLookup = (args?.cancelledOrderLookup instanceof Closure) ? (Closure) args.cancelledOrderLookup : null
         Closure returnLinesLookup = (args?.returnLinesLookup instanceof Closure) ? (Closure) args.returnLinesLookup : null
-        int maxOrderLookups = normalizeInt(args?.maxOrderLookups, DEFAULT_MAX_ORDER_LOOKUPS)
 
         // R1: each row's side is the compare's own (forEachMissingRowBySide), matched to the run's OMS and Shopify sides.
         String omsSide = normalize(args?.omsSide) ?: DiffDocumentStreamSupport.sideForLabel(omsSideLabel, file1Label, file2Label)
@@ -394,17 +389,12 @@ class ReturnPresenceVerificationSupport {
         // Pass 1.5 — CANCELLATION-REFUND SUPPRESSION. Resolve each candidate order's OMS status in
         // chunks and fold the cancelled ones into the SAME removal set Pass 2 already consumes, so the
         // rewrite, the summary arithmetic and the audit-note plumbing are reused unchanged. Fails
-        // closed at every step: a capped, failed, not-ok or throwing lookup suppresses nothing and
+        // closed at every step: a failed, not-ok or throwing lookup suppresses nothing and
         // never fails the run.
         int cancelledRefundCount = cancelledByFieldCount
         if (cancelledOrderLookup != null && !candidateRowIdsByOrderId.isEmpty()) {
             List<String> orderIds = new ArrayList<>(candidateRowIdsByOrderId.keySet())
-            // DAR-BE-180: past the cap, check what fits and name the rest. Skipping every order left a
-            // month-long run (gorjana 102152, 1,297 orders) with no cancellation check at all.
-            if (orderIds.size() > maxOrderLookups) {
-                warnings.add("Cancellation-refund check covered ${maxOrderLookups} of ${orderIds.size()} candidate order(s) (lookup cap); the other ${orderIds.size() - maxOrderLookups} are left as reported.".toString())
-                orderIds = orderIds.take(maxOrderLookups)
-            }
+            // DAR-BE-447 (Aditi 2026-12-02: "nothing should be left unchecked EVER"): every candidate order, in chunks.
             orderIds.collate(ORDER_LOOKUP_CHUNK_SIZE).each { List<String> chunk ->
                 Map chunkResult
                 try {
@@ -446,7 +436,7 @@ class ReturnPresenceVerificationSupport {
         if (returnLinesLookup != null && !lineCandidates.isEmpty()) {
             Set<String> alreadyRemoved = removeIdsBySide.get(omsSide) ?: ([] as Set<String>)
             List<Map<String, Object>> open = lineCandidates.findAll { !alreadyRemoved.contains(it.rowId) }
-            Set<String> pairedRowIds = pairByOrderLine(open, returnLinesLookup, maxOrderLookups, warnings, failureDetails,
+            Set<String> pairedRowIds = pairByOrderLine(open, returnLinesLookup, warnings, failureDetails,
                     ((args?.spentReturnLines ?: []) as List).collect { it?.toString() } as Set<String>)
             if (pairedRowIds) {
                 Set<String> omsRemovals = removeIdsBySide.computeIfAbsent(omsSide) { new LinkedHashSet<String>() }
@@ -487,19 +477,14 @@ class ReturnPresenceVerificationSupport {
      * ORDER + LINE PAIRING. Looks up the OMS return lines on every candidate's order, then pairs each
      * candidate, oldest first, only when EVERY line it touched finds an eligible OMS return line not
      * already used by an earlier candidate — one OMS return line accounts for one Shopify event. Partial
-     * coverage pairs nothing. A capped, failed, not-ok or throwing lookup pairs nothing for that chunk.
+     * coverage pairs nothing. A failed, not-ok or throwing lookup pairs nothing for that chunk.
      */
     private static Set<String> pairByOrderLine(List<Map<String, Object>> candidates, Closure returnLinesLookup,
-                                               int maxOrderLookups, List<String> warnings, List<String> failureDetails,
+                                               List<String> warnings, List<String> failureDetails,
                                                Set<String> alreadySpent = [] as Set) {
         Set<String> paired = new LinkedHashSet<String>()
         List<String> orderIds = candidates.collect { it.orderId as String }.unique()
         if (orderIds.isEmpty()) return paired
-        if (orderIds.size() > maxOrderLookups) {
-            // DAR-BE-180: check what fits, name the rest; candidates on unchecked orders stay reported.
-            warnings.add("Order-line pairing covered ${maxOrderLookups} of ${orderIds.size()} candidate order(s) (lookup cap); the other ${orderIds.size() - maxOrderLookups} are left as reported.".toString())
-            orderIds = orderIds.take(maxOrderLookups)
-        }
         Map<String, List<Map>> linesByOrderId = [:]
         orderIds.collate(ORDER_LOOKUP_CHUNK_SIZE).each { List<String> chunk ->
             Map chunkResult

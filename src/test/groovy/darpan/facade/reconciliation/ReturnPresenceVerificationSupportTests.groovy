@@ -56,7 +56,7 @@ class ReturnPresenceVerificationSupportTests {
         }
     }
 
-    private Map verifyWithLookup(File file, Closure cancelledOrderLookup, Integer maxOrderLookups = null) {
+    private Map verifyWithLookup(File file, Closure cancelledOrderLookup) {
         Map args = [
                 diffFile            : file,
                 file1Label          : SHOPIFY_LABEL,
@@ -66,7 +66,6 @@ class ReturnPresenceVerificationSupportTests {
                 nowMillis           : NOW,
                 cancelledOrderLookup: cancelledOrderLookup,
         ]
-        if (maxOrderLookups != null) args.maxOrderLookups = maxOrderLookups
         return ReturnPresenceVerificationSupport.verifyReturnPresenceForRun(args)
     }
 
@@ -630,10 +629,10 @@ class ReturnPresenceVerificationSupportTests {
     }
 
     @Test
-    void pastTheCapTheLookupChecksWhatFitsAndNamesTheRest() {
-        // DAR-BE-180: skipping every order once one was over the cap left gorjana's first monthly run
-        // (1,297 orders against 1,000) with no cancellation check at all.
-        List rows = (1..5).collect { int i ->
+    void everyCandidateOrderIsLookedUpHoweverManyThereAre() {
+        // DAR-BE-447 (Aditi 2026-12-02: "nothing should be left unchecked EVER"): gorjana's monthly returns run 103840
+        // checked 1,000 of 1,022 orders and left 22 as reported. Every order is looked up, in chunks.
+        List rows = (1..1022).collect { int i ->
             missingInOmsRow("refund-${i}".toString(), OLD, "REFUND", "order-${i}".toString())
         }
         File diff = writeDiffDocument(rows)
@@ -642,12 +641,12 @@ class ReturnPresenceVerificationSupportTests {
         Map result = verifyWithLookup(diff, { List ids ->
             looked.addAll(ids)
             [ok: true, ordersByExternalId: ids.collectEntries { [(it): [[statusId: "ORDER_CANCELLED"]]] }, errors: []]
-        }, 4)
+        })
 
-        assertEquals(4, looked.size(), "the cap still bounds the lookups")
-        assertEquals(4, result.cancelledRefundSuppressedCount)
-        assertEquals(1, ((List) parseDocument(diff).differences).size(), "the unchecked order stays reported")
-        assertTrue(((List) result.warnings).any { it.toString().contains("covered 4 of 5") }, "${result.warnings}")
+        assertEquals(1022, looked.unique().size())
+        assertEquals(1022, result.cancelledRefundSuppressedCount)
+        assertEquals(0, ((List) parseDocument(diff).differences).size())
+        assertFalse(((List) result.warnings).any { it.toString().contains("covered") }, "${result.warnings}")
     }
 
     @Test

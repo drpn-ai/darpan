@@ -102,13 +102,16 @@
             description="DAR-BE-192: the credit HotWax gave the return, each payment its responses refund counted once (0 when none). Only on a side with the withReturnCredit option. A rule that reads it keeps it through projection."/>
     <darpan.reconciliation.SourceSystemConnectorField systemEnumId="OMS_RETURNS_GQL" fieldPath="$.records[*].returnGrandTotal"
             label="HotWax return total" fieldType="number" sequenceNum="15"
-            description="DAR-BE-445: the return's total as HotWax shows it, its items plus every adjustment (promotion, tax, shipping) except the Shopify refund-discrepancy line. On an exchange it differs from the HotWax credit, which follows the replacement order. Only on a side with the withReturnCredit option."/>
+            description="DAR-BE-445: the return's total as HotWax shows it: its items not cancelled plus their adjustments (promotion, tax, shipping), Shopify's refund bookkeeping (SHPFI_REFUND_DISCREP, SHPFI_PEND_REF_DISC, SHPFI_BALANCING_ADJ) left out. On an exchange it differs from the HotWax credit, which follows the replacement order. Only on a side with the withReturnCredit option."/>
     <darpan.reconciliation.SourceSystemConnectorField systemEnumId="OMS_RETURNS_GQL" fieldPath="$.records[*].returnGiftCardRefund"
             label="HotWax gift-card refund" fieldType="number" sequenceNum="16"
-            description="DAR-BE-445: the part of the HotWax credit paid back to a Shopify gift card (EXT_SHOP_GFT_CARD), each refunded payment once (0 when none). A NetSuite memo nets it out with a gift-card redemption line (returnTotalLessGiftCard). Only on a side with the withReturnCredit option."/>
-    <darpan.reconciliation.SourceSystemConnectorField systemEnumId="OMS_RETURNS_GQL" fieldPath="$.records[*].returnTotalLessGiftCard"
-            label="HotWax return total less gift card" fieldType="number" sequenceNum="17"
-            description="DAR-BE-445: what the return's NetSuite credit memo carries, returnGrandTotal less returnGiftCardRefund: the memo nets the gift-card part out with a redemption line, as the sale books it (intended, Aditi 2026-12-02). Only on a side with the withReturnCredit option."/>
+            description="DAR-BE-445: the part of the HotWax credit paid back to a Shopify gift card (EXT_SHOP_GFT_CARD), each refunded payment once (0 when none). A NetSuite memo nets it out with a gift-card redemption line (returnMemoTotal). Only on a side with the withReturnCredit option."/>
+    <darpan.reconciliation.SourceSystemConnectorField systemEnumId="OMS_RETURNS_GQL" fieldPath="$.records[*].returnMemoTotal"
+            label="HotWax credit memo total" fieldType="number" sequenceNum="17"
+            description="DAR-BE-445: what the return's NetSuite credit memo carries, less returnGiftCardRefund (the memo nets the gift-card part out with a redemption line, as the sale books it; intended, Aditi 2026-12-02): returnGrandTotal; or returnCredit, what was refunded, where the return has a refund discrepancy (Shopify refunded other than the total; gorjana POS memos show it as a POS Tax Variance line). Only on a side with the withReturnCredit option."/>
+    <darpan.reconciliation.SourceSystemConnectorField systemEnumId="OMS_RETURNS_GQL" fieldPath="$.records[*].returnRefundDiscrepancy"
+            label="HotWax refund discrepancy" fieldType="number" sequenceNum="18"
+            description="DAR-BE-445: what Shopify refunded short of the HotWax total: the return's SHPFI_REFUND_DISCREP and SHPFI_PEND_REF_DISC lines, netted (a pair nets to 0; 0 when none). Gorjana's POS memos carry it as a POS Tax Variance line (returnMemoTotal). Only on a side with the withReturnCredit option."/>
 
     <!-- Shopify orders. The two primary-ID candidates, then (DAR-BE-063) the order fields the bulk
          extract always selects (ShopifySourceCatalog ORDER_SOURCE defaultBulkSelectedFieldPaths) that a

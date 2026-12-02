@@ -69,8 +69,9 @@ class TenantConfigChangeTracker {
             "darpan.audit.AuditCheck"                       : (["pairFactTypeId"] as Set<String>),
             "darpan.reconciliation.ReconciliationAutomation": (["isActive", "nextScheduledFireTime", "lastScheduledFireTime"] as Set<String>),
             // DAR-BE-237: every run of a script deployment writes when it ran, how it went and when it runs next.
+            // DAR-BE-449: each audit run that fires an after-audit schedule stamps it (lastAuditRunStamp, nextRunDate)
             "jexl.script.UserScriptDeployment"              : (["isActive", "nextRunDate", "lastRunDate", "lastRunStatus", "lastRunMessage",
-                                                                "lastRunUnits", "ownerUserId"] as Set<String>),
+                                                                "lastRunUnits", "ownerUserId", "lastAuditRunStamp"] as Set<String>),
             // DAR-BE-334: every run writes each delivery's last outcome
             "jexl.script.UserScriptDeploymentDelivery"      : (["lastOutcome", "lastMessage"] as Set<String>),
     ].asImmutable()

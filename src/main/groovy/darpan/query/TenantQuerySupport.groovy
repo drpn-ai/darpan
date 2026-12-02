@@ -116,6 +116,13 @@ class TenantQuerySupport {
         return row?.companyUserGroupId == tenantId ? row : null
     }
 
+    /** The tenant's audit, or null (another tenant's reads as not found). */
+    private static def ownAudit(def ec, String tenantId, String auditId) {
+        if (!auditId || !tenantId) return null
+        return TenantScopedFinder.findOneOwnedByTenant(ec, "darpan.audit.Audit", "auditId", auditId, tenantId,
+                "DAR-BE-449: the audit a query schedule runs after, compared to the active tenant")
+    }
+
     private static Map toScheduleMap(def ec, def row) {
         List deliveries = unscoped(ec, "jexl.script.UserScriptDeploymentDelivery").condition("scriptDeploymentId", row.scriptDeploymentId)
                 .orderBy("deliverySeqId").useCache(false).list()
@@ -128,7 +135,11 @@ class TenantQuerySupport {
             outcomes << [kind: d.deliveryServiceName == QueryDelivery.EMAIL_SERVICE ? "email" : "chat", lastOutcome: d.lastOutcome, lastMessage: d.lastMessage]
         }
         def owner = row.ownerUserId ? unscoped(ec, "moqui.security.UserAccount").condition("userId", row.ownerUserId).useCache(true).one() : null
-        return [scheduleId: row.scriptDeploymentId, tenantQueryId: row.userScriptId, cronExpression: row.cronExpression, timeZone: row.timeZone,
+        // DAR-BE-449: an after-audit schedule shows its audit, not the cron that never comes due
+        String afterAuditId = row.afterAuditId as String
+        return [scheduleId: row.scriptDeploymentId, tenantQueryId: row.userScriptId, cronExpression: afterAuditId ? null : row.cronExpression,
+                afterAuditId: afterAuditId, afterAuditName: afterAuditId ? ownAudit(ec, row.companyUserGroupId as String, afterAuditId)?.auditName : null,
+                timeZone: row.timeZone,
                 isActive: row.isActive, ownerUserId: row.ownerUserId, ownerName: owner?.userFullName ?: owner?.username,
                 emailTo: email?.to, emailCc: email?.cc, chatSpaceId: chat?.chatSpaceId,
                 recipientCount: QueryDelivery.emailRecipients(ec, row.scriptDeploymentId as String).size(),
@@ -147,6 +158,13 @@ class TenantQuerySupport {
         if (scheduleId && ownSchedule(ec, tenantId, scheduleId) == null) { ec.message.addError("Schedule '${scheduleId}' was not found."); return null }
         if (ownQuery(ec, tenantId, p.tenantQueryId as String) == null) { ec.message.addError("Query '${p.tenantQueryId}' was not found."); return null }
         String cron = p.cronExpression as String
+        String afterAuditId = (p.afterAuditId as String)?.trim() ?: null
+        if (afterAuditId) {
+            // DAR-BE-449: runs when the audit's run is done; its stored cron never comes due
+            if (cron || p.dailyAt) { ec.message.addError("Run it either after the audit or at a time, not both."); return null }
+            if (ownAudit(ec, tenantId, afterAuditId) == null) { ec.message.addError("Audit '${afterAuditId}' was not found."); return null }
+            cron = QueryAfterAudit.NEVER_CRON
+        }
         if (!cron && p.dailyAt) {
             def m = (p.dailyAt as String) =~ /^(\d{1,2}):(\d{2})$/
             if (!m.matches() || (m.group(1) as int) > 23 || (m.group(2) as int) > 59) { ec.message.addError("Daily time must be HH:mm."); return null }
@@ -171,7 +189,14 @@ class TenantQuerySupport {
                 isActive: p.isActive == true || p.isActive == "Y" ? "Y" : "N", deliveries: deliveries,
                 ownerFields: [companyUserGroupId: tenantId]]).call()
         if (ec.message.hasError()) return null
-        return [schedule: toScheduleMap(ec, ownSchedule(ec, tenantId, out.scriptDeploymentId as String))]
+        // Not an ownerField: those never change once stored, and a schedule may switch between a time and its audit.
+        def stored = ownSchedule(ec, tenantId, out.scriptDeploymentId as String)
+        if (afterAuditId || stored.afterAuditId) {
+            stored.set("afterAuditId", afterAuditId)
+            if (afterAuditId) stored.set("nextRunDate", null)
+            stored.update()
+        }
+        return [schedule: toScheduleMap(ec, stored)]
     }
 
     static Map runSchedule(def ec, String tenantId, String scheduleId, boolean send) {
@@ -239,8 +264,9 @@ class TenantQuerySupport {
             def chat = chatDeliveries(ec, d.scriptDeploymentId as String)[0]
             if (chat == null) return
             String daily = darpan.audit.AuditSchedule.timeOf(d.cronExpression as String)
+            String afterAudit = d.afterAuditId ? (ownAudit(ec, tenantId, d.afterAuditId as String)?.auditName ?: d.afterAuditId) : null
             out << [sourceType: "SCRIPT", sourceId: d.scriptDeploymentId, label: queries.find { it.userScriptId == d.userScriptId }?.scriptName ?: d.userScriptId,
-                    when: daily ? "Daily " + daily : null, paused: d.isActive != "Y", chatSpaceId: spaceOf(chat)]
+                    when: afterAudit ? "After ${afterAudit}".toString() : (daily ? "Daily " + daily : null), paused: d.isActive != "Y", chatSpaceId: spaceOf(chat)]
         }
         return out
     }

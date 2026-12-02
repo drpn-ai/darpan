@@ -168,6 +168,76 @@ class TenantQueryFacadeSmokeTests {
         assertTrue("${out.errors}".contains("was not found"), "${out.errors}")
     }
 
+    // ---- DAR-BE-449: a schedule that runs when its audit's run is done
+
+    private void audits() {
+        insert(ec, "moqui.basic.EnumerationType", [enumTypeId: "QtPeriod", description: "QtPeriod"])
+        insert(ec, "moqui.basic.Enumeration", [enumId: "QT_PER", enumTypeId: "QtPeriod", description: "Month"])
+        ReconciliationSmokeTestSupport.insertEntityDirect(ec, "darpan.audit.Audit", [auditId: "QT_AUD_K", companyUserGroupId: KREWE,
+                auditCode: "month-close", auditName: "Month close", periodEnumId: "QT_PER"])
+        ReconciliationSmokeTestSupport.insertEntityDirect(ec, "darpan.audit.Audit", [auditId: "QT_AUD_G", companyUserGroupId: GORJANA,
+                auditCode: "month-close", auditName: "Theirs", periodEnumId: "QT_PER"])
+    }
+
+    private def deployment(String scheduleId) {
+        return ec.entity.find("jexl.script.UserScriptDeployment").condition("scriptDeploymentId", scheduleId).disableAuthz().useCache(false).one()
+    }
+
+    @Test
+    void aScheduleRunsOnceEachTimeItsAuditsRunIsDone() {
+        audits()
+        String id = saveHello("Hello after audit")
+        Map saved = call("save#TenantQuerySchedule", [tenantQueryId: id, afterAuditId: "QT_AUD_K", isActive: true, chatSpaceId: "QT_SPACE"])
+        assertTrue(saved.ok as boolean, "${saved.errors}")
+        String scheduleId = saved.schedule.scheduleId
+        assertEquals("QT_AUD_K", saved.schedule.afterAuditId)
+        assertEquals("Month close", saved.schedule.afterAuditName)
+        assertNull(saved.schedule.cronExpression, "an after-audit schedule shows no cron")
+        assertNull(saved.schedule.nextRunDate, "it is not due until the audit's run is done")
+        assertEquals(QueryAfterAudit.NEVER_CRON, deployment(scheduleId).cronExpression)
+        assertNull(deployment(scheduleId).nextRunDate)
+
+        Timestamp done = Timestamp.valueOf("2026-12-02 10:15:00")
+        assertEquals([scheduleId], QueryAfterAudit.fire(ec, KREWE, "QT_AUD_K", "2026-12-02|2026-12", done))
+        assertEquals(done, deployment(scheduleId).nextRunDate)
+        assertEquals([], QueryAfterAudit.fire(ec, KREWE, "QT_AUD_K", "2026-12-02|2026-12", done), "one run fires it once")
+        assertEquals([], QueryAfterAudit.fire(ec, GORJANA, "QT_AUD_K", "2026-12-03|2026-12", done), "only the audit's own tenant fires it")
+
+        // moqui-jexl's own scan runs it (owner, lane and busy checks included), and it is not due again after
+        Map scan = ec.service.sync().name("moqui.jexl.ScriptServices.run#DueUserScriptDeployments").parameters([nowTimestamp: done]).call()
+        assertEquals(1, scan.ran, "${scan.results}")
+        assertEquals(1, posts.size(), "${posts}")
+        assertTrue(deployment(scheduleId).nextRunDate == null || deployment(scheduleId).nextRunDate.after(Timestamp.valueOf("2098-01-01 00:00:00")))
+        assertEquals(0, ec.service.sync().name("moqui.jexl.ScriptServices.run#DueUserScriptDeployments").parameters([nowTimestamp: done]).call().ran)
+
+        // the next morning's run fires it again; a paused schedule never fires
+        assertEquals([scheduleId], QueryAfterAudit.fire(ec, KREWE, "QT_AUD_K", "2026-12-03|2026-12", done))
+        assertTrue(call("save#TenantQuerySchedule", [scheduleId: scheduleId, tenantQueryId: id, afterAuditId: "QT_AUD_K", isActive: false,
+                chatSpaceId: "QT_SPACE"]).ok as boolean)
+        assertEquals([], QueryAfterAudit.fire(ec, KREWE, "QT_AUD_K", "2026-12-04|2026-12", done))
+        assertTrue(QueryAfterAudit.hasSchedules(ec, KREWE, "QT_AUD_K") == false, "a paused schedule does not keep the run update asking")
+    }
+
+    @Test
+    void anAfterAuditScheduleNeedsTheTenantsOwnAuditAndClearsWhenTimed() {
+        audits()
+        String id = saveHello("Hello audit choice")
+        Map theirs = call("save#TenantQuerySchedule", [tenantQueryId: id, afterAuditId: "QT_AUD_G", chatSpaceId: "QT_SPACE"])
+        assertTrue("${theirs.errors}".contains("was not found"), "${theirs.errors}")
+        Map both = call("save#TenantQuerySchedule", [tenantQueryId: id, afterAuditId: "QT_AUD_K", dailyAt: "09:00", chatSpaceId: "QT_SPACE"])
+        assertTrue("${both.errors}".contains("either"), "${both.errors}")
+
+        Map saved = call("save#TenantQuerySchedule", [tenantQueryId: id, afterAuditId: "QT_AUD_K", isActive: true, chatSpaceId: "QT_SPACE"])
+        assertTrue(saved.ok as boolean, "${saved.errors}")
+        Map timed = call("save#TenantQuerySchedule", [scheduleId: saved.schedule.scheduleId, tenantQueryId: id, dailyAt: "09:00",
+                isActive: true, chatSpaceId: "QT_SPACE"])
+        assertTrue(timed.ok as boolean, "${timed.errors}")
+        assertNull(timed.schedule.afterAuditId)
+        assertEquals("0 0 9 * * ?", timed.schedule.cronExpression)
+        assertTrue(timed.schedule.nextRunDate != null)
+        assertEquals([], QueryAfterAudit.fire(ec, KREWE, "QT_AUD_K", "2026-12-05|2026-12", Timestamp.valueOf("2026-12-05 10:00:00")))
+    }
+
     @Test
     void anotherTenantsQueryIsUntouchable() {
         assertFalse(call("list#TenantQueries", [:]).queries*.tenantQueryId.contains("QT_GORJANA"))

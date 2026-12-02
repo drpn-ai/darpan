@@ -12,6 +12,11 @@
     </extend-entity>
     <extend-entity entity-name="UserScriptDeployment" package="jexl.script">
         <field name="companyUserGroupId" type="id" not-null="true"><description>The tenant; also the lane's owner key.</description></field>
+        <field name="afterAuditId" type="id"><description>DAR-BE-449. Set: the schedule runs once each time this audit's run is
+            done (AuditRunUpdateSupport.send, when the audit is idle), not on its cron, which never comes due
+            (QueryAfterAudit.NEVER_CRON).</description></field>
+        <field name="lastAuditRunStamp" type="text-short"><description>DAR-BE-449. The audit run (morning|period) that last made
+            it due, so one run fires it once.</description></field>
         <index name="JEXL_DEPLOY_TENANT"><index-field name="companyUserGroupId"/></index>
     </extend-entity>
     <extend-entity entity-name="UserScriptRun" package="jexl.script">

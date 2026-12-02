@@ -160,13 +160,14 @@
     </service>
 
     <service verb="save" noun="TenantQuerySchedule" allow-remote="true" authenticate="true">
-        <description>Create or update a schedule of one of the active tenant's queries: when (daily at HH:mm, or a cron), in the tenant's zone, and where its answer goes (email addresses, a chat space). Whoever saves it owns it. Needs tenant-admin access.</description>
+        <description>Create or update a schedule of one of the active tenant's queries: when (daily at HH:mm, a cron, or after one of the tenant's audits: afterAuditId, once each time the audit's run is done), in the tenant's zone, and where its answer goes (email addresses, a chat space). Whoever saves it owns it. Needs tenant-admin access.</description>
         <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="scheduleId"/>
             <parameter name="tenantQueryId" required="true"/>
             <parameter name="dailyAt"/>
             <parameter name="cronExpression"/>
+            <parameter name="afterAuditId"><description>DAR-BE-449. One of the tenant's audits: the schedule runs once each time its run is done, instead of dailyAt or cronExpression.</description></parameter>
             <parameter name="isActive" type="Boolean" default-value="false"/>
             <parameter name="emailTo"/>
             <parameter name="emailCc"/>
@@ -182,7 +183,8 @@
                 <message error="true">Scheduling a query sends the tenant's data out, so it needs tenant-admin access.</message></if>
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 schedule = darpan.query.TenantQuerySupport.saveSchedule(ec, tenantId, [scheduleId: scheduleId, tenantQueryId: tenantQueryId,
-                        dailyAt: dailyAt, cronExpression: cronExpression, isActive: isActive, emailTo: emailTo, emailCc: emailCc, chatSpaceId: chatSpaceId])?.schedule
+                        dailyAt: dailyAt, cronExpression: cronExpression, afterAuditId: afterAuditId, isActive: isActive, emailTo: emailTo,
+                        emailCc: emailCc, chatSpaceId: chatSpaceId])?.schedule
             ]]></script></if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>

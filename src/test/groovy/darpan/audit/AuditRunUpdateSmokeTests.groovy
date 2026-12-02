@@ -1,5 +1,6 @@
 package darpan.audit
 
+import darpan.query.QueryAfterAudit
 import darpan.reconciliation.automation.AutomationPeakGate
 import darpan.reconciliation.support.SharedMoqui
 import darpan.config.DarpanSettings
@@ -29,6 +30,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 
 import static org.junit.jupiter.api.Assertions.assertEquals
+import static org.junit.jupiter.api.Assertions.assertNull
+import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertTrue
 
@@ -586,6 +589,46 @@ class AuditRunUpdateSmokeTests {
             assertEquals("Open 5 & more", text.trim())
         } finally {
             ec.context.pop()
+        }
+    }
+
+    // DAR-BE-449: a done run makes the audit's after-audit query schedules due, once a run, even with the update off;
+    // a run still going, a paused schedule and another audit's schedule are left alone.
+    @Test
+    void aDoneRunMakesItsAfterAuditQuerySchedulesDueOnceEvenWithTheUpdateOff() {
+        insert("jexl.script.UserScript", [userScriptId: "TRU_Q", companyUserGroupId: GORJANA, scriptName: "Backordered SKUs",
+                scriptProfile: "QUERY", scriptBody: "'x'", isActive: "Y", ownerUserId: "TRU_ANA"])
+        Map base = [userScriptId: "TRU_Q", companyUserGroupId: GORJANA, cronExpression: QueryAfterAudit.NEVER_CRON,
+                    timeZone: "America/Los_Angeles", ownerUserId: "TRU_ANA", nextRunDate: null]
+        insert("jexl.script.UserScriptDeployment", base + [scriptDeploymentId: "TRU_QS", afterAuditId: AUDIT, isActive: "Y"])
+        insert("jexl.script.UserScriptDeployment", base + [scriptDeploymentId: "TRU_QS_OFF", afterAuditId: AUDIT, isActive: "N"])
+        insert("jexl.script.UserScriptDeployment", base + [scriptDeploymentId: "TRU_QS_OTHER", afterAuditId: "TRU_PEAK_AUDIT", isActive: "Y"])
+        Closure<Timestamp> due = { String id ->
+            ec.entity.find("jexl.script.UserScriptDeployment").condition("scriptDeploymentId", id).useCache(false).one().nextRunDate as Timestamp
+        }
+        try {
+            ec.entity.find("darpan.audit.AuditDigest").condition("auditDigestId", "TRU_RUN").updateAll([isActive: "N"])
+            execution("AUT_STAT_RUNNING")
+            assertEquals([], send(AUTO), "the update is off")
+            assertNull(due("TRU_QS"), "a run still going fires nothing")
+
+            ec.entity.find("darpan.reconciliation.ReconciliationAutomationExecution").condition("automationId", AUTO)
+                    .condition("statusEnumId", "AUT_STAT_RUNNING").deleteAll()
+            assertEquals([], send(AUTO))
+            Timestamp first = due("TRU_QS")
+            assertNotNull(first, "the done run made it due")
+            assertNull(due("TRU_QS_OFF"))
+            assertNull(due("TRU_QS_OTHER"))
+            assertEquals("${today}|${period}".toString(), ec.entity.find("jexl.script.UserScriptDeployment")
+                    .condition("scriptDeploymentId", "TRU_QS").useCache(false).one().lastAuditRunStamp)
+
+            ec.entity.find("jexl.script.UserScriptDeployment").condition("scriptDeploymentId", "TRU_QS").updateAll([nextRunDate: null])
+            send(AUTO)
+            assertNull(due("TRU_QS"), "the same run fires it once")
+            assertEquals([], mails)
+        } finally {
+            ec.entity.find("jexl.script.UserScriptDeployment").condition("userScriptId", "TRU_Q").deleteAll()
+            ec.entity.find("jexl.script.UserScript").condition("userScriptId", "TRU_Q").deleteAll()
         }
     }
 

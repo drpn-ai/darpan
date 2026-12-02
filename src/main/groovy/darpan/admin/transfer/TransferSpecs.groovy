@@ -124,10 +124,12 @@ class TransferSpecs {
     /** DAR-BE-334. A schedule's deliveries, by position under it; their last outcome is the target's own. */
     private static final Map DELIVERY_CHILD = [entityName: "jexl.script.UserScriptDeploymentDelivery", parentFields: ["scriptDeploymentId"],
             orderBy: ["deliverySeqId"], dropFields: ["lastOutcome", "lastMessage"], versionPlainFields: ["parametersJson"]]
-    /** DAR-BE-236. A deployment keeps its target id by position under its script, like a rule under its run. */
+    /** DAR-BE-236. A deployment keeps its target id by position under its script, like a rule under its run. DAR-BE-449: the
+     *  audit it runs after travels as a ref; the run that last fired it is the target's own. */
     private static final Map DEPLOYMENT_CHILD = [kind: DEPLOYMENT, entityName: "jexl.script.UserScriptDeployment", pkField: "scriptDeploymentId",
-            parentFields: ["userScriptId"], orderBy: ["scriptDeploymentId"],
-            dropFields: ["isActive", "nextRunDate", "lastRunDate", "lastRunStatus", "lastRunMessage", "lastRunUnits", "ownerUserId"],
+            parentFields: ["userScriptId"], orderBy: ["scriptDeploymentId"], refFields: [afterAuditId: AUDIT],
+            dropFields: ["isActive", "nextRunDate", "lastRunDate", "lastRunStatus", "lastRunMessage", "lastRunUnits", "ownerUserId",
+                         "lastAuditRunStamp"],
             children: [DELIVERY_CHILD]]
 
     /** Creation order. naturalKey matches a record on the target; null means the operator maps it (connections). */

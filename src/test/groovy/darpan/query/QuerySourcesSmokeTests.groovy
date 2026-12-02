@@ -218,6 +218,28 @@ class QuerySourcesSmokeTests {
         assertTrue((out.error.message as String).contains("diagnosisText"), "${out.error}")
     }
 
+    /** DAR-BE-449: a finding's record fields come from its own records of its own tenant; none read as nulls. */
+    @Test
+    void findingsCarryTheirRecordsSkuLocationAndBackorderedItems() {
+        insert(ec, "moqui.basic.EnumerationType", [enumTypeId: "QsSystem", description: "QsSystem"])
+        ["QS_OMS", "QS_NS"].each { insert(ec, "moqui.basic.Enumeration", [enumId: it, enumTypeId: "QsSystem", description: it]) }
+        insert(ec, "darpan.audit.AuditFindingRecord", [findingId: "QS_AUD_K_F1", recordSeqId: "01", companyUserGroupId: KREWE,
+                systemEnumId: "QS_OMS", recordType: "orderItem", recordId: "SO-1/01", recordData: JsonOutput.toJson([
+                omsOrderName: "#K1001", sku: "RING-7", facilityId: "152", facilityName: "New Orleans"])])
+        insert(ec, "darpan.audit.AuditFindingRecord", [findingId: "QS_AUD_K_F1", recordSeqId: "02", companyUserGroupId: KREWE,
+                systemEnumId: "QS_NS", recordType: "salesOrderLine", recordId: "SO7463345", recordData: JsonOutput.toJson([
+                lineLocation: "152", backorderedItems: [[sku: "RING-7", quantity: "1"], [sku: "RING-8", quantity: "2"]]])])
+        // A record row stamped with another tenant under this tenant's finding is never read.
+        insert(ec, "darpan.audit.AuditFindingRecord", [findingId: "QS_AUD_K_F2", recordSeqId: "01", companyUserGroupId: GORJANA,
+                systemEnumId: "QS_OMS", recordType: "orderItem", recordId: "X/01", recordData: JsonOutput.toJson([sku: "LEAK", facilityId: "9"])])
+        Map out = read("read#AuditFindingSource", findings(fields: ["recordKey", "orderName", "sku", "location", "locationName", "backorderedItems"],
+                where: [field: "conclusion", op: "equals", value: "Late shipment"], orderBy: ["recordKey"]))
+        assertNull(out.error, "${out.error}")
+        assertEquals([[recordKey: "SO-1", orderName: "#K1001", sku: "RING-7", location: "152", locationName: "New Orleans",
+                       backorderedItems: [[sku: "RING-7", quantity: new BigDecimal("1")], [sku: "RING-8", quantity: new BigDecimal("2")]]],
+                      [recordKey: "SO-2", orderName: null, sku: null, location: null, locationName: null, backorderedItems: null]], out.rows)
+    }
+
     @Test
     void anotherTenantsAuditIsRefused() {
         assertEquals("READ_NOT_ALLOWED", read("read#AuditFindingSource", findings(auditId: "QS_AUD_G")).error?.kind)

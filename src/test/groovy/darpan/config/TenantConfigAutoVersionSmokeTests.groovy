@@ -165,7 +165,8 @@ class TenantConfigAutoVersionSmokeTests {
             inTransaction {
                 asSystem(ec) {
                     ec.entity.find("jexl.script.UserScriptDeployment").condition("scriptDeploymentId", "TCA_DEPLOY").one()
-                            .setAll([lastRunDate: T, lastRunStatus: "SENT", lastRunMessage: "posted", nextRunDate: T]).update()
+                            .setAll([lastRunDate: T, lastRunStatus: "SENT", lastRunMessage: "posted", nextRunDate: T,
+                                     lastAuditRunStamp: "2026-12-02|2026-12"]).update()   // DAR-BE-449: an after-audit fire too
                     ec.entity.find("jexl.script.UserScriptDeploymentDelivery").condition([scriptDeploymentId: "TCA_DEPLOY", deliverySeqId: "01"]).one()
                             .setAll([lastOutcome: "SENT", lastMessage: "posted"]).update()
                 }

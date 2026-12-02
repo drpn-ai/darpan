@@ -239,8 +239,8 @@ class KeepStepSupportTests {
     }
 
     @Test
-    void overFiftyThousandSetAsideTruncatesTheSideFile() {
-        int aside = ExcludedRecordsSidecar.MAX_ENTRIES + 1
+    void everyRecordSetAsideIsInTheSideFileHoweverManyThereAre() {
+        int aside = 50_001
         List<Map> records = [[id: "k0", status: "open"]]
         for (int i = 0; i < aside; i++) records.add([id: "c${i}".toString(), status: "cancelled"])
         records.add([id: "k1", status: "open"])
@@ -252,9 +252,9 @@ class KeepStepSupportTests {
         assertEquals(["k0", "k1"], ids(out.idDf))
         assertEquals(aside, rowLines(file).size())
         Map sidecar = new groovy.json.JsonSlurper().parse(sidecarOf(file), "UTF-8") as Map
-        assertEquals(true, sidecar.truncated)
+        assertEquals(false, sidecar.truncated)
         assertEquals(aside, sidecar.total)
-        assertEquals(ExcludedRecordsSidecar.MAX_ENTRIES, ((List) sidecar.records).size())
+        assertEquals(aside, ((List) sidecar.records).size())
         assertEquals("1:status", ((List<Map>) sidecar.records)[0]._excludedBy)
         assertEquals("c0", ((List<Map>) sidecar.records)[0].id)
         assertEquals(aside, KeepArtifacts.forExtract(file).setAsideCount)

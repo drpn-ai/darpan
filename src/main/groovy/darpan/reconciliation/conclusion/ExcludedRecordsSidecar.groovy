@@ -11,8 +11,9 @@ import java.nio.file.Files
  * what the run itself screened out. Run C's "Backordered in NetSuite" is exactly such a row: the
  * NetSuite line the run's own "quantityShipped EXCLUDE_IN 0" rule removed.
  *
- * Capped like the OMS exchange manifest. A cap is reported, never silent, because the conclude pass
- * must not read a truncated sidecar as "this record was not excluded".
+ * Every set-aside record is kept (DAR-BE-447 (5), Aditi 2026-12-02: "nothing should be left unchecked EVER"): it used
+ * to stop at 50,000, and the conclude pass then read every rule-set-aside record as UNKNOWN. A sidecar written before
+ * still says truncated, and is still read as UNKNOWN.
  *
  * Write and flush (DAR-BE-095, Aditi 2026-10-22: production runs on limited resources): a collector holds
  * COUNTS only. Each dropped record is appended to a spill file as one JSON line as it is dropped, a page's
@@ -20,8 +21,6 @@ import java.nio.file.Files
  * record deep however many a filter drops (it used to hold up to 50,000 records, then their whole JSON text).
  */
 class ExcludedRecordsSidecar {
-
-    static final int MAX_ENTRIES = 50000
 
     // Whether an endpoint's extract writes this sidecar is declared on its connector row by the system's own component
     // (SourceSystemConnector.excludedRecordsSidecar, DAR-BE-318 ruling P3b1-9), and a kept-copy slice follows it.
@@ -46,16 +45,12 @@ class ExcludedRecordsSidecar {
     /** The record is copied, never mutated: callers still hold it. */
     static void collect(Map collector, Map record, Map rule) {
         collector.total = ((collector.total ?: 0) as int) + 1
-        if (((collector.kept ?: 0) as int) >= MAX_ENTRIES) {
-            collector.truncated = true
-            return
-        }
         Map copy = new LinkedHashMap(record ?: [:])
         copy.put("_excludedBy", excludedBy(rule?.get('sequenceNum'), rule?.get('fieldExpression')))
         appendLine(collector, JsonOutput.toJson(copy))
     }
 
-    /** Folds a page's collector into a run's, keeping the cap and the true total; the page's spill is streamed, then deleted. */
+    /** Folds a page's collector into a run's, with the true total; the page's spill is streamed, then deleted. */
     static void merge(Map into, Map from) {
         if (!from) return
         closeWriter(from)
@@ -64,10 +59,6 @@ class ExcludedRecordsSidecar {
             spill.withReader("UTF-8") { Reader reader ->
                 String line
                 while ((line = reader.readLine()) != null) {
-                    if (((into.kept ?: 0) as int) >= MAX_ENTRIES) {
-                        into.truncated = true
-                        break
-                    }
                     if (line) appendLine(into, line)
                 }
             }

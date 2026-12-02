@@ -135,7 +135,7 @@ class KeepStepSupport {
     /**
      * Writes the summary, then the side file (Ruling 3b2b-3, review I1). A side file the extractor wrote (a connector that still
      * drops records itself puts them there) holds records the extract lacks, so it is never replaced: Spark's set-aside records
-     * are merged in after the extractor's own (ExcludedRecordsSidecar.merge keeps the cap, the true total and the truncation).
+     * are merged in after the extractor's own (ExcludedRecordsSidecar.merge keeps every record and the true total).
      *
      * Which part is the extractor's: the summary of a Keep that wrote the side file carries EXTRACTOR_SIDE_FILE, the extractor
      * part's [total, kept, truncated], whose entries come first in the file. With no such mark the whole file is the extractor's.

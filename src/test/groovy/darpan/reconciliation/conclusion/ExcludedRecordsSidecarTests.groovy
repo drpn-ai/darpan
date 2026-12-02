@@ -21,12 +21,14 @@ class ExcludedRecordsSidecarTests {
     }
 
     @Test
-    void collectorCapsButKeepsCounting() {
+    void theCollectorKeepsEveryRecordHoweverManyThereAre() {
+        // DAR-BE-447 (5), Aditi 2026-12-02: "nothing should be left unchecked EVER". It used to stop at 50,000, and the conclude
+        // pass then read every rule-set-aside record as UNKNOWN; the spill is on disk, one record deep in memory.
         Map c = ExcludedRecordsSidecar.newCollector()
-        (ExcludedRecordsSidecar.MAX_ENTRIES + 3).times { int i -> ExcludedRecordsSidecar.collect(c, [id: i], RULE) }
-        assertEquals(ExcludedRecordsSidecar.MAX_ENTRIES, ExcludedRecordsSidecar.records(c).size())
-        assertTrue(c.truncated as boolean)
-        assertEquals(ExcludedRecordsSidecar.MAX_ENTRIES + 3, c.total)
+        50_003.times { int i -> ExcludedRecordsSidecar.collect(c, [id: i], RULE) }
+        assertEquals(50_003, ExcludedRecordsSidecar.records(c).size())
+        assertFalse(c.truncated as boolean)
+        assertEquals(50_003, c.total)
         assertEquals("1:quantityShipped", ((Map) ExcludedRecordsSidecar.records(c)[0])._excludedBy)
     }
 
@@ -86,15 +88,15 @@ class ExcludedRecordsSidecarTests {
     }
 
     @Test
-    void mergingPagesKeepsTheCapAndTheTrueTotal() {
+    void mergingPagesKeepsEveryRecordAndTheTrueTotal() {
         Map into = ExcludedRecordsSidecar.newCollector()
         Map page = ExcludedRecordsSidecar.newCollector()
-        (ExcludedRecordsSidecar.MAX_ENTRIES - 1).times { int i -> ExcludedRecordsSidecar.collect(into, [id: i], RULE) }
+        49_999.times { int i -> ExcludedRecordsSidecar.collect(into, [id: i], RULE) }
         3.times { int i -> ExcludedRecordsSidecar.collect(page, [id: "p${i}"], RULE) }
         ExcludedRecordsSidecar.merge(into, page)
-        assertEquals(ExcludedRecordsSidecar.MAX_ENTRIES, ExcludedRecordsSidecar.records(into).size())
-        assertEquals(ExcludedRecordsSidecar.MAX_ENTRIES + 2, into.total)
-        assertTrue(into.truncated as boolean)
+        assertEquals(50_002, ExcludedRecordsSidecar.records(into).size())
+        assertEquals(50_002, into.total)
+        assertFalse(into.truncated as boolean)
         assertEquals("1:quantityShipped", ((Map) ExcludedRecordsSidecar.records(into).last())._excludedBy, "merged rows keep their rule tag")
     }
 

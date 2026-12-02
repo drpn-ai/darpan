@@ -795,7 +795,7 @@ class JudgeReplayTests {
 
     @Test
     void aPromiseSideReadsBackAtMostMaxEntriesAndSaysSo() {
-        int cap = darpan.reconciliation.conclusion.ExcludedRecordsSidecar.MAX_ENTRIES
+        int cap = JudgeReplaySupport.MAX_PROMISE_RECORDS
         File dir = scratch("presence-cap")
         File extract = new File(dir, "x.json")
         extract.withWriter("UTF-8") { w ->

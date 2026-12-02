@@ -142,19 +142,25 @@ class JudgeReplaySupport {
      *    by the compare, so nothing is copied unless a side file adds ids too) and the compare ids the extractor's side file names.
      *    An old capture, which has no Keep, reads its side file exactly as before.
      *  - A promise side: records = Spark's set-aside records, streamed from the extract through the rows file
-     *    (KeepArtifacts.forEachSetAsideRecord), then the extractor's side file, at most ExcludedRecordsSidecar.MAX_ENTRIES; what
+     *    (KeepArtifacts.forEachSetAsideRecord), then the extractor's side file, at most MAX_PROMISE_RECORDS; what
      *    passes the cap reads as absent and says so in a warning.
      *    A compare id Spark set aside that is not read back (its rows file is missing or names rows the extract lacks) reads
      *    SET_ASIDE, never ABSENT, and says so in a warning: Spark proved the record, it just cannot be judged as kept.
      * The cost bound: a non-promise side holds no more than the compare already does (setAsideBySide, ~10-15 MB at 125k ids),
-     * plus a union only when a side file names ids as well; a promise side holds at most MAX_ENTRIES records, as the side file did.
+     * plus a union only when a side file names ids as well; a promise side holds at most MAX_PROMISE_RECORDS records.
      */
+    /**
+     * DAR-BE-447 (5): a promise side's records held in memory by an offline replay. The run itself streams every set-aside
+     * record (ExcludedRecordsSidecar has no cap); a replay past this says how many it did not read back.
+     */
+    static final int MAX_PROMISE_RECORDS = 50000
+
     static Map sidePresence(File extractFile, Map keySpec, boolean promiseSide, String side, Collection<String> sparkIds, List<String> warnings) {
         Map read = readSidecar(extractFile, keySpec, promiseSide, side, warnings, sparkIds != null)
         if (promiseSide) {
             Map<String, Map> records = (Map<String, Map>) read.records
             // Past the cap, an id missing from records was left out on purpose and already said so (readSidecar).
-            if (sparkIds && records.size() < ExcludedRecordsSidecar.MAX_ENTRIES) {
+            if (sparkIds && records.size() < MAX_PROMISE_RECORDS) {
                 Set<String> unread = new TreeSet<String>(sparkIds.findAll { !records.containsKey(it) })
                 if (unread) {
                     ((Set<String>) read.ids).addAll(unread)
@@ -203,7 +209,7 @@ class JudgeReplaySupport {
                 ids.add(id)
             } else if (records.containsKey(id)) {
                 repeated++
-            } else if (records.size() >= ExcludedRecordsSidecar.MAX_ENTRIES) {
+            } else if (records.size() >= MAX_PROMISE_RECORDS) {
                 overCap++
             } else {
                 records.put(id, FactText.flat(copy))
@@ -225,7 +231,7 @@ class JudgeReplaySupport {
         if (keyless) warnings.add("${keyless} ${side} records set aside have no compare id: they were not judged".toString())
         if (repeated) warnings.add("${repeated} ${side} records set aside under a compare id already read back were not judged".toString())
         if (overCap) {
-            warnings.add("${overCap} ${side} set-aside records past the first ${ExcludedRecordsSidecar.MAX_ENTRIES} were not read back: they read as absent".toString())
+            warnings.add("${overCap} ${side} set-aside records past the first ${MAX_PROMISE_RECORDS} were not read back: they read as absent".toString())
         }
         return [records: records, ids: ids]
     }

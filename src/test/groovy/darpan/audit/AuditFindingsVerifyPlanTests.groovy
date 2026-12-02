@@ -52,4 +52,15 @@ class AuditFindingsVerifyPlanTests {
     void nothingOpenPlansNothing() {
         assertEquals([runs: [], skipped: []], AuditFindingsVerifySupport.plan([], [:], 1000))
     }
+
+    // DRP-182 (DAR-BE-444 f): an automation execution is unique on its automation and fire time, so batches sent with one fire
+    // time ran only the first ("Re-check all" closed 1,000 of 21,987 gorjana R12 findings per call). Each batch has its own
+    // second, the first at `since`, so progress counts from it.
+    @Test
+    void eachBatchFiresAtItsOwnSecond() {
+        java.sql.Timestamp since = java.sql.Timestamp.valueOf("2026-12-02 10:46:14.123")
+        List<java.sql.Timestamp> times = (0..<3).collect { AuditFindingsVerifySupport.batchFireTime(since, it) }
+        assertEquals(since, times[0])
+        assertEquals(3, (times*.time.collect { it.intdiv(1000) } as Set).size(), "distinct to the second")
+    }
 }

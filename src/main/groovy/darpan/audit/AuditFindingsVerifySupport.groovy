@@ -69,14 +69,23 @@ class AuditFindingsVerifySupport {
         Timestamp since = ec.user.nowTimestamp
         Closure<Map> send = submit ?: { Map params -> AutomationScheduler.submitExecuteAutomationService(ec, params, tenantId) }
         int submitted = 0
-        (plan.runs as List<Map>).each { Map run ->
-            Map out = send([automationId: run.automationId, scheduledFireTime: since, auditVerifyKeys: run.recordKeys,
+        (plan.runs as List<Map>).eachWithIndex { Map run, int i ->
+            Map out = send([automationId: run.automationId, scheduledFireTime: batchFireTime(since, i), auditVerifyKeys: run.recordKeys,
                             auditVerifyPeriod: normalize(period)]) ?: [:]
             if (out.submitted == true) submitted++
             else ec.message.addError("Re-check of ${run.automationId} could not start: ${out.error ?: 'not submitted'}")
         }
         return [findings: open.size() - (plan.skipped as List).size(), runs: submitted, skipped: (plan.skipped as List).size(),
                 checkedSince: since]
+    }
+
+    /**
+     * DRP-182 (DAR-BE-444 f). Batch i's fire time: an execution is unique on its automation and fire time, so batches of one
+     * automation sent at one time ran only the first. One second apart (a column that keeps no milliseconds still tells them
+     * apart), the first at `since`.
+     */
+    static Timestamp batchFireTime(Timestamp since, int i) {
+        return new Timestamp(since.time + 1000L * i)
     }
 
     /**

@@ -468,6 +468,9 @@
                     report (DAR-BE-320), sourceConfigId, windowFromDate, windowThruDate, callsJson, lookupJson.</description></parameter>
             <parameter name="automationExecutionId">
                 <description>DAR-UI-072. The automation execution that read this run, kept so its extracts can be handed out.</description></parameter>
+            <parameter name="unclosableCount" type="Integer">
+                <description>DAR-BE-444 (a). Open findings of the period the run did not read again; the read report flags a
+                    complete run with any.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="checkRunId"/>
@@ -528,6 +531,7 @@
             <set field="checkRun.reason" from="reason"/>
             <set field="checkRun.runStamp" from="runStamp"/>
             <set field="checkRun.automationExecutionId" from="automationExecutionId"/>
+            <set field="checkRun.unclosableCount" from="unclosableCount"/>
             <!-- D11: record#CheckFindings sets these for this run; a rerun never shows the last run's rows. -->
             <set field="checkRun.outsideRulesCount" from="null"/>
             <set field="checkRun.outsideRulesJson" from="null"/>

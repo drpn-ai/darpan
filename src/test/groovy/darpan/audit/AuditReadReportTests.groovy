@@ -122,4 +122,23 @@ class AuditReadReportTests {
         assertEquals(LIMITS, AuditReadReport.thresholds())
         assertTrue(AuditReadReport.FLAGS.containsAll(["DUPLICATE_READ", "WHOLE_PERIOD_READ", "LOOKUP_OVER_SHARE", "LOOKUP_EVERY_PLAY", "THROTTLED", "CALLS_GREW"]))
     }
+
+    // DAR-BE-444 (a), gorjana R12 2026-12-01: a filter in the read that the tree never tests kept 21,987 orders' records out
+    // of every morning, so their findings could never close and no one was told. A complete run that left open findings of
+    // its period unread is flagged once per check; a partial run never is (it closes nothing anyway).
+    @Test
+    void aCompleteRunThatLeftOpenFindingsUnreadIsFlaggedOncePerCheck() {
+        List<Map> play = [read(checkCode: "R12", checkStatus: "AUDCS_RAN", unclosableCount: 21987),
+                          read(checkCode: "R12", checkStatus: "AUDCS_RAN", unclosableCount: 21987, endpointEnumId: "NS_SO", sourceConfigId: "NS"),
+                          read(checkId: "C2", checkCode: "R6", endpointEnumId: "SHOPIFY_RETURN_REFS", checkStatus: "AUDCS_PARTIAL", unclosableCount: 5),
+                          read(checkId: "C3", checkCode: "R7", endpointEnumId: "OMS_ORDERS", sourceConfigId: "OMS", checkStatus: "AUDCS_RAN", unclosableCount: 0)]
+        Map report = AuditReadReport.build(play, [], LIMITS)
+        assertEquals(["FINDINGS_CANNOT_CLOSE"], flags(report))
+        Map f = (report.flags as List<Map>)[0]
+        String text = "R12: 21987 open findings of 2026-11 were not in its read, so it can never close them. A read filter its conclusion tree does not test keeps their records out, or they are gone from the source."
+        assertEquals([["R12"], [openNotRead: 21987L], text], [f.checks, f.detail, f.text])
+        assertEquals([text], AuditReadReport.summary(report).cannotClose, "the alerts room gets the sentence, not only a count")
+        assertEquals(["DUPLICATE_READ"], flags(AuditReadReport.withoutAlarms(AuditReadReport.build(play + [read(checkId: "C9", checkCode: "R9")], [], LIMITS))),
+                "the read-economy reviewer is sent read-economy flags only")
+    }
 }

@@ -413,6 +413,10 @@ class AuditAutomationSupport {
         // DAR-BE-123: a verify writes no check run: it moves neither the check's health nor its incremental read. As
         // record#CheckRun would, a read not complete makes it partial, which closes nothing (DAR-BE-124).
         Map runParams = base + dates + [runStamp: now, sourceReads: reads, automationExecutionId: automationExecutionId]
+        // DAR-BE-444 (a): open findings this morning did not read again can never close; the run keeps how many.
+        if (!window.auditVerifyKeys && !notRunReason && diff != null && examined != null) {
+            runParams.unclosableCount = unclosableCount(ec, tenantId, check, window.auditPeriod as String, examined, unjudged)
+        }
         Map run = !window.auditVerifyKeys ? call(ec, "${LEDGER}.record#CheckRun", runParams + [notRunReason: notRunReason]) :
                 verifyStatus(ec, reads, notRunReason)
         if (run == null || run.checkStatusEnumId == "AUDCS_NOT_RUN") return
@@ -472,6 +476,23 @@ class AuditAutomationSupport {
             logger.error("Audit check ${check.checkId} (${window.auditPeriod}): hand-offs to it not settled: ${sanitizeErrorDetail(e)}")
             ec.message.clearErrors()
         }
+    }
+
+    /**
+     * DAR-BE-444 (a). A complete morning reads every open finding of its period again (by key when it reads recent days,
+     * DAR-BE-119), so an open finding whose record is in neither the examined keys nor the deliberately unjudged ones is one
+     * this check can never close: a read filter its tree does not test keeps the record out (gorjana R12, 21,987 orders), or
+     * the record is gone from the source. Logged with a few keys; the read report flags it.
+     */
+    static int unclosableCount(def ec, String tenantId, Map check, String period, Collection<String> examined, Set<String> unjudged) {
+        Set<String> seen = new HashSet<String>(examined ?: [])
+        if (unjudged) seen.addAll(unjudged)
+        List<String> missed = tenantRows(ec, "darpan.audit.AuditFinding", tenantId).condition("checkId", check.checkId)
+                .condition("period", period).condition("stateEnumId", "AUDFS_OPEN").selectField("recordKey").list()
+                *.recordKey.collect { it as String }.unique().findAll { !seen.contains(it) }
+        if (missed) logger.warn("Audit check ${check.checkCode} (${period}): ${missed.size()} open finding(s) not in this morning's read, " +
+                "so they cannot close (e.g. ${missed.take(3).join(', ')})")
+        return missed.size()
     }
 
     /**

@@ -47,6 +47,12 @@ class AuditRunMessageTests {
         String staff = AuditRunMessage.staffText(f, "https://app.example", COPY)
         assertTrue(staff.contains("read your systems") && staff.contains("could cost less") && staff.contains(ALERTED), staff)
 
+        // DAR-BE-444 (a): findings a check can never close are named to Darpan in words.
+        Map stuck = facts() + [reads: [reads: 3, connections: 1, calls: 0L, flags: 0, cannotClose: ["R12: 3 open findings of 2026-11 were not in its read."]]]
+        stuck.rules.each { Map r -> r.checksNotRun = [] }
+        assertTrue(AuditRunMessage.staffText(stuck, "https://app.example", COPY).contains("\nR12: 3 open findings of 2026-11 were not in its read.\n"),
+                AuditRunMessage.staffText(stuck, "https://app.example", COPY))
+
         Map clean = facts() + [reads: [reads: 3, connections: 1, calls: 0L, flags: 0]]
         clean.rules.each { Map r -> r.checksNotRun = [] }
         assertEquals(null, AuditRunMessage.staffText(clean, "https://app.example", COPY), "a clean run with clean reads posts nothing")

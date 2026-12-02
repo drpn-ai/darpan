@@ -151,7 +151,7 @@ class AuditRunUpdateSupport {
         // room's card never carries it.
         if (claimed && built?.alert) darpan.ops.ErrorChatSupport.postAlertText(ec, built.alert as String)
         if (anchorClaimed && built != null) sendUnexplained(ec, tenantId, auditId, built, unexplainedTo)
-        reviewReads(ec, tenantId, auditId, built?.readReport as Map)
+        reviewReads(ec, tenantId, auditId, AuditReadReport.withoutAlarms(built?.readReport as Map))
         return outcomes
     }
 

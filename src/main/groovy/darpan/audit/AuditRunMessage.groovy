@@ -177,8 +177,11 @@ class AuditRunMessage {
     static String staffText(Map facts, String base, EmailCopyReader copy) {
         String notice = notRunNotice(facts, copy)
         boolean flagged = (((facts?.reads as Map)?.flags ?: 0) as int) > 0
-        if (!notice && !flagged) return null
-        return [title(facts), subtitle(facts, copy), notice, readsLine(facts, copy), reportUrl(base, facts)].findAll { it }.join("\n")
+        // DAR-BE-444 (a): findings a check can never close, each check's in words.
+        List<String> cannotClose = ((facts?.reads as Map)?.cannotClose ?: []) as List<String>
+        if (!notice && !flagged && !cannotClose) return null
+        return ([title(facts), subtitle(facts, copy), notice, readsLine(facts, copy)] + cannotClose + [reportUrl(base, facts)])
+                .findAll { it }.join("\n")
     }
 
     /** DAR-BE-361: "3 acknowledged" when the team set some findings aside today; null when none. */

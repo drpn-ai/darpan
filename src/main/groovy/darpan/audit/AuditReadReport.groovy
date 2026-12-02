@@ -26,6 +26,8 @@ import java.time.temporal.ChronoUnit
  * - THROTTLED: a connection's endpoint was throttled more than throttledMax times.
  * - CALLS_GREW: a connection's endpoint made more than callsGrewPercent % more calls than on the previous play (and at
  *   least callsGrewMinCalls).
+ * - FINDINGS_CANNOT_CLOSE (DAR-BE-444 a): a complete run left open findings of its period out of its read, so it can never
+ *   close them. Not a cost: an alarm, sent to the alerts room in words and never to the read-economy reviewer.
  * A read with no known connection is counted but never flagged as a duplicate: the flag would be a guess.
  */
 class AuditReadReport {
@@ -33,7 +35,9 @@ class AuditReadReport {
 
     static final String SETTING_PREFIX = "darpan.audit.readReport."
     static final List<String> FLAGS = ["DUPLICATE_READ", "WHOLE_PERIOD_READ", "LOOKUP_OVER_SHARE", "LOOKUP_EVERY_PLAY",
-                                       "THROTTLED", "CALLS_GREW"].asImmutable()
+                                       "THROTTLED", "CALLS_GREW", "FINDINGS_CANNOT_CLOSE"].asImmutable()
+    /** Flags that are not about what a read cost. */
+    static final List<String> ALARMS = ["FINDINGS_CANNOT_CLOSE"].asImmutable()
 
     /** The thresholds, from the settings (row, then property, then catalog default). */
     static Map thresholds() {
@@ -158,7 +162,20 @@ class AuditReadReport {
                         "${r.checkCode} looked records up on ${where} on each of the last ${runs} plays; a lookup that runs every play means the read should carry that data.")
             }
         }
+        Set<String> alarmed = new HashSet<>()
+        play.each { Map r ->
+            long stuck = (r.unclosableCount ?: 0) as long
+            if (r.checkStatus != "AUDCS_RAN" || stuck <= 0 || !alarmed.add(r.checkId as String)) return
+            flags << flag("FINDINGS_CANNOT_CLOSE", r, [r.checkCode], [openNotRead: stuck],
+                    "${r.checkCode}: ${stuck} open findings of ${r.period} were not in its read, so it can never close them. " +
+                            "A read filter its conclusion tree does not test keeps their records out, or they are gone from the source.")
+        }
         return [totals: totals, groups: groups.values() as List, flags: flags]
+    }
+
+    /** The report without its alarms: what the read-economy reviewer is sent. */
+    static Map withoutAlarms(Map report) {
+        return report == null ? null : report + [flags: ((report.flags ?: []) as List<Map>).findAll { !ALARMS.contains(it.flag) }]
     }
 
     /** One source read as the report reads it: the ledger row with its check, its run's period and the window as days. */
@@ -170,14 +187,18 @@ class AuditReadReport {
                 sourceConfigId: read.sourceConfigId, statusEnumId: read.statusEnumId, recordCount: read.recordCount,
                 windowFrom    : stamp(read.windowFromDate), windowThru: stamp(read.windowThruDate),
                 windowFromDay : read.windowFromDate ? ((Timestamp) read.windowFromDate).toInstant().atZone(zone).toLocalDate().toString() : null,
-                calls         : json(read.callsJson), lookup: json(read.lookupJson)]
+                calls         : json(read.callsJson), lookup: json(read.lookupJson),
+                checkStatus   : run.statusEnumId, unclosableCount: run.unclosableCount]
     }
 
     /** One line for the run update: {reads, connections, calls, flags}, or null when nothing was read. */
     static Map summary(Map report) {
         if (!report || !((report.totals as Map)?.reads)) return null
         Map t = report.totals as Map
-        return [reads: t.reads, connections: t.connections, calls: ((t.calls as Map)?.graphql ?: 0L), flags: (report.flags as List).size()]
+        List<Map> all = (report.flags ?: []) as List<Map>
+        List<String> cannotClose = all.findAll { ALARMS.contains(it.flag) }*.text.collect { it as String }
+        return [reads: t.reads, connections: t.connections, calls: ((t.calls as Map)?.graphql ?: 0L),
+                flags: all.count { !ALARMS.contains(it.flag) } as int] + (cannotClose ? [cannotClose: cannotClose] : [:])
     }
 
     private static Map flag(String code, Map at, List checks, Map detail, String text) {

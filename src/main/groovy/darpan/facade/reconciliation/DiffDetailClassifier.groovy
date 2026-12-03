@@ -215,6 +215,10 @@ class DiffDetailClassifier {
         private int baseCount = 0
         private final Set<String> baseBuckets = new HashSet<>()
         private final Map<String, Map> ruleEntries = new LinkedHashMap<>()
+        // DAR-BE-450: the saved run's acknowledged record keys and the state the page asks for (open, acknowledged, or all).
+        private Set<String> acknowledgedKeys = Collections.emptySet()
+        private String state = null
+        private int acknowledgedCount = 0
 
         DifferencesPass(String file1Label, String file2Label, List<String> requestedBuckets, String ruleFilterKey, String search,
                         int pageIndex, int pageSize, boolean includeFacets, String conclusionCode = null) {
@@ -235,9 +239,24 @@ class DiffDetailClassifier {
             this.includeFacets = includeFacets
         }
 
+        /**
+         * DAR-BE-450. The records a person acknowledged on this saved run, and the state filter: 'open' keeps the rest,
+         * 'acknowledged' only these, anything else every row. Each row says whether it is acknowledged; the state counts,
+         * like the other facets, count every row.
+         */
+        DifferencesPass withAcknowledged(Set<String> keys, String requestedState) {
+            this.acknowledgedKeys = keys ?: Collections.<String>emptySet()
+            String wanted = normalizeText(requestedState)
+            this.state = (wanted == 'open' || wanted == 'acknowledged') ? wanted : null
+            return this
+        }
+
         void accept(Map record) {
             Map row = classifyRow(record, total++, file1Label, file2Label)
             row.put('record', record)
+            boolean acknowledged = acknowledgedKeys.contains((String) row.recordId)
+            row.put('acknowledged', acknowledged)
+            if (acknowledged) acknowledgedCount++
             String bucket = (String) row.bucket
             if (bucketCounts.containsKey(bucket)) bucketCounts.put(bucket, bucketCounts.get(bucket) + 1)
             if (includeFacets) tallyRule(row)
@@ -250,6 +269,8 @@ class DiffDetailClassifier {
         }
 
         private boolean matches(Map row) {
+            if (state == 'open' && row.acknowledged) return false
+            if (state == 'acknowledged' && !row.acknowledged) return false
             if (conclusion && row.conclusionCode != conclusion) return false
             if (!activeBuckets.contains(row.bucket)) return false
             if (ruleKey != ALL_RULE_FILTER_KEY && row.ruleFilterKey != ruleKey) return false
@@ -293,6 +314,7 @@ class DiffDetailClassifier {
             if (includeFacets) {
                 result.put('bucketCounts', new LinkedHashMap<>(bucketCounts))
                 result.put('ruleOptions', ruleOptions(rules))
+                result.put('stateCounts', [open: total - acknowledgedCount, acknowledged: acknowledgedCount, all: total])
             }
             return result
         }

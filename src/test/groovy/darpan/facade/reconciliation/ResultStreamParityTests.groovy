@@ -87,6 +87,23 @@ class ResultStreamParityTests {
                         facets, conclusion, rules)]
     }
 
+    /**
+     * DAR-BE-450: the whole-document reader predates acknowledgement, so the page is compared without it; with no
+     * acknowledgements given, every row reads not acknowledged and every record counts as open.
+     */
+    private static Map withoutAcknowledgement(Map page, boolean facets, String where) {
+        Map copy = new LinkedHashMap(page)
+        List<Map> rows = ((List<Map>) copy.differences).collect { Map row ->
+            assertEquals(false, row.acknowledged, where)
+            Map r = new LinkedHashMap(row); r.remove('acknowledged'); r
+        }
+        copy.differences = rows
+        Map counts = (Map) copy.remove('stateCounts')
+        if (facets) assertEquals([open: copy.totalDifferences, acknowledged: 0, all: copy.totalDifferences], counts, where)
+        else assertNull(counts, where)
+        return copy
+    }
+
     private static final List RULES = [[ruleId: "FIELD_COMPARISON_1", ruleName: "Total Sync"], [ruleId: "rule_2", ruleName: " "]]
 
     @Test
@@ -107,7 +124,7 @@ class ResultStreamParityTests {
                                     assertTrue(((DiffDocumentStreamSupport.DiffRowScan) actual.scan).complete, where)
                                     assertEquals(expected.metadata, actual.metadata, where)
                                     assertEquals(expected.summary, actual.summary, where)
-                                    assertEquals(expected.page, actual.page, where)
+                                    assertEquals(expected.page, withoutAcknowledgement((Map) actual.page, facets, where), where)
                                     compared++
                                 }
                             }

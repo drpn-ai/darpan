@@ -1,5 +1,7 @@
 package darpan.facade.reconciliation
 
+import darpan.config.DarpanSettings
+
 import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.source.SourceFilterSupport
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
@@ -683,6 +685,33 @@ class SavedRunsFacadeSmokeTests {
         Map viaFacade = ec.service.sync().name("facade.ReconciliationFacadeServices.get#GeneratedOutputDifferences")
                 .parameters([fileName: outputFileName]).disableAuthz().call()
         assertEquals(counts, viaFacade.counts)
+
+        // DAR-BE-450: a record acknowledged on the saved run reads acknowledged, with its note, on this run's records; the
+        // state pills count it and the acknowledged pill lists it alone. The remind days come with the facets.
+        List<Map> rows = (List<Map>) found.differences
+        assertFalse(rows.isEmpty(), "the run has records to acknowledge")
+        assertEquals([open: found.totalDifferences, acknowledged: 0, all: found.totalDifferences], found.stateCounts)
+        assertEquals(DarpanSettings.intValue('audit.acknowledge.remindDays'), found.remindDays)
+        String heldKey = rows[0].recordId as String
+        ec.service.sync().name("facade.ReconciliationFacadeServices.acknowledge#RunRecord")
+                .parameters([savedRunId: savedRunId, recordKey: heldKey, note: "known"]).call()
+        assertFalse(ec.message.hasError(), ec.message.errorsString)
+        try {
+            Map held = ec.service.sync().name("facade.ReconciliationFacadeServices.get#GeneratedOutputDifferences")
+                    .parameters([fileName: outputFileName, state: "acknowledged"]).call()
+            assertEquals([heldKey], ((List<Map>) held.differences)*.recordId)
+            Map heldRow = ((List<Map>) held.differences)[0]
+            assertEquals(true, heldRow.acknowledged)
+            assertEquals("known", (heldRow.acknowledgement as Map).note)
+            assertEquals(1, (held.stateCounts as Map).acknowledged)
+            Map open = ec.service.sync().name("facade.ReconciliationFacadeServices.get#GeneratedOutputDifferences")
+                    .parameters([fileName: outputFileName, state: "open", pageSize: 500]).call()
+            assertFalse(((List<Map>) open.differences)*.recordId.contains(heldKey))
+        } finally {
+            ec.service.sync().name("facade.ReconciliationFacadeServices.delete#RunRecordAcknowledgement")
+                    .parameters([savedRunId: savedRunId, recordKey: heldKey]).call()
+            ec.message.clearErrors()
+        }
 
         // DAR-BE-413: a cut-off result is refused by the page and by both downloads, never served as a smaller result.
         File resultFile = OutputPathSupport.resolveGeneratedOutputArtifactFile(ec, outputFileName)

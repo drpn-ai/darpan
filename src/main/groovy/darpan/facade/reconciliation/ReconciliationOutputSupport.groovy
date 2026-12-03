@@ -1,5 +1,8 @@
 package darpan.facade.reconciliation
 
+import darpan.audit.AcknowledgementSupport
+import darpan.audit.AuditDigestSupport
+import darpan.audit.AuditReportAssembler
 import darpan.reconciliation.core.RunCounts
 import darpan.common.DarpanEntityConstants
 import darpan.facade.common.DataManagerSupport
@@ -13,6 +16,8 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import java.sql.Timestamp
+import java.time.LocalDate
+import java.time.ZoneId
 
 import static darpan.common.ValueSupport.boundedInt
 import static darpan.common.ValueSupport.normalize
@@ -456,7 +461,7 @@ class ReconciliationOutputSupport {
     static Map<String, Object> getGeneratedOutputDifferences(def ec, Object fileName, Object pageIndex,
                                                              Object pageSize, Object buckets, Object ruleFilterKey,
                                                              Object search, Object includeFacets,
-                                                             Object conclusionCode = null) {
+                                                             Object conclusionCode = null, Object state = null) {
         String fileNameValue = normalize(fileName)
         Map<String, Object> result = null
 
@@ -476,10 +481,12 @@ class ReconciliationOutputSupport {
             List runRules = wantFacets && artifactRunResult?.savedRunId ?
                     ReconciliationSavedRunSupport.collectRuleRows(ec, artifactRunResult.savedRunId) : []
 
+            // DAR-BE-450: the records a person acknowledged on this saved run, still before their remind day.
+            Map<String, Map> acknowledged = acknowledgedRecords(ec, artifactRunResult?.savedRunId)
             Map<String, Object> read = readDifferencesPage(generatedOutputFile, parseBucketSelection(buckets),
                     normalize(ruleFilterKey) ?: DiffDetailClassifier.ALL_RULE_FILTER_KEY, normalize(search),
                     boundedInt(pageIndex, 0, 0, Integer.MAX_VALUE), boundedInt(pageSize, DEFAULT_DIFF_PAGE_SIZE, 1, MAX_DIFF_PAGE_SIZE),
-                    wantFacets, normalize(conclusionCode), runRules)
+                    wantFacets, normalize(conclusionCode), runRules, acknowledged.keySet(), normalize(state))
             DiffDocumentStreamSupport.DiffRowScan scan = (DiffDocumentStreamSupport.DiffRowScan) read.scan
             if (!scan.complete) {
                 ec.message.addError(unreadableResultMessage(fileNameValue, scan))
@@ -522,6 +529,9 @@ class ReconciliationOutputSupport {
                 Map<String, Object> counts = RunCounts.ofStored((Map) artifactRunResult, (Map) scan.summary).toContract()
                 result = [metadata: metadata, summary: read.summary, counts: counts, outputFile: outputFile]
                 result.putAll((Map) read.page)
+                attachAcknowledgements(ec, (List<Map>) result.differences, acknowledged)
+                // DAR-BE-450: the remind days the acknowledge popover offers, read with the facets as the pills are.
+                if (wantFacets) result.put("remindDays", darpan.config.DarpanSettings.intValue('audit.acknowledge.remindDays'))
             }
         }
 
@@ -536,7 +546,7 @@ class ReconciliationOutputSupport {
      */
     static Map<String, Object> readDifferencesPage(File resultFile, List<String> buckets, String ruleFilterKey, String search,
                                                    int pageIndex, int pageSize, boolean includeFacets, String conclusionCode,
-                                                   List rules) {
+                                                   List rules, Set<String> acknowledgedKeys = null, String state = null) {
         DiffDetailClassifier.DifferencesPass pass = null
         DiffDocumentStreamSupport.DiffRowScan scan = DiffDocumentStreamSupport.forEachRow(resultFile, { Map row -> pass.accept(row) }) {
             DiffDocumentStreamSupport.DiffRowScan header ->
@@ -544,10 +554,53 @@ class ReconciliationOutputSupport {
                 pass = new DiffDetailClassifier.DifferencesPass(DiffDetailClassifier.normalizeText(metadata.get("file1Label")) ?: "File 1",
                         DiffDetailClassifier.normalizeText(metadata.get("file2Label")) ?: "File 2",
                         buckets, ruleFilterKey, search, pageIndex, pageSize, includeFacets, conclusionCode)
+                        .withAcknowledged(acknowledgedKeys, state)
         }
         if (!scan.complete) return [scan: scan] as Map<String, Object>
         return [scan    : scan, metadata: scan.metadata ?: [:], summary: pass.effectiveSummary(scan.summary),
                 page    : pass.page(rules)] as Map<String, Object>
+    }
+
+    /**
+     * DAR-BE-450. The active tenant's acknowledgements on one saved run that still hold (before their remind day, in the
+     * tenant's zone), by record key. Read with an explicit tenant condition beside the EntityFilter, which is skipped when
+     * authz is off. No tenant or no saved run: none.
+     */
+    static Map<String, Map> acknowledgedRecords(def ec, Object rawSavedRunId) {
+        String savedRunId = normalize(rawSavedRunId)
+        String tenantId = normalize(TenantAccessSupport.currentActiveTenantUserGroupId(ec))
+        if (!savedRunId || !tenantId) return [:]
+        LocalDate today = LocalDate.now(AuditDigestSupport.tenantZone(ec, tenantId))
+        Map<String, Map> held = new LinkedHashMap<>()
+        ec.entity.find("darpan.reconciliation.RunRecordAcknowledgement")
+                .condition("companyUserGroupId", tenantId)
+                .condition("savedRunId", savedRunId)
+                .useCache(false).list().each { def value ->
+            Map ack = value.getMap()
+            if (AcknowledgementSupport.effective(ack, today, null)) held.put((String) ack.recordKey, ack)
+        }
+        return held
+    }
+
+    /** DAR-BE-450. Each acknowledged row of the page carries its acknowledgement, as an audit row does (note, by, at, remindOn). */
+    private static void attachAcknowledgements(def ec, List<Map> rows, Map<String, Map> acknowledged) {
+        if (!rows || !acknowledged) return
+        List<Map> acks = rows.findAll { it.acknowledged }.collect { acknowledged.get((String) it.recordId) }.findAll()
+        if (!acks) return
+        List userIds = acks*.acknowledgedByUserId.findAll().unique()
+        Map<String, String> labels = [:]
+        if (userIds) ec.entity.find("moqui.security.UserAccount").condition("userId", EntityCondition.IN, userIds)
+                .selectField("userId,userFullName,username").useCache(false).list().each { def account ->
+            labels.put((String) account.userId, (String) (account.userFullName ?: account.username))
+        }
+        ZoneId zone = AuditDigestSupport.tenantZone(ec, normalize(TenantAccessSupport.currentActiveTenantUserGroupId(ec)))
+        rows.each { Map row ->
+            Map ack = row.acknowledged ? acknowledged.get((String) row.recordId) : null
+            if (ack == null) return
+            Map summary = AcknowledgementSupport.summary(ack, 'acknowledged', labels)
+            summary.at = AuditReportAssembler.isoDateTime(summary.at, zone)
+            row.put('acknowledgement', summary)
+        }
     }
 
     /** The error for a result file that cannot be read in full (DiffRowScan.problem() words): refused, never served short. */

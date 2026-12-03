@@ -449,4 +449,41 @@ class DiffDetailClassifierTests {
         assertEquals("Duplicates", DiffDetailClassifier.resolveRuleOptionLabel("duplicate_in_file_1", 1))
         assertEquals("Rule 2", DiffDetailClassifier.resolveRuleOptionLabel("GORJANA_SNB_AMOUNT", 2), "other rules unchanged")
     }
+
+    /**
+     * DAR-BE-450 (Aditi 2026-12-03: "bring back acknowledged, open and all filters"). The records a person acknowledged on
+     * the saved run read as acknowledged; the state pills count every row, as the other facets do, and the state filter
+     * narrows the page like the bucket and rule filters.
+     */
+    @Test
+    void acknowledgedRecordsAreCountedAndFilteredByState() {
+        Map document = [differences: [
+                [diffType: "MISSING_IN_FILE_2", primaryId: "EX-3305", missingIn: F2, presentIn: F1],
+                [diffType: "MISSING_IN_FILE_2", primaryId: "EX-3306", missingIn: F2, presentIn: F1],
+                [diffType: "VALUE_MISMATCH", primaryId: "EX-3307", ruleId: "rule_1"],
+        ]]
+        Closure<Map> read = { String state ->
+            DiffDetailClassifier.DifferencesPass pass = new DiffDetailClassifier.DifferencesPass(F1, F2, null, "all", null, 0, 50, true)
+            pass.withAcknowledged(["EX-3306"] as Set<String>, state)
+            ((List<Map>) document.differences).each { Map row -> pass.accept(row) }
+            return pass.page()
+        }
+
+        Map all = read(null)
+        assertEquals([open: 2, acknowledged: 1, all: 3], all.stateCounts)
+        assertEquals([false, true, false], ((List<Map>) all.differences)*.acknowledged)
+        assertEquals(["EX-3305", "EX-3307"], ((List<Map>) read("open").differences)*.recordId)
+        assertEquals(["EX-3306"], ((List<Map>) read("acknowledged").differences)*.recordId)
+        assertEquals(3, read("all").totalFiltered)
+        // The counts do not shrink with the state picked.
+        assertEquals([open: 2, acknowledged: 1, all: 3], read("acknowledged").stateCounts)
+    }
+
+    @Test
+    void aRunWithNoAcknowledgementsReadsEveryRecordOpen() {
+        Map document = [differences: [[diffType: "MISSING_IN_FILE_2", primaryId: "M1", missingIn: F2, presentIn: F1]]]
+        Map page = pageOf(document, F1, F2, null, "all", null, 0, 50, true)
+        assertEquals([open: 1, acknowledged: 0, all: 1], page.stateCounts)
+        assertEquals([false], ((List<Map>) page.differences)*.acknowledged)
+    }
 }

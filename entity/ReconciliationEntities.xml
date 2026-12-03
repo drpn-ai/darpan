@@ -478,6 +478,29 @@
         </relationship>
     </entity>
 
+    <!-- DAR-BE-450 (Aditi 2026-12-03, "Per saved run"). A person's note on one record of a saved run: "known, leave it
+         out of Open until <remindDate>". Keyed by the saved run, not one run result, so the record stays acknowledged on
+         every later run of it. The audit's acknowledgement (AuditFindingAcknowledgement) cannot serve a plain run: only an
+         audit check writes findings. Its rules are the audit's (AcknowledgementSupport: remind day, summary). -->
+    <entity entity-name="RunRecordAcknowledgement" package="darpan.reconciliation" use="transactional" cache="never">
+        <description>A record of a saved run that a person marked as known, until a remind day. Replaced when acknowledged
+            again; deleted when un-acknowledged.</description>
+        <field name="companyUserGroupId" type="id" is-pk="true"/>
+        <field name="savedRunId" type="id" is-pk="true"/>
+        <!-- The difference row's record id (DiffDetailClassifier.resolveDiffRecordId), as an audit finding's recordKey. -->
+        <field name="recordKey" type="text-medium-exact" is-pk="true"/>
+        <!-- text-long: text-medium is VARCHAR(255) on MySQL and H2; the facade allows a note of up to 4,000 characters. -->
+        <field name="note" type="text-long"/>
+        <field name="acknowledgedByUserId" type="id"/>
+        <field name="acknowledgedStamp" type="date-time" not-null="true"/>
+        <field name="remindDate" type="date"><description>The tenant day the record returns to Open; null keeps it acknowledged.</description></field>
+        <field name="lastChangedByUserId" type="id"/>
+        <field name="lastChangedStamp" type="date-time"/>
+        <relationship type="one" related="moqui.security.UserGroup" short-alias="companyUserGroup" fk-name="RRACK_COMPANY_GRP">
+            <key-map field-name="companyUserGroupId" related="userGroupId"/>
+        </relationship>
+    </entity>
+
     <entity entity-name="ReconciliationAutomation" package="darpan.reconciliation" use="configuration">
         <description>Tenant-owned automation configuration for scheduled API extraction or SFTP polling against a saved reconciliation run.</description>
         <field name="automationId" type="id" is-pk="true"/>

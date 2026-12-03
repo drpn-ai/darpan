@@ -220,6 +220,7 @@ facade.PeakPeriodFacadeServices.list#PeakPeriods
 facade.PeakPeriodFacadeServices.save#PeakPeriod
 facade.PeakPeriodFacadeServices.save#PeakPeriodRunTime
 facade.PeakPeriodFacadeServices.save#PeakPeriodSync
+facade.ReconciliationFacadeServices.acknowledge#RunRecord
 facade.ReconciliationFacadeServices.archive#Automation
 facade.ReconciliationFacadeServices.archive#SavedRun
 facade.ReconciliationFacadeServices.cancel#ReconciliationRun
@@ -232,6 +233,7 @@ facade.ReconciliationFacadeServices.delete#LifecycleFinding
 facade.ReconciliationFacadeServices.delete#LifecycleRule
 facade.ReconciliationFacadeServices.delete#LifecycleStageException
 facade.ReconciliationFacadeServices.delete#ReconciliationQuestion
+facade.ReconciliationFacadeServices.delete#RunRecordAcknowledgement
 facade.ReconciliationFacadeServices.delete#SavedRun
 facade.ReconciliationFacadeServices.disable#SavedRun
 facade.ReconciliationFacadeServices.enable#SavedRun

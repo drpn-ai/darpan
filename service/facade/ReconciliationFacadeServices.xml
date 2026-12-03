@@ -3812,13 +3812,26 @@
             <parameter name="includeFacets" type="Boolean" default-value="true">
                 <description>Skip bucket counts + rule options for pure page navigation.</description>
             </parameter>
+            <parameter name="state">
+                <description>DAR-BE-450: open (records no one acknowledged on this saved run, or past their remind day),
+                    acknowledged, or empty / all for every record.</description>
+            </parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="metadata" type="Map"/>
             <parameter name="summary" type="Map"/>
             <parameter name="bucketCounts" type="Map"/>
             <parameter name="ruleOptions" type="List"/>
-            <parameter name="differences" type="List"/>
+            <parameter name="stateCounts" type="Map">
+                <description>DAR-BE-450: every record of the run by state, unfiltered as the other facets; with facets only.</description>
+                <parameter name="open" type="Integer"/>
+                <parameter name="acknowledged" type="Integer"/>
+                <parameter name="all" type="Integer"/>
+            </parameter>
+            <parameter name="remindDays" type="Integer"><description>DAR-BE-450: audit.acknowledge.remindDays, the days an
+                acknowledgement keeps a record out of Open when remind is on; with facets only.</description></parameter>
+            <parameter name="differences" type="List"><description>Each row says acknowledged (true/false) and, when true,
+                carries its acknowledgement {note, by: {id, label}, at, remindOn, reminded}.</description></parameter>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>
             <parameter name="pageCount" type="Integer"/>
@@ -3843,7 +3856,7 @@
             <parameter name="outputFile" type="Map"/>
         </out-parameters>
         <actions>
-            <set field="differencesResult" from="darpan.facade.reconciliation.ReconciliationOutputSupport.getGeneratedOutputDifferences(ec, fileName, pageIndex, pageSize, buckets, ruleFilterKey, search, includeFacets, conclusionCode)"/>
+            <set field="differencesResult" from="darpan.facade.reconciliation.ReconciliationOutputSupport.getGeneratedOutputDifferences(ec, fileName, pageIndex, pageSize, buckets, ruleFilterKey, search, includeFacets, conclusionCode, state)"/>
             <set field="ok" from="differencesResult.ok"/>
             <set field="messages" from="differencesResult.messages"/>
             <set field="errors" from="differencesResult.errors"/>
@@ -3851,6 +3864,8 @@
             <set field="summary" from="differencesResult.summary"/>
             <set field="bucketCounts" from="differencesResult.bucketCounts"/>
             <set field="ruleOptions" from="differencesResult.ruleOptions"/>
+            <set field="stateCounts" from="differencesResult.stateCounts"/>
+            <set field="remindDays" from="differencesResult.remindDays"/>
             <set field="differences" from="differencesResult.differences"/>
             <set field="pageIndex" from="differencesResult.pageIndex"/>
             <set field="pageSize" from="differencesResult.pageSize"/>
@@ -3859,6 +3874,83 @@
             <set field="totalFiltered" from="differencesResult.totalFiltered"/>
             <set field="counts" from="differencesResult.counts"/>
             <set field="outputFile" from="differencesResult.outputFile"/>
+        </actions>
+    </service>
+
+    <!-- DAR-BE-450 (Aditi 2026-12-03, "Per saved run"). Acknowledge one record of a saved run: a note that says it is known,
+         so it leaves Open on this run and every later run of it until its remind day. The audit's rules
+         (AcknowledgementSupport: remind day from audit.acknowledge.remindDays, the summary), the audit's limits (a blank
+         note is no note, at most 4,000 characters). Any member who can see the run may acknowledge or un-acknowledge. -->
+    <service verb="acknowledge" noun="RunRecord" authz-action="view" allow-remote="true" authenticate="true">
+        <description>Acknowledges one record of a saved run for the active tenant, replacing an earlier acknowledgement of
+            it: the note and one remind day (today in the tenant's zone plus the audit.acknowledge.remindDays setting; none
+            when remind is off). A saved run the tenant has no run of reads as not found.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
+        <in-parameters>
+            <parameter name="savedRunId" required="true"><description>The saved run, e.g. RS_100260.</description></parameter>
+            <parameter name="recordKey" required="true"><description>The record's id on the run page (a difference row's recordId), e.g. EX-3305.</description></parameter>
+            <parameter name="note"><description>Why the record is known; optional (blank is no note), at most 4,000 characters.</description></parameter>
+            <parameter name="remind" type="Boolean" default="true"><description>Bring the record back to Open after the remind days.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="acknowledgement" type="Map"><description>{note, by: {id, label}, at, remindOn, reminded}</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
+            <set field="keyText" from="recordKey?.trim() ?: ''"/>
+            <if condition="!keyText || keyText.length() &gt; 255"><return error="true" message="Record ${recordKey} was not found"/></if>
+            <!-- The tenant owns the saved run when it has a run of it: one find, tenant pinned beside the EntityFilter. -->
+            <entity-find entity-name="darpan.reconciliation.ReconciliationRunResult" list="runList" limit="1">
+                <econdition field-name="savedRunId"/>
+                <econdition field-name="companyUserGroupId" from="tenantId"/>
+                <select-field field-name="reconciliationRunResultId"/>
+            </entity-find>
+            <if condition="!tenantId || !runList"><return error="true" message="Saved run ${savedRunId} was not found"/></if>
+            <set field="noteText" from="note?.trim() ?: ''"/>
+            <if condition="noteText.length() &gt; 4000"><return error="true" message="Keep the note under 4,000 characters"/></if>
+
+            <set field="zone" from="darpan.audit.AuditDigestSupport.tenantZone(ec, tenantId)"/>
+            <set field="remindDay" from="darpan.audit.AcknowledgementSupport.remindDate(java.time.LocalDate.now(zone),
+                    darpan.config.DarpanSettings.intValue('audit.acknowledge.remindDays'), remind as boolean)"/>
+            <set field="nowStamp" from="ec.user.nowTimestamp"/>
+            <entity-make-value entity-name="darpan.reconciliation.RunRecordAcknowledgement" value-field="ack"
+                    map="[companyUserGroupId:tenantId, savedRunId:savedRunId, recordKey:keyText, note:(noteText ?: null),
+                    acknowledgedByUserId:ec.user.userId, acknowledgedStamp:nowStamp,
+                    remindDate:(remindDay ? java.sql.Date.valueOf(remindDay) : null), lastChangedByUserId:ec.user.userId,
+                    lastChangedStamp:nowStamp]"/>
+            <entity-create value-field="ack" or-update="true"/>
+            <set field="acknowledgement" from="darpan.audit.AcknowledgementSupport.summary(ack.getMap(), 'acknowledged',
+                    [(ec.user.userId): ec.user.userAccount?.userFullName ?: ec.user.username])"/>
+            <set field="acknowledgement.at" from="darpan.audit.AuditReportAssembler.isoDateTime(acknowledgement.at, zone)"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
+            <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
+        </actions>
+    </service>
+    <service verb="delete" noun="RunRecordAcknowledgement" authz-action="view" allow-remote="true" authenticate="true">
+        <description>Un-acknowledges one record of a saved run for the active tenant: it reads Open again. Nothing to remove
+            is not an error; a saved run the tenant has no run of reads as not found.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
+        <in-parameters>
+            <parameter name="savedRunId" required="true"/>
+            <parameter name="recordKey" required="true"/>
+        </in-parameters>
+        <actions>
+            <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
+            <entity-find entity-name="darpan.reconciliation.ReconciliationRunResult" list="runList" limit="1">
+                <econdition field-name="savedRunId"/>
+                <econdition field-name="companyUserGroupId" from="tenantId"/>
+                <select-field field-name="reconciliationRunResultId"/>
+            </entity-find>
+            <if condition="!tenantId || !runList"><return error="true" message="Saved run ${savedRunId} was not found"/></if>
+            <entity-delete-by-condition entity-name="darpan.reconciliation.RunRecordAcknowledgement">
+                <econdition field-name="companyUserGroupId" from="tenantId"/>
+                <econdition field-name="savedRunId"/>
+                <econdition field-name="recordKey" from="recordKey.trim()"/>
+            </entity-delete-by-condition>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
+            <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
         </actions>
     </service>
 

@@ -501,6 +501,7 @@ SERVICE get AuditRecheckProgress
     errors.error : String
     messages : List
     messages.message : String
+    notChecked : Integer
     ok : Boolean
 
 SERVICE get AuditReport
@@ -4964,6 +4965,7 @@ SERVICE save TenantQuerySchedule
   authenticate: true
   allow-remote: true
   IN:
+    afterAuditId : String
     chatSpaceId : String
     cronExpression : String
     dailyAt : String

@@ -125,11 +125,14 @@ class TransferSpecs {
     private static final Map DELIVERY_CHILD = [entityName: "jexl.script.UserScriptDeploymentDelivery", parentFields: ["scriptDeploymentId"],
             orderBy: ["deliverySeqId"], dropFields: ["lastOutcome", "lastMessage"], versionPlainFields: ["parametersJson"]]
     /** DAR-BE-236. A deployment keeps its target id by position under its script, like a rule under its run. DAR-BE-449: the
-     *  audit it runs after travels as a ref; the run that last fired it is the target's own. */
+     *  audit it runs after travels as a ref; the run that last fired it is the target's own. DAR-BE-452: the automation it
+     *  runs after stays behind (a check's automation travels only when the bundle holds it, a heldRefs case wired for
+     *  top-level kinds only), so a new one arrives switched off with no trigger and is given one here; an existing one keeps
+     *  its own. */
     private static final Map DEPLOYMENT_CHILD = [kind: DEPLOYMENT, entityName: "jexl.script.UserScriptDeployment", pkField: "scriptDeploymentId",
             parentFields: ["userScriptId"], orderBy: ["scriptDeploymentId"], refFields: [afterAuditId: AUDIT],
             dropFields: ["isActive", "nextRunDate", "lastRunDate", "lastRunStatus", "lastRunMessage", "lastRunUnits", "ownerUserId",
-                         "lastAuditRunStamp"],
+                         "lastAuditRunStamp", "afterAutomationId"],
             children: [DELIVERY_CHILD]]
 
     /** Creation order. naturalKey matches a record on the target; null means the operator maps it (connections). */

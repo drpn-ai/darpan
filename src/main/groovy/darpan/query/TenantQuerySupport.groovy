@@ -135,6 +135,13 @@ class TenantQuerySupport {
                 "DAR-BE-449: the audit a query schedule runs after, compared to the active tenant")
     }
 
+    /** The tenant's automation, or null (another tenant's reads as not found). */
+    private static def ownAutomation(def ec, String tenantId, String automationId) {
+        if (!automationId || !tenantId) return null
+        return TenantScopedFinder.findOneOwnedByTenant(ec, "darpan.reconciliation.ReconciliationAutomation", "automationId", automationId,
+                tenantId, "DAR-BE-452: the automation a query schedule runs after, compared to the active tenant")
+    }
+
     private static Map toScheduleMap(def ec, def row) {
         List deliveries = unscoped(ec, "jexl.script.UserScriptDeploymentDelivery").condition("scriptDeploymentId", row.scriptDeploymentId)
                 .orderBy("deliverySeqId").useCache(false).list()
@@ -147,10 +154,15 @@ class TenantQuerySupport {
             outcomes << [kind: d.deliveryServiceName == QueryDelivery.EMAIL_SERVICE ? "email" : "chat", lastOutcome: d.lastOutcome, lastMessage: d.lastMessage]
         }
         def owner = row.ownerUserId ? unscoped(ec, "moqui.security.UserAccount").condition("userId", row.ownerUserId).useCache(true).one() : null
-        // DAR-BE-449: an after-audit schedule shows its audit, not the cron that never comes due
+        // DAR-BE-449/452: an after-run schedule shows its audit or automation, not the cron that never comes due
+        String tenantId = row.companyUserGroupId as String
         String afterAuditId = row.afterAuditId as String
-        return [scheduleId: row.scriptDeploymentId, tenantQueryId: row.userScriptId, cronExpression: afterAuditId ? null : row.cronExpression,
-                afterAuditId: afterAuditId, afterAuditName: afterAuditId ? ownAudit(ec, row.companyUserGroupId as String, afterAuditId)?.auditName : null,
+        String afterAutomationId = row.afterAutomationId as String
+        boolean timed = !afterAuditId && !afterAutomationId && row.cronExpression != QueryAfterRun.NEVER_CRON
+        return [scheduleId: row.scriptDeploymentId, tenantQueryId: row.userScriptId, cronExpression: timed ? row.cronExpression : null,
+                afterAuditId: afterAuditId, afterAuditName: afterAuditId ? ownAudit(ec, tenantId, afterAuditId)?.auditName : null,
+                afterAutomationId: afterAutomationId,
+                afterAutomationName: afterAutomationId ? ownAutomation(ec, tenantId, afterAutomationId)?.automationName : null,
                 timeZone: row.timeZone,
                 isActive: row.isActive, ownerUserId: row.ownerUserId, ownerName: owner?.userFullName ?: owner?.username,
                 emailTo: email?.to, emailCc: email?.cc, chatSpaceId: chat?.chatSpaceId,
@@ -165,24 +177,45 @@ class TenantQuerySupport {
         return find.list().collect { toScheduleMap(ec, it) }
     }
 
+    /**
+     * When a schedule runs is one trigger: a time (dailyAt or cronExpression), afterAuditId (DAR-BE-449) or afterAutomationId
+     * (DAR-BE-452). A save that sends one replaces the stored trigger (the other after-id and the time cleared); a save that
+     * sends none keeps the stored one (DAR-BE-452: the schedule popup sends only where it goes and whether it is on).
+     */
     static Map saveSchedule(def ec, String tenantId, Map p) {
         String scheduleId = (p.scheduleId as String)?.trim() ?: null
-        if (scheduleId && ownSchedule(ec, tenantId, scheduleId) == null) { ec.message.addError("Schedule '${scheduleId}' was not found."); return null }
+        def existing = scheduleId ? ownSchedule(ec, tenantId, scheduleId) : null
+        if (scheduleId && existing == null) { ec.message.addError("Schedule '${scheduleId}' was not found."); return null }
         if (ownQuery(ec, tenantId, p.tenantQueryId as String) == null) { ec.message.addError("Query '${p.tenantQueryId}' was not found."); return null }
-        String cron = p.cronExpression as String
+        String cron = (p.cronExpression as String)?.trim() ?: null
+        String dailyAt = (p.dailyAt as String)?.trim() ?: null
         String afterAuditId = (p.afterAuditId as String)?.trim() ?: null
-        if (afterAuditId) {
-            // DAR-BE-449: runs when the audit's run is done; its stored cron never comes due
-            if (cron || p.dailyAt) { ec.message.addError("Run it either after the audit or at a time, not both."); return null }
-            if (ownAudit(ec, tenantId, afterAuditId) == null) { ec.message.addError("Audit '${afterAuditId}' was not found."); return null }
-            cron = QueryAfterAudit.NEVER_CRON
+        String afterAutomationId = (p.afterAutomationId as String)?.trim() ?: null
+        if ([afterAuditId, afterAutomationId, cron ?: dailyAt].count { it } > 1) {
+            ec.message.addError("Run it after an audit, after an automation or at a time: choose one."); return null
         }
-        if (!cron && p.dailyAt) {
-            def m = (p.dailyAt as String) =~ /^(\d{1,2}):(\d{2})$/
+        boolean keep = existing != null && !(afterAuditId || afterAutomationId || cron || dailyAt)
+        if (keep) {
+            afterAuditId = existing.afterAuditId as String
+            afterAutomationId = existing.afterAutomationId as String
+            if (!afterAuditId && !afterAutomationId && existing.cronExpression != QueryAfterRun.NEVER_CRON) cron = existing.cronExpression as String
+        } else if (afterAuditId && ownAudit(ec, tenantId, afterAuditId) == null) {
+            ec.message.addError("Audit '${afterAuditId}' was not found."); return null
+        } else if (afterAutomationId && ownAutomation(ec, tenantId, afterAutomationId) == null) {
+            ec.message.addError("Automation '${afterAutomationId}' was not found."); return null
+        }
+        boolean afterRun = afterAuditId || afterAutomationId
+        // an after-run schedule runs when its run is done; its stored cron never comes due
+        if (afterRun) cron = QueryAfterRun.NEVER_CRON
+        if (!cron && dailyAt) {
+            def m = dailyAt =~ /^(\d{1,2}):(\d{2})$/
             if (!m.matches() || (m.group(1) as int) > 23 || (m.group(2) as int) > 59) { ec.message.addError("Daily time must be HH:mm."); return null }
             cron = "0 ${m.group(2) as int} ${m.group(1) as int} * * ?".toString()
         }
         if (!cron) { ec.message.addError("Choose when the schedule runs."); return null }
+        // A run that already made a kept after-run trigger due still sends after this save.
+        Timestamp pending = keep && afterRun && existing.nextRunDate != null &&
+                ((Timestamp) existing.nextRunDate).before(Timestamp.valueOf("2098-01-01 00:00:00")) ? (Timestamp) existing.nextRunDate : null
         List deliveries = []
         if (p.emailTo) deliveries << [deliveryServiceName: QueryDelivery.EMAIL_SERVICE, parameters: [toAddresses: p.emailTo, ccAddresses: p.emailCc ?: null]]
         if (p.chatSpaceId) deliveries << [deliveryServiceName: QueryDelivery.CHAT_SERVICE, parameters: [chatSpaceId: p.chatSpaceId]]
@@ -201,11 +234,12 @@ class TenantQuerySupport {
                 isActive: p.isActive == true || p.isActive == "Y" ? "Y" : "N", deliveries: deliveries,
                 ownerFields: [companyUserGroupId: tenantId]]).call()
         if (ec.message.hasError()) return null
-        // Not an ownerField: those never change once stored, and a schedule may switch between a time and its audit.
+        // Not ownerFields: those never change once stored, and a schedule may switch between a time and a run.
         def stored = ownSchedule(ec, tenantId, out.scriptDeploymentId as String)
-        if (afterAuditId || stored.afterAuditId) {
+        if (afterRun || stored.afterAuditId || stored.afterAutomationId) {
             stored.set("afterAuditId", afterAuditId)
-            if (afterAuditId) stored.set("nextRunDate", null)
+            stored.set("afterAutomationId", afterAutomationId)
+            if (afterRun) stored.set("nextRunDate", stored.isActive == "Y" ? pending : null)
             stored.update()
         }
         return [schedule: toScheduleMap(ec, stored)]
@@ -276,9 +310,11 @@ class TenantQuerySupport {
             def chat = chatDeliveries(ec, d.scriptDeploymentId as String)[0]
             if (chat == null) return
             String daily = darpan.audit.AuditSchedule.timeOf(d.cronExpression as String)
-            String afterAudit = d.afterAuditId ? (ownAudit(ec, tenantId, d.afterAuditId as String)?.auditName ?: d.afterAuditId) : null
+            // DAR-BE-449/452: "After <audit or automation name>"
+            String afterRun = d.afterAuditId ? (ownAudit(ec, tenantId, d.afterAuditId as String)?.auditName ?: d.afterAuditId) :
+                    d.afterAutomationId ? (ownAutomation(ec, tenantId, d.afterAutomationId as String)?.automationName ?: d.afterAutomationId) : null
             out << [sourceType: "SCRIPT", sourceId: d.scriptDeploymentId, label: queries.find { it.userScriptId == d.userScriptId }?.scriptName ?: d.userScriptId,
-                    when: afterAudit ? "After ${afterAudit}".toString() : (daily ? "Daily " + daily : null), paused: d.isActive != "Y", chatSpaceId: spaceOf(chat)]
+                    when: afterRun ? "After ${afterRun}".toString() : (daily ? "Daily " + daily : null), paused: d.isActive != "Y", chatSpaceId: spaceOf(chat)]
         }
         return out
     }

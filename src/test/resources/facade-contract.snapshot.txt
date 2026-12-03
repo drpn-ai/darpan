@@ -5021,6 +5021,7 @@ SERVICE save TenantQuerySchedule
   allow-remote: true
   IN:
     afterAuditId : String
+    afterAutomationId : String
     chatSpaceId : String
     cronExpression : String
     dailyAt : String

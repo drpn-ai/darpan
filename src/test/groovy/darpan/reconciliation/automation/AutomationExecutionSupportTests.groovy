@@ -2278,6 +2278,51 @@ class AutomationExecutionSupportTests {
         assertTrue(ec.message.errors.isEmpty(), "the failure is the run's, not left on the message facade")
     }
 
+    // DAR-BE-452: an automation's run that ends complete makes the query schedules that run after it due, once; a failed one does not.
+    @Test
+    void aCompleteRunMakesItsAfterAutomationQuerySchedulesDueAndAFailedOneDoesNot() {
+        Closure<FakeEc> withSchedule = { ->
+            FakeEc ec = fakeEc()
+            // the claim locks and stamps each schedule in its own transaction
+            ec.transaction = new FakeTransactionFacade() { Object runRequireNew(Integer timeout, String message, Closure work) { work.call() } }
+            seedApiAutomation(ec)
+            ec.entity.add("jexl.script.UserScriptDeployment", [scriptDeploymentId: "QS_AFTER", companyUserGroupId: "TENANT_A",
+                    afterAutomationId: "AUTO_API", isActive: "Y", cronExpression: "0 0 0 1 1 ? 2099"])
+            ec.entity.add("jexl.script.UserScriptDeployment", [scriptDeploymentId: "QS_OTHER", companyUserGroupId: "TENANT_A",
+                    afterAutomationId: "AUTO_ELSE", isActive: "Y", cronExpression: "0 0 0 1 1 ? 2099"])
+            return ec
+        }
+        Closure<FakeValue> schedule = { FakeEc ec, String id -> ec.entity.rows["jexl.script.UserScriptDeployment"].find { it.scriptDeploymentId == id } }
+
+        FakeEc ok = withSchedule()
+        ok.service.responder = { FakeServiceCall call ->
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+                return [dataAvailable: true, fileLocation: "runtime://tmp/${call.params.fileSide}.json".toString(),
+                        fileName: "${call.params.fileSide}.json".toString(), recordCount: 5]
+            }
+            if (call.serviceName == "reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope") {
+                return [reconciliationType: "ORDER", diffLocation: "reconciliation-runs/AUTO_API/20260501/result.json", diffFileName: "result.json",
+                        differenceCount: 0, onlyInFile1Count: 0, onlyInFile2Count: 0, validationErrors: [], processingWarnings: []]
+            }
+            return [:]
+        }
+        Map result = AutomationExecutionSupport.executeAutomation(ok, [automationId: "AUTO_API", scheduledFireTime: NOW])
+        assertEquals(1, result.executedCount)
+        String executionId = ((List<Map>) result.executionResults)[0].automationExecutionId
+        assertEquals(NOW, schedule(ok, "QS_AFTER").nextRunDate, "the complete run made it due")
+        assertEquals("AE:${executionId}".toString(), schedule(ok, "QS_AFTER").lastAuditRunStamp)
+        assertNull(schedule(ok, "QS_OTHER").nextRunDate, "another automation's schedule stays put")
+        schedule(ok, "QS_AFTER").nextRunDate = null
+        assertEquals(1, AutomationExecutionSupport.executeAutomation(ok, [automationId: "AUTO_API", scheduledFireTime: NOW]).skippedDuplicateCount)
+        assertNull(schedule(ok, "QS_AFTER").nextRunDate, "a redelivered fire of the same run does not fire it again")
+
+        FakeEc failed = withSchedule()
+        FakeValue file1Source = failed.entity.rows["darpan.reconciliation.ReconciliationAutomationSource"].find { it.fileSide == "FILE_1" }
+        file1Source.safeMetadataJson = '{"extractServiceName":"system.EvilService.run#Anything"}'
+        assertEquals(1, AutomationExecutionSupport.executeAutomation(failed, [automationId: "AUTO_API", scheduledFireTime: NOW]).failedCount)
+        assertNull(schedule(failed, "QS_AFTER").nextRunDate, "a failed run fires nothing")
+    }
+
     @Test
     void apiExecutionRejectsPersistedExtractServiceNameOutsideAllowlist() {
         // HIGH gap 6 (defense-in-depth): even if a row carries an extractServiceName outside the

@@ -14,9 +14,13 @@
         <field name="companyUserGroupId" type="id" not-null="true"><description>The tenant; also the lane's owner key.</description></field>
         <field name="afterAuditId" type="id"><description>DAR-BE-449. Set: the schedule runs once each time this audit's run is
             done (AuditRunUpdateSupport.send, when the audit is idle), not on its cron, which never comes due
-            (QueryAfterAudit.NEVER_CRON).</description></field>
-        <field name="lastAuditRunStamp" type="text-short"><description>DAR-BE-449. The audit run (morning|period) that last made
-            it due, so one run fires it once.</description></field>
+            (QueryAfterRun.NEVER_CRON).</description></field>
+        <field name="afterAutomationId" type="id"><description>DAR-BE-452. Set: the schedule runs once each time this automation's
+            run ends complete, every window succeeded or found no data (AutomationExecutionSupport.executeAutomation); a failed
+            or cancelled run does not fire it. Its cron never comes due (QueryAfterRun.NEVER_CRON). Never set with
+            afterAuditId.</description></field>
+        <field name="lastAuditRunStamp" type="text-short"><description>DAR-BE-449. The run that last made it due, so one run
+            fires it once: an audit run (morning|period) or, DAR-BE-452, an automation run (AE:automationExecutionId).</description></field>
         <index name="JEXL_DEPLOY_TENANT"><index-field name="companyUserGroupId"/></index>
     </extend-entity>
     <extend-entity entity-name="UserScriptRun" package="jexl.script">

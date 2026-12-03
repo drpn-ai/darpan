@@ -1696,7 +1696,9 @@ class ConfigTransferSmokeTests {
                     scriptProfile: "QUERY", readSpecJson: READ, scriptBody: SCRIPT_BODY, ownerUserId: "XFER_OWNER", isActive: "Y"])
             create("jexl.script.UserScriptDeployment", [scriptDeploymentId: "XFER_DEPLOY", companyUserGroupId: SRC, userScriptId: "XFER_SCRIPT",
                     cronExpression: "0 0 9 * * ?", timeZone: "UTC", ownerUserId: "XFER_OWNER", isActive: "Y", nextRunDate: T0,
-                    lastRunDate: T0, lastRunStatus: "SENT", lastRunMessage: "posted", afterAuditId: "XFER_AUDIT", lastAuditRunStamp: "2026-12-01|2026-11"])
+                    lastRunDate: T0, lastRunStatus: "SENT", lastRunMessage: "posted", afterAuditId: "XFER_AUDIT", lastAuditRunStamp: "2026-12-01|2026-11",
+                    // DAR-BE-452: never both on a saved schedule; here to show the automation link stays behind
+                    afterAutomationId: "XFER_AUTO"])
             create("jexl.script.UserScriptDeploymentDelivery", [scriptDeploymentId: "XFER_DEPLOY", deliverySeqId: "01",
                     deliveryServiceName: "query.QueryHostServices.deliver#QueryEmail", parametersJson: '{"toAddresses":"ops@example.test"}',
                     isActive: "Y", lastOutcome: "OK"])
@@ -1732,10 +1734,11 @@ class ConfigTransferSmokeTests {
             Map deployment = (script.children.UserScriptDeployment as List<Map>)[0]
             assertEquals("0 0 9 * * ?", deployment.fields.cronExpression)
             ["isActive", "nextRunDate", "lastRunDate", "lastRunStatus", "lastRunMessage", "ownerUserId", "lastAuditRunStamp",
-             "afterAuditId", "scriptDeploymentId", "userScriptId", "companyUserGroupId"].each {
+             "afterAuditId", "afterAutomationId", "scriptDeploymentId", "userScriptId", "companyUserGroupId"].each {
                 assertFalse(deployment.fields.containsKey(it), "${it} does not travel as a value")
             }
             assertEquals("AUDIT:XFER_AUDIT", deployment.refs.afterAuditId, "DAR-BE-449: the audit it runs after travels as a ref")
+            assertFalse(deployment.refs.containsKey("afterAutomationId"), "DAR-BE-452: the automation it runs after stays behind")
             List<Map> deliveries = deployment.children.UserScriptDeploymentDelivery as List<Map>
             assertEquals([[toAddresses: "ops@example.test"], [chatSpaceId: SPACE_REF]], deliveries.collect { json(it.fields.parametersJson) })
             assertFalse(deliveries[0].fields.containsKey("lastOutcome"), "a delivery's last outcome stays behind")
@@ -1776,6 +1779,7 @@ class ConfigTransferSmokeTests {
             assertEquals(idMap["AUDIT:XFER_AUDIT"], deployment.afterAuditId, "DAR-BE-449: runs after the target's own audit")
             assertNotEquals("XFER_AUDIT", deployment.afterAuditId)
             assertNull(deployment.lastAuditRunStamp, "the run that last fired it stays behind")
+            assertNull(deployment.afterAutomationId, "DAR-BE-452: the automation it runs after stays behind")
             List deliveries = ec.entity.find("jexl.script.UserScriptDeploymentDelivery").condition("scriptDeploymentId", deployment.scriptDeploymentId)
                     .orderBy("deliverySeqId").disableAuthz().useCache(false).list()
             assertEquals("ops@example.test", json(deliveries[0].parametersJson).toAddresses)
@@ -1825,6 +1829,7 @@ class ConfigTransferSmokeTests {
             Map deployment = ((script.children as Map).UserScriptDeployment as List<Map>)[0]
             assertEquals("XFER_SPACE", json(((deployment.children as Map).UserScriptDeploymentDelivery as List<Map>)[1].fields.parametersJson).chatSpaceId)
             assertFalse(pack.containsKey("chatSpaces"), "a version holds no space")
+            assertFalse(deployment.fields.containsKey("afterAutomationId"), "DAR-BE-452: a version leaves the automation link as the target has it")
         }
     }
 

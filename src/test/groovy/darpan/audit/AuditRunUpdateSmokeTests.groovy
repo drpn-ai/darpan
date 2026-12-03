@@ -1,6 +1,6 @@
 package darpan.audit
 
-import darpan.query.QueryAfterAudit
+import darpan.query.QueryAfterRun
 import darpan.reconciliation.automation.AutomationPeakGate
 import darpan.reconciliation.support.SharedMoqui
 import darpan.config.DarpanSettings
@@ -598,7 +598,7 @@ class AuditRunUpdateSmokeTests {
     void aDoneRunMakesItsAfterAuditQuerySchedulesDueOnceEvenWithTheUpdateOff() {
         insert("jexl.script.UserScript", [userScriptId: "TRU_Q", companyUserGroupId: GORJANA, scriptName: "Backordered SKUs",
                 scriptProfile: "QUERY", scriptBody: "'x'", isActive: "Y", ownerUserId: "TRU_ANA"])
-        Map base = [userScriptId: "TRU_Q", companyUserGroupId: GORJANA, cronExpression: QueryAfterAudit.NEVER_CRON,
+        Map base = [userScriptId: "TRU_Q", companyUserGroupId: GORJANA, cronExpression: QueryAfterRun.NEVER_CRON,
                     timeZone: "America/Los_Angeles", ownerUserId: "TRU_ANA", nextRunDate: null]
         insert("jexl.script.UserScriptDeployment", base + [scriptDeploymentId: "TRU_QS", afterAuditId: AUDIT, isActive: "Y"])
         insert("jexl.script.UserScriptDeployment", base + [scriptDeploymentId: "TRU_QS_OFF", afterAuditId: AUDIT, isActive: "N"])

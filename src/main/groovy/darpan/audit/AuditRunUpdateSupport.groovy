@@ -5,7 +5,7 @@ import darpan.config.DarpanSettings
 import darpan.email.EmailCopyReader
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
-import darpan.query.QueryAfterAudit
+import darpan.query.QueryAfterRun
 import darpan.reconciliation.automation.AutomationExecutionSupport
 import darpan.reconciliation.automation.AutomationScheduler
 import darpan.reconciliation.automation.AutomationPeakGate
@@ -85,7 +85,7 @@ class AuditRunUpdateSupport {
             }
             if (!auditId) return
             List<Map> digests = runDigests(ec, tenantId, auditId)
-            if (digests && !digests.any { active(it) } && !unexplainedTo() && !QueryAfterAudit.hasSchedules(ec, tenantId, auditId)) return
+            if (digests && !digests.any { active(it) } && !unexplainedTo() && !QueryAfterRun.hasSchedules(ec, tenantId, QueryAfterRun.AUDIT, auditId)) return
             dispatch.call(ec, [companyUserGroupId  : tenantId, auditId: auditId, reportDate: result?.auditReportDate,
                                period              : result?.auditPeriod, finishedAutomationId: automationId])
         } catch (Throwable t) {
@@ -105,7 +105,7 @@ class AuditRunUpdateSupport {
         List<Map> all = runDigests(ec, tenantId, auditId)
         // DAR-BE-358: a run whose update is off still sends Darpan its Unexplained CSV when the address is set.
         List<String> unexplainedTo = unexplainedTo()
-        if (all && !all.any { active(it) } && !unexplainedTo && !QueryAfterAudit.hasSchedules(ec, tenantId, auditId)) return []
+        if (all && !all.any { active(it) } && !unexplainedTo && !QueryAfterRun.hasSchedules(ec, tenantId, QueryAfterRun.AUDIT, auditId)) return []
         Map audit = TenantScopedFinder.findOneOwnedByTenant(ec, "darpan.audit.Audit", "auditId", auditId, tenantId, WHY)?.getMap()
         if (audit == null) return []
         // DAR-BE-438: the run is named before idle() judges it, so a held fire is weighed against the run being sent.
@@ -122,7 +122,7 @@ class AuditRunUpdateSupport {
         // DAR-BE-449: the audit's run is done, so its after-audit query schedules come due (each once per run); never
         // stops the update itself.
         try {
-            QueryAfterAudit.fire(ec, tenantId, auditId, stamp, now)
+            QueryAfterRun.fire(ec, tenantId, QueryAfterRun.AUDIT, auditId, stamp, now)
         } catch (Throwable t) {
             logger.warn("After-audit query schedules of audit {} (tenant {}) not made due: {}", auditId, tenantId, t.message)
         }

@@ -12,6 +12,7 @@ import darpan.facade.common.PaginationSupport
 import darpan.facade.common.SharedConfigAccessSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
+import darpan.reconciliation.conclusion.ConclusionLookupSupport
 import groovy.json.JsonSlurper
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -696,14 +697,29 @@ class ReconciliationSavedRunSupport {
         Set<String> brainRows = TenantScopedFinder.findTenantScoped(ec, "darpan.rule.RuleSetConclusionRule")
                 .condition("compareScopeId", scopeId).condition("engine", "BRAIN").useCache(false).list()
                 .collect { String.valueOf(it.sequenceNum) } as Set<String>
+        Set<String> lookupNames = conclusionLookupNames(ec, scopeId)
         Set<String> fields = new LinkedHashSet<String>()
         TenantScopedFinder.findTenantScoped(ec, "darpan.rule.RuleSetConclusionCondition")
                 .condition("compareScopeId", scopeId).condition("subject", side).useCache(false).list().each { Object row ->
             if (brainRows.contains(String.valueOf(row.sequenceNum))) return
             String fieldName = topLevelRecordField(normalize(row.fieldExpression))
-            if (fieldName) fields.add(fieldName)
+            // DAR-BE-453: soByShopifyId.tranId reads the looked-up record; the side's read has no soByShopifyId to keep.
+            if (fieldName && !lookupNames.contains(fieldName)) fields.add(fieldName)
         }
         return new ArrayList<String>(fields)
+    }
+
+    /** The names a scope's conclusion lookups attach their records under; none when it has none, or none that parse. */
+    private static Set<String> conclusionLookupNames(def ec, String scopeId) {
+        def scope = TenantScopedFinder.findTenantScopedByIdQuiet(ec, "darpan.rule.RuleSetCompareScope", "compareScopeId", scopeId)
+        String json = normalize(scope?.conclusionLookupsJson)
+        if (!json) return [] as Set<String>
+        try {
+            return ConclusionLookupSupport.parse(json).collect { normalize(it.name) }.findAll { it } as Set<String>
+        } catch (IllegalArgumentException | groovy.json.JsonException ignored) {
+            // the run's conclusion step refuses a malformed lookup list in words; the read keeps every name meanwhile
+            return [] as Set<String>
+        }
     }
 
     /**

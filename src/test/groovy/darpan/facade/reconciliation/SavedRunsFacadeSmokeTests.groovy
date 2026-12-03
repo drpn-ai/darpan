@@ -2663,6 +2663,41 @@ class SavedRunsFacadeSmokeTests {
         }
     }
 
+    /**
+     * DAR-BE-453 (3.6.6 on UAT, Malbon R11 RS_100562): a condition that reads a conclusion lookup (soByShopifyId.tranId) reads
+     * the looked-up record, not this side's: the lookup's name is no field of the side's read. Asked of the HotWax order read,
+     * the live page plan refused the whole run ("cannot supply field(s) [soByShopifyId]"); only a kept copy, whose serving
+     * ignores names it does not know, had hidden it.
+     */
+    @Test
+    void resolveExtractKeepFieldsLeavesOutTheNameOfAConclusionLookup() {
+        String savedRunId = createRuleSetRun([file1PrimaryIdExpression: '$.records[*].orderId', file2PrimaryIdExpression: 'order_id'])
+        Map<String, Object> sourceBySide = (Map<String, Object>) ReconciliationSavedRunSupport.resolveRuleSetRun(ec, savedRunId).sourceBySide
+        def file1Source = sourceBySide[ReconciliationSavedRunSupport.FILE_SIDE_1]
+        String scope = file1Source.compareScopeId as String
+        String tenant = file1Source.companyUserGroupId as String
+        ec.entity.makeValue("moqui.basic.EnumerationType").setAll([enumTypeId: "DarpanConclusion", description: "Conclusion"]).createOrUpdate()
+        ec.entity.makeValue("moqui.basic.Enumeration").setAll([enumId: "CONC_KEEP_TEST", enumTypeId: "DarpanConclusion",
+                enumCode: "CONC_KEEP_TEST", description: "Keep test"]).createOrUpdate()
+        ec.entity.find("darpan.rule.RuleSetCompareScope").condition("compareScopeId", scope).disableAuthz().one()
+                .set("conclusionLookupsJson", '[{"name":"soByShopifyId","subject":"FILE_1","idField":"externalId",' +
+                        '"systemEnumId":"NETSUITE_SUITEQL","sourceConfigId":"NETSUITE_SUITEQL:100464","keyField":"shopifyOrderId"}]')
+                .update()
+        ec.entity.makeValue("darpan.rule.RuleSetConclusionRule").setAll([compareScopeId: scope, sequenceNum: 10L,
+                conclusionEnumId: "CONC_KEEP_TEST", appliesToBucket: "MISSING_FROM_FILE_2", companyUserGroupId: tenant]).create()
+        [[1L, "soByShopifyId.tranId"], [2L, "statusId"]].each { List c ->
+            ec.entity.makeValue("darpan.rule.RuleSetConclusionCondition").setAll([compareScopeId: scope, sequenceNum: 10L,
+                    conditionSeq: c[0], subject: "FILE_1", fieldExpression: c[1], operator: "NOT_BLANK", checkLabel: "keep", companyUserGroupId: tenant]).create()
+        }
+        try {
+            assertEquals(["externalId", "orderId", "statusId"],
+                    ReconciliationSavedRunSupport.resolveExtractKeepFields(ec, file1Source, "externalId"))
+        } finally {
+            ec.entity.find("darpan.rule.RuleSetConclusionCondition").condition("compareScopeId", scope).disableAuthz().deleteAll()
+            ec.entity.find("darpan.rule.RuleSetConclusionRule").condition("compareScopeId", scope).disableAuthz().deleteAll()
+        }
+    }
+
     @Test
     void resolveExtractKeepFieldsDisablesProjectionOnlyForTheSideWithAnUnresolvableRulePath() {
         // $.shipGroups[*].facilityId is a genuinely nested per-record wildcard relative to

@@ -64,6 +64,10 @@ class MissingDiffVerificationSupport {
      *   sideMaxShares : optional Map side -> percent gate, default {@link #DEFAULT_MAX_LOOKUP_SHARE}.
      *                  A side over ITS OWN gate contributes nothing and must never disable a sibling
      *                  side that is under its.
+     *   sideUnjudgedIds : optional Map side -> ids of rows missing in that side that the audit's ledger leaves
+     *                  unjudged (DAR-BE-447 (9): the edge-slack rows only the other system holds, dated before the
+     *                  recent OMS read could have their twin). They are neither looked up nor counted: the side's
+     *                  checked count drops by them too, as they were never checked against it.
      *   sideIdNormalizers : optional Map side -> the compare's id normalizer for that side. On a CASE_FOLD side the
      *                  diff holds lowercased ids, so the lookup's found and unresolved ids are folded before they are
      *                  matched (OC248): a source that answers in its own case ("ABC-1" for "abc-1") still settles the row.
@@ -87,6 +91,13 @@ class MissingDiffVerificationSupport {
         File diffFile = (File) args.diffFile
         Map<String, Long> checkedCountBySide = positiveNumbersBySide(args.sideCheckedCounts)
         Map<String, Long> maxShareBySide = positiveNumbersBySide(args.sideMaxShares)
+        Map<String, Set<String>> unjudgedIdsBySide = [:]
+        ((Map) (args.sideUnjudgedIds ?: [:])).each { Object side, Object ids ->
+            if (side?.toString() in SIDES && ids instanceof Collection && ids) {
+                unjudgedIdsBySide.put(side.toString(), ((Collection) ids).collect { it?.toString() } as Set<String>)
+            }
+        }
+        Map<String, Integer> unjudgedCountBySide = [:].withDefault { 0 }
         List<String> warnings = []
         // OC97b: a lookup's own words (exception text, service errors) go to Darpan's alerts room through the caller
         // (RunVerificationSupport), never into warnings, which reach the result document and the client's notification.
@@ -111,7 +122,12 @@ class MissingDiffVerificationSupport {
         Map<String, Set<String>> candidateIdsBySide = [:].withDefault { new LinkedHashSet<String>() }
         DiffDocumentStreamSupport.DiffRowScan scan = DiffDocumentStreamSupport.forEachMissingRowBySide(diffFile, slurper) { Map row, String side ->
             String rowId = DiffDocumentStreamSupport.rowIdOf(row)
-            if (rowId && side && sides.containsKey(side)) candidateIdsBySide.get(side).add(rowId)
+            if (!rowId || !side || !sides.containsKey(side)) return
+            if (unjudgedIdsBySide.get(side)?.contains(rowId)) {
+                unjudgedCountBySide.put(side, unjudgedCountBySide.get(side) + 1)
+                return
+            }
+            candidateIdsBySide.get(side).add(rowId)
         }
         if (!scan.headerFound) {
             warnings.add("Verification pass skipped: diff document has no differences section.")
@@ -139,9 +155,13 @@ class MissingDiffVerificationSupport {
             // `return` skips THIS side only — a side over its own gate must not suppress a sibling that
             // is under its, since the two sides are different systems with different completeness guarantees.
             Long checked = checkedCountBySide.get(side)
+            // DAR-BE-447 (9): rows the ledger leaves unjudged were never checked against this side either.
+            int unjudged = unjudgedCountBySide.get(side)
+            if (checked != null && unjudged > 0) checked = Math.max(0L, checked - unjudged)
             long gate = maxShareBySide.containsKey(side) ? maxShareBySide.get(side) : (long) DEFAULT_MAX_LOOKUP_SHARE
             Map<String, Object> outcome = [candidates: candidates.size(), checkedAgainst: checked, maxSharePercent: gate,
                                            lookedUp: 0, found: 0] as Map<String, Object>
+            if (unjudged > 0) outcome.unjudged = unjudged
             sideOutcomes.put(side, outcome)
             String label = sideInfo.label as String
             if (checked == null) {

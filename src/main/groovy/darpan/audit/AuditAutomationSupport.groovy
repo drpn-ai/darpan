@@ -403,6 +403,30 @@ class AuditAutomationSupport {
         return keys
     }
 
+    /**
+     * DAR-BE-447 (9). For the missing-diff pass's 5% gate: the rows EVERY check of this window leaves unjudged
+     * ({@link #unjudgedKeys}), keyed by the compare side they are missing in (the OMS side, whose lookup would check them).
+     * A row some check judges is kept, so the gate never hides a record a finding could come from. Empty outside an
+     * audit window with a recent OMS read.
+     */
+    static Map<String, Set<String>> unjudgedBySide(def ec, def automation, List<Map> checks, Map window, File diff,
+                                                   def file1Source, def file2Source) {
+        if (!checks || window?.auditRecentReadStartDate == null || diff == null) return [:]
+        boolean oms1 = AuditRecentReadSupport.sourceReadsRecentOnly(ec, file1Source)
+        Set<String> common = commonUnjudged(checks.collect { Map check ->
+            unjudgedKeys(ec, automation, check, window, diff, file1Source, file2Source)
+        })
+        return common ? [(oms1 ? "FILE_1" : "FILE_2"): common] as Map<String, Set<String>> : [:]
+    }
+
+    /** DAR-BE-447 (9). The keys in every set; none when any check judges them all. */
+    static Set<String> commonUnjudged(List<Set<String>> perCheck) {
+        if (!perCheck || perCheck.any { !it }) return [] as Set<String>
+        Set<String> common = new LinkedHashSet<String>(perCheck[0])
+        perCheck.drop(1).each { common.retainAll(it) }
+        return common
+    }
+
     private static void recordCheck(def ec, String tenantId, Map check, Map window, List<Map> reads, String notRunReason,
                                     File diff, def file1Source, def file2Source, List<String> examined, Timestamp now,
                                     Set<String> unjudged, String automationExecutionId, Map<String, String> sideConfigIds = null) {

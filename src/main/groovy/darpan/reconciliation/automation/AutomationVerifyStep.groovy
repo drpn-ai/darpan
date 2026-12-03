@@ -1,5 +1,6 @@
 package darpan.reconciliation.automation
 
+import darpan.audit.AuditAutomationSupport
 import darpan.config.DarpanSettings
 import darpan.facade.reconciliation.RunVerificationSupport
 
@@ -49,7 +50,7 @@ class AutomationVerifyStep {
                                                          String runResultId, Map stepCtx,
                                                          Map<String, Object> executionParams = null,
                                                          Map file1Result = null, Map file2Result = null,
-                                                         Map window = null) {
+                                                         Map window = null, List<Map> auditChecks = null) {
         // ONE implementation, called identically by runSavedRunDiff.groovy. What is left here is the
         // scheduled path's own vocabulary -- its kill switch, its tenant anchor, its dispatch seam,
         // and the config defaults its extractor resolved -- and nothing about how the pass decides,
@@ -68,6 +69,8 @@ class AutomationVerifyStep {
                 file2Label         : normalize(reconcileResult?.file2Label),
                 // DAR-BE-351: the share gate is an audit window's alone; every other run looks up every missing row.
                 auditRun           : window?.auditReportDate != null,
+                // DAR-BE-447 (9): the edge-slack rows the audit's ledger will leave unjudged are not the gate's to count.
+                sideUnjudgedIds    : { File diff -> AuditAutomationSupport.unjudgedBySide(ec, automation, auditChecks, window, diff, file1Source, file2Source) },
                 // DAR-BE-320: each side's extract count (the share gate) and the scope (the lookup's id kind).
                 file1RecordCount   : file1Result?.recordCount instanceof Number ? file1Result.recordCount : null,
                 file2RecordCount   : file2Result?.recordCount instanceof Number ? file2Result.recordCount : null,

@@ -277,6 +277,17 @@ class RunVerificationSupport {
         if (!sideLookups) {
             return blockers ? skipped(SKIP_NO_LOOKUP, blockers.join("; ")) : ([applies: false] as Map<String, Object>)
         }
+        // DAR-BE-447 (9): an audit window's rows its ledger will leave unjudged (the scheduled path passes a closure over
+        // the diff). Best-effort: if they cannot be named, every row is gated and looked up as before.
+        Map sideUnjudgedIds = null
+        try {
+            Object unjudgedArg = args.get("sideUnjudgedIds")
+            Object unjudged = unjudgedArg instanceof Closure ? ((Closure) unjudgedArg).call(diffFile) : unjudgedArg
+            sideUnjudgedIds = unjudged instanceof Map ? (Map) unjudged : null
+        } catch (Throwable t) {
+            try { ec?.logger?.warn("Missing-diff pass: the rows the audit leaves unjudged could not be named; every row is gated: ${reasonOf(t)}") } catch (Throwable ignored) { }
+            if (ec?.message?.hasError()) ec.message.clearErrors()
+        }
         return [applies       : true,
                 verifiedLabels: sideLookups.keySet().collect { String side -> side == "FILE_1" ? file1Label : file2Label },
                 missingInFile1: missingInFile1,
@@ -288,6 +299,7 @@ class RunVerificationSupport {
                             sideCheckedCounts: sideCheckedCounts,
                             sideMaxShares    : sideMaxShares,
                             sideIdNormalizers: sideIdNormalizers,
+                            sideUnjudgedIds  : sideUnjudgedIds,
                             auditRun         : args?.get("auditRun") == true])
                 }] as Map<String, Object>
     }

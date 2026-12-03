@@ -271,6 +271,56 @@ class MissingDiffVerificationSupportTests {
     }
 
     @Test
+    void anAuditSideNeitherCountsNorLooksUpTheRowsTheLedgerLeavesUnjudged() {
+        // DAR-BE-447 (9), Malbon RS_100511 run 104086: HotWax read Dec 2 only (incremental), NetSuite Dec 1-2 (edge
+        // slack). The 13 Dec 1 memos only NetSuite holds are unjudged by the ledger (their HotWax twins were read the day
+        // before), so they are no doubt to clear and no sign of a bad read: 0 of 14 judged records, not 13 of 27.
+        List<Map> rows = (1..13).collect { missingRow("E${it}".toString(), FILE2, FILE1) }
+        File file = writeDiffDocument(rows)
+        String before = file.getText("UTF-8")
+        int dispatchCalls = 0
+        Map result = MissingDiffVerificationSupport.verifyMissingDiffs([
+                diffFile         : file,
+                file1Label       : FILE1,
+                file2Label       : FILE2,
+                auditRun         : true,
+                sideCheckedCounts: [(SIDE1): 27],
+                sideUnjudgedIds  : [(SIDE1): rows.collect { it.primaryId as String } as Set],
+                sideLookups      : [(SIDE1): { List<String> ids -> dispatchCalls++; return [ok: true, foundIds: ids, missingIds: [], errors: []] }],
+        ])
+
+        assertEquals([], result.warnings, "no false 'read or pairing needs fixing' alarm")
+        assertEquals(0, dispatchCalls)
+        assertFalse((Boolean) result.performed)
+        assertEquals(before, file.getText("UTF-8"), "unjudged rows stay in the run result as the compare wrote them")
+    }
+
+    @Test
+    void anAuditSideGatesAndLooksUpOnlyItsJudgedRows() {
+        // DAR-BE-447 (9): one judged row beside 13 unjudged ones, of 100 checked: 1 of 87 is under 5%, so only it is
+        // looked up; the gate's base drops the 13 too, as they were never checked against this side.
+        List<Map> edge = (1..13).collect { missingRow("E${it}".toString(), FILE2, FILE1) }
+        File file = writeDiffDocument(edge + [missingRow("J1", FILE2, FILE1)])
+        List<String> looked = []
+        Map result = MissingDiffVerificationSupport.verifyMissingDiffs([
+                diffFile         : file,
+                file1Label       : FILE1,
+                file2Label       : FILE2,
+                auditRun         : true,
+                sideCheckedCounts: [(SIDE1): 100],
+                sideUnjudgedIds  : [(SIDE1): edge.collect { it.primaryId as String } as Set],
+                sideLookups      : [(SIDE1): { List<String> ids -> looked.addAll(ids); [ok: true, foundIds: [], missingIds: ids, errors: []] }],
+        ])
+
+        assertEquals(["J1"], looked)
+        assertEquals([], result.warnings)
+        Map outcome = (Map) ((Map) result.sideOutcomes).get(SIDE1)
+        assertEquals(1, outcome.candidates)
+        assertEquals(87L, outcome.checkedAgainst)
+        assertEquals(13, outcome.unjudged)
+    }
+
+    @Test
     void anyOtherRunLooksUpEveryMissingRowEvenAboveTheShareGate() {
         // DAR-BE-351 (Aditi: "It is important that doubts be cleared if the initial extract can't confirm. Follow-up is
         // needed"). A daily run's 3 of 10 (30%) are all looked up; the share is said as a note, so a run whose lookups

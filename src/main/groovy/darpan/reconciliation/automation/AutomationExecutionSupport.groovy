@@ -880,7 +880,7 @@ class AutomationExecutionSupport {
                             reconcileResult, mintedRunResultId, stepCtx, window, executionParams)
                     // Runs by default; a no-op only if VERIFY_MISSING_DIFFS_PROPERTY is explicitly "false".
                     AutomationVerifyStep.verifyMissingDiffsIfEnabled(ec, automation, file1Source, file2Source, reconcileResult,
-                            mintedRunResultId, stepCtx, executionParams, file1Result, file2Result, window)
+                            mintedRunResultId, stepCtx, executionParams, file1Result, file2Result, window, auditChecks)
                     AutomationVerifyStep.verifyExchangePairsIfEnabled(ec, automation, file1Source, file2Source, file1Result, file2Result,
                             reconcileResult, mintedRunResultId, stepCtx, window, executionParams)
                 }

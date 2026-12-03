@@ -41,6 +41,12 @@ class EmailSamples {
             // DAR-BE-361: the thank-you for a note on a finding, and Darpan's answer to it (the answer adds answer).
             FeedbackReceived: FEEDBACK,
             FeedbackAnswer  : FEEDBACK - [shownDays: 14] + [answer: "Right you are. Store Pickup orders now count as past Fulfillment, so tomorrow's run leaves them out."],
+            // DAR-BE-451: an automation's run, the card's words as RunEmailSupport passes them (chat's *Details* already plain).
+            ReconciliationRun: [runName: "Daily Order Sync", tenantName: "Malbon", quiet: false,
+                                runSubject: "Malbon: Daily Order Sync finished, but not cleanly.",
+                                runLines: ["Daily Order Sync finished, but not cleanly.", "", "Details", "Missing from NetSuite: 3",
+                                           "Missing from Shopify: 0", "Warnings (1): details on the run result."],
+                                runUrl: "https://app.drpn.ai/runs/RS_100260/108065?tenantId=MALBON"],
     ].asImmutable()
 
     private static java.sql.Timestamp at(String instant) { java.sql.Timestamp.from(java.time.Instant.parse(instant)) }
@@ -76,6 +82,10 @@ class EmailSamples {
             RecoveryEmailSet: [new: { Map b -> b + [isOldAddress: false] }, old: { Map b -> b + [isOldAddress: true] }],
             TwoFactorReminder: [before: { Map b -> b + [past: false] }, after: { Map b -> b + [past: true] }],
             TenantWelcome: [withUrl: { Map b -> b }, withoutUrl: { Map b -> b - [appBaseUrl: b.appBaseUrl] }],
+            // DAR-BE-451: a quiet day sends its one line, with no run address.
+            ReconciliationRun: [run: { Map b -> b }, quiet: { Map b -> b - [runUrl: b.runUrl] + [quiet: true,
+                    runSubject: "Malbon: Daily Order Sync · Nov 26: nothing to compare (HotWax 0, Shopify 0)",
+                    runLines: ["Daily Order Sync · Nov 26: nothing to compare (HotWax 0, Shopify 0)"]] }],
     ].asImmutable()
 
     private static Map base(String screen) {

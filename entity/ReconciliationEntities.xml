@@ -547,6 +547,12 @@
         <field name="chatSpaceId" type="id">
             <description>Optional TenantChatSpace this automation posts run-completion notifications to; null = no notifications.</description>
         </field>
+        <field name="runEmailAddresses" type="text-very-long" enable-audit-log="true">
+            <description>DAR-BE-451 (Aditi 2026-12-03). The addresses each finished run of this automation is emailed to, beside its
+                chat card, comma separated, lowercased, each once; null sends none. A saved run played by hand sends no email. Only a
+                tenant admin sets it (facade set#AutomationRunEmail); every change is kept in EntityAuditLog. text-very-long keeps it
+                off the MySQL row budget.</description>
+        </field>
         <field name="isArchived" type="text-indicator" default="'N'">
             <description>DAR-BE-061. The trash, and NOT the same thing as isActive.
 

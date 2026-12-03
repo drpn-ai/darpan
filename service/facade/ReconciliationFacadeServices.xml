@@ -2425,11 +2425,59 @@
             <if condition="!ec.message.hasError()">
                 <set field="automationSources" from="ec.entity.find('darpan.reconciliation.ReconciliationAutomationSource').condition('automationId', automationIdValue).orderBy('fileSide').disableAuthz().useCache(false).list() ?: []"/>
                 <set field="automation" from="darpan.facade.reconciliation.AutomationRowSupport.loadAutomationRow(ec, automationRecord, automationSources)"/>
+                <!-- DAR-BE-451: who each finished run is emailed to, and whether the caller may change it (a tenant admin). -->
+                <set field="automation.runEmail" from="darpan.reconciliation.notification.RunEmailSupport.settings(ec, automationRecord)"/>
                 <!-- Snapshot drift: derived from the SAME deriveRunAuthoritativeConfig that
                      sync#Automation applies, so the edit form's out-of-date marker can never
                      disagree with what Sync would actually change. Read-only. -->
                 <set field="automationSourcesForSync" from="darpan.facade.reconciliation.AutomationSyncSupport.attachCapturedFilters(ec, automationSources, automationIdValue)"/>
                 <set field="syncStatus" from="darpan.facade.reconciliation.AutomationSyncSupport.buildAutomationSyncStatus(automationRecord, automationSourcesForSync, darpan.facade.reconciliation.AutomationSyncSupport.deriveRunAuthoritativeConfig(ec, automationRecord))"/>
+            </if>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
+            <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
+        </actions>
+    </service>
+
+    <service verb="set" noun="AutomationRunEmail" allow-remote="true" authenticate="true">
+        <description>DAR-BE-451 (Aditi 2026-12-03). Who each finished run of an automation is emailed to, beside its chat card: the
+            addresses in `to`, lowercased, each once; an empty list sends none. Only a tenant admin may change it (as an audit's
+            run email); edit access alone cannot. An address that is not one refuses the whole change. Another tenant's
+            automation reads as not found. Every change is kept in EntityAuditLog.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
+        <in-parameters>
+            <parameter name="automationId" required="true"/>
+            <parameter name="to" type="List"><description>The addresses; empty or left out sends none.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="runEmail" type="Map"><description>{to: [address], canEdit}, as get#Automation's automation.runEmail.</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="automationIdValue" from="((automationId)?.toString()?.trim())"/>
+            <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
+            <!-- The active tenant pinned beside the scope filter (the filter is skipped when authz is). -->
+            <entity-find entity-name="darpan.reconciliation.ReconciliationAutomation" list="automationRows" for-update="true">
+                <econdition field-name="automationId" from="automationIdValue ?: '_NA_'"/>
+                <econdition field-name="companyUserGroupId" from="tenantId ?: '__NO_ACTIVE_TENANT__'"/>
+            </entity-find>
+            <set field="automationRecord" from="automationRows ? automationRows[0] : null"/>
+            <if condition="automationRecord == null">
+                <message error="true">Automation '${automationIdValue}' was not found.</message>
+            </if>
+            <if condition="!ec.message.hasError() &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdminLive(ec, tenantId)">
+                <message error="true">Only a tenant admin can change who gets ${automationRecord.automationName}'s run email.</message>
+            </if>
+            <if condition="!ec.message.hasError()">
+                <set field="badAddresses" from="darpan.reconciliation.notification.RunEmailSupport.notAddresses(to)"/>
+                <if condition="badAddresses">
+                    <message error="true">Not an email address: ${badAddresses.join(', ')}.</message>
+                </if>
+            </if>
+            <if condition="!ec.message.hasError()">
+                <set field="automationRecord.runEmailAddresses" from="darpan.reconciliation.notification.RunEmailSupport.stored(to)"/>
+                <set field="automationRecord.lastUpdatedDate" from="ec.user.nowTimestamp"/>
+                <entity-update value-field="automationRecord"/>
+                <set field="runEmail" from="darpan.reconciliation.notification.RunEmailSupport.settings(ec, automationRecord)"/>
             </if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>

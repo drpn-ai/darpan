@@ -39,6 +39,10 @@
         </in-parameters>
         <out-parameters>
             <parameter name="payload" type="Map"/>
+            <!-- DAR-BE-451: the words an automation's run email carries, the card's voice lines and its warning count, without
+                 the chat-only Tenant and link lines; the email adds the run's link (resultUrl) itself. -->
+            <parameter name="emailLines" type="List"/>
+            <parameter name="resultUrl"/>
         </out-parameters>
         <actions>
             <set field="notificationContext" from="[companyUserGroupId: companyUserGroupId, companyLabel: companyLabel, runName: runName, savedRunId: savedRunId, reconciliationRunId: reconciliationRunId, reconciliationRunResultId: reconciliationRunResultId, reconciliationMappingId: reconciliationMappingId, ruleSetId: ruleSetId, resultDataManagerPath: resultDataManagerPath, file1SystemLabel: file1SystemLabel, file1Label: file1Label, file1SystemEnumId: file1SystemEnumId, file2SystemLabel: file2SystemLabel, file2Label: file2Label, file2SystemEnumId: file2SystemEnumId]"/>
@@ -74,6 +78,7 @@
                     factLine: streakFacts.factLine, mismatchFields: ruleDifferenceFields,
                     completedMoment: darpan.reconciliation.notification.TenantNotificationSupport.resolveCompletedMoment(ec, companyUserGroupId, resultIdValue)]"/>
             <set field="lines" from="darpan.reconciliation.notification.RunNotificationVoice.renderLines(voiceModel)"/>
+            <set field="emailLines" from="new ArrayList(lines)"/>
             <!-- The GIF only ever rides on good news. -->
             <if condition="voiceModel.bucket == darpan.reconciliation.notification.RunNotificationVoice.BUCKET_CLEAN">
                 <set field="celebration" from="darpan.reconciliation.streak.AutomationStreakSupport.celebrationFor(ec, streakFacts)"/>
@@ -93,6 +98,7 @@
                  warned run never reads clean, and the words stay on the run result. -->
             <if condition="warningList">
                 <set field="ignoreLine" from="lines.add('Warnings (' + warningList.size() + '): details on the run result.')"/>
+                <set field="ignoreLine" from="emailLines.add('Warnings (' + warningList.size() + '): details on the run result.')"/>
             </if>
             <set field="payload" from="[text: lines.join('\n')]"/>
             <if condition="celebration">

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- No copyright or license for configuration file, details here are not considered a creative work. -->
+<entity-facade-xml type="darpan-seed">
+    <!-- DAR-BE-451 (Aditi 2026-12-03) — an automation's run by email, beside its chat card, to the automation's recipients
+         (darpan.reconciliation.notification.RunEmailSupport). Body parameters: runName, tenantName, runLines (the card's words),
+         runUrl, quiet (a quiet day's one line), runSubject. The words are EmailCopyBlock rows (editable in prod; the
+         darpan-email skill holds the voice rules); PasswordResetEmailSeedData.xml seeds the SYSTEM EmailServer this FKs. -->
+    <moqui.basic.email.EmailTemplate emailTemplateId="DARPAN_RECON_RUN" description="Darpan automation run"
+            emailServerId="SYSTEM" webappName="webroot" sendPartial="Y" subject="${runSubject}"
+            fromAddress="${System.getenv('DARPAN_MAIL_FROM') ?: 'support@drpn.ai'}" fromName="Darpan"
+            bodyScreenLocation="component://darpan/screen/email/ReconciliationRun.xml"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_RECON_RUN" blockId="subject.run" defaultText="${tenantName}: ${headline}"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_RECON_RUN" blockId="intro" defaultText="${runName} just finished for ${tenantName}. Here's what it found, before anyone goes digging through a CSV."/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_RECON_RUN" blockId="introQuiet" defaultText="${runName} had nothing to compare this time. Here's the one line on why."/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_RECON_RUN" blockId="open" defaultText="The whole run, record by record, is in Darpan: ${runUrl}"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_RECON_RUN" blockId="note" defaultText="You get this because a tenant admin added you to ${runName}'s run email in Darpan. They can take you off it there too."/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_RECON_RUN" blockId="guides" defaultText="Run alerts|guides/run-completion-alerts&#10;Reading a run's result|guides/review-results"/>
+</entity-facade-xml>

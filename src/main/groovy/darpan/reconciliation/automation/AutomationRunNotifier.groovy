@@ -7,6 +7,7 @@ import darpan.facade.common.TenantScopedFinder
 import darpan.facade.reconciliation.RunObservability
 import darpan.ops.ErrorChatSupport
 import darpan.ops.RunErrorKinds
+import darpan.reconciliation.notification.RunEmailSupport
 import darpan.reconciliation.notification.TenantNotificationSupport
 
 import java.sql.Timestamp
@@ -225,8 +226,12 @@ class AutomationRunNotifier {
             String name = normalize(readField(automation, "automationName")) ?: normalize(readField(automation, "automationId"))
             String line = quietDayLine(ec, name, toTimestamp(window?.childWindowStartDate), toTimestamp(window?.childWindowEndDate),
                     AutomationWindows.automationZone(ec, automation), file1Source, file2Source, file1Result, file2Result, evaluateMode)
-            TenantNotificationSupport.notifyRunLine(ec, normalize(readField(automation, "companyUserGroupId")),
-                    normalize(readField(automation, "chatSpaceId")), runResultId, line)
+            String tenantId = normalize(readField(automation, "companyUserGroupId"))
+            Map told = TenantNotificationSupport.notifyRunLine(ec, tenantId, normalize(readField(automation, "chatSpaceId")), runResultId, line)
+            // DAR-BE-451: the run's email recipients get the same one line, once (notifyRunLine won the run's claim).
+            if (!told?.skippedReason) {
+                RunEmailSupport.sendRun(ec, tenantId, normalize(readField(automation, "automationId")), true) { -> [lines: [line]] }
+            }
         } catch (Throwable notifyError) {
             logger.warn("Quiet day notification failed (best-effort): {}", notifyError.getClass().name)
             purgeAfterFailedNotify(ec, runResultId)

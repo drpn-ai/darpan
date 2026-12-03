@@ -873,6 +873,9 @@
                                         "$ref": "#/components/schemas/SaveSavedRunNameRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/SetAutomationRunEmailRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/SubscribeRunNotificationRequest"
                                     },
                                     {
@@ -1363,6 +1366,7 @@
                                         "facade.ReconciliationFacadeServices.save#ReconciliationQuestion": "#/components/schemas/SaveReconciliationQuestionRequest",
                                         "facade.ReconciliationFacadeServices.save#RuleSetRun": "#/components/schemas/SaveRuleSetRunRequest",
                                         "facade.ReconciliationFacadeServices.save#SavedRunName": "#/components/schemas/SaveSavedRunNameRequest",
+                                        "facade.ReconciliationFacadeServices.set#AutomationRunEmail": "#/components/schemas/SetAutomationRunEmailRequest",
                                         "facade.ReconciliationFacadeServices.subscribe#RunNotification": "#/components/schemas/SubscribeRunNotificationRequest",
                                         "facade.ReconciliationFacadeServices.sync#Automation": "#/components/schemas/SyncAutomationRequest",
                                         "facade.ReconciliationFacadeServices.unsubscribe#RunNotification": "#/components/schemas/UnsubscribeRunNotificationRequest",
@@ -2295,6 +2299,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/SaveSavedRunNameResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/SetAutomationRunEmailResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/SubscribeRunNotificationResponse"
@@ -37028,6 +37035,110 @@
                     "result"
                 ]
             },
+            "SetAutomationRunEmailParams": {
+                "type": "object",
+                "properties": {
+                    "automationId": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "array",
+                        "items": {
+                            
+                        },
+                        "description": "The addresses; empty or left out sends none."
+                    }
+                },
+                "required": [
+                    "automationId"
+                ],
+                "description": "DAR-BE-451 (Aditi 2026-12-03). Who each finished run of an automation is emailed to, beside its chat card: the\n            addresses in `to`, lowercased, each once; an empty list sends none. Only a tenant admin may change it (as an audit's\n            run email); edit access alone cannot. An address that is not one refuses the whole change. Another tenant's\n            automation reads as not found. Every change is kept in EntityAuditLog."
+            },
+            "SetAutomationRunEmailResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "runEmail": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "{to: [address], canEdit}, as get#Automation's automation.runEmail."
+                    }
+                }
+            },
+            "SetAutomationRunEmailRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.ReconciliationFacadeServices.set#AutomationRunEmail",
+                "x-darpan-method": "facade.ReconciliationFacadeServices.set#AutomationRunEmail",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.ReconciliationFacadeServices.set#AutomationRunEmail"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/SetAutomationRunEmailParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "SetAutomationRunEmailResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.ReconciliationFacadeServices.set#AutomationRunEmail. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/SetAutomationRunEmailResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
             "SubscribeRunNotificationParams": {
                 "type": "object",
                 "properties": {
@@ -45260,6 +45371,7 @@
         "facade.ReconciliationFacadeServices.save#ReconciliationQuestion": "SaveReconciliationQuestion",
         "facade.ReconciliationFacadeServices.save#RuleSetRun": "SaveRuleSetRun",
         "facade.ReconciliationFacadeServices.save#SavedRunName": "SaveSavedRunName",
+        "facade.ReconciliationFacadeServices.set#AutomationRunEmail": "SetAutomationRunEmail",
         "facade.ReconciliationFacadeServices.subscribe#RunNotification": "SubscribeRunNotification",
         "facade.ReconciliationFacadeServices.sync#Automation": "SyncAutomation",
         "facade.ReconciliationFacadeServices.unsubscribe#RunNotification": "UnsubscribeRunNotification",

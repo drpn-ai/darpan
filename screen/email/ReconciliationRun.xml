@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DAR-BE-451 an automation's run by email: the card's words as its chat space gets them (runLines, one block, escaped),
+     then the run's address as text and the not-you line. Wears EmailFrame like the other Darpan mail; the words are
+     EmailCopyBlock rows (the darpan-email skill holds the voice rules). No bold. The only links are the user guide's. -->
+<screen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/xml-screen-3.xsd"
+        require-authentication="false">
+    <macro-template type="text" location="component://darpan/template/email/EmailText.ftl"/>
+    <actions>
+        <!-- DAR-OPS-029 S99-076: frameOpen, frameClose, guideLinks, guidesHtml, guidesText (EmailFrame.preamble). -->
+        <script>context.putAll(darpan.email.EmailFrame.preamble(ec, 'DARPAN · RUN', 'DARPAN_RECON_RUN'))</script>
+        <set field="copyVars" from="[runName: runName, tenantName: tenantName, runUrl: runUrl]"/>
+        <set field="copyIntro" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_RECON_RUN&quot;, quiet ? &quot;introQuiet&quot; : &quot;intro&quot;, copyVars)"/>
+        <set field="copyOpen" from="runUrl ? darpan.email.EmailCopy.text(ec, &quot;DARPAN_RECON_RUN&quot;, &quot;open&quot;, copyVars) : null"/>
+        <set field="copyNote" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_RECON_RUN&quot;, &quot;note&quot;, copyVars)"/>
+        <set field="runText" from="(runLines ?: []).join('\n')"/>
+        <set field="runHtml" from="darpan.email.EmailFrame.esc(runText)"/>
+        <set field="emailText" from="darpan.email.EmailFrame.textOf([copyIntro, runText, copyOpen, copyNote, '— Darpan'])"/>
+    </actions>
+    <widgets>
+        <render-mode><text type="html" no-boundary-comment="true"><![CDATA[${frameOpen}]]></text></render-mode>
+        <container style="dp-p"><label text="${copyIntro}"/></container>
+        <!-- Not a label: the card's lines keep their own breaks, inserted as they are (AuditDigest.xml). -->
+        <render-mode><text type="html" no-boundary-comment="true"><![CDATA[<div class="dp-p"><pre class="text-inline dp-pre">${runHtml}</pre></div>]]></text></render-mode>
+        <section name="RunAddress" condition="copyOpen"><widgets><container style="dp-p"><label text="${copyOpen}"/></container></widgets></section>
+        <container style="dp-note"><label text="${copyNote}"/></container>
+        <container style="dp-sign"><label text="— Darpan"/></container>
+        <render-mode>
+            <text type="html" no-boundary-comment="true"><![CDATA[${guidesHtml}${frameClose}]]></text>
+            <text type="text" no-boundary-comment="true"><![CDATA[${emailText}${guidesText}]]></text>
+        </render-mode>
+    </widgets>
+</screen>

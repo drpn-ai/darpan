@@ -42,7 +42,7 @@ class EmailTemplatesRenderTests {
         // does the daily Darpan error email (ErrorDigest.xml, OpsSeedData.xml)
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/PasswordResetEmailSeedData.xml",
                 "component://darpan/data/QueryEmailSeedData.xml", "component://darpan/data/OpsNoticeSeedData.xml",
-                "component://darpan/data/OpsSeedData.xml")
+                "component://darpan/data/OpsSeedData.xml", "component://darpan/data/RunEmailSeedData.xml")
         previews = Path.of("build", "email-previews")
         Files.createDirectories(previews)
     }
@@ -68,6 +68,25 @@ class EmailTemplatesRenderTests {
             assertFalse(text.contains("<table") || text.contains("<style"), "${screen}: the frame stays out of the text part\n${text}")
             assertTrue(text.contains("User guide") && text.contains("https://docs.drpn.ai/"), "${screen}: the guide links in the text part\n${text}")
         }
+    }
+
+    /** DAR-BE-451: the card's words in one block, escaped, the run's address as text; a quiet day says its one line and no address. */
+    @Test
+    void anAutomationsRunEmailCarriesTheCardsWordsAndTheRunsAddress() {
+        Map run = EmailSamples.params("ReconciliationRun", "run")
+        String html = render("ReconciliationRun", run + [runLines: run.runLines + ["<b>x</b>"]], "html")
+        Files.writeString(previews.resolve("ReconciliationRun.html"), render("ReconciliationRun", run, "html"))
+        assertTrue(html.contains("Daily Order Sync just finished for Malbon."), html)
+        assertTrue(html.contains("Missing from NetSuite: 3") && html.contains("&lt;b&gt;x&lt;/b&gt;") && !html.contains("<b>"), html)
+        assertTrue(html.contains("https://app.drpn.ai/runs/RS_100260/108065?tenantId=MALBON"), html)
+        String text = render("ReconciliationRun", run, "text")
+        assertTrue(text.contains("Daily Order Sync finished, but not cleanly.\n\nDetails\nMissing from NetSuite: 3"), text)
+
+        Map quiet = EmailSamples.params("ReconciliationRun", "quiet")
+        String quietHtml = render("ReconciliationRun", quiet, "html")
+        Files.writeString(previews.resolve("ReconciliationRunQuiet.html"), quietHtml)
+        assertTrue(quietHtml.contains("Daily Order Sync had nothing to compare this time.") && quietHtml.contains("nothing to compare (HotWax 0"), quietHtml)
+        assertFalse(quietHtml.contains("app.drpn.ai/runs"), quietHtml)
     }
 
     @Test

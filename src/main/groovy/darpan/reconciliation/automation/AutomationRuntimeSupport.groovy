@@ -191,6 +191,8 @@ class AutomationRuntimeSupport {
                                                    String resultDataManagerPath, Map compareResult, Map counts) {
         return [
                 reconciliationRunResultId: runResultId,
+                // DAR-BE-451: names the automation, so its run email finds its recipients (a hand play carries none)
+                automationId             : normalize(readField(automation, "automationId")),
                 runName                  : normalize(readField(automation, "automationName")),
                 savedRunId               : normalize(readField(automation, "savedRunId")),
                 reconciliationRunId      : normalize(readField(automation, "reconciliationRunId")),

@@ -169,6 +169,18 @@ class TenantNotificationSupport {
                 ec, tenantId, ((context.chatSpaceId)?.toString()?.trim()), resultId)
         List<Map<String, Object>> destinations = (List<Map<String, Object>>) resolution.destinations
         List subscriptionRows = (List) resolution.subscriptionRows
+        // The card's words, built once whoever needs them first (a chat space, or the automation's run email).
+        Map<String, Object> built = null
+        Closure<Map<String, Object>> build = { ->
+            if (built == null) {
+                built = ((ec.service.sync()
+                        .name("reconciliation.ReconciliationNotificationServices.build#RunCompletedPayload")
+                        .parameters(context)
+                        .disableAuthz()
+                        .call()) ?: [:]) as Map<String, Object>
+            }
+            return built
+        }
         if (!destinations) {
             boolean claimed = claimNotification(ec, resultId)
             // Terminal-state cleanup (review finding 1): the run is done either way once the claim is
@@ -177,6 +189,7 @@ class TenantNotificationSupport {
             if (claimed) {
                 purgeRunSubscriptions(subscriptionRows, resultId)
                 alertRunWarnings(ec, context, tenantId, resultId)
+                emailRun(ec, context, tenantId, build)
             }
             return claimed ?
                     [ok: true, attempted: false, skippedReason: "NO_DESTINATIONS"] :
@@ -193,11 +206,7 @@ class TenantNotificationSupport {
         // being watched. Best-effort: never let a purge error take down a notification (or the run).
         purgeRunSubscriptions(subscriptionRows, resultId)
 
-        Map<String, Object> payload = ((ec.service.sync()
-                .name("reconciliation.ReconciliationNotificationServices.build#RunCompletedPayload")
-                .parameters(context)
-                .disableAuthz()
-                .call()?.payload) ?: [:]) as Map<String, Object>
+        Map<String, Object> payload = ((build.call().payload) ?: [:]) as Map<String, Object>
 
         int deliveredCount = 0
         int failedCount = 0
@@ -232,7 +241,22 @@ class TenantNotificationSupport {
         // OC48: the client message counts the run's warnings and never quotes them. Their words go to Darpan's alerts room,
         // once per run (this call won the claim), so a warning still reaches someone who can act on it.
         alertRunWarnings(ec, context, tenantId, resultId)
+        emailRun(ec, context, tenantId, build)
         return [ok: failedCount == 0, attempted: true, deliveredCount: deliveredCount, failedCount: failedCount]
+    }
+
+    /**
+     * DAR-BE-451. An automation's run is emailed to the automation's recipients, once (the caller won the run's claim), with
+     * the card's words (the voice lines and the warning count, never the chat-only Tenant and link lines) and the run's link.
+     * A saved run played by hand carries no automationId, so it sends none. Best effort: RunEmailSupport never throws.
+     */
+    private static void emailRun(def ec, Map<String, Object> context, String tenantId, Closure<Map<String, Object>> build) {
+        String automationId = ((context.automationId)?.toString()?.trim())
+        if (!automationId) return
+        RunEmailSupport.sendRun(ec, tenantId, automationId, false) { ->
+            Map<String, Object> words = build.call()
+            return [lines: words.emailLines, runUrl: words.resultUrl]
+        }
     }
 
     /** The most warnings an alert quotes, and the most of each one (its first line) it carries. */

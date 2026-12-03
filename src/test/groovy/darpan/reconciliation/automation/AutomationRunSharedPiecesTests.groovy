@@ -23,7 +23,7 @@ class AutomationRunSharedPiecesTests {
                 [file1Label: " HotWax ", file2Label: "Shopify", ruleDifferenceCount: 4, duplicateDifferenceCount: 2, processingWarnings: ["w"],
                  ruleDifferenceFields: ["sku"]],
                 [differenceCount: 9, onlyInFile1Count: 2, onlyInFile2Count: 1, statusEnumId: "AUT_STAT_SUCCESS"])
-        assertEquals([reconciliationRunResultId: "RR_1", runName: "Nightly orders", savedRunId: "SR_1", reconciliationRunId: "RUN_1",
+        assertEquals([reconciliationRunResultId: "RR_1", automationId: AUTOMATION.automationId, runName: "Nightly orders", savedRunId: "SR_1", reconciliationRunId: "RUN_1",
                       companyUserGroupId: "KREWE", chatSpaceId: "spaces/X", resultDataManagerPath: "runs/r.json",
                       file1SystemEnumId: "OMS_GQL", file2SystemEnumId: "SHOPIFY", file1SystemLabel: "HotWax", file2SystemLabel: "Shopify",
                       differenceCount: 9, onlyInFile1Count: 2, onlyInFile2Count: 1, ruleDifferenceCount: 4, duplicateDifferenceCount: 2,

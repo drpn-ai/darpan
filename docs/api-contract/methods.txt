@@ -281,6 +281,7 @@ facade.ReconciliationFacadeServices.save#Reconciliation
 facade.ReconciliationFacadeServices.save#ReconciliationQuestion
 facade.ReconciliationFacadeServices.save#RuleSetRun
 facade.ReconciliationFacadeServices.save#SavedRunName
+facade.ReconciliationFacadeServices.set#AutomationRunEmail
 facade.ReconciliationFacadeServices.subscribe#RunNotification
 facade.ReconciliationFacadeServices.sync#Automation
 facade.ReconciliationFacadeServices.unsubscribe#RunNotification

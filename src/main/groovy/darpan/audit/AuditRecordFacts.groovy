@@ -129,7 +129,9 @@ class AuditRecordFacts {
                 // DAR-BE-372: an R10 NetSuite line carries its HotWax item's method (omsItemShipmentMethodTypeId).
                 // DAR-BE-453: a NetSuite query's shipMethod column, a Shopify order's shipping line title.
                 shipMethod : text("shipMethod") ?: text("shipmentMethodTypeId") ?: text("omsItemShipmentMethodTypeId") ?:
-                        inner("shippingLine", "title") ?: shipMethods(data.get("shipGroups")),
+                        inner("shippingLine", "title") ?: shipMethods(data.get("shipGroups")) ?:
+                        // A Shopify read asks its shipping line with its app; a null line drops, so app and no line = none.
+                        (data.get("app") instanceof Map && !data.containsKey("shippingLine") ? "No shipping" : null),
                 fulfillments: (data.get("fulfillments") instanceof List ? ((List) data.get("fulfillments")).collect { it?.toString() }.findAll() : []) ?: null,
                 orderDate  : dayOf(text("omsOrderDate") ?: text("orderDate") ?: (recordType == "order" ? text("createdAt") : null) ?:
                         text("tranDate"), zone)?.toString(),

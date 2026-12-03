@@ -37,6 +37,16 @@ class OrderBasicFactsTests {
         assertEquals([null, null], AuditRecordFacts.recordFacts([name: "#1"], "order", UTC).with { [it.salesChannel, it.shipMethod] })
     }
 
+    /**
+     * Aditi 2026-12-03 on RS_100714 #772051-L ("ship method is still missing"): a Leap store sale has no shipping line, and
+     * Shopify's null drops from the record. The read asks the line with the app, so an app and no line is "No shipping".
+     */
+    @Test
+    void aShopifyOrderReadWithItsAppAndNoShippingLineHasNoShipping() {
+        assertEquals("No shipping", AuditRecordFacts.recordFacts([legacyResourceId: "19054945960030", name: "#772051-L",
+                app: [name: "Leap Retail"]], "order", UTC).shipMethod)
+    }
+
     /** NetSuite's sales order query names its columns customerName, total, shipMethod and omsOrderName (tenant data). */
     @Test
     void aNetSuiteSalesOrderNamesItsCustomerTotalShipMethodAndOrder() {

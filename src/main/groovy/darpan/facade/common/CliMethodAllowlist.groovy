@@ -201,6 +201,9 @@ class CliMethodAllowlist {
             "facade.ReconciliationFacadeServices.resume#Automation",
             "facade.ReconciliationFacadeServices.retry#AutomationExecutionFromExtracts",
             "facade.ReconciliationFacadeServices.save#Automation",
+            // DAR-BE-450: a run record's acknowledgement, view-open in the app as the audit's is; no credential.
+            "facade.ReconciliationFacadeServices.acknowledge#RunRecord",
+            "facade.ReconciliationFacadeServices.delete#RunRecordAcknowledgement",
             "facade.ReconciliationFacadeServices.save#DashboardPinnedMappings",
             "facade.ReconciliationFacadeServices.save#DashboardPinnedSavedRuns",
             "facade.ReconciliationFacadeServices.save#Lifecycle",

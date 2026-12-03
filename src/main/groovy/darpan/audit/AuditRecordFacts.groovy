@@ -142,8 +142,10 @@ class AuditRecordFacts {
                 channel    : text("returnChannelEnumId") ?: text("returnFromAccount"),
                 warrantyId : text("warrantyId"),
                 // Aditi: "order and return totals are missing": an order's own total, else the one its item or return carries.
-                // DAR-BE-453: a NetSuite sales order query's total column (foreigntotal), for an order only.
-                orderTotal : amount(text("grandTotal") ?: text("totalPrice") ?: text("orderGrandTotal") ?: (recordType == "order" ? text("total") : null)),
+                // DAR-BE-453: a NetSuite sales order query's total column (foreigntotal): an order's, or a line's order's. A
+                // return document's total is its own, never an order's.
+                orderTotal : amount(text("grandTotal") ?: text("totalPrice") ?: text("orderGrandTotal") ?:
+                        (recordType?.toLowerCase()?.contains("return") ? null : text("total"))),
                 returnTotal: recordType == "return" ? amount(text("returnTotal")) : null,
                 // DAR-BE-372 rule 2. A line's own amount (NetSuite lineAmount), for a finding about one line.
                 lineTotal  : amount(text("lineAmount")),

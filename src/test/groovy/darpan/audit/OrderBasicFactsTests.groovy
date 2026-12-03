@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import java.time.ZoneId
 
 import static org.junit.jupiter.api.Assertions.assertEquals
+import static org.junit.jupiter.api.Assertions.assertNull
 
 /**
  * DAR-BE-453 (Aditi 2026-12-03: "dashes are unexeptable for information that is expected when order is created"). Every
@@ -54,5 +55,16 @@ class OrderBasicFactsTests {
                 total: "88.5", currencyCode: "USD", shipMethod: "Free Shipping", omsOrderName: "#971392", tranDate: "12/2/2026"], "order", UTC)
         assertEquals(["Ada Lovelace", [amount: "88.50", currency: "USD"], "Free Shipping", "#971392", "2026-12-02"],
                 [facts.customer, facts.orderTotal, facts.shipMethod, facts.orderName, facts.orderDate])
+    }
+
+    /**
+     * A sales order line query's total is its order's header total (foreigntotal; malbon R4 F-216987, SO1543975 713.71 beside
+     * HotWax's 713.71 on 2026-12-03). A return document's total is its own, never an order's.
+     */
+    @Test
+    void aSalesOrderLineCarriesItsOrdersTotalAndAReturnDoesNot() {
+        Map line = AuditRecordFacts.recordFacts([tranId: "SO1543975", lineAmount: "30.60", total: "713.71"], "salesOrderLine", UTC)
+        assertEquals([[amount: "713.71", currency: null], [amount: "30.60", currency: null]], [line.orderTotal, line.lineTotal])
+        assertNull(AuditRecordFacts.recordFacts([tranId: "RMA1", total: "40.00"], "return", UTC).orderTotal)
     }
 }

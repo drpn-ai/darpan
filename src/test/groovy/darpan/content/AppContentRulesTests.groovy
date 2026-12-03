@@ -123,6 +123,7 @@ class AppContentRulesTests {
             '^upstream side: .+$': 'upstream side: hotwax',
             '^chat space: .+$': 'chat space: none',
             '^hourly summary: .+$': 'hourly summary: off',
+            '^run email: .+$': 'run email: off',
             '^missing (from|in) .+$': 'missing from netsuite',
             '^request access in( .+)?$': 'request access in shopify',
             '^revoke .+$': 'revoke token abc',

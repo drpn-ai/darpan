@@ -103,6 +103,8 @@ class AuditRecordFacts {
             BigDecimal number = value ? BoundedDecimal.of(value) : null
             number != null ? money(number, text("currencyUomId") ?: text("currencyCode")) : null
         }
+        // DAR-BE-453: a nested object's field (Shopify's shippingLine.title, app.name), as text.
+        Closure<String> inner = { String field, String key -> data.get(field) instanceof Map ? (((Map) data.get(field)).get(key)?.toString()?.trim() ?: null) : null }
         String fulfilled = text("displayFulfillmentStatus")
         List<Map> deposits = ((data.get("deposits") instanceof List ? data.get("deposits") : []) as List).findAll { it instanceof Map }
                 .collect { Map d -> [id: d.tranId, amount: d.amount, status: d.status?.toString()?.replaceFirst(/^.* : /, '')] }
@@ -121,10 +123,13 @@ class AuditRecordFacts {
                 locationName: text("facilityName"),
                 // DAR-UI-081 (Aditi: "add order sales channel and shipping method", "add the IF id"): NetSuite's channel
                 // (custbody_hc_sales_channel), HotWax's ship group method, a NetSuite line's item fulfillments.
-                salesChannel: text("salesChannel") ?: channelWords(text("sourceName") ?: text("salesChannelEnumId") ?:
+                // DAR-BE-453: a Shopify order's creating app before its sourceName (an app's is an opaque id).
+                salesChannel: text("salesChannel") ?: inner("app", "name") ?: channelWords(text("sourceName") ?: text("salesChannelEnumId") ?:
                         text("orderSalesChannelEnumId")),   // DAR-BE-446: a HotWax return's, its origin order's
                 // DAR-BE-372: an R10 NetSuite line carries its HotWax item's method (omsItemShipmentMethodTypeId).
-                shipMethod : text("shipmentMethodTypeId") ?: text("omsItemShipmentMethodTypeId") ?: shipMethods(data.get("shipGroups")),
+                // DAR-BE-453: a NetSuite query's shipMethod column, a Shopify order's shipping line title.
+                shipMethod : text("shipMethod") ?: text("shipmentMethodTypeId") ?: text("omsItemShipmentMethodTypeId") ?:
+                        inner("shippingLine", "title") ?: shipMethods(data.get("shipGroups")),
                 fulfillments: (data.get("fulfillments") instanceof List ? ((List) data.get("fulfillments")).collect { it?.toString() }.findAll() : []) ?: null,
                 orderDate  : dayOf(text("omsOrderDate") ?: text("orderDate") ?: (recordType == "order" ? text("createdAt") : null) ?:
                         text("tranDate"), zone)?.toString(),
@@ -135,7 +140,8 @@ class AuditRecordFacts {
                 channel    : text("returnChannelEnumId") ?: text("returnFromAccount"),
                 warrantyId : text("warrantyId"),
                 // Aditi: "order and return totals are missing": an order's own total, else the one its item or return carries.
-                orderTotal : amount(text("grandTotal") ?: text("totalPrice") ?: text("orderGrandTotal")),
+                // DAR-BE-453: a NetSuite sales order query's total column (foreigntotal), for an order only.
+                orderTotal : amount(text("grandTotal") ?: text("totalPrice") ?: text("orderGrandTotal") ?: (recordType == "order" ? text("total") : null)),
                 returnTotal: recordType == "return" ? amount(text("returnTotal")) : null,
                 // DAR-BE-372 rule 2. A line's own amount (NetSuite lineAmount), for a finding about one line.
                 lineTotal  : amount(text("lineAmount")),

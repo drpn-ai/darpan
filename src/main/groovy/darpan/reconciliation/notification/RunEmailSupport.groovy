@@ -1,6 +1,7 @@
 package darpan.reconciliation.notification
 
 import darpan.audit.AuditDigestSupport
+import darpan.audit.AuditSchedule
 import darpan.email.EmailCopy
 import darpan.facade.auth.PasswordResetSupport
 import darpan.facade.common.TenantAccessSupport
@@ -17,7 +18,9 @@ import static darpan.common.ValueSupport.readField
  * its audit, and only a tenant admin sets them (facade set#AutomationRunEmail). A finished run's email carries the words its
  * chat card carries (RunNotificationVoice, DAR-BE-210/248) in the official frame (DARPAN_RECON_RUN); a quiet day sends its
  * one line (DAR-BE-390). A run error is never emailed: it goes to Darpan's alerts room only (DAR-BE-015). A disabled
- * account is never mailed, checked at send (DAR-BE-397). A saved run played by hand has no automation, so no email.
+ * account is never mailed, checked at send (DAR-BE-397). A saved run played by hand has no automation, so no email. An
+ * automation an audit's checks run through is emailed by its audit, once per audit run (DAR-BE-207), never per check run
+ * (Aditi 2026-12-03), so its runs send none and set#AutomationRunEmail refuses it.
  * Sends go through PasswordResetSupport.sendEmail, the seam tests record. Never throws: a failed email never touches the run.
  */
 class RunEmailSupport {
@@ -57,6 +60,7 @@ class RunEmailSupport {
             if (!tenantId || !automationId) return [sent: false, reason: "NO_AUTOMATION"] as Map<String, Object>
             def automation = TenantScopedFinder.findOneOwnedByTenant(ec, AUTOMATION, "automationId", automationId, tenantId, WHY)
             if (automation == null) return [sent: false, reason: "NO_AUTOMATION"] as Map<String, Object>
+            if (AuditSchedule.auditOfAutomation(ec, tenantId, automationId)) return [sent: false, reason: "AUDIT"] as Map<String, Object>
             List<String> to = AuditDigestSupport.withoutDisabled(ec, recipients(automation.runEmailAddresses))
             if (!to) return [sent: false, reason: "NO_RECIPIENTS"] as Map<String, Object>
             Map said = words.call() ?: [:]

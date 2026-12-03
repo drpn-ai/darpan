@@ -37052,7 +37052,7 @@
                 "required": [
                     "automationId"
                 ],
-                "description": "DAR-BE-451 (Aditi 2026-12-03). Who each finished run of an automation is emailed to, beside its chat card: the\n            addresses in `to`, lowercased, each once; an empty list sends none. Only a tenant admin may change it (as an audit's\n            run email); edit access alone cannot. An address that is not one refuses the whole change. Another tenant's\n            automation reads as not found. Every change is kept in EntityAuditLog."
+                "description": "DAR-BE-451 (Aditi 2026-12-03). Who each finished run of an automation is emailed to, beside its chat card: the\n            addresses in `to`, lowercased, each once; an empty list sends none. Only a tenant admin may change it (as an audit's\n            run email); edit access alone cannot. An address that is not one refuses the whole change. Another tenant's\n            automation reads as not found. An automation an audit's checks run through is refused: its audit sends the run\n            email. Every change is kept in EntityAuditLog."
             },
             "SetAutomationRunEmailResult": {
                 "type": "object",

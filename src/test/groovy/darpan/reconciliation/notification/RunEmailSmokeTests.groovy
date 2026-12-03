@@ -37,6 +37,7 @@ class RunEmailSmokeTests {
     private static final String OTHER = "REMAIL_OTHER"
     private static final String AUTO = "AUTO_REMAIL"
     private static final String OTHER_AUTO = "AUTO_REMAIL_OTHER"
+    private static final String AUDIT_AUTO = "AUTO_REMAIL_AUDIT"
     private static final String SPACE = "CS_REMAIL"
 
     private ExecutionContext ec
@@ -49,6 +50,7 @@ class RunEmailSmokeTests {
         Path backendRoot = ReconciliationSmokeTestSupport.resolveBackendRoot()
         ec = ReconciliationSmokeTestSupport.initMoqui(backendRoot, "run-email")
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/AutomationSeedData.xml")
+        ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/AuditSeedData.xml")
         ReconciliationSmokeTestSupport.seedCompanyScope(ec)   // signs in a KREWE editor, KREWE active
         asSystem {
             insert("moqui.security.UserGroup", [userGroupId: OTHER, description: "Other tenant"])
@@ -57,6 +59,16 @@ class RunEmailSmokeTests {
                     disabled: "Y"])
             insert(AUTOMATION, automation(AUTO, MINE, "Daily Order Sync"))
             insert(AUTOMATION, automation(OTHER_AUTO, OTHER, "Their sync") + [runEmailAddresses: "them@other.example"])
+            // An automation an audit's checks run through, with addresses stored as if set before the audit owned it.
+            insert(AUTOMATION, automation(AUDIT_AUTO, MINE, "Shipments vs billing") + [runEmailAddresses: "audit@krewe.example"])
+            insert("darpan.audit.Audit", [auditId: "REMAIL_AUDIT", companyUserGroupId: MINE, auditCode: "daily-close",
+                    auditName: "Daily close", periodEnumId: "AUDP_MONTH"])
+            insert("darpan.audit.AuditStatement", [statementId: "REMAIL_R1", companyUserGroupId: MINE, auditId: "REMAIL_AUDIT",
+                    statementCode: "R1", categoryEnumId: "AUDC_ORDERS", weightEnumId: "AUDSW_FIRM", statementText: "Every shipment is billed."])
+            insert("darpan.audit.AuditCheck", [checkId: "REMAIL_CHECK", companyUserGroupId: MINE, checkCode: "shipments-vs-billing",
+                    label: "Shipments against billing", automationId: AUDIT_AUTO, file1RecordType: "order", file2RecordType: "order"])
+            insert("darpan.audit.AuditStatementCheck", [checkId: "REMAIL_CHECK", statementId: "REMAIL_R1", companyUserGroupId: MINE,
+                    diffTypes: "MISSING_IN_FILE_2"])
             insert("darpan.reconciliation.TenantChatSpace", [chatSpaceId: SPACE, companyUserGroupId: MINE, spaceName: "Ops",
                     webhookUrl: "https://chat.googleapis.com/v1/spaces/X/messages?key=k&token=t", isActive: "Y"])
         }
@@ -132,6 +144,14 @@ class RunEmailSmokeTests {
         assertEquals(0, sends.size(), "${sends}")
     }
 
+    // Aditi 2026-12-03: an audit's automation is emailed by its audit (one email per audit run), never per check run.
+    @Test
+    void anAuditsAutomationIsEmailedByItsAuditNeverByEachCheckRun() {
+        TenantNotificationSupport.notifyRunCompleted(ec, runContext(AUDIT_AUTO))
+        assertEquals(0, sends.size(), "${sends}")
+        assertEquals("AUDIT", RunEmailSupport.sendRun(ec, MINE, AUDIT_AUTO, false) { -> [lines: ["A line"]] }.reason)
+    }
+
     @Test
     void theCardsLinesLoseChatsBoldAndTheirOuterBlanks() {
         assertEquals(["Daily Order Sync finished, but not cleanly.", "", "Details", "Missing from NetSuite: 3"],
@@ -202,6 +222,13 @@ class RunEmailSmokeTests {
 
             assertFalse(call("set#AutomationRunEmail", [automationId: AUTO, to: []]).hadError as boolean)
             assertNull(stored(AUTO), "an empty list sends none")
+
+            // An audit's automation: the audit sends its run email, so its recipients are set there.
+            Map audited = call("set#AutomationRunEmail", [automationId: AUDIT_AUTO, to: ["me@krewe.example"]])
+            assertTrue(audited.hadError as boolean)
+            assertTrue((audited.errorText as String).contains("Shipments vs billing runs audit Daily close's checks, so the audit " +
+                    "sends its run email: set who gets it in the audit's settings."), audited.errorText as String)
+            assertEquals("audit@krewe.example", stored(AUDIT_AUTO), "nothing written")
         } finally {
             asSystem {
                 ec.entity.find(TenantAccessSupport.TENANT_USER_PERMISSION_GROUP_MEMBER_ENTITY_NAME).condition("tenantUserGroupId", MINE)

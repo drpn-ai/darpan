@@ -2443,7 +2443,8 @@
         <description>DAR-BE-451 (Aditi 2026-12-03). Who each finished run of an automation is emailed to, beside its chat card: the
             addresses in `to`, lowercased, each once; an empty list sends none. Only a tenant admin may change it (as an audit's
             run email); edit access alone cannot. An address that is not one refuses the whole change. Another tenant's
-            automation reads as not found. Every change is kept in EntityAuditLog.</description>
+            automation reads as not found. An automation an audit's checks run through is refused: its audit sends the run
+            email. Every change is kept in EntityAuditLog.</description>
         <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="automationId" required="true"/>
@@ -2466,6 +2467,13 @@
             </if>
             <if condition="!ec.message.hasError() &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdminLive(ec, tenantId)">
                 <message error="true">Only a tenant admin can change who gets ${automationRecord.automationName}'s run email.</message>
+            </if>
+            <!-- An audit's automation is emailed by its audit, once per audit run, never per check run (Aditi 2026-12-03). -->
+            <if condition="!ec.message.hasError()">
+                <set field="ownerAudit" from="darpan.audit.AuditSchedule.auditOfAutomation(ec, tenantId, automationIdValue)"/>
+                <if condition="ownerAudit">
+                    <message error="true">${automationRecord.automationName} runs audit ${ownerAudit.auditName}'s checks, so the audit sends its run email: set who gets it in the audit's settings.</message>
+                </if>
             </if>
             <if condition="!ec.message.hasError()">
                 <set field="badAddresses" from="darpan.reconciliation.notification.RunEmailSupport.notAddresses(to)"/>

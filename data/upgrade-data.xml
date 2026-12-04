@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-Candidate release-scoped upgrade data for Darpan 3.6.8.
-Generated from backend compare range: v3.6.7..HEAD
+Candidate release-scoped upgrade data for Darpan 3.6.9.
+Generated from backend compare range: v3.6.8..HEAD
 Records must also live in generic source data files under runtime/component/darpan/data/.
 Review each record before loading into an environment.
 -->
 <entity-facade-xml type="darpan-seed">
-    <!-- No added or modified candidate records were detected between the compared refs. -->
+    <!-- Added records from data/MigrationRegistrySeedData.xml -->
+    <darpan.migration.DarpanMigration migrationId="STRAY_PERIOD_FINDINGS" componentName="darpan" serviceName="migration.MigrationServices.migrate#StrayPeriodFindings" sequenceNum="280" supportsDryRun="Y" enabled="N" description="Delete the later-period copies of findings that a past-period re-check wrote on 3.6.3 or older                 (DAR-BE-443: a verify recorded under the period of the morning it fired in; gorjana R13 F-217112 is November's                 F-130294 re-checked on 2026-12-02). A copy is an open finding whose same check, statement and record has an                 open finding in an earlier period (a fixed twin keeps it), and that a complete morning of its own period, reported after it was last seen,                 did not see again: out of its period's reads, it can never close and raises FINDINGS_CANNOT_CLOSE each morning.                 Its records, conditions, events and acknowledgement go with it; the earlier finding, which owns the record,                 stays. The dry run lists each copy with its twin: read it on UAT, prod and SM first. Idempotent. Ships disabled                 (a seed load keeps it so): dry-run it, then enable and run it on Aditi's go."/>
 </entity-facade-xml>

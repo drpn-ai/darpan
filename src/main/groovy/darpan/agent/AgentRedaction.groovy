@@ -28,6 +28,19 @@ class AgentRedaction {
         return out
     }
 
+    /**
+     * DAR-UI-176. The open record of a run result as the agent reads it: the row whose recordId is exactly recordKey (the
+     * differences read matches by substring, so CM-10 comes back for CM-1), every value through safeValue, and no
+     * acknowledgement (a person's note and name; acknowledged true or false stays). Null when no row has that id.
+     */
+    static Map agentRunRecordView(List<Map> rows, String recordKey) {
+        Map row = recordKey ? (rows ?: []).find { it instanceof Map && it.get("recordId")?.toString() == recordKey } : null
+        if (row == null) return null
+        Map out = new LinkedHashMap()
+        row.each { Object k, Object v -> if (k?.toString() != "acknowledgement") out.put(k, safeValue(v)) }
+        return out
+    }
+
     /** The finding document with every record's fields reduced to what carries no customer text. The input is not changed. */
     static Map redactFindingRecords(Map finding) {
         if (finding == null) return null

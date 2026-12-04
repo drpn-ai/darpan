@@ -1,5 +1,6 @@
 package darpan.agent.pipeline
 
+import darpan.common.DarpanEntityConstants
 import darpan.common.ThrowableSupport
 import darpan.common.Digests
 import darpan.agent.AgentCallMarker
@@ -426,10 +427,23 @@ class AuditChangePlanner {
         }
     }
 
-    /** The opened finding's structured fields only, never its records or record data. */
+    /** The opened finding's (or, DAR-UI-176, the opened run record's) structured fields only, never its records or record data. */
     private static Map openContext(def ec, String tenantId, def conversation) {
         String findingId = conversation?.findingId as String
-        return findingId ? openContextForFinding(ec, tenantId, findingId) : [:]
+        if (findingId) return openContextForFinding(ec, tenantId, findingId)
+        return conversation?.recordKey ? openContextForRunRecord(ec, tenantId, conversation) : [:]
+    }
+
+    /**
+     * DAR-UI-176. The record a run results page had open: its key and its run, when the conversation's run result is the
+     * tenant's own and of that saved run (the turn checked it; a row changed since reads as nothing open). Empty otherwise.
+     */
+    private static Map openContextForRunRecord(def ec, String tenantId, def conversation) {
+        String runResultId = conversation.runResultId as String
+        def result = runResultId ? TenantScopedFinder.findOneOwnedByTenant(ec, DarpanEntityConstants.RECONCILIATION_RUN_RESULT,
+                "reconciliationRunResultId", runResultId, tenantId, WHY) : null
+        if (result == null || result.savedRunId != conversation.savedRunId) return [:]
+        return [savedRunId: conversation.savedRunId, recordKey: conversation.recordKey]
     }
 
     /** One finding's structured fields only, never its records or record data. Empty when it is not the tenant's. */

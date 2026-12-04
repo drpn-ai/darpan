@@ -39,12 +39,16 @@
 
 
     <entity entity-name="AgentConversation" package="darpan.agent" cache="never">
-        <description>One chat between a user and the agent, optionally about one audit finding.</description>
+        <description>One chat between a user and the agent: about an audit (optionally one of its findings), about a run's
+            results (DAR-UI-176; optionally one record), or about a query (neither).</description>
         <field name="conversationId" type="id" is-pk="true"/>
         <field name="companyUserGroupId" type="id" not-null="true"><description>The tenant.</description></field>
         <field name="userId" type="id"/>
         <field name="auditId" type="id"/>
         <field name="findingId" type="id"/>
+        <field name="savedRunId" type="id"><description>DAR-UI-176. The run whose results page the chat is on; empty for an audit or a query chat.</description></field>
+        <field name="runResultId" type="id"><description>DAR-UI-176. The run result (ReconciliationRunResult) open on that page.</description></field>
+        <field name="recordKey" type="text-medium"><description>DAR-UI-176. The record open in that result, as acknowledge#RunRecord names it.</description></field>
         <field name="createdDate" type="date-time"/>
         <index name="AGENT_CONV_TENANT"><index-field name="companyUserGroupId"/></index>
     </entity>

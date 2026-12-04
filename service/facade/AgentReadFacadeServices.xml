@@ -28,6 +28,30 @@
         </actions>
     </service>
 
+    <service verb="get" noun="AgentRunRecord" authz-action="view" allow-remote="false" authenticate="true">
+        <description>DAR-UI-176. The run a run results page is on and, with a record open, that record (customer data masked,
+            no acknowledgement note), for the agent's run turns. Another tenant's run or result, or a result of another saved
+            run, reads as not found.</description>
+        <in-parameters>
+            <parameter name="savedRunId" required="true"/>
+            <parameter name="runResultId"><description>The run result open on the page; the record is read from its result file.</description></parameter>
+            <parameter name="recordKey"><description>The record's id in that result, as acknowledge#RunRecord names it.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="run" type="Map"><description>[savedRunId, runName, sides: [FILE_1: [system, endpoint], FILE_2: ...], runResultId].</description></parameter>
+            <parameter name="result" type="Map"><description>[runResultId, windowStart, windowEnd, windowTimeZone]; empty when no result is named.</description></parameter>
+            <parameter name="record" type="Map"><description>The open record's row (recordId, bucket, conclusion, each side's values masked);
+                empty when none is named, the result file is gone, or no record has that id.</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="found" from="darpan.agent.AgentReadSupport.runRecord(ec, savedRunId, runResultId, recordKey)"/>
+            <if condition="found == null"><return error="true"/></if>
+            <set field="run" from="found.run"/>
+            <set field="result" from="found.result"/>
+            <set field="record" from="found.record"/>
+        </actions>
+    </service>
+
     <service verb="get" noun="AgentAuditScope" authz-action="view" allow-remote="true" authenticate="true">
         <description>What the open finding's audit tells the agent (DAR-BE-215): the audit's name and schedule, the finding's own
             statement and check, and the run that check reads. No other statement of the audit. Another tenant's finding reads as not found.</description>

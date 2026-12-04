@@ -7,6 +7,8 @@ import darpan.audit.AuditSettingsSupport
 import darpan.conclusion.brain.BrainConclude
 import darpan.conclusion.brain.BrainEngine
 import darpan.datasource.DataDefinedExtract
+import darpan.common.DarpanEntityConstants
+import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.SharedConfigAccessSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
@@ -347,6 +349,71 @@ class AgentReadSupport {
     }
 
     /** The active tenant's run and the system on each of its sides (see {@link #findingRun}); null when it does not resolve. */
+    /**
+     * DAR-UI-176. The run a run results page is on, for the agent: [savedRunId, runName, sides, runResultId]. The saved run
+     * resolves tenant-scoped (resolveRuleSetRun); the run result, when named, must be the active tenant's own and of that saved
+     * run. Null when either is not found, so another tenant's run or result reads as missing.
+     */
+    static Map runScope(def ec, String savedRunId, String runResultId) {
+        String tenantId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
+        if (!tenantId || !savedRunId) return null
+        if (runResultId && runResult(ec, tenantId, savedRunId, runResultId) == null) return null
+        Map resolved = ReconciliationSavedRunSupport.resolveRuleSetRun(ec, savedRunId)
+        Map savedRun = (Map) resolved.savedRun
+        // A result of the tenant's names its saved run, which may be an automation's mapping rather than a rule set: the run
+        // then has no sides to give, but it is still the tenant's.
+        if (savedRun == null && !runResultId) return null
+        Map sides = savedRun == null ? [:] : (Map) (runSides(ec, savedRunId)?.sides ?: [:])
+        return [savedRunId: savedRunId, runName: savedRun?.runName, sides: sides, runResultId: runResultId].findAll { it.value != null }
+    }
+
+    /**
+     * DAR-UI-176. What get#AgentRunRecord gives: [run: runScope, result: [runResultId, windowStart, windowEnd, windowTimeZone],
+     * record: the open record (AgentRedaction.agentRunRecordView) or null when none is named, the result file is gone, or no
+     * record has that id]. Null with an error when the run or result is not the active tenant's.
+     */
+    static Map runRecord(def ec, String savedRunId, String runResultId, String recordKey) {
+        Map scope = runScope(ec, savedRunId, runResultId)
+        if (scope == null) {
+            ec.message.addError("Run ${runResultId ?: savedRunId} was not found".toString())
+            return null
+        }
+        String tenantId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
+        def result = runResultId ? runResult(ec, tenantId, savedRunId, runResultId) : null
+        Map resultView = result == null ? null : [runResultId: runResultId, windowStart: result.windowStartDate?.toString(),
+                windowEnd: result.windowEndDate?.toString(), windowTimeZone: result.windowTimeZone].findAll { it.value != null }
+        return [run: scope, result: resultView, record: result != null && recordKey ? readRunRecord(ec, result, recordKey) : null]
+    }
+
+    private static def runResult(def ec, String tenantId, String savedRunId, String runResultId) {
+        def row = TenantScopedFinder.findOneOwnedByTenant(ec, DarpanEntityConstants.RECONCILIATION_RUN_RESULT, "reconciliationRunResultId",
+                runResultId, tenantId, WHY)
+        return row != null && row.savedRunId == savedRunId ? row : null
+    }
+
+    /**
+     * The record through the run page's own read (search by id, every state and bucket); its errors stay out of the caller's,
+     * and it runs in its own transaction, so a gone result file does not mark the caller's rollback-only.
+     */
+    private static Map readRunRecord(def ec, def result, String recordKey) {
+        String fileName = DataManagerSupport.relativeStamp(ec, result.resultDataManagerPath)
+        if (!fileName) return null
+        ec.message.pushErrors()
+        try {
+            Map out = ec.service.sync().name("facade.ReconciliationFacadeServices.get#GeneratedOutputDifferences").requireNewTransaction(true)
+                    .parameters([fileName: fileName, pageIndex: 0, pageSize: 50, buckets: "", ruleFilterKey: "all", search: recordKey,
+                                 includeFacets: false, state: "all"]).call()
+            if (ec.message.hasError()) return null
+            return AgentRedaction.agentRunRecordView((List<Map>) out?.differences, recordKey)
+        } catch (Exception e) {
+            logger.warn("Run record ${recordKey} of run result ${result.reconciliationRunResultId} could not be read".toString(), e)
+            return null
+        } finally {
+            ec.message.clearErrors()
+            ec.message.popErrors()
+        }
+    }
+
     static Map runSides(def ec, String savedRunId) {
         Map resolved = ReconciliationSavedRunSupport.resolveRuleSetRun(ec, savedRunId)
         if (resolved.error || resolved.savedRun == null) return null

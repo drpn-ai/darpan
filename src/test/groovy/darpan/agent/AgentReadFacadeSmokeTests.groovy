@@ -60,6 +60,9 @@ class AgentReadFacadeSmokeTests {
                 insert("darpan.reconciliation.ReconciliationAutomationExecution", [automationExecutionId: "${t}_EX".toString(),
                         automationId: "${t}_AUTO".toString(), companyUserGroupId: t, statusEnumId: "AUT_STAT_SUCCESS",
                         file1DataManagerPath: "reconciliation-runs/${t}/ns.json".toString(), file1RecordCount: 10L])
+                // DAR-UI-176: a run result whose result file is gone, for the run turn's read.
+                insert("darpan.reconciliation.ReconciliationRunResult", [reconciliationRunResultId: "${t}_RR".toString(), savedRunId: "${t}_RUN".toString(),
+                        companyUserGroupId: t, resultDataManagerPath: "reconciliation-runs/${t}_RUN/gone/${t}_RUN_result.json".toString()])
             }
             insert("moqui.basic.EnumerationType", [enumTypeId: "DarpanConclusion", description: "Run result conclusion"])
             ["AGR_C1": "Backordered", "AGR_C2": "Voided"].each { String id, String label ->
@@ -149,6 +152,23 @@ class AgentReadFacadeSmokeTests {
         Map result = out + [hadError: ec.message.hasError(), errorText: ec.message.errorsString]
         ec.message.clearErrors()
         return result
+    }
+
+    // DAR-UI-176. The agent on a run results page reads the run and its open record through this; a run result of another
+    // tenant, or of another saved run, reads as not found, and a result whose file is gone still gives the run with no record.
+    @Test
+    void "a run record read is the active tenant's own run result of that saved run"() {
+        Map out = call("get#AgentRunRecord", [savedRunId: "${MINE}_RUN".toString(), runResultId: "${MINE}_RR".toString(), recordKey: "INV-1"])
+        assertFalse(out.hadError as boolean, out.errorText as String)
+        assertEquals("${MINE}_RUN".toString(), ((Map) out.run).savedRunId)
+        assertEquals("${MINE}_RR".toString(), ((Map) out.result).runResultId)
+        assertNull(out.record, "the result file is gone, so no record; the run still reads")
+
+        Map foreign = call("get#AgentRunRecord", [savedRunId: "${OTHER}_RUN".toString(), runResultId: "${OTHER}_RR".toString(), recordKey: "INV-O1"])
+        assertTrue(foreign.hadError as boolean, "another tenant's run result reads as not found")
+        assertTrue((foreign.errorText as String).contains("was not found"), foreign.errorText as String)
+        Map crossed = call("get#AgentRunRecord", [savedRunId: "${OTHER}_RUN".toString(), runResultId: "${MINE}_RR".toString()])
+        assertTrue(crossed.hadError as boolean, "a result named under another saved run reads as not found")
     }
 
     @Test

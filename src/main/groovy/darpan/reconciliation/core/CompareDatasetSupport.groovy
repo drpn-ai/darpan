@@ -136,8 +136,13 @@ class CompareDatasetSupport {
      * zeros. Any other text field keeps its value when the records agree, else lists their distinct values, sorted and
      * joined ", " (two tranIds: "CM1, CM2"); a field of any other type keeps its first non-null value. A field the side
      * does not hold sums nothing: [dataDf: the input, missingFields: [...]] and the repeated keys are reported as usual.
+     * DRP-192: a side with no records (emptyCompareDataDataset, whose data is a map, not a record of fields) has nothing
+     * to add up and passes as it came.
      */
     static Map<String, Object> sumRepeatedKeys(Dataset dataDf, List<String> sumFields) {
+        if (!(dataDf.schema().apply("data").dataType() instanceof StructType)) {
+            return [dataDf: dataDf, foldedKeyCount: 0L, missingFields: []] as Map<String, Object>
+        }
         StructType dataType = (StructType) dataDf.schema().apply("data").dataType()
         Set<String> held = dataType.fieldNames() as Set<String>
         List<String> missing = sumFields.findAll { !held.contains(it) }

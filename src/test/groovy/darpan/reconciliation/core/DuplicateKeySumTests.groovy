@@ -154,4 +154,17 @@ class DuplicateKeySumTests {
         String tooLong = "SUM:" + (1..20).collect { "field${it}" }.join(",")
         assertEquals("is longer than 63 characters", RepeatedKeyHandling.check(tooLong).error)
     }
+
+    /**
+     * DRP-192 (Malbon RS_100511, November's "Re-check all", 2026-12-03): the 4 open store returns still had no credit memo,
+     * so NetSuite's read by key gave an empty side, whose frame carries data as a map, not a record of fields. The sum
+     * cast it to a struct and failed the run on every retry. An empty side has nothing to add up and passes as it came.
+     */
+    @Test
+    void anEmptySideHasNothingToAddUp() {
+        Dataset empty = spark.createDataFrame(new ArrayList<Row>(), ReconciliationServices.EMPTY_COMPARE_DATA_SCHEMA)
+        Map fold = CompareDatasetSupport.sumRepeatedKeys(empty, ["amount"])
+        assertSame(empty, fold.dataDf)
+        assertEquals([0L, []], [fold.foldedKeyCount, fold.missingFields], "no warning that the side lacks the field")
+    }
 }

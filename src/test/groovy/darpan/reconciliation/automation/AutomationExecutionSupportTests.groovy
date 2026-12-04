@@ -3681,6 +3681,25 @@ class AutomationExecutionSupportTests {
                 [readCount: 769, recordCount: 0], summary, false, [file1: 81, file2: 31]), "the window path carries the last run's counts")
     }
 
+    // DRP-179: RAILS R7 Loop exchanges, Canada/EU/UK. Each side read records and its store filter kept none, two mornings
+    // running: no Loop exchanges that day. Both sides kept nothing, so there is nothing to compare: a quiet day, never
+    // KEPT_NOTHING, whatever the last run kept. One side kept nothing while the other kept records still alerts.
+    @Test
+    void bothSidesKeptNothingIsAQuietDay() {
+        assertNull(AutomationNoDataJudge.noDataFinding("Shopify", 42, 0, "NetSuite", 78, 0, [file1: 0, file2: 0]),
+                "both kept 0, and the last run kept 0 too: still a quiet day")
+        assertNull(AutomationNoDataJudge.noDataFinding("Shopify", 63, 0, "NetSuite", 34, 0, null), "no earlier run to go by")
+        assertEquals("KEPT_NOTHING", AutomationNoDataJudge.noDataFinding("Shopify", 42, 3, "NetSuite", 78, 0, [file1: 0, file2: 0]).kind,
+                "the other side kept records: the empty Keep is still the error")
+        Map summary = [keepSummaryBySide: [file1: [keptCount: 0, setAsideCount: 42], file2: [keptCount: 0, setAsideCount: 78]]]
+        assertNull(AutomationNoDataJudge.windowNoDataFinding("Shopify", "NetSuite", [readCount: 42, recordCount: 0],
+                [readCount: 78, recordCount: 0], summary, false, [file1: 0, file2: 0]), "the window path agrees")
+        assertEquals(AutomationNoDataJudge.NOTICE_QUIET_DAY, AutomationNoDataJudge.noDataNotice(null, false,
+                [readCount: 42, recordCount: 0], [readCount: 78, recordCount: 0], summary, false), "the tenant is told: nothing to compare")
+        assertEquals("KEPT_NOTHING", AutomationNoDataJudge.windowNoDataFinding("A", "B", [readCount: 5, recordCount: 0], null, null, true).kind,
+                "an evaluate has no side 2 to agree with: its empty Keep still alerts")
+    }
+
     // DAR-BE-393: when one side read nothing, the other side's Keep runs before the day is judged (the compare, where Keep
     // usually runs, is skipped). Its count becomes the side's kept count; the read count stays.
     @Test

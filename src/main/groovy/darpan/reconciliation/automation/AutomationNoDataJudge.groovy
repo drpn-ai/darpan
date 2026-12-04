@@ -51,6 +51,8 @@ class AutomationNoDataJudge {
      * DAR-BE-393: a side that read nothing beside a side whose Keep kept nothing is a quiet day (a store-scoped check on a day the
      * store sold nothing: the other side's read is every store's). A side that kept nothing is a quiet day the first time after a
      * run that kept records on that side (priorKept: [file1, file2], that run's kept counts); it alerts from the second day.
+     * DRP-179: both sides read records and both Keeps kept none is a quiet day whatever the last run kept (RAILS R7 Loop
+     * exchanges on a store's day without one); only a side that kept nothing beside a side that kept records alerts.
      */
     static Map<String, String> noDataFinding(String side1Label, Integer read1, Integer kept1, String side2Label, Integer read2, Integer kept2,
                                              Map priorKept = null) {
@@ -59,6 +61,7 @@ class AutomationNoDataJudge {
         if (r1 == 0 && r2 == 0) return null
         if (r1 == 0) return kept2 == 0 ? null : [kind: "ONE_SIDE_EMPTY", reason: "The ${side1Label} side read no records.".toString()]
         if (r2 == 0) return kept1 == 0 ? null : [kind: "ONE_SIDE_EMPTY", reason: "The ${side2Label} side read no records.".toString()]
+        if (kept1 == 0 && kept2 == 0) return null // DRP-179: both Keeps kept nothing (a store's quiet day): nothing to compare
         if (kept1 != null && kept1 == 0 && !keptLastRun(priorKept, "file1")) {
             return [kind: "KEPT_NOTHING", reason: "The ${side1Label} side kept 0 of ${String.format('%,d', r1)} records.".toString()]
         }

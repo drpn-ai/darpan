@@ -325,6 +325,28 @@ class ErrorDigestSupportTests {
         assertTrue((edited.logErrors as List<Map>)*.sampleMessage.any { it.toString().contains("[Login]") })
     }
 
+    // DRP-197: a fingerprint is cut at 255 characters (ErrorLogCapture.FINGERPRINT_MAX_CHARS) plus a hash, so a long service
+    // name cuts a signed-out call before "to call service" (the Dec 4 email's line ended "call serv~88533683"). The shipped
+    // pattern ends at the exception class: the email's name (66), today's longest (87) and the most that fits (103) are left out.
+    @Test
+    void aSignedOutCallToALongNamedServiceIsLeftOutThoughItsFingerprintIsCut() {
+        String logger = "org.moqui.impl.service.ServiceJsonRpcDispatcher"
+        List<String> names = ["facade.ReconciliationFacadeServices.get#GeneratedOutputDifferences",
+                              "reconciliation.HotWaxOmsExtractionServices.lookup#HotWaxOmsReturnLinesByOrderExternalId",
+                              "reconciliation.HotWaxOmsExtractionServices.lookup#" + ("X" * 53)]
+        assertEquals([66, 87, 103], names*.length())
+        input.logRows = names.collect { String name ->
+            String message = "Error calling service ${name} from JSON-RPC request: org.moqui.context.AuthenticationRequiredException: User must be logged in to call service ${name}".toString()
+            String fp = ErrorLogCapture.fingerprint(logger, message)
+            assertTrue(fp ==~ /.*~[0-9a-f]+/ && !fp.contains("to call service"), "the test needs a fingerprint cut before the shipped tail: " + fp)
+            [fingerprint: fp, loggerName: logger, sampleMessage: message, count: 1]
+        }
+        ErrorDigestSupport.sendIfDue(null, AT_THE_HOUR)
+        Map body = mails[0].body.digestBody as Map
+        assertEquals([], (body.logErrors as List<Map>)*.sampleMessage)
+        assertEquals(3, body.counts.ignoredLogErrors)
+    }
+
     // A password guess across many usernames is one fingerprint each: the email names ten and says how many more.
     @Test
     void moreThanTenLeftOutFingerprintsNameTenAndCountTheRest() {

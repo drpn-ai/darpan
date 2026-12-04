@@ -66,7 +66,7 @@ class ErrorDigestAssemblerTests {
     }
 
     static final String FENCE = "^org\\.moqui\\.impl\\.actions\\.XmlAction Error running groovy script \\(org\\.moqui\\.impl\\.webapp\\.ScreenResourceNotFoundException: Could not find subscreen or transition or file/content \\[(Login|SecondFactor|ChangePassword)\\] under screen \\[null\\]"
-    static final String SIGNED_OUT = "^org\\.moqui\\.impl\\.service\\.ServiceJsonRpcDispatcher Error calling service [\\w.#]+ from JSON-RPC request: org\\.moqui\\.context\\.AuthenticationRequiredException: User must be logged in to call service "
+    static final String SIGNED_OUT = "^org\\.moqui\\.impl\\.service\\.ServiceJsonRpcDispatcher Error calling service [\\w.#]+ from JSON-RPC request: org\\.moqui\\.context\\.AuthenticationRequiredException"
 
     @Test
     void logLinesMatchingAnIgnorePatternAreLeftOutAndCounted() {

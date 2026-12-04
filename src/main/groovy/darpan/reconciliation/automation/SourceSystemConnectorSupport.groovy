@@ -164,6 +164,18 @@ class SourceSystemConnectorSupport {
         return s != null && PROJECTION_SERVICE_NAME.matcher(s).matches()
     }
 
+    /**
+     * DAR-BE-455. The changed-read question's shape: a check# service of an extraction service file. A registry row is data,
+     * so a run never dispatches this slot to anything else (an extract, a framework service).
+     */
+    private static final Pattern CHANGED_READ_SERVICE_NAME =
+            Pattern.compile(/^reconciliation\.[A-Za-z0-9]+ExtractionServices\.check#[A-Za-z0-9]+$/)
+
+    static boolean isAllowedChangedReadServiceShape(String serviceName) {
+        String s = normalize(serviceName)
+        return s != null && CHANGED_READ_SERVICE_NAME.matcher(s).matches()
+    }
+
     static boolean isAllowedProbeServiceShape(String serviceName) {
         String s = normalize(serviceName)
         return s != null && PROBE_SERVICE_NAME.matcher(s).matches()
@@ -222,6 +234,8 @@ class SourceSystemConnectorSupport {
                 orderStateLookupServiceName    : readString(record, "orderStateLookupServiceName"),
                 returnLinesLookupServiceName   : readString(record, "returnLinesLookupServiceName"),
                 healthCheckServiceName     : readString(record, "healthCheckServiceName"),
+                // DAR-BE-455: the check# service an audit asks whether this connection can say what changed.
+                changedReadSupportServiceName: readString(record, "changedReadSupportServiceName"),
                 // DAR-UI-064: the extract options a run side may set, [{name, label, type}] (SourceExtractOptionsSupport).
                 extractOptionsJson         : readString(record, "extractOptionsJson"),
                 // DAR-BE-176: the data definition a data-defined endpoint reads with (blank: its coded extract).

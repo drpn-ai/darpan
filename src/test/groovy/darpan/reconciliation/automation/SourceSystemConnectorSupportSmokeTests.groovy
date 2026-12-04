@@ -242,6 +242,32 @@ class SourceSystemConnectorSupportSmokeTests {
         assertEquals("darpan.reconciliation.NsAuthConfig", netsuite.configEntityName)
     }
 
+    /**
+     * DAR-BE-455. The question an audit asks before its HotWax read resolves through the registry (toConnectorMap is a
+     * whitelist: a field missing there resolves null and the audit never asks), on both endpoints whose extract reads
+     * changedSince, by system id and by extract service, and on no other.
+     */
+    @Test
+    void changedReadSupportServiceNameResolvesOnTheEndpointsThatReadWhatChanged() {
+        String check = "reconciliation.HotWaxOmsExtractionServices.check#HotWaxOmsChangedRead"
+        ["OMS_GQL", "OMS_ORDER_ITEMS_GQL"].each { String endpoint ->
+            Map<String, Object> connector = SourceSystemConnectorSupport.resolveBySystemEnumId(ec, endpoint)
+            assertNotNull(connector, endpoint)
+            assertEquals(check, connector.changedReadSupportServiceName, endpoint)
+            assertEquals("omsRestSourceConfigId", connector.configParameterName, endpoint)
+            assertTrue(SourceSystemConnectorSupport.isAllowedChangedReadServiceShape((String) connector.changedReadSupportServiceName))
+        }
+        assertEquals(check, SourceSystemConnectorSupport.resolveByExtractServiceName(ec, OMS_GQL_EXTRACT_SERVICE).changedReadSupportServiceName)
+        ["OMS_RETURNS_GQL", "OMS_PRODUCTS_GQL", "SHOPIFY", "NETSUITE_SUITEQL"].each { String endpoint ->
+            assertNull(SourceSystemConnectorSupport.resolveBySystemEnumId(ec, endpoint)?.changedReadSupportServiceName, endpoint)
+        }
+        // the fence: only a check# of an extraction service file
+        assertFalse(SourceSystemConnectorSupport.isAllowedChangedReadServiceShape("reconciliation.HotWaxOmsExtractionServices.extract#HotWaxOmsGqlOrders"))
+        assertFalse(SourceSystemConnectorSupport.isAllowedChangedReadServiceShape("facade.HotWaxOmsFacadeServices.check#HotWaxOmsChangedRead"))
+        assertFalse(SourceSystemConnectorSupport.isAllowedChangedReadServiceShape("org.moqui.impl.EntityServices.check#Thing"))
+        assertFalse(SourceSystemConnectorSupport.isAllowedChangedReadServiceShape(null))
+    }
+
     @Test
     void omsConnectorDeclaresTheExclusionFilterParameter() {
         Map<String, Object> oms = SourceSystemConnectorSupport.resolve(ec, "OMS_GQL")

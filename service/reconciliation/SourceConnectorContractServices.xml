@@ -50,4 +50,24 @@
         </out-parameters>
     </service>
 
+    <service verb="define" noun="SourceChangedReadSupport" type="interface">
+        <description>DAR-BE-455. Whether a connection can say which records changed since an instant (the changedSince read,
+            DAR-BE-356), named by SourceSystemConnector.changedReadSupportServiceName and asked by an audit before its morning
+            read, with the connection under the row's configParameterName and the trusted run tenant. canReadChanged false
+            makes the audit read lookbackDays further back by date instead; ok false fails the run. Read-only.</description>
+        <in-parameters>
+            <parameter name="systemEnumId"><description>The endpoint the audit reads.</description></parameter>
+            <parameter name="companyUserGroupId"><description>The run's tenant, checked against the connection.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"><description>False when the connection could not be asked; canReadChanged is then
+                null.</description></parameter>
+            <parameter name="canReadChanged" type="Boolean"/>
+            <parameter name="lookbackDays" type="Integer"><description>Days to read further back when it cannot; blank, zero or
+                negative is read as 7.</description></parameter>
+            <parameter name="reason"/>
+            <parameter name="errors" type="List"/>
+        </out-parameters>
+    </service>
+
 </services>

@@ -24,6 +24,56 @@ class AuditRecentReadSupport {
         return windowStart != null && windowStart.after(early) ? windowStart : early
     }
 
+    /**
+     * DAR-BE-455. How many days further back a window is read when its OMS connection cannot say what changed, unless the
+     * connection names its own (changedReadLookbackDays).
+     */
+    static final int DEFAULT_LOOKBACK_DAYS = 7
+
+    /** DAR-BE-455. A look-back in days: blank, unreadable, zero or negative is DEFAULT_LOOKBACK_DAYS. */
+    static int lookbackDays(Object days) {
+        if (days == null) return DEFAULT_LOOKBACK_DAYS
+        try {
+            int n = new BigDecimal(days.toString().trim()).intValue()
+            return n > 0 ? n : DEFAULT_LOOKBACK_DAYS
+        } catch (Exception ignored) {
+            return DEFAULT_LOOKBACK_DAYS
+        }
+    }
+
+    /**
+     * DAR-BE-455. Where a window's recent read starts when its OMS connection cannot say what changed: lookbackDays(days)
+     * before recentStart. Null, the whole window, when that reaches the window's own start, as incrementalStart answers:
+     * a recent start on the window's first day would leave the other system's first EDGE_SLACK_DAYS unjudged although OMS
+     * read them. Null too with no recentStart (the window is read whole already). Days are calendar days in `zone` (the
+     * automation's), so a week across a clock change still starts at midnight; 24-hour days without one.
+     */
+    static Timestamp lookbackStart(Timestamp recentStart, Timestamp windowStart, Object days, ZoneId zone = null) {
+        if (recentStart == null) return null
+        int n = lookbackDays(days)
+        Timestamp early = zone != null ? Timestamp.from(recentStart.toInstant().atZone(zone).minusDays(n).toInstant()) :
+                new Timestamp(recentStart.time - n * 86_400_000L)
+        return windowStart == null || early.after(windowStart) ? early : null
+    }
+
+    /**
+     * DAR-BE-455. answers: what each recent-only side's connection said of the changed read ([canReadChanged, lookbackDays]).
+     * When one cannot say what changed, the window's recent read starts the longest such look-back earlier (lookbackStart,
+     * so both sides of a pair read from there by date: the other side from otherSideStart of the new start) and the window
+     * is marked auditChangedReadUnavailable, so its changed read is not asked. Answers the reason in words, or null when
+     * every connection can say (the window is untouched).
+     */
+    static String applyChangedReadAnswers(Map window, List<Map> answers, ZoneId zone = null) {
+        List<Map> cannot = (answers ?: []).findAll { it != null && it.canReadChanged == false }
+        if (window?.auditRecentReadStartDate == null || !cannot) return null
+        int days = cannot.collect { lookbackDays(it.lookbackDays) }.max()
+        Timestamp start = lookbackStart((Timestamp) window.auditRecentReadStartDate, (Timestamp) window.childWindowStartDate, days, zone)
+        window.auditRecentReadStartDate = start
+        window.auditChangedReadUnavailable = true
+        return start == null ? "HotWax cannot say what changed; read the whole window".toString() :
+                "HotWax cannot say what changed; read ${days} more days by order date".toString()
+    }
+
     /** From when a record only the non-OMS side holds is judged: EDGE_SLACK_DAYS after the OMS read starts. */
     static Timestamp judgedFrom(Timestamp recentStart) {
         return new Timestamp(recentStart.time + EDGE_SLACK_DAYS * 86_400_000L)

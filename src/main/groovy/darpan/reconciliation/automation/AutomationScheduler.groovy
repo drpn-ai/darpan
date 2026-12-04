@@ -341,7 +341,9 @@ class AutomationScheduler {
             // cannot immediately re-pick it while this re-drive is in flight. (updateAutomationExecution
             // ignores null values, so we push the date out rather than clearing it; a reused row moves to
             // RUNNING, and a fresh failure overwrites nextRetryDate with the next backoff.)
-            if (!claimDueRow(ec, row, [retryCount: currentRetry + 1, lastUpdatedDate: stamp])) {
+            // DRP-198: the claim starts the new attempt with no error (updateAll writes nulls), so a retry that succeeds
+            // does not keep the error of the attempt before it; one that fails writes its own.
+            if (!claimDueRow(ec, row, [retryCount: currentRetry + 1, errorMessage: null, errorDetail: null, lastUpdatedDate: stamp])) {
                 results << [automationExecutionId: execId, automationId: automationId, claimedElsewhere: true]
                 return
             }

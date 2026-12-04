@@ -1022,6 +1022,54 @@ class AutomationExecutionSupportTests {
     }
 
     @Test
+    void aRetryThatSucceedsLeavesNoErrorFromTheAttemptBefore() {
+        // DRP-198 (Malbon RS_100714, 2026-12-04): attempt 1 hit a HotWax 400 and was requeued with its error; the
+        // scanner's retry succeeded, yet the SUCCEEDED row still carried attempt 1's error and read as a failure.
+        // The scanner's claim starts the new attempt clean; the PENDING row keeps its error while it waits.
+        FakeEc ec = fakeEc()
+        seedApiAutomation(ec)
+        boolean firstAttempt = true
+        ec.service.responder = { FakeServiceCall call ->
+            if (call.serviceName == "reconciliation.ReconciliationAutomationServices.execute#Automation") {
+                return AutomationExecutionSupport.executeAutomation(ec, call.params)
+            }
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+                return [
+                        dataAvailable: true,
+                        fileLocation : "runtime://tmp/${call.params.fileSide}.json".toString(),
+                        fileName     : "${call.params.fileSide}.json".toString(),
+                        recordCount  : 5,
+                ]
+            }
+            if (call.serviceName == "reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope") {
+                if (firstAttempt) return [:]   // transient failure → requeued with its error
+                return [
+                        reconciliationType: "ORDER",
+                        diffLocation      : "reconciliation-runs/AUTO_API/20260501/result.json",
+                        diffFileName      : "result.json",
+                        differenceCount   : 4,
+                ]
+            }
+            return [:]
+        }
+
+        AutomationExecutionSupport.executeAutomation(ec, [automationId: "AUTO_API", scheduledFireTime: NOW])
+        FakeValue execution = ec.entity.createdValues("darpan.reconciliation.ReconciliationAutomationExecution")[0]
+        assertEquals(AutomationExecutionSupport.STATUS_PENDING, execution.statusEnumId)
+        assertNotNull(execution.errorMessage, "the waiting row says why it is retrying")
+        assertNotNull(execution.errorDetail)
+
+        firstAttempt = false
+        AutomationScheduler.reprocessDueRetries(ec, timestamp("2026-05-01T11:00:00Z"), 100, [:])
+        ec.service.awaitAsyncCompletion()
+
+        assertEquals(AutomationExecutionSupport.STATUS_SUCCEEDED, execution.statusEnumId)
+        assertEquals(1, execution.retryCount, "how many tries it took stays on the row")
+        assertNull(execution.errorMessage, "a run that succeeded shows no error")
+        assertNull(execution.errorDetail)
+    }
+
+    @Test
     void aReDrivenExecutionMintsAFreshRowSoItsCompletionStillNotifies() {
         // Review finding 2. reprocessAutomationExecution requeues a FAILED execution WITHOUT clearing
         // its reconciliationRunResultId, and that row's notifiedDate is already claimed. The mint must

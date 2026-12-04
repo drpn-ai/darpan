@@ -189,6 +189,7 @@ facade.HotWaxOmsFacadeServices.list#HotWaxOmsRestSourceConfigs
 facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig
 facade.HotWaxOmsFacadeServices.run#OmsGraphqlAgentQuery
 facade.HotWaxOmsFacadeServices.save#HotWaxOmsRestSourceConfig
+facade.HotWaxOmsFacadeServices.set#HotWaxOmsChangedReadLookback
 facade.IdIndexFacadeServices.delete#TenantIdIndexField
 facade.IdIndexFacadeServices.get#IdIndexStatus
 facade.IdIndexFacadeServices.save#TenantIdIndexField

@@ -597,6 +597,9 @@
                                         "$ref": "#/components/schemas/SaveHotWaxOmsRestSourceConfigRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/SetHotWaxOmsChangedReadLookbackRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/DeleteTenantIdIndexFieldRequest"
                                     },
                                     {
@@ -1274,6 +1277,7 @@
                                         "facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig": "#/components/schemas/RestoreHotWaxOmsRestSourceConfigRequest",
                                         "facade.HotWaxOmsFacadeServices.run#OmsGraphqlAgentQuery": "#/components/schemas/RunOmsGraphqlAgentQueryRequest",
                                         "facade.HotWaxOmsFacadeServices.save#HotWaxOmsRestSourceConfig": "#/components/schemas/SaveHotWaxOmsRestSourceConfigRequest",
+                                        "facade.HotWaxOmsFacadeServices.set#HotWaxOmsChangedReadLookback": "#/components/schemas/SetHotWaxOmsChangedReadLookbackRequest",
                                         "facade.IdIndexFacadeServices.delete#TenantIdIndexField": "#/components/schemas/DeleteTenantIdIndexFieldRequest",
                                         "facade.IdIndexFacadeServices.get#IdIndexStatus": "#/components/schemas/GetIdIndexStatusRequest",
                                         "facade.IdIndexFacadeServices.save#TenantIdIndexField": "#/components/schemas/SaveTenantIdIndexFieldRequest",
@@ -2023,6 +2027,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/SaveHotWaxOmsRestSourceConfigResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/SetHotWaxOmsChangedReadLookbackResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/DeleteTenantIdIndexFieldResponse"
@@ -24008,6 +24015,106 @@
                     "result"
                 ]
             },
+            "SetHotWaxOmsChangedReadLookbackParams": {
+                "type": "object",
+                "properties": {
+                    "omsRestSourceConfigId": {
+                        "type": "string"
+                    },
+                    "changedReadLookbackDays": {
+                        "type": "integer",
+                        "description": "1 to 31; anything else (or none) is refused in words."
+                    }
+                },
+                "required": [
+                    "omsRestSourceConfigId"
+                ],
+                "description": "DAR-BE-455: how many days further back an audit reads this HotWax connection, by order date, when it cannot\n            say which orders changed (no orderStatusTimeline). Writes that one field only, so it carries no credential and is on\n            the CLI; gated as save#HotWaxOmsRestSourceConfig is (run access, a connection the active tenant owns or was\n            granted). Answers the stored value."
+            },
+            "SetHotWaxOmsChangedReadLookbackResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            
+                        }
+                    },
+                    "changedReadLookbackDays": {
+                        "type": "integer",
+                        "description": "The stored value; blank when refused."
+                    }
+                }
+            },
+            "SetHotWaxOmsChangedReadLookbackRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.HotWaxOmsFacadeServices.set#HotWaxOmsChangedReadLookback",
+                "x-darpan-method": "facade.HotWaxOmsFacadeServices.set#HotWaxOmsChangedReadLookback",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.HotWaxOmsFacadeServices.set#HotWaxOmsChangedReadLookback"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/SetHotWaxOmsChangedReadLookbackParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "SetHotWaxOmsChangedReadLookbackResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.HotWaxOmsFacadeServices.set#HotWaxOmsChangedReadLookback. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/SetHotWaxOmsChangedReadLookbackResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
             "DeleteTenantIdIndexFieldParams": {
                 "type": "object",
                 "properties": {
@@ -45315,6 +45422,7 @@
         "facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig": "RestoreHotWaxOmsRestSourceConfig",
         "facade.HotWaxOmsFacadeServices.run#OmsGraphqlAgentQuery": "RunOmsGraphqlAgentQuery",
         "facade.HotWaxOmsFacadeServices.save#HotWaxOmsRestSourceConfig": "SaveHotWaxOmsRestSourceConfig",
+        "facade.HotWaxOmsFacadeServices.set#HotWaxOmsChangedReadLookback": "SetHotWaxOmsChangedReadLookback",
         "facade.IdIndexFacadeServices.delete#TenantIdIndexField": "DeleteTenantIdIndexField",
         "facade.IdIndexFacadeServices.get#IdIndexStatus": "GetIdIndexStatus",
         "facade.IdIndexFacadeServices.save#TenantIdIndexField": "SaveTenantIdIndexField",

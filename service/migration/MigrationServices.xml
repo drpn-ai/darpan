@@ -483,4 +483,28 @@
             <set field="errors" from="ec.message.errors ?: []"/>
         </actions>
     </service>
+
+    <service verb="migrate" noun="StrayPeriodFindings" authenticate="false" allow-remote="false">
+        <description>One-time, re-runnable (DAR-BE-443 cleanup): deletes the later-period copy of a finding that a past-period
+            re-check wrote on 3.6.3 or older (darpan.migration.StrayPeriodFindings): open, an earlier period of the same check,
+            statement and record holds an open finding, and a complete morning of its own period ran after it was last seen without
+            seeing it again. Its records, conditions, events and acknowledgement go with it; the earlier finding stays. The dry
+            run lists each stray with its twin. Idempotent. Not remote.</description>
+        <in-parameters>
+            <parameter name="dryRun" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+            <parameter name="rowsUpdated" type="Integer"/>
+        </out-parameters>
+        <actions>
+            <set field="result" from="darpan.migration.StrayPeriodFindings.run(ec, dryRun as boolean)"/>
+            <set field="rowsUpdated" from="result.deleted" type="Integer"/>
+            <set field="messages" from="result.messages"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="errors" from="ec.message.errors ?: []"/>
+        </actions>
+    </service>
 </services>

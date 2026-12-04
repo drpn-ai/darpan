@@ -291,25 +291,30 @@ class ErrorDigestSupportTests {
                 row("org.moqui.impl.context.MessageFacadeImpl", "search term 'OR' must be key:value", 1),
                 row("org.moqui.impl.context.MessageFacadeImpl", "Darpan reads Shopify customer data at Level 1 only, so a search on ordersCount by \"name:EXC*\" was not sent; searches use key:value terms on keys that name no person.", 1),
                 row("org.moqui.impl.service.ServiceCallSyncImpl", "Error running service create#moqui.security.UserLoginHistory", 2),
-                // Kept: its masked fingerprint ("for key *") would hide every duplicate-key error, not only login history.
+                // DRP-193: the third line of the same refused login-history write. Its key is masked ("for key *"), so the
+                // pattern goes by the entry's shape, one id and one timestamp (UserLoginHistory's userId + fromDate); a
+                // duplicate of any other entity still shows through its own "Error creating <Entity>" line.
                 row("org.moqui.impl.context.MessageFacadeImpl", "Duplicate entry '100000-2026-11-27 05:07:03.653' for key 'USER_LOGIN_HISTORY.PRIMARY'", 2),
+                // Kept: a duplicate of another shape (an automation's idempotency key: id and three timestamps, DRP-182).
+                row("org.moqui.impl.context.MessageFacadeImpl", "Duplicate entry '100410-2026-12-02 05:08:11.266-2026-11-01 07:00:00.000-2026-12-0' for key 'RECONCILIATION_AUTOMATION_EXECUTION.RECAUTEX_IDEMP'", 17),
                 // Kept: these may be Darpan's own bug, not a refusal.
                 row("org.moqui.impl.context.MessageFacadeImpl", "Sync pair '100102' was not found.", 652),
                 row("org.moqui.impl.context.MessageFacadeImpl", "[serviceName:facade.ReconciliationFacadeServices.get#Automation, message:Field cannot be empty]", 4),
                 row("org.moqui.impl.context.MessageFacadeImpl", "Shopify auth config '100005 Outlet' was not found.", 1)]
         ErrorDigestSupport.sendIfDue(null, AT_THE_HOUR)
         Map body = mails[0].body.digestBody as Map
-        assertEquals(["Sync pair '100102' was not found.", "[serviceName:facade.ReconciliationFacadeServices.get#Automation, message:Field cannot be empty]", "Duplicate entry '100000-2026-11-27 05:07:03.653' for key 'USER_LOGIN_HISTORY.PRIMARY'",
+        assertEquals(["Sync pair '100102' was not found.", "Duplicate entry '100410-2026-12-02 05:08:11.266-2026-11-01 07:00:00.000-2026-12-0' for key 'RECONCILIATION_AUTOMATION_EXECUTION.RECAUTEX_IDEMP'",
+                      "[serviceName:facade.ReconciliationFacadeServices.get#Automation, message:Field cannot be empty]",
                       "Shopify auth config '100005 Outlet' was not found."], (body.logErrors as List<Map>)*.sampleMessage)
-        assertEquals(111, body.counts.ignoredLogErrors)
-        assertEquals("[prod] Darpan errors 2026-11-25: 0 checks, 659 log errors", mails[0].body.digestSubject)
+        assertEquals(113, body.counts.ignoredLogErrors)
+        assertEquals("[prod] Darpan errors 2026-11-25: 0 checks, 674 log errors", mails[0].body.digestSubject)
         String text = ErrorDigestMessage.emailText(body, shippedCopy())
-        assertTrue(text.contains("Left out 111 log lines that match the ignore patterns (Errors settings)."), text)
+        assertTrue(text.contains("Left out 113 log lines that match the ignore patterns (Errors settings)."), text)
         // Each left-out fingerprint is named with its count, so a flood hidden by the list still shows (10 at most).
         assertTrue(text.contains("[Login] under screen [null]") && text.contains("· 91"), text)
         assertTrue(text.contains("Password incorrect for username someone · 1"), text)
         String html = ErrorDigestMessage.emailHtml(body, shippedCopy())
-        assertTrue(html.contains("Left out 111 log lines that match the ignore patterns (Errors settings).") && html.contains("[Login]"), html)
+        assertTrue(html.contains("Left out 113 log lines that match the ignore patterns (Errors settings).") && html.contains("[Login]"), html)
 
         mails.clear(); claims.clear()
         settings["errors.email.ignorePatterns"] = "^org\\.moqui\\.impl\\.context\\.MessageFacadeImpl Sync pair \\* was not found\\.\$"

@@ -39,7 +39,6 @@ class RunConclusionAuthoringSupport {
     static final List<String> KEY_SCOPES = ["FULL", "FIRST_FIELD"].asImmutable()
     static final List<String> QUANTIFIERS = ["ALL", "ANY"].asImmutable()
     static final int MAX_DEPTH = 3
-    static final String FIELD_PATTERN = /[a-zA-Z][a-zA-Z0-9_]{0,59}(\.[a-zA-Z][a-zA-Z0-9_]{0,59}){0,4}/
 
     /** The run's tree in order, and what a node may name: the conclusion catalog and the condition vocabulary. */
     static Map<String, Object> get(def ec, String savedRunId) {
@@ -267,7 +266,8 @@ class RunConclusionAuthoringSupport {
             }
             String field = normalize(c.field)
             String operator = normalize(c.operator)?.toUpperCase()
-            if (field && !(field ==~ FIELD_PATTERN)) { errors << "'${label}': '${field}' is not a record field.".toString(); return null }
+            // DAR-BE-454: the evaluator's own grammar (dotted, with list filters), so a saved field always reads
+            if (field && ConclusionConditionSupport.pathSegments(field) == null) { errors << "'${label}': '${field}' is not a record field.".toString(); return null }
             if (operator && !(operator in OPERATORS)) { errors << "'${label}': a condition is one of ${OPERATORS.join(', ')}, not '${operator}'.".toString(); return null }
             if (operator && !field) { errors << "'${label}': ${operator} needs a field.".toString(); return null }
             if (field && !operator) { errors << "'${label}': say what '${field}' must be.".toString(); return null }

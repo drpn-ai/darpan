@@ -8,6 +8,9 @@ package darpan.reconciliation.conclusion
  *  - quantifier ALL (default) | ANY: every value, or at least one, across every record under the key.
  *  - a DOTTED fieldExpression walks nested maps and fans out across lists; a path yielding nothing
  *    reads as one blank value. An undotted field is read exactly as before (record.get(field)).
+ *  - DAR-BE-454: a segment may filter what it fans out to, name[field OP value] with OP = != > <, so one condition reads
+ *    "every open line requires no shipping" (lineItems[unfulfilledQuantity>0].requiresShipping). = and != take
+ *    alternatives (a|b) and ignore case; > and < take one number. pathSegments is the one grammar authoring checks too.
  *
  * UNKNOWN presence satisfies no presence condition: "Not found" is a claim, and an unknown is not
  * evidence for it.
@@ -48,24 +51,77 @@ class ConclusionConditionSupport {
 
     /** The values a field expression yields on one record. Never empty: nothing found is [null]. */
     static List<String> valuesAt(Map record, String path) {
-        if (!path.contains(".")) return [text(record?.get(path))]
+        if (!path.contains(".") && !path.contains("[")) return [text(record?.get(path))]
+        List<Map> segments = pathSegments(path)
+        if (segments == null) throw new IllegalArgumentException("Unsupported conclusion field '${path}'")
         List<Object> current = [record]
-        String[] segments = path.split("\\.")
-        for (int i = 0; i < segments.length; i++) {
-            boolean leaf = i == segments.length - 1
+        for (int i = 0; i < segments.size(); i++) {
+            boolean leaf = i == segments.size() - 1
+            Map filter = (Map) segments[i].filter
             List<Object> next = []
             for (Object node : current) {
                 if (!(node instanceof Map)) continue
-                Object value = ((Map) node).get(segments[i])
-                if (value instanceof Collection) next.addAll((Collection) value)
+                Object value = ((Map) node).get(segments[i].name)
+                List<Object> found = []
+                if (value instanceof Collection) found.addAll((Collection) value)
                 // A leaf keeps its null: an element that exists but lacks the field is a blank value
                 // (a payment preference with no method), not an absent one.
-                else if (value != null || leaf) next.add(value)
+                else if (value != null || leaf) found.add(value)
+                next.addAll(filter ? found.findAll { it instanceof Map && matches(filter, (Map) it) } : found)
             }
             current = next
         }
         List<String> values = current.collect { Object v -> text(v) }
         return values ? values : [null]
+    }
+
+    private static final String NAME = /[a-zA-Z][a-zA-Z0-9_]{0,59}/
+    private static final java.util.regex.Pattern SEGMENT = java.util.regex.Pattern.compile(
+            /^(${NAME})(?:\[(${NAME})(!=|=|>|<)([A-Za-z0-9_.\-|]{1,60})\])?$/)
+
+    /**
+     * DAR-BE-454. A field expression's segments, [name, filter: [field, op, values] or null], or null when any segment or
+     * filter is not one valuesAt reads: at most five segments, one filter each, a number after > or <.
+     */
+    static List<Map> pathSegments(String path) {
+        if (!path) return null
+        List<String> parts = []
+        int depth = 0, start = 0
+        for (int i = 0; i < path.length(); i++) {
+            char ch = path.charAt(i)
+            if (ch == ('[' as char)) depth++
+            else if (ch == (']' as char)) depth--
+            else if (ch == ('.' as char) && depth == 0) { parts << path.substring(start, i); start = i + 1 }
+            if (depth < 0 || depth > 1) return null
+        }
+        parts << path.substring(start)
+        if (depth != 0 || parts.size() > 5) return null
+        List<Map> out = []
+        for (String part : parts) {
+            java.util.regex.Matcher m = SEGMENT.matcher(part)
+            if (!m.matches()) return null
+            Map filter = null
+            if (m.group(2)) {
+                String op = m.group(3)
+                List<String> values = m.group(4).split("\\|", -1) as List<String>
+                if (values.any { !it }) return null
+                if (op in [">", "<"] && !(values.size() == 1 && values[0] ==~ /-?[0-9]{1,15}(\.[0-9]{1,6})?/)) return null
+                filter = [field: m.group(2), op: op, values: values]
+            }
+            out << [name: m.group(1), filter: filter]
+        }
+        return out
+    }
+
+    private static boolean matches(Map filter, Map element) {
+        String value = text(element.get(filter.field))
+        List<String> wanted = ((List<String>) filter.values)
+        switch (filter.op) {
+            case "=": return value != null && wanted.any { it.equalsIgnoreCase(value) }
+            case "!=": return value == null || !wanted.any { it.equalsIgnoreCase(value) }
+            case ">": return isAbove(value, wanted[0])
+            default: return isBelow(value, wanted[0])
+        }
     }
 
     private static boolean holds(String operator, String value, List<String> wanted, long asOf) {

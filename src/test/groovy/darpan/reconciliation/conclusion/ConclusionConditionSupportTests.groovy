@@ -157,4 +157,45 @@ class ConclusionConditionSupportTests {
         assertTrue(ConclusionConditionSupport.check(cond(fieldExpression: "n", operator: "NOT_BLANK"), side).passed)
         assertFalse(ConclusionConditionSupport.check(cond(fieldExpression: "n", operator: "GT_ZERO"), side).passed)
     }
+
+    /**
+     * DAR-BE-454 (Aditi 2026-12-04: the line-level digital cause). A segment's [field OP value] keeps only the list elements
+     * it matches, so one condition reads "every OPEN line requires no shipping": a shipped physical line plus an unshipped
+     * gift card is the cause; an open physical line is not; no open line reads as one blank (not the cause).
+     */
+    @Test
+    void aFilteredSegmentReadsOnlyTheLinesItMatches() {
+        Map c = cond(fieldExpression: "lineItems[unfulfilledQuantity>0].requiresShipping", operator: "IN", conditionValues: ["FALSE"])
+        Map shipped = [unfulfilledQuantity: 0, requiresShipping: true]
+        Map openCard = [unfulfilledQuantity: 1, requiresShipping: false]
+        Map openShirt = [unfulfilledQuantity: 2, requiresShipping: true]
+        Closure side = { List lines -> [presence: "KEPT", record: [lineItems: lines]] }
+
+        Map r = ConclusionConditionSupport.check(c, side([shipped, openCard]))
+        assertTrue(r.passed)
+        assertEquals("false", r.value, "the shipped line is not read")
+        assertFalse(ConclusionConditionSupport.check(c, side([shipped, openCard, openShirt])).passed)
+        assertFalse(ConclusionConditionSupport.check(c, side([shipped])).passed, "no open line: one blank, never the cause")
+
+        assertEquals(["EGC-25", "WARRANTY"], ConclusionConditionSupport.valuesAt(
+                [orderItems: [[sku: "EGC-25", productTypeId: "digital_good"], [sku: "TEE", productTypeId: "FINISHED_GOOD"],
+                              [sku: "WARRANTY", productTypeId: "DIGITAL_GOOD"]]], "orderItems[productTypeId=DIGITAL_GOOD].sku"),
+                "= ignores case")
+        assertEquals(["TEE", null], ConclusionConditionSupport.valuesAt(
+                [orderItems: [[sku: "EGC-25", productTypeId: "DIGITAL_GOOD"], [sku: "TEE", productTypeId: "FINISHED_GOOD"],
+                              [sku: null]]], "orderItems[productTypeId!=DIGITAL_GOOD|SERVICE].sku"),
+                "!= keeps an element without the field, and | lists alternatives")
+        assertEquals([null], ConclusionConditionSupport.valuesAt([lineItems: [[q: "x"]]], "lineItems[q>1].sku"), "a non-number is not more")
+    }
+
+    @Test
+    void aPathParsesOnlyWhenEverySegmentAndFilterDoes() {
+        assertEquals([[name: "lineItems", filter: [field: "unfulfilledQuantity", op: ">", values: ["0"]]], [name: "requiresShipping", filter: null]],
+                ConclusionConditionSupport.pathSegments("lineItems[unfulfilledQuantity>0].requiresShipping"))
+        assertEquals([[name: "isCompleted", filter: null]], ConclusionConditionSupport.pathSegments("isCompleted"))
+        ["", "lineItems[]", "lineItems[q>x].a", "lineItems[q>=1].a", "lineItems[q=1]x.a", "a..b", "1a", "a.b.c.d.e.f",
+         "lineItems[q=1][r=2].a", "lineItems[a.b=1].c"].each { String bad ->
+            assertNull(ConclusionConditionSupport.pathSegments(bad), bad)
+        }
+    }
 }

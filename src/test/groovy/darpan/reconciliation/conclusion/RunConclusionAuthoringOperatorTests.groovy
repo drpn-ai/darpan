@@ -50,4 +50,14 @@ class RunConclusionAuthoringOperatorTests {
         Map comma = save([field: "omsOrderName", operator: "NOT_STARTS_WITH_ANY", values: ["EXC-,REPL-"]])
         assertEquals(["'Not in NetSuite': 'omsOrderName' does not start with needs prefixes without commas."], comma.errors)
     }
+
+    /** DAR-BE-454: a field may filter a list ("lineItems[unfulfilledQuantity>0].requiresShipping"); a broken filter is refused in words. */
+    @Test
+    void aFieldMayFilterAListAndABrokenFilterIsRefused() {
+        Map r = save([field: "lineItems[unfulfilledQuantity>0].requiresShipping", operator: "IN", values: ["FALSE"]])
+        assertEquals([], r.errors)
+        assertEquals("lineItems[unfulfilledQuantity>0].requiresShipping", r.rows[0].conditions[0].fieldExpression)
+        assertEquals(["'Not in NetSuite': 'lineItems[unfulfilledQuantity>open].requiresShipping' is not a record field."],
+                save([field: "lineItems[unfulfilledQuantity>open].requiresShipping", operator: "IN", values: ["FALSE"]]).errors)
+    }
 }

@@ -242,20 +242,35 @@ class AuditRecordFacts {
      * as its read gave them, each {id, sku, name, quantity, status}: a Shopify order's lineItems (the read asked
      * withLineItems), id its line id; a HotWax order's orderItems (the read asked orderItems), id the Shopify line id HotWax
      * keeps as the item's externalId, so one line pairs across the two. Null when the read gave none.
+     *
+     * DAR-BE-454: each line also says itemType, what kind of item it is, in words like status (a digital good HotWax
+     * completes on its own while Shopify leaves it unfulfilled reads as one). From the read's raw fields, which a UI reads
+     * the same way: HotWax's productTypeId in words (DIGITAL_GOOD -> "Digital good", FINISHED_GOOD -> "Finished good");
+     * Shopify's line flags, isGiftCard true -> "Gift card", else requiresShipping false -> "Digital good", requiresShipping
+     * true -> "Physical good". Null when the read did not give them.
      */
     static List<Map> orderLines(Map data) {
         if (data?.get("lineItems") instanceof List) {
             return ((List) data.get("lineItems")).findAll { it instanceof Map }.collect { Map l ->
                 [id: l.id?.toString(), sku: l.sku ?: null, name: l.name ?: null, quantity: l.quantity,
-                 status: shopifyLineStatus(l.unfulfilledQuantity, l.currentQuantity != null ? l.currentQuantity : l.quantity)]
+                 status: shopifyLineStatus(l.unfulfilledQuantity, l.currentQuantity != null ? l.currentQuantity : l.quantity),
+                 itemType: shopifyLineType(l.isGiftCard, l.requiresShipping)]
             }
         }
         if (data?.get("orderItems") instanceof List) {
             return ((List) data.get("orderItems")).findAll { it instanceof Map }.collect { Map i ->
                 [id: (i.externalId ?: i.orderItemSeqId)?.toString(), sku: i.sku ?: null, name: null, quantity: i.quantity,
-                 status: statusWords(i.statusId as String)]
+                 status: statusWords(i.statusId as String), itemType: i.productTypeId ? words(i.productTypeId as String) : null]
             }
         }
+        return null
+    }
+
+    /** DAR-BE-454: a Shopify line's kind from its own flags (orderLines); null when neither was read. */
+    private static String shopifyLineType(Object isGiftCard, Object requiresShipping) {
+        if (isGiftCard == true) return "Gift card"
+        if (requiresShipping == false) return "Digital good"
+        if (requiresShipping == true) return "Physical good"
         return null
     }
 

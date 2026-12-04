@@ -948,7 +948,7 @@ class AutomationExecutionSupport {
                     AutomationRunNotifier.notifyRunError(ec, automation, executionMap(execution) + successFields, mintedRunResultId, ruleError)
                 // DAR-BE-123: a verify answers the person who asked, on the finding; the run's space is not told.
                 // S99-047: the payload is AutomationRuntimeSupport's, shared with the SFTP poller.
-                } else if (!window?.auditVerifyKeys) notifyRunCompletedWithStage(ec, mintedRunResultId, stepCtx,
+                } else if (!window?.auditVerifyKeys) notifyCompletedRun(ec, auditChecks, mintedRunResultId, stepCtx,
                         AutomationRuntimeSupport.runCompletedPayload(automation, file1Source, file2Source, reconciliationRunResultId,
                                 resultDataManagerPath, reconcileResult, successFields))
                 executionResults << successFields + [
@@ -1070,6 +1070,19 @@ class AutomationExecutionSupport {
         return [companyUserGroupId       : normalize(readField(automation, "companyUserGroupId")),
                 runName                  : normalize(readField(automation, "automationName")) ?: normalize(readField(automation, "automationId")),
                 reconciliationRunResultId: runResultId]
+    }
+
+    /**
+     * DRP-196: a run that belongs to an audit's check sends no notification of its own (the audit's combined run
+     * update goes out), so its notify-me subscriptions are cleared; any other run notifies as before.
+     */
+    protected static void notifyCompletedRun(def ec, List<Map> auditChecks, String runResultId, Map stepCtx,
+                                             Map<String, Object> payload) {
+        if (auditChecks) {
+            TenantNotificationSupport.purgeSubscriptionsForUnnotifiedRun(ec, runResultId)
+            return
+        }
+        notifyRunCompletedWithStage(ec, runResultId, stepCtx, payload)
     }
 
     /**

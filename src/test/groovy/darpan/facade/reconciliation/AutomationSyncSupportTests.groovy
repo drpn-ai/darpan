@@ -317,6 +317,26 @@ class AutomationSyncSupportTests {
         assertEquals(["FILE_1.extractOptions"], status.changedFields)
     }
 
+    /**
+     * DAR-BE-454 (2026-12-04): get#Automation and the agent's apply read the stored sources through attachCapturedFilters,
+     * whose rows left out safeMetadataJson, so a synced automation with an extract option (gorjana 100102 after
+     * withLineItems/withOrderItems) read out of sync for ever, and the agent refused every apply on its run.
+     */
+    @Test
+    void storedRowsKeepTheExtractOptionsSoASyncedAutomationReadsInSync() {
+        List rows = AutomationSyncSupport.storedRowsForSync(
+                optionStored([omsRestSourceConfigId: "100002", keepExchangeOrders: true]), [:])
+        Map status = AutomationSyncSupport.buildAutomationSyncStatus(API_AUTOMATION, rows, optionDerived([keepExchangeOrders: true]))
+        assertTrue(status.inSync as Boolean, "unexpected drift: ${status.changedFields}")
+    }
+
+    @Test
+    void storedRowsStillShowAnExtractOptionTheAutomationLacks() {
+        List rows = AutomationSyncSupport.storedRowsForSync(optionStored([omsRestSourceConfigId: "100002"]), [:])
+        Map status = AutomationSyncSupport.buildAutomationSyncStatus(API_AUTOMATION, rows, optionDerived([keepExchangeOrders: true]))
+        assertEquals(["FILE_1.extractOptions"], status.changedFields)
+    }
+
     @Test
     void syncStatusComparesOnlyDeclaredOptionsNotTheConfigIdSyncAddsItself() {
         Map status = AutomationSyncSupport.buildAutomationSyncStatus(API_AUTOMATION,

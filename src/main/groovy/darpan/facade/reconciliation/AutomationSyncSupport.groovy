@@ -337,13 +337,22 @@ class AutomationSyncSupport {
      * buildAutomationSyncStatus stays a pure comparison with no entity access of its own.
      */
     static List<Map<String, Object>> attachCapturedFilters(def ec, List sources, String automationId) {
-        Map<String, List<Map<String, Object>>> capturedByFileSide = captureSourceFiltersByFileSide(ec, automationId)
+        return storedRowsForSync(sources, captureSourceFiltersByFileSide(ec, automationId))
+    }
+
+    /**
+     * The stored source rows as the drift check reads them: the run-owned columns, safeMetadataJson (its parameters hold
+     * the extract options, DAR-BE-444 (g); without it every synced automation with an option read out of sync, DAR-BE-454)
+     * and the captured filters.
+     */
+    static List<Map<String, Object>> storedRowsForSync(List sources, Map<String, List<Map<String, Object>>> capturedByFileSide) {
         return (sources ?: []).collect { def source ->
             String fileSide = normalize(readField(source, "fileSide"))
             Map<String, Object> row = [fileSide: fileSide]
             (RUN_AUTHORITATIVE_SOURCE_FIELDS + ["databaseSourceQueryId"]).each { String fieldName ->
                 row.put(fieldName, readField(source, fieldName))
             }
+            row.put("safeMetadataJson", readField(source, "safeMetadataJson"))
             row.put("excludeFilters", capturedByFileSide?.get(fileSide) ?: [])
             return row
         } as List<Map<String, Object>>

@@ -263,6 +263,15 @@ class AuditRecordFacts {
                  status: statusWords(i.statusId as String), itemType: i.productTypeId ? words(i.productTypeId as String) : null]
             }
         }
+        // DAR-UI-174: a HotWax return's own items (the returns read keeps them always), by SKU (else product), with how each
+        // comes back (returnTypeId: RTN_REPLACE_EXACT -> "Replace exact") and its status. Only a return read's: it has a returnId.
+        if (data?.get("items") instanceof List && data.get("returnId")) {
+            return ((List) data.get("items")).findAll { it instanceof Map }.collect { Map i ->
+                [id: i.returnItemSeqId?.toString(), sku: (i.sku ?: i.productId)?.toString(), name: null, quantity: i.returnQuantity,
+                 status: statusWords(i.returnItemStatusId as String),
+                 itemType: i.returnTypeId ? words((i.returnTypeId as String).replaceFirst(/^RTN_/, '')) : null]
+            }
+        }
         return null
     }
 

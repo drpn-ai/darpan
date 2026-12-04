@@ -58,6 +58,25 @@ class OrderLinesRecordFactsTests {
         assertEquals(["Digital good", "Finished good"], facts.lines*.itemType)
     }
 
+    /**
+     * DAR-UI-174 (Aditi 2026-12-04: "if no order then return data should be present", then "do the audit card backend change
+     * too"). A HotWax return lists its own items, as the run card does: Gorjana 642418, a blind replacement with no order,
+     * reads its one item by SKU with how it comes back (RTN_REPLACE_EXACT) and its status; a return with no items lists none.
+     */
+    @Test
+    void aHotWaxReturnListsItsOwnItemsBySkuWithHowEachComesBack() {
+        Map facts = AuditRecordFacts.recordFacts([returnId: "642418", statusId: "RETURN_COMPLETED", items: [
+                [returnItemSeqId: "00001", productId: "11428", sku: "1811-126-S", returnQuantity: 1, returnPrice: 78.0,
+                 returnTypeId: "RTN_REPLACE_EXACT", returnItemStatusId: "RETURN_COMPLETED"],
+                [returnItemSeqId: "00002", productId: "11429", returnQuantity: 2, returnTypeId: "RTN_CREDIT", returnItemStatusId: "RETURN_REQUESTED"]]],
+                "return")
+        assertEquals([[id: "00001", sku: "1811-126-S", name: null, quantity: 1, status: "Completed", itemType: "Replace exact"],
+                      [id: "00002", sku: "11429", name: null, quantity: 2, status: "Requested", itemType: "Credit"]], facts.lines)
+        assertEquals([], AuditRecordFacts.recordFacts([returnId: "642480", statusId: "RETURN_REQUESTED", items: []], "return").lines)
+        // Another read's items list that is not a HotWax return's (no returnId) is not taken for return items.
+        assertNull(AuditRecordFacts.recordFacts([tranId: "RMA1", items: [[sku: "X"]]], "return").lines)
+    }
+
     @Test
     void aRecordWhoseReadGaveNoLinesHasNone() {
         assertNull(AuditRecordFacts.recordFacts([name: "#1", displayFulfillmentStatus: "FULFILLED"], "order").lines)

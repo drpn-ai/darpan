@@ -17,9 +17,7 @@ def logger = LoggerFactory.getLogger("darpan.reconciliation.generic.GenericRecon
 // well under 500 MB in normal operation. Override via the darpan.upload.reconciliation.maxBytes
 // resource property if a tenant legitimately needs more.
 def __MAX_UPLOAD_BYTES_DEFAULT = 500L * 1024L * 1024L
-def __maxUploadBytesProp = ec?.resource?.properties?.get("darpan.upload.reconciliation.maxBytes")?.toString()?.trim()
-def maxUploadBytes = (__maxUploadBytesProp && __maxUploadBytesProp.isLong()) ?
-        Long.parseLong(__maxUploadBytesProp) : __MAX_UPLOAD_BYTES_DEFAULT
+def maxUploadBytes = darpan.common.ServerSetting.longValue("darpan.upload.reconciliation.maxBytes", __MAX_UPLOAD_BYTES_DEFAULT)
 
 def saveFileItem = { fileItem, targetRef ->
     // A size that cannot be read is an error, never a skipped cap (DAR-OPS-029 S02).

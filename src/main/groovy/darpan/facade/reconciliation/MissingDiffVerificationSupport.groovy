@@ -1,5 +1,6 @@
 package darpan.facade.reconciliation
 
+import darpan.reconciliation.core.ReconciliationServices
 import groovy.json.JsonSlurper
 
 /**
@@ -127,6 +128,8 @@ class MissingDiffVerificationSupport {
         // Pass 1 — collect candidate ids per lookup-capable side, one row in memory at a time.
         JsonSlurper slurper = new JsonSlurper()
         Map<String, Set<String>> candidateIdsBySide = [:].withDefault { new LinkedHashSet<String>() }
+        // DRP-149: a compare_id holds the delimiter only on a composite key (CompareDatasetSupport refuses it in a field)
+        Set<String> compositeSides = new HashSet<>()
         DiffDocumentStreamSupport.DiffRowScan scan = DiffDocumentStreamSupport.forEachMissingRowBySide(diffFile, slurper) { Map row, String side ->
             String rowId = DiffDocumentStreamSupport.rowIdOf(row)
             if (!rowId || !side || !sides.containsKey(side)) return
@@ -135,6 +138,7 @@ class MissingDiffVerificationSupport {
                 return
             }
             candidateIdsBySide.get(side).add(rowId)
+            if (rowId.contains(ReconciliationServices.COMPOSITE_KEY_DELIMITER)) compositeSides.add(side)
         }
         if (!scan.headerFound) {
             warnings.add("Verification pass skipped: diff document has no differences section.")
@@ -171,6 +175,13 @@ class MissingDiffVerificationSupport {
             if (unjudged > 0) outcome.unjudged = unjudged
             sideOutcomes.put(side, outcome)
             String label = sideInfo.label as String
+            // DRP-149 (Aditi 2026-12-05: "Skip, no partial"): a lookup by one id cannot answer a key of several fields, and
+            // finding the id alone proves nothing about the pair. Not looked up, not "unchecked": the read's answer stands.
+            if (compositeSides.contains(side)) {
+                outcome.skipped = "COMPOSITE_KEY"
+                warnings.add("Verification pass skipped for ${label}: its records are keyed on more than one field, which a lookup by one id cannot answer; ${candidates.size()} missing difference(s) stay as the read reported them.".toString())
+                return
+            }
             if (checked == null) {
                 outcome.skipped = "NO_COUNT"
                 outcome.unchecked = candidates.size()

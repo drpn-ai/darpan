@@ -1,5 +1,6 @@
 package darpan.facade.reconciliation
 
+import darpan.reconciliation.core.ReconciliationServices
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import org.junit.jupiter.api.Test
@@ -464,6 +465,41 @@ class MissingDiffVerificationSupportTests {
         assertEquals(1, result.removedCount)
         Map document = parseDocument(file)
         assertEquals(["3001"], ((List) document.differences).collect { it.primaryId })
+    }
+
+    // DRP-149 (Aditi 2026-12-05: "Skip, no partial"): a composite compare_id (id U+001F name) cannot be answered by a lookup of
+    // one id: Shopify refused it as a gid, the others "confirmed missing" without checking. Finding the id alone proves nothing
+    // about the pair, so the side is not looked up and says so; its rows stay as the read reported them, not "unchecked".
+    @Test
+    void aSideKeyedOnMoreThanOneFieldIsNotLookedUpAndSaysSo() {
+        String d = ReconciliationServices.COMPOSITE_KEY_DELIMITER
+        File file = writeDiffDocument([
+                missingRow("1001${d}#GOR1001".toString(), FILE1, FILE2),
+                missingRow("1002${d}#GOR1002".toString(), FILE1, FILE2),
+                missingRow("2001", FILE2, FILE1),
+        ])
+        String before = file.getText("UTF-8")
+        int compositeCalls = 0
+        Map result = MissingDiffVerificationSupport.verifyMissingDiffs([
+                diffFile         : file,
+                file1Label       : FILE1,
+                file2Label       : FILE2,
+                sideCheckedCounts: PLENTY,
+                sideLookups      : [
+                        (SIDE2): { List<String> ids -> compositeCalls++; return [ok: false, errors: ["Invalid global id"]] },
+                        (SIDE1): { List<String> ids -> return [ok: true, foundIds: [], missingIds: ids, errors: []] },
+                ],
+        ])
+
+        assertEquals(0, compositeCalls, "the composite side's lookup is never asked")
+        assertEquals(1, result.checkedCount, "the plain side is still looked up")
+        assertEquals(0, result.removedCount)
+        assertFalse((Boolean) result.lookupFailed)
+        assertEquals([candidates: 2, checkedAgainst: 1_000_000L, maxSharePercent: 5L, lookedUp: 0, found: 0, skipped: "COMPOSITE_KEY"],
+                ((Map) result.sideOutcomes).get(SIDE2), "no 'unchecked': the check is not made partial")
+        assertEquals(["Verification pass skipped for SHOPIFY: its records are keyed on more than one field, which a lookup by one id " +
+                "cannot answer; 2 missing difference(s) stay as the read reported them."], result.warnings)
+        assertEquals(before, file.getText("UTF-8"), "nothing removed, nothing rewritten")
     }
 
     @Test

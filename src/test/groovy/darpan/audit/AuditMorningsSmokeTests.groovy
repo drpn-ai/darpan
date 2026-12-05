@@ -8,6 +8,7 @@ import groovy.json.JsonSlurper
 import org.junit.jupiter.api.AfterAll
 import org.moqui.entity.EntityCondition
 import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.moqui.context.ExecutionContext
@@ -199,6 +200,8 @@ class AuditMorningsSmokeTests {
         List<String> autos = SHARE_AUTOS
         List<String> checks = SHARE_CHECKS
         sharingChecks(autos, checks, "shared-read")
+        // DAR-BE-455 (review): a plain NetSuite query answers no change mark; its next morning still reads by change, told none
+        stubMarks = false
         List<Map> rows = fixture("component://darpan/data/test/mornings-invoices-morning-1.json")
         Timestamp before1 = new Timestamp(System.currentTimeMillis())
         mornings("2026-09-14", autos, rows, rows, rows)
@@ -218,6 +221,7 @@ class AuditMorningsSmokeTests {
                       [kind: "byKey", from: at("2026-09-01"), changedSince: null, keys: ["INV9000003"]],
                       [kind: "byKey", from: at("2026-09-01"), changedSince: null, keys: ["INV9000003"]]], stubReads,
                 "one read of what changed for both checks; each re-reads its own open finding")
+        assertEquals([null, null, null], stubCalls*.params.collect { ((Map) it).changeMarkSince }, "no basis mark: none sent, never the whole window")
         List shared = ec.entity.find("darpan.audit.AuditSharedRead").condition("companyUserGroupId", TENANT)
                 .condition("statusEnumId", AuditSharedReadSupport.DONE).condition("completedDate", EntityCondition.GREATER_THAN_EQUAL_TO, before)
                 .disableAuthz().useCache(false).list()
@@ -602,6 +606,13 @@ class AuditMorningsSmokeTests {
     private boolean refuseChanged = false
     /** DAR-BE-455: the windows and parameters the stub was read with on the last morning, beside stubReads. */
     private List<Map> stubCalls = []
+    /** DAR-BE-455: whether the stub answers a change mark, as a query with omsChangedStatusIds does; a plain query answers none. */
+    private boolean stubMarks = true
+
+    @BeforeEach
+    void stubAnswersMarks() {
+        stubMarks = true
+    }
 
     /**
      * The scheduled morning that reports `day`: 06:00 in Los Angeles the day after (DAR-BE-438). The NetSuite read answers `main` for the morning's own read, `changed`
@@ -690,7 +701,7 @@ class AuditMorningsSmokeTests {
             f.text = JsonOutput.toJson([records: rows])
             // DAR-BE-455: as an extract that takes a change mark answers it (a read by key takes none)
             return [dataAvailable: !rows.isEmpty(), fileLocation: f.absolutePath, fileName: f.name, fileTypeEnumId: "DftJson",
-                    recordCount: rows.size()] + (kind == "byKey" ? [:] : [changeMark: "SNAP_${day}".toString()])
+                    recordCount: rows.size()] + (kind == "byKey" || !stubMarks ? [:] : [changeMark: "SNAP_${day}".toString()])
         }
         // DAR-BE-438: the run that reports `day` fires the morning after it.
         // A verify fires later the same morning, as a person asks for it (a run per automation and fire time).

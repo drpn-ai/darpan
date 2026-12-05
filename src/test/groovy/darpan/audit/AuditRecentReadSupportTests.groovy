@@ -218,7 +218,7 @@ class AuditRecentReadSupportTests {
     @Test
     void theBasisReadsChangeMarksAreGatheredPerSide() {
         Map window = [auditRecentReadStartDate: at("2026-12-04"), childWindowStartDate: at("2026-12-01"), auditBasisExecutionIds: ["E1", "E2"]]
-        assertNull(AuditRecentReadSupport.applyChangeMarks(window, ["FILE_1", "FILE_2"],
+        assertNull(AuditRecentReadSupport.applyChangeMarks(window, [FILE_1: true, FILE_2: false],
                 [E1: [FILE_1: "SNAP_A", FILE_2: "SNAP_X"], E2: [FILE_1: "SNAP_B", FILE_2: "SNAP_X"]]))
         assertEquals(at("2026-12-04"), window.auditRecentReadStartDate, "the recent read stands")
         assertEquals([FILE_1: ["SNAP_A", "SNAP_B"], FILE_2: ["SNAP_X"]], window.auditChangeMarks)
@@ -229,36 +229,62 @@ class AuditRecentReadSupportTests {
     }
 
     /**
-     * DAR-BE-455. A basis read without a mark for a side that needs one (read before the marks existed: the first morning
-     * after the release; or its extract answered none) reads the whole window, once, and says so.
+     * DAR-BE-455. A basis read without a mark for a recent-only (HotWax) side (read before the marks existed: the first
+     * morning after the release; or its extract answered none) reads the whole window, once, and says so.
      */
     @Test
     void aBasisReadWithoutAChangeMarkReadsTheWholeWindow() {
         Map window = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1", "E2"], auditChangeMarks: [FILE_1: ["STALE"]]]
-        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(window, ["FILE_1"],
+        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(window, [FILE_1: true],
                 [E1: [FILE_1: "SNAP_A"], E2: [:]]))
         assertNull(window.auditRecentReadStartDate, "the whole window")
         assertNull(window.auditChangeMarks)
         assertEquals("no open-order snapshot from the last complete read: whole window", AuditRecentReadSupport.NO_BASIS_CHANGE_MARK)
 
         Map unknown = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1", "E_GONE"]]
-        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(unknown, ["FILE_1"], [E1: [FILE_1: "SNAP_A"]]))
+        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(unknown, [FILE_1: true], [E1: [FILE_1: "SNAP_A"]]))
         Map noBasis = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: []]
-        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(noBasis, ["FILE_1"], [:]),
+        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(noBasis, [FILE_1: true], [:]),
                 "no complete basis (a check's run names no execution)")
         Map otherSide = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]]
-        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(otherSide, ["FILE_2"], [E1: [FILE_1: "SNAP_A"]]),
+        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(otherSide, [FILE_2: true], [E1: [FILE_1: "SNAP_A"]]),
                 "a mark for the other side is not this side's")
+    }
+
+    /**
+     * DAR-BE-455 (review 2026-12-05). A side read by change (NetSuite) whose basis has no mark keeps its recent start and is
+     * sent none: its extract refuses only a query that needs one, and the run reads whole only on that refusal. A plain
+     * query never answers a mark; forcing it whole would read it whole every morning. With marks, it gets them.
+     */
+    @Test
+    void aSideReadByChangeWithoutABasisMarkKeepsItsRecentStart() {
+        Map window = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]]
+        assertNull(AuditRecentReadSupport.applyChangeMarks(window, [FILE_1: false], [E1: [:]]))
+        assertEquals(at("2026-12-04"), window.auditRecentReadStartDate, "the read by change stands")
+        assertNull(window.auditChangeMarks)
+        assertNull(AuditRecentReadSupport.changeMarkSince(window, "FILE_1"), "sent none")
+        Map noBasis = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: []]
+        assertNull(AuditRecentReadSupport.applyChangeMarks(noBasis, [FILE_1: false], [:]))
+        assertEquals(at("2026-12-04"), noBasis.auditRecentReadStartDate)
+        Map marked = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]]
+        assertNull(AuditRecentReadSupport.applyChangeMarks(marked, [FILE_1: false], [E1: [FILE_1: "SNAP_A"]]))
+        assertEquals("SNAP_A", AuditRecentReadSupport.changeMarkSince(marked, "FILE_1"))
+        // a recent-only side without one still reads whole, whatever the side read by change has
+        Map pair = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]]
+        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(pair, [FILE_1: false, FILE_2: true],
+                [E1: [FILE_1: "SNAP_A"]]))
+        assertNull(pair.auditRecentReadStartDate)
+        assertNull(pair.auditChangeMarks)
     }
 
     /** DAR-BE-455. No side needs marks (none declares changeMarkSince), or the window reads whole already: untouched. */
     @Test
     void aWindowWithNoSideNeedingMarksIsUntouched() {
         Map window = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]]
-        assertNull(AuditRecentReadSupport.applyChangeMarks(window, [], [:]))
+        assertNull(AuditRecentReadSupport.applyChangeMarks(window, [:], [:]))
         assertEquals([auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]], window)
         Map whole = [auditRecentReadStartDate: null, auditBasisExecutionIds: ["E1"]]
-        assertNull(AuditRecentReadSupport.applyChangeMarks(whole, ["FILE_1"], [:]))
+        assertNull(AuditRecentReadSupport.applyChangeMarks(whole, [FILE_1: true], [:]))
         assertFalse(whole.containsKey("auditChangeMarks"))
     }
 }

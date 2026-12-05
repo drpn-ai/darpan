@@ -303,17 +303,19 @@ class AutomationExecutionSupport {
     /**
      * DAR-BE-455. The sides of a window read from its recent start whose extract tells what changed from change marks
      * (declares changeMarkSince): a recent-only side (AuditRecentReadSupport.sourceReadsRecentOnly: HotWax), or side 1 when
-     * it is read by what changed (side1ByChange). Their basis reads' marks are gathered in RESOLVE (applyChangeMarks).
+     * it is read by what changed (side1ByChange), each -> whether it is recent-only (a recent-only side without basis marks
+     * reads the window whole; a side read by change is then sent none). Their basis reads' marks are gathered in RESOLVE
+     * (AuditRecentReadSupport.applyChangeMarks).
      */
-    static List<String> changeMarkSides(def ec, def file1Source, def file2Source, boolean side1ByChange, Map windowParams) {
-        List<String> sides = []
+    static Map<String, Boolean> changeMarkSides(def ec, def file1Source, def file2Source, boolean side1ByChange, Map windowParams) {
+        Map<String, Boolean> sides = [:]
         [[FILE_SIDE_1, file1Source], [FILE_SIDE_2, file2Source]].each { List pair ->
             def source = pair[1]
             if (source == null) return
-            boolean recent = darpan.audit.AuditRecentReadSupport.sourceReadsRecentOnly(ec, source) || (pair[0] == FILE_SIDE_1 && side1ByChange)
-            if (!recent) return
+            boolean recentOnly = darpan.audit.AuditRecentReadSupport.sourceReadsRecentOnly(ec, source)
+            if (!recentOnly && !(pair[0] == FILE_SIDE_1 && side1ByChange)) return
             String service = normalize(AutomationExtractStep.extractTarget(ec, source, windowParams)?.serviceName)
-            if (AutomationExtractStep.declaresParameter(ec, service, AutomationExtractStep.CHANGE_MARK_SINCE)) sides << (String) pair[0]
+            if (AutomationExtractStep.declaresParameter(ec, service, AutomationExtractStep.CHANGE_MARK_SINCE)) sides.put((String) pair[0], recentOnly)
         }
         return sides
     }
@@ -612,8 +614,9 @@ class AutomationExecutionSupport {
                 boolean side1ByChangeCandidate = window?.auditRecentReadStartDate != null && sharesReads &&
                         AutomationExtractStep.sourceReadsByChange(ec, automation, file1Source, windowParams)
                 // DAR-BE-455: a side read from the recent start (HotWax, or a side read by change) whose extract tells what
-                // changed from change marks gets its basis reads' marks (auditChangeMarks); a basis read without one reads
-                // the window whole. Before any side's start is set from the recent start.
+                // changed from change marks gets its basis reads' marks (auditChangeMarks); a HotWax side whose basis read has
+                // none reads the window whole, a side read by change is sent none. Before any side's start is set from the
+                // recent start.
                 String changedReadNote = window?.auditRecentReadStartDate == null ? null : darpan.audit.AuditRecentReadSupport.applyChangeMarks(window,
                         changeMarkSides(ec, file1Source, file2Source, side1ByChangeCandidate, windowParams),
                         darpan.audit.AuditAutomationSupport.changeMarksOf(ec, normalize(readField(automation, "companyUserGroupId")),

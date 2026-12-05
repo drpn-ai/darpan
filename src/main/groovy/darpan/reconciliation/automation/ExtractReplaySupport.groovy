@@ -66,8 +66,6 @@ class ExtractReplaySupport {
         }
         String dataManagerLocation = DataManagerSupport.resolveDataManagerLocation(ec)
         File root = DataManagerSupport.resolveDirectoryFile(ec, dataManagerLocation, false)
-        // DAR-BE-455: each side's change mark, as the read that wrote the file answered it, so the retry's row keeps it
-        Map<String, String> changeMarks = AutomationRunRecords.parseChangeMarks(readField(execution, "changeMarksJson"))
         files.each { String side, Map<String, Object> file ->
             Map<String, Object> landed = DataManagerSupport.landedFile(file.fileLocation, dataManagerLocation, root)
             File onDisk = landed?.file as File
@@ -80,7 +78,23 @@ class ExtractReplaySupport {
             file.recordCount = counts[side]
             file.dataAvailable = true
             file.replayedFromExecutionId = executionId
-            if (changeMarks[side]) file.put(AutomationExtractStep.CHANGE_MARK, changeMarks[side])
+        }
+        // DAR-BE-455: each side's change mark and its connection, as the read that wrote the file answered it, so the retry's
+        // row keeps them
+        return withChangeMarks(files, readField(execution, "changeMarksJson"))
+    }
+
+    /**
+     * DAR-BE-455. Each replayed side's result with the change mark (changeMark) and connection (CHANGE_MARK_CONNECTION, null
+     * when none was kept) its execution kept for that side (changeMarksJson); a side with none is left as it is. Pure.
+     */
+    static Map<String, Map<String, Object>> withChangeMarks(Map<String, Map<String, Object>> files, Object changeMarksJson) {
+        Map<String, Map<String, String>> changeMarks = AutomationRunRecords.parseChangeMarks(changeMarksJson)
+        files.each { String side, Map<String, Object> file ->
+            Map<String, String> kept = changeMarks[side]
+            if (!kept) return
+            file.put(AutomationExtractStep.CHANGE_MARK, kept.mark)
+            file.put(AutomationRunRecords.CHANGE_MARK_CONNECTION, kept.connection)
         }
         return files
     }

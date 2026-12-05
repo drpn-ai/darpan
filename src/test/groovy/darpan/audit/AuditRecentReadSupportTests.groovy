@@ -277,6 +277,29 @@ class AuditRecentReadSupportTests {
         assertNull(pair.auditChangeMarks)
     }
 
+    /**
+     * DAR-BE-455 (review 2026-12-05). A mark is only good for the connection that answered it (its snapshot is of that
+     * connection's orders). A side reading through another connection today has no mark: a recent-only side reads whole, a
+     * side read by change is sent none.
+     */
+    @Test
+    void aMarkFromAnotherConnectionIsNoMark() {
+        Map<String, Map> marks = [E1: [FILE_1: [mark: "SNAP_A", connection: "CFG_OLD"], FILE_2: [mark: "SNAP_N", connection: "NS_1"]]]
+        Map same = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]]
+        assertNull(AuditRecentReadSupport.applyChangeMarks(same, [FILE_1: true], marks, [FILE_1: "CFG_OLD"]))
+        assertEquals("SNAP_A", AuditRecentReadSupport.changeMarkSince(same, "FILE_1"))
+        Map moved = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]]
+        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(moved, [FILE_1: true], marks, [FILE_1: "CFG_NEW"]))
+        assertNull(moved.auditRecentReadStartDate, "the HotWax side's connection changed: whole window")
+        Map byChange = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]]
+        assertNull(AuditRecentReadSupport.applyChangeMarks(byChange, [FILE_2: false], marks, [FILE_2: "NS_2"]))
+        assertEquals(at("2026-12-04"), byChange.auditRecentReadStartDate)
+        assertNull(AuditRecentReadSupport.changeMarkSince(byChange, "FILE_2"), "read by change through another connection: sent none")
+        Map unnamed = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]]
+        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(unnamed, [FILE_1: true],
+                [E1: [FILE_1: [mark: "SNAP_A"]]], [FILE_1: "CFG_1"]), "a mark kept with no connection is not today's connection's")
+    }
+
     /** DAR-BE-455. No side needs marks (none declares changeMarkSince), or the window reads whole already: untouched. */
     @Test
     void aWindowWithNoSideNeedingMarksIsUntouched() {

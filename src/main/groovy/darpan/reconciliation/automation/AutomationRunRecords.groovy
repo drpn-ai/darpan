@@ -179,12 +179,15 @@ class AutomationRunRecords {
      * DAR-BE-142. Each side's file and count go on the execution as soon as that side is read, not only when the window
      * succeeds, so a window that fails later still names the extracts a retry can replay. Best effort.
      * DAR-BE-455: and the change mark the side's extract answered (changeMarksJson), with data or without: a quiet window
-     * still took its open-order snapshot. A retry re-drives the same row and overwrites its side's mark.
+     * still took its open-order snapshot. A retry re-drives the same row and overwrites its side's mark. connection: the
+     * connection the side read through (AutomationSourceConfig.sideConfigIds), kept beside the mark so a morning never tells
+     * one connection what changed from another's snapshot; a replayed result names its own (CHANGE_MARK_CONNECTION).
      */
-    protected static void stampExtract(def ec, def execution, String field, Map<String, Object> result) {
+    protected static void stampExtract(def ec, def execution, String field, Map<String, Object> result, String connection = null) {
         String changeMarksJson = changeMarksWith(readField(execution, "changeMarksJson"),
                 field == "file1" ? AutomationExecutionSupport.FILE_SIDE_1 : AutomationExecutionSupport.FILE_SIDE_2,
-                result?.get(AutomationExtractStep.CHANGE_MARK))
+                result?.get(AutomationExtractStep.CHANGE_MARK),
+                result?.containsKey(CHANGE_MARK_CONNECTION) ? result.get(CHANGE_MARK_CONNECTION) : connection)
         boolean hasData = AutomationNoDataJudge.hasData(result)
         if (!hasData && changeMarksJson == null) return
         try {
@@ -199,26 +202,44 @@ class AutomationRunRecords {
     }
 
     /**
-     * DAR-BE-455. changeMarksJson (the execution's {"FILE_1": mark, "FILE_2": mark}) with fileSide's mark set to `mark`,
-     * the other side's kept; null when there is no mark to write (blank). Unreadable stored text is replaced. Pure.
+     * DAR-BE-455. changeMarksJson (the execution's {"FILE_1": {"mark": m, "connection": c}, "FILE_2": {...}}) with
+     * fileSide's entry set to `mark` read through `connection` (left out when blank), the other side's kept; null when there
+     * is no mark to write (blank). Unreadable stored text is replaced. Pure.
      */
-    static String changeMarksWith(Object changeMarksJson, String fileSide, Object mark) {
+    static String changeMarksWith(Object changeMarksJson, String fileSide, Object mark, Object connection = null) {
         String value = normalize(mark)
         if (!value || !fileSide) return null
         Map<String, Object> marks = new TreeMap<String, Object>(parseChangeMarks(changeMarksJson))
-        marks.put(fileSide, value)
+        Map<String, String> entry = [mark: value]
+        if (normalize(connection)) entry.connection = normalize(connection)
+        marks.put(fileSide, entry)
         return groovy.json.JsonOutput.toJson(marks)
     }
 
-    /** DAR-BE-455. An execution's changeMarksJson as side -> mark; empty when blank or unreadable. Pure. */
-    static Map<String, String> parseChangeMarks(Object changeMarksJson) {
+    /** DAR-BE-455. The key a replayed extract result carries the connection its mark was read through under. */
+    static final String CHANGE_MARK_CONNECTION = "changeMarkConnection"
+
+    /**
+     * DAR-BE-455. An execution's changeMarksJson as side -> [mark, connection] (connection absent when none was kept; a bare
+     * string, the first shape, is a mark with no connection); a side with no mark is left out; empty when blank or
+     * unreadable. Pure.
+     */
+    static Map<String, Map<String, String>> parseChangeMarks(Object changeMarksJson) {
         String text = normalize(changeMarksJson)
         if (!text) return [:]
         try {
             Object parsed = new groovy.json.JsonSlurper().parseText(text)
             if (!(parsed instanceof Map)) return [:]
-            return ((Map) parsed).findAll { k, v -> normalize(k) && normalize(v) }
-                    .collectEntries { k, v -> [(normalize(k)): normalize(v)] } as Map<String, String>
+            Map<String, Map<String, String>> out = [:]
+            ((Map) parsed).each { k, v ->
+                String mark = normalize(v instanceof Map ? ((Map) v).get("mark") : v)
+                if (!normalize(k) || !mark) return
+                Map<String, String> entry = [mark: mark]
+                String connection = v instanceof Map ? normalize(((Map) v).get("connection")) : null
+                if (connection) entry.connection = connection
+                out.put(normalize(k), entry)
+            }
+            return out
         } catch (Exception unreadable) {
             logger.warn("An execution's changeMarksJson is not a JSON object ({}); read as no marks", unreadable.message)
             return [:]

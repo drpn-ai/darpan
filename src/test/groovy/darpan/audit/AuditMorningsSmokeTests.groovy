@@ -1,6 +1,7 @@
 package darpan.audit
 
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationRunRecords
 import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import groovy.json.JsonOutput
@@ -116,8 +117,9 @@ class AuditMorningsSmokeTests {
         Map run1 = checkRun("2026-10-14")
         assertEquals(["AUDCS_RAN", "2026-10"], [run1.statusEnumId, run1.period])
         // DAR-BE-455: the read's change mark is kept on the execution the check run names
-        assertEquals('{"FILE_1":"SNAP_2026-10-14"}', find("darpan.reconciliation.ReconciliationAutomationExecution",
-                [automationExecutionId: run1.automationExecutionId])?.changeMarksJson)
+        Map mark1 = AutomationRunRecords.parseChangeMarks(find("darpan.reconciliation.ReconciliationAutomationExecution",
+                [automationExecutionId: run1.automationExecutionId])?.changeMarksJson).FILE_1
+        assertEquals("SNAP_2026-10-14", mark1?.mark, "kept with the connection the side read through: ${mark1}")
         assertEquals([["NETSUITE", "AUDSR_COMPLETE", 3L]], reads(run1.checkRunId), "one system read, all three invoices")
 
         List<Map> second2 = fixture("component://darpan/data/test/mornings-invoices-morning-2.json")
@@ -132,8 +134,10 @@ class AuditMorningsSmokeTests {
         // 14th's mark, the read by key is told none, and the read answers today's mark, kept on today's execution.
         assertEquals([run1.automationExecutionId], stubCalls[0].window.auditBasisExecutionIds)
         assertEquals(["SNAP_2026-10-14", null], stubCalls*.params.collect { ((Map) it).changeMarkSince }, stubCalls*.params.toString())
-        assertEquals('{"FILE_1":"SNAP_2026-10-15"}', find("darpan.reconciliation.ReconciliationAutomationExecution",
-                [automationExecutionId: checkRun("2026-10-15").automationExecutionId])?.changeMarksJson)
+        // ... and told it because today's read goes through the same connection the 14th's mark was kept with
+        assertEquals([mark: "SNAP_2026-10-15"] + (mark1.connection ? [connection: mark1.connection] : [:]),
+                AutomationRunRecords.parseChangeMarks(find("darpan.reconciliation.ReconciliationAutomationExecution",
+                        [automationExecutionId: checkRun("2026-10-15").automationExecutionId])?.changeMarksJson).FILE_1)
 
         Map<String, Map> second = findingsByRecord()
         assertEquals(["INV9000002", "INV9000003"] as Set, second.keySet(), "a fixed finding stays on the ledger")

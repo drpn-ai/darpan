@@ -2383,25 +2383,42 @@ class AutomationExecutionSupportTests {
         }
         AutomationExecutionSupport.executeAutomation(ec, [automationId: "AUTO_API", scheduledFireTime: NOW])
         FakeValue execution = ec.entity.createdValues("darpan.reconciliation.ReconciliationAutomationExecution")[0]
-        assertEquals('{"FILE_1":"SNAP_1","FILE_2":"SNAP_2"}', execution.changeMarksJson)
+        assertEquals('{"FILE_1":{"mark":"SNAP_1"},"FILE_2":{"mark":"SNAP_2"}}', execution.changeMarksJson,
+                "a run that is not an audit's names no connection")
     }
 
-    /** DAR-BE-455: a retry re-drives the same execution row, and the side it read again overwrites that side's mark. */
+    /**
+     * DAR-BE-455: a retry re-drives the same execution row, and the side it read again overwrites that side's mark and its
+     * connection; a replayed read keeps the connection its file was read through.
+     */
     @Test
     void aRetryOverwritesItsSidesChangeMark() {
         FakeEc ec = fakeEc()
-        FakeValue execution = new FakeValue([automationExecutionId: "EXEC_1", changeMarksJson: '{"FILE_1":"SNAP_OLD","FILE_2":"SNAP_KEPT"}'],
+        FakeValue execution = new FakeValue([automationExecutionId: "EXEC_1",
+                changeMarksJson: '{"FILE_1":{"mark":"SNAP_OLD","connection":"CFG_OLD"},"FILE_2":{"mark":"SNAP_KEPT","connection":"CFG_2"}}'],
                 "darpan.reconciliation.ReconciliationAutomationExecution", ec.entity)
         AutomationRunRecords.stampExtract(ec, execution, "file1", [dataAvailable: true, fileLocation: "runtime://tmp/f1.json",
-                                                                    fileName: "f1.json", recordCount: 2, changeMark: "SNAP_NEW"])
-        assertEquals('{"FILE_1":"SNAP_NEW","FILE_2":"SNAP_KEPT"}', execution.changeMarksJson)
+                                                                    fileName: "f1.json", recordCount: 2, changeMark: "SNAP_NEW"], "CFG_1")
+        assertEquals('{"FILE_1":{"mark":"SNAP_NEW","connection":"CFG_1"},"FILE_2":{"mark":"SNAP_KEPT","connection":"CFG_2"}}', execution.changeMarksJson)
         assertTrue(execution.updated)
         AutomationRunRecords.stampExtract(ec, execution, "file2", [dataAvailable: true, fileLocation: "runtime://tmp/f2.json",
-                                                                    fileName: "f2.json", recordCount: 2])
-        assertEquals('{"FILE_1":"SNAP_NEW","FILE_2":"SNAP_KEPT"}', execution.changeMarksJson, "a read that answers no mark keeps the last")
-        assertNull(AutomationRunRecords.changeMarksWith('{"FILE_1":"A"}', "FILE_2", " "), "a blank mark writes nothing")
-        assertEquals('{"FILE_2":"B"}', AutomationRunRecords.changeMarksWith("not json", "FILE_2", "B"), "unreadable stored marks are replaced")
-        assertEquals([FILE_1: "A"], AutomationRunRecords.parseChangeMarks('{"FILE_1":" A ","FILE_2":""}'))
+                                                                    fileName: "f2.json", recordCount: 2], "CFG_2")
+        assertEquals('{"FILE_1":{"mark":"SNAP_NEW","connection":"CFG_1"},"FILE_2":{"mark":"SNAP_KEPT","connection":"CFG_2"}}', execution.changeMarksJson,
+                "a read that answers no mark keeps the last")
+        // a replayed side carries the mark and connection its file was read under, whatever today's connection is
+        AutomationRunRecords.stampExtract(ec, execution, "file2", [dataAvailable: true, fileLocation: "runtime://tmp/f2.json", fileName: "f2.json",
+                recordCount: 2, changeMark: "SNAP_REPLAYED", (AutomationRunRecords.CHANGE_MARK_CONNECTION): "CFG_THEN"], "CFG_NOW")
+        assertEquals([mark: "SNAP_REPLAYED", connection: "CFG_THEN"], AutomationRunRecords.parseChangeMarks(execution.changeMarksJson).FILE_2)
+        assertNull(AutomationRunRecords.changeMarksWith('{"FILE_1":{"mark":"A"}}', "FILE_2", " "), "a blank mark writes nothing")
+        assertEquals('{"FILE_2":{"mark":"B"}}', AutomationRunRecords.changeMarksWith("not json", "FILE_2", "B"), "unreadable stored marks are replaced")
+        assertEquals([FILE_1: [mark: "A", connection: "C"]], AutomationRunRecords.parseChangeMarks('{"FILE_1":{"mark":" A ","connection":"C"},"FILE_2":{"mark":""}}'))
+        assertEquals([FILE_1: [mark: "A"]], AutomationRunRecords.parseChangeMarks('{"FILE_1":"A"}'), "the first shape: a mark, no connection")
+        // a retry from the last extract hands each side the mark and connection its replayed file was read under
+        Map<String, Map<String, Object>> replayed = ExtractReplaySupport.withChangeMarks([FILE_1: [fileName: "f1.json"] as Map<String, Object>,
+                FILE_2: [fileName: "f2.json"] as Map<String, Object>], '{"FILE_1":{"mark":"SNAP_THEN","connection":"CFG_THEN"},"FILE_2":"SNAP_BARE"}')
+        assertEquals([fileName: "f1.json", changeMark: "SNAP_THEN", changeMarkConnection: "CFG_THEN"], replayed.FILE_1)
+        assertEquals([fileName: "f2.json", changeMark: "SNAP_BARE", changeMarkConnection: null], replayed.FILE_2)
+        assertEquals([FILE_1: [fileName: "f1.json"]], ExtractReplaySupport.withChangeMarks([FILE_1: [fileName: "f1.json"] as Map<String, Object>], null))
     }
 
     /**

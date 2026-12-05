@@ -302,7 +302,7 @@ class AuditAutomationSupport {
     }
 
     /**
-     * DAR-BE-455. The change marks of these executions of the tenant: execution id -> side -> mark
+     * DAR-BE-455. The change marks of these executions of the tenant: execution id -> side -> [mark, connection]
      * (ReconciliationAutomationExecution.changeMarksJson). An execution not found, or with none, is absent or empty.
      */
     static Map<String, Map> changeMarksOf(def ec, String tenantId, Collection<String> executionIds) {

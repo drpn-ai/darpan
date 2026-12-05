@@ -620,7 +620,7 @@ class AutomationExecutionSupport {
                 String changedReadNote = window?.auditRecentReadStartDate == null ? null : darpan.audit.AuditRecentReadSupport.applyChangeMarks(window,
                         changeMarkSides(ec, file1Source, file2Source, side1ByChangeCandidate, windowParams),
                         darpan.audit.AuditAutomationSupport.changeMarksOf(ec, normalize(readField(automation, "companyUserGroupId")),
-                                (Collection<String>) (window?.auditBasisExecutionIds ?: [])))
+                                (Collection<String>) (window?.auditBasisExecutionIds ?: [])), auditSideConfigIds)
                 if (changedReadNote) logger.info("Audit window ${window.auditPeriod} of automation ${automationId}: ${changedReadNote} " +
                         "(basis executions ${window.auditBasisExecutionIds})")
                 RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS,
@@ -731,7 +731,7 @@ class AutomationExecutionSupport {
                     RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS, [recordCount: file1Result.recordCount,
                             requestMetadata: file1Result.requestMetadata])
                     openStep = null
-                    stampExtract(ec, execution, "file1", file1Result)
+                    stampExtract(ec, execution, "file1", file1Result, auditSideConfigIds?.get(FILE_SIDE_1))
                     // Task 2c: refresh the clock after source-1 extraction, a real (possibly slow) I/O call —
                     // see heartbeatAutomationRun's javadoc for why lastUpdatedStamp, not lastHeartbeatDate, is
                     // what actually protects this run from StuckRunReaper.
@@ -758,7 +758,7 @@ class AutomationExecutionSupport {
                     RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS, [recordCount: file2Result.recordCount,
                             requestMetadata: file2Result.requestMetadata])
                     openStep = null
-                    stampExtract(ec, execution, "file2", file2Result)
+                    stampExtract(ec, execution, "file2", file2Result, auditSideConfigIds?.get(FILE_SIDE_2))
                 }
                 // DAR-BE-119: the audit's open findings the recent read did not reach, read again by key and appended, so they
                 // close or are concluded again from today's facts, within recheckWindow.

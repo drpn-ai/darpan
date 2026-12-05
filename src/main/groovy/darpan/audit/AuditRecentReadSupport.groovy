@@ -107,22 +107,26 @@ class AuditRecentReadSupport {
      * DAR-BE-455. For a window with a recent start (auditRecentReadStartDate), the change marks its basis reads
      * (auditBasisExecutionIds) answered for each of markSides (side -> true for a recent-only side, HotWax; false for a side
      * read by change; each a side whose extract declares changeMarkSince); marksByExecution: execution id -> its side ->
-     * mark (AutomationRunRecords.parseChangeMarks). A side every basis execution holds a mark for gets
-     * window.auditChangeMarks[side] = its marks (unique, in basis order). A side without (none recorded, a basis read before
-     * the marks existed, no complete basis):
+     * [mark, connection] (AutomationRunRecords.parseChangeMarks; a bare string is a mark with no connection); connections:
+     * the connection each side reads through today (AutomationSourceConfig.sideConfigIds). A side every basis execution holds
+     * a mark for, read through today's connection, gets window.auditChangeMarks[side] = its marks (unique, in basis order).
+     * A side without (none recorded, a basis read before the marks existed, no complete basis, or a mark another connection
+     * answered: its snapshot is of that connection's orders):
      * - recent-only: the window reads whole (auditRecentReadStartDate null, no marks) and NO_BASIS_CHANGE_MARK is answered;
      * - read by change: it is sent none and keeps its recent start (review 2026-12-05): its extract refuses a read by change
      *   that needs a mark (CHANGED_READ_REFUSED), and the run's refusal fallback reads whole only then. A plain NetSuite
      *   query never answers a mark, and forcing it whole would read it whole every morning.
      * No markSides, or no recent start: the window is untouched.
      */
-    static String applyChangeMarks(Map window, Map<String, Boolean> markSides, Map<String, Map> marksByExecution) {
+    static String applyChangeMarks(Map window, Map<String, Boolean> markSides, Map<String, Map> marksByExecution,
+                                   Map<String, String> connections = null) {
         if (window?.auditRecentReadStartDate == null || !markSides) return null
         List<String> basis = ((window.auditBasisExecutionIds ?: []) as List).collect { darpan.common.ValueSupport.normalize(it) }
         Map<String, List<String>> bySide = [:]
         for (Map.Entry<String, Boolean> entry : markSides.entrySet()) {
             String side = entry.key
-            List<String> marks = basis.collect { String id -> darpan.common.ValueSupport.normalize(marksByExecution?.get(id)?.get(side)) }
+            String today = darpan.common.ValueSupport.normalize(connections?.get(side))
+            List<String> marks = basis.collect { String id -> markOn(marksByExecution?.get(id)?.get(side), today) }
             if (basis && !marks.any { !it }) {
                 bySide.put(side, marks.unique())
             } else if (entry.value == true) {
@@ -134,6 +138,13 @@ class AuditRecentReadSupport {
         if (bySide) window.auditChangeMarks = bySide
         else window.remove("auditChangeMarks")
         return null
+    }
+
+    /** DAR-BE-455. A basis entry's mark when it was read through `connection` (both blank counts as the same); else null. */
+    private static String markOn(Object entry, String connection) {
+        String mark = darpan.common.ValueSupport.normalize(entry instanceof Map ? ((Map) entry).get("mark") : entry)
+        String kept = entry instanceof Map ? darpan.common.ValueSupport.normalize(((Map) entry).get("connection")) : null
+        return mark && kept == connection ? mark : null
     }
 
     /** DAR-BE-455. A side's basis change marks as changeMarkSince sends them (comma-joined); null when it has none. */

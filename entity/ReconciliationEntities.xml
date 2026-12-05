@@ -761,7 +761,7 @@
         <field name="safeMetadataJson" type="text-long">
             <description>Non-secret execution metadata safe to show in diagnostics.</description>
         </field>
-        <field name="changeMarksJson" type="text-medium">
+        <field name="changeMarksJson" type="text-very-long">
             <description>DAR-BE-455. The change mark each side's extract answered (changeMark: for HotWax, the id of the
                 open-order snapshot taken for the audit window) and the connection (config id) the side read through, as
                 {"FILE_1": {"mark": "...", "connection": "..."}, "FILE_2": {...}}; connection is left out when the side has

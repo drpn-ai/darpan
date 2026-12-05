@@ -170,7 +170,13 @@
 
                 <set field="webhookUrlValue" from="((webhookUrl)?.toString()?.trim())"/>
                 <set field="webhookUrlToSave" from="webhookUrlValue ?: darpan.reconciliation.notification.TenantNotificationSupport.resolveWebhookUrl(existingSpace)"/>
-                <if condition="!usesSlackBot">
+                <set field="isActiveValue" from="isActive == null ? 'Y' : ((isActive instanceof Boolean ? isActive : ['Y', 'YES', 'TRUE', '1', 'ON'].contains(isActive.toString().trim().toUpperCase(Locale.ROOT))) ? 'Y' : 'N')"/>
+                <!-- DRP-160: an edit that leaves a space switched off and brings no new webhook only stops posting, so it
+                     needs no webhook: a space whose webhook went missing or no longer decrypts can still be switched off.
+                     Its stored webhook columns are left exactly as they are (see the store below); switching it on again
+                     still needs a valid one. -->
+                <set field="offWithoutWebhook" from="existingSpace != null &amp;&amp; isActiveValue == 'N' &amp;&amp; !webhookUrlValue"/>
+                <if condition="!usesSlackBot &amp;&amp; !offWithoutWebhook">
                     <if condition="!webhookUrlToSave"><message error="true">Webhook URL is required.</message></if>
                     <set field="validationError" from="darpan.reconciliation.notification.TenantNotificationSupport.validateWebhookUrl(chatProviderToSave, webhookUrlToSave)"/>
                     <if condition="validationError"><message error="true">${validationError}</message></if>
@@ -186,7 +192,6 @@
             </if>
             <if condition="!ec.message.hasError()">
                 <set field="nowTs" from="ec.user.nowTimestamp"/>
-                <set field="isActiveValue" from="isActive == null ? 'Y' : ((isActive instanceof Boolean ? isActive : ['Y', 'YES', 'TRUE', '1', 'ON'].contains(isActive.toString().trim().toUpperCase(Locale.ROOT))) ? 'Y' : 'N')"/>
                 <!-- The legacy column is written in lockstep ONLY for Google Chat spaces. That keeps a
                      rollback to the pre-Slack release working for every space that release could have
                      handled, while a Slack space correctly reads as unconfigured there instead of
@@ -197,11 +202,11 @@
                      whose provider catalog has not loaded must still save, and writing the id there
                      would hit the TCSPACE_PROVIDER foreign key. Null reads back as Google Chat. -->
                 <set field="chatProviderToPersist" from="darpan.facade.settings.ChatSpaceFacadeSupport.resolvePersistableProvider(ec, chatProviderToSave)"/>
-                <set field="chatSpaceMap" from="[chatSpaceId: chatSpaceIdValue ?: null, companyUserGroupId: tenantId, spaceName: spaceNameValue, chatProviderEnumId: chatProviderToPersist, webhookUrl: webhookUrlToSave, isActive: isActiveValue, createdByUserId: ((existingSpace?.createdByUserId)?.toString()?.trim()) ?: darpan.facade.common.TenantAccessSupport.currentUserId(ec), createdDate: existingSpace?.createdDate ?: nowTs, lastUpdatedDate: nowTs].findAll { it.value != null }"/>
+                <set field="chatSpaceMap" from="[chatSpaceId: chatSpaceIdValue ?: null, companyUserGroupId: tenantId, spaceName: spaceNameValue, chatProviderEnumId: chatProviderToPersist, webhookUrl: offWithoutWebhook ? null : webhookUrlToSave, isActive: isActiveValue, createdByUserId: ((existingSpace?.createdByUserId)?.toString()?.trim()) ?: darpan.facade.common.TenantAccessSupport.currentUserId(ec), createdDate: existingSpace?.createdDate ?: nowTs, lastUpdatedDate: nowTs].findAll { it.value != null }"/>
                 <!-- Set separately, not via the findAll map above: null is the intended value for a
                      Slack space and findAll strips nulls, which would leave a stale Google webhook
                      behind when a space is switched from Google Chat to Slack. -->
-                <set field="ignoreLegacy" from="chatSpaceMap.put('googleChatWebhookUrl', legacyWebhookToSave)"/>
+                <if condition="!offWithoutWebhook"><set field="ignoreLegacy" from="chatSpaceMap.put('googleChatWebhookUrl', legacyWebhookToSave)"/></if>
                 <!-- Set explicitly, not through the null-stripping map literal: null is the intended
                      value when a space moves off Slack, and stripping it would strand the old channel. -->
                 <set field="ignoreInstall" from="chatSpaceMap.put('slackInstallId', slackInstallIdToSave)"/>

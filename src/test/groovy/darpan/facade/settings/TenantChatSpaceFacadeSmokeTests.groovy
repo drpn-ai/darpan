@@ -237,6 +237,45 @@ class TenantChatSpaceFacadeSmokeTests {
         }
     }
 
+    // DRP-160: switching a space off only stops posting, so it needs no webhook. A space whose webhook went missing (or no
+    // longer decrypts, which reads back as text that is not a URL) was stuck on. Its stored webhook is left as it was, and
+    // switching it on again still needs a valid one.
+    @Test
+    void aSpaceWithoutAUsableWebhookCanBeSwitchedOffButNotBackOn() {
+        String noneId = "NO_WEBHOOK_SPACE"
+        String unreadableId = "UNREADABLE_WEBHOOK_SPACE"
+        String unreadable = "j8Fq1nZk3xQ==ciphertext-not-a-url"
+        ReconciliationSmokeTestSupport.insertEntityDirect(ec, "darpan.reconciliation.TenantChatSpace",
+                [chatSpaceId: noneId, companyUserGroupId: TENANT_ID, spaceName: "No webhook space", isActive: "Y"])
+        ReconciliationSmokeTestSupport.insertEntityDirect(ec, "darpan.reconciliation.TenantChatSpace",
+                [chatSpaceId: unreadableId, companyUserGroupId: TENANT_ID, spaceName: "Unreadable webhook space",
+                 googleChatWebhookUrl: unreadable, isActive: "Y"])
+        try {
+            def off = callFacade("facade.SettingsFacadeServices.save#TenantChatSpace",
+                    [chatSpaceId: noneId, spaceName: "No webhook space", isActive: false])
+            assertTrue(off.ok as boolean, String.valueOf(ec.message.errors))
+            def offUnreadable = callFacade("facade.SettingsFacadeServices.save#TenantChatSpace",
+                    [chatSpaceId: unreadableId, spaceName: "Unreadable webhook space", isActive: false])
+            assertTrue(offUnreadable.ok as boolean, String.valueOf(ec.message.errors))
+
+            def none = ec.entity.find("darpan.reconciliation.TenantChatSpace").condition("chatSpaceId", noneId).disableAuthz().useCache(false).one()
+            assertEquals("N", none.getString("isActive"))
+            def kept = ec.entity.find("darpan.reconciliation.TenantChatSpace").condition("chatSpaceId", unreadableId).disableAuthz().useCache(false).one()
+            assertEquals("N", kept.getString("isActive"))
+            assertEquals(unreadable, kept.getString("googleChatWebhookUrl"), "switching off leaves the stored webhook as it was")
+            assertNull(kept.get("webhookUrl"), "and does not copy it into the new column")
+
+            def backOn = callFacade("facade.SettingsFacadeServices.save#TenantChatSpace",
+                    [chatSpaceId: noneId, spaceName: "No webhook space", isActive: true])
+            assertFalse(backOn.ok as boolean, "switching on still needs a webhook")
+            assertTrue(ec.message.errors.any { it.contains("Webhook URL is required") }, String.valueOf(ec.message.errors))
+        } finally {
+            ec.message.clearErrors()
+            [noneId, unreadableId].each { callFacade("facade.SettingsFacadeServices.delete#TenantChatSpace", [chatSpaceId: it]) }
+            ec.message.clearErrors()
+        }
+    }
+
     private Map listedSpace(String chatSpaceId) {
         def list = callFacade("facade.SettingsFacadeServices.list#TenantChatSpaces", [:])
         assertTrue(list.ok as boolean)

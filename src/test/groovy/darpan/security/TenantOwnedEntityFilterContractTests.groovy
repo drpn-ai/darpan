@@ -135,10 +135,8 @@ class TenantOwnedEntityFilterContractTests {
     // 3.5.3 shipped DAR-BE-320's AuditSharedRead row (pinned in DAR_BE_320_FILTERS)
     // 3.6.0 shipped OC104's DARPAN_SCOPE_RECORD_ID_INDEX_DROP (DAR-OPS-029 S14, the ID index's drop marker)
     // 3.6.5 shipped DAR-BE-450's DARPAN_SCOPE_RUN_RECORD_ACK (pinned in DAR_BE_450_FILTERS)
-    // DAR-BE-455: DARPAN_SCOPE_HW_OPEN_ORDER_SNAPSHOT (pinned in DAR_BE_455_FILTERS) ships with the next cut
-    static final Map<String, String> PENDING_NEXT_PACK = [
-            "DARPAN_SCOPE_HW_OPEN_ORDER_SNAPSHOT": "darpan.hotwax.HotWaxOmsOpenOrderSnapshot",
-    ].asImmutable() as Map<String, String>
+    // 3.7.0 shipped DAR-BE-455's DARPAN_SCOPE_HW_OPEN_ORDER_SNAPSHOT (pinned in DAR_BE_455_FILTERS)
+    static final Map<String, String> PENDING_NEXT_PACK = [:].asImmutable() as Map<String, String>
 
     /** Every filter row this class pins by id, with its entity. */
     static final Map<String, String> NAMED_FILTERS = (DAR_BE_076_FILTERS + DAR_BE_088_FILTERS + DAR_BE_089_FILTERS + DAR_BE_090_FILTERS + DAR_BE_103_FILTERS + DAR_BE_107_FILTERS + DAR_BE_108_FILTERS + DAR_BE_135_FILTERS + DAR_BE_138_FILTERS + DAR_BE_265_FILTERS + DAR_BE_320_FILTERS + DAR_BE_444_FILTERS + DAR_BE_450_FILTERS + DAR_BE_455_FILTERS).asImmutable()

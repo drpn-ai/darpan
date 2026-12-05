@@ -24,8 +24,11 @@ name: Security Gate
 #   buildscript phase, so the plugin cannot be resolved that way. The init script is
 #   written to disk in CI and passed via --init-script; it uses the plugin class FQN
 #   directly (org.owasp.dependencycheck.gradle.DependencyCheckPlugin) as required by
-#   the init-script application model. The NVD CVE database is cached via the Gradle
-#   cache action. Fail threshold: CVSS >= 7 (High/Critical).
+#   the init-script application model. Fail threshold: CVSS >= 7 (High/Critical).
+#   DRP-151: the NVD CVE database has its own cache, saved after every successful update (a key per
+#   run, restored by prefix), so it never goes stale. The update and the analysis are separate steps:
+#   when NVD is slow or down, the update fails, a warning says so, and the analysis still runs
+#   against the last database a run saved, instead of the gate going red with no vulnerability found.
 #
 # NVD_API_KEY — REQUIRED GitHub Actions secret:
 #   Without an NVD API key the NVD data download is rate-limited and takes ~2 hours
@@ -44,7 +47,9 @@ on:
 
 concurrency:
   group: security-${{ github.ref }}
-  cancel-in-progress: true
+  # DRP-151: a pull request's newer push cancels its older run; main's runs finish (pushes every few
+  # minutes cancelled nearly every main run, so the gate rarely reported on main).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -102,18 +107,27 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Cache Gradle + OWASP NVD database
+      - name: Cache Gradle
         uses: actions/cache@v5
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            ~/.gradle/dependency-check-data-13
-          # The plugin major is part of the key: dependency-check 12.2.2 changed the NVD database
-          # schema, so a database cached by an older plugin must never be restored into this one.
-          key: gradle-sec-odc13-${{ runner.os }}-${{ hashFiles('component-darpan/build.gradle') }}
+          key: gradle-sec-${{ runner.os }}-${{ hashFiles('component-darpan/build.gradle') }}
           restore-keys: |
-            gradle-sec-odc13-${{ runner.os }}-
+            gradle-sec-${{ runner.os }}-
+
+      - name: Restore the OWASP NVD database
+        # DRP-151: the newest database any run saved. A cache key is written once, so a key that only changed
+        # with build.gradle (as before) kept the first run's database for good and every run re-fetched more of NVD.
+        # The plugin major is part of the key: dependency-check 12.2.2 changed the NVD database
+        # schema, so a database cached by an older plugin must never be restored into this one.
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.gradle/dependency-check-data-13
+          key: nvd-odc13-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            nvd-odc13-${{ runner.os }}-
 
       - name: Clone Moqui framework (drpn-ai fork, master)
         # Same fork the test workflow and both production Dockerfiles build, so the scan covers the
@@ -189,6 +203,10 @@ jobs:
                       directory = System.getProperty('user.home') + '/.gradle/dependency-check-data-13'
                   }
 
+                  // DRP-151: the update runs as its own step (dependencyCheckUpdate); the analysis reads the
+                  // database as it is, so a slow NVD cannot fail it.
+                  autoUpdate = System.getenv('DC_AUTO_UPDATE') != 'false'
+
                   // The plugin does NOT read the NVD_API_KEY env var on its own — without this
                   // block every NVD API 2.0 request goes out anonymous and gets 403'd. The env
                   // var is injected by the workflow step from the repo secret.
@@ -199,14 +217,41 @@ jobs:
           }
           INIT_SCRIPT
 
-      - name: Run OWASP dependency-check (fail on CVSS ≥ 7)
+      - name: Update the OWASP NVD database
         # NVD_API_KEY is REQUIRED: without it the NVD download is rate-limited and
         # takes ~2 hours cold (exceeds the 60-min timeout). With a key, first run is
         # ~5 minutes. Provision at: Settings → Secrets → NVD_API_KEY
         # Request a free key: https://nvd.nist.gov/developers/request-an-api-key
+        # DRP-151: a failed update (NVD slow or down; run 46286917541 retried 30+ times) does not fail the gate:
+        # the analysis below uses the restored database, and the warning names the fallback.
+        id: nvd-update
+        continue-on-error: true
+        timeout-minutes: 30
         working-directory: darpan-backend
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          ./gradlew --no-daemon --console=plain \
+            -Dorg.gradle.jvmargs=-Xmx4g \
+            --init-script /tmp/owasp-dc.init.gradle \
+            :runtime:component:darpan:dependencyCheckUpdate
+
+      - name: Save the updated NVD database
+        if: steps.nvd-update.outcome == 'success'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.gradle/dependency-check-data-13
+          key: nvd-odc13-${{ runner.os }}-${{ github.run_id }}
+
+      - name: Say the scan used the cached NVD database
+        if: steps.nvd-update.outcome != 'success'
+        run: echo "::warning title=NVD update failed::The NVD database could not be updated (NVD slow or down); this scan used the last database a run saved."
+
+      - name: Run OWASP dependency-check (fail on CVSS ≥ 7)
+        working-directory: darpan-backend
+        env:
+          # DRP-151: read the database as the update step left it; never call NVD here.
+          DC_AUTO_UPDATE: 'false'
         run: |
           # -Xmx4g: on the default 512 MB heap the NVD analysis thrashes the GC and the build dies before any
           # finding is reported (2026-11-10/11); hosted runners have 16 GB.

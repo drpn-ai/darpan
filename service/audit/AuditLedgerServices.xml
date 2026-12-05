@@ -305,10 +305,15 @@
                     <entity-create value-field="findingCheck"/>
                 </iterate>
 
+                <!-- DRP-171: the morning's one event per finding is written here, as create#FindingEvent writes it, without a
+                     service call each; a new finding has no history yet, so its first row is 01 with no read for the highest. -->
                 <if condition="eventTypeEnumId">
-                    <service-call name="audit.AuditLedgerServices.create#FindingEvent"
-                            in-map="[companyUserGroupId:companyUserGroupId, findingId:finding.findingId, checkId:checkId,
-                                     eventTypeEnumId:eventTypeEnumId, eventStamp:checkStamp, eventDate:reportDate]"/>
+                    <entity-make-value value-field="event" entity-name="darpan.audit.AuditFindingEvent"
+                            map="[findingId:finding.findingId, companyUserGroupId:companyUserGroupId, eventTypeEnumId:eventTypeEnumId,
+                                  eventStamp:checkStamp, eventDate:reportDate, byTypeEnumId:'AUDAT_CHECK', byId:checkId]"/>
+                    <if condition="isNew"><set field="event.eventSeqId" value="01"/>
+                        <else><entity-sequenced-id-secondary value-field="event"/></else></if>
+                    <entity-create value-field="event"/>
                 </if>
                 <script>findingIds.add(finding.findingId)</script>
             </iterate>
@@ -659,7 +664,8 @@
     </service>
 
     <service verb="create" noun="FindingEvent" authenticate="false" allow-remote="false">
-        <description>Appends one history row, by the scheduled check.</description>
+        <description>Appends one history row, by the scheduled check. record#CheckFindings writes its morning event in line
+            the same way (DRP-171): change both together.</description>
         <in-parameters>
             <parameter name="companyUserGroupId" required="true"/>
             <parameter name="findingId" required="true"/>

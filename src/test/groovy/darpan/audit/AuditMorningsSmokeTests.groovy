@@ -127,10 +127,10 @@ class AuditMorningsSmokeTests {
         assertEquals([[kind: "changed", from: at("2026-10-01"), changedSince: at("2026-10-14"), keys: null],
                       [kind: "byKey", from: at("2026-10-01"), changedSince: null, keys: ["INV9000003"]]], stubReads,
                 "one read of what changed, over the month; then the open finding it lacks, by key; never the month to date")
-        // DAR-BE-455: the morning builds on the 14th's execution. NetSuite's extract declares no changeMarkSince, so it is sent
-        // none; the read of what changed (side 1's own read) answers today's mark, kept on today's execution.
+        // DAR-BE-455: the morning builds on the 14th's execution: its read of what changed (side 1's own read) is told the
+        // 14th's mark, the read by key is told none, and the read answers today's mark, kept on today's execution.
         assertEquals([run1.automationExecutionId], stubCalls[0].window.auditBasisExecutionIds)
-        assertFalse(stubCalls.any { ((Map) it.params).containsKey("changeMarkSince") }, stubCalls*.params.toString())
+        assertEquals(["SNAP_2026-10-14", null], stubCalls*.params.collect { ((Map) it).changeMarkSince }, stubCalls*.params.toString())
         assertEquals('{"FILE_1":"SNAP_2026-10-15"}', find("darpan.reconciliation.ReconciliationAutomationExecution",
                 [automationExecutionId: checkRun("2026-10-15").automationExecutionId])?.changeMarksJson)
 

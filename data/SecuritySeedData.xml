@@ -264,6 +264,11 @@
             entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
             entityName="darpan.hotwax.HotWaxOmsRestSourceConfig"
             filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
+    <!-- DAR-BE-455: a HotWax connection's open-order snapshots (the change mark an audit's read by change compares against) -->
+    <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_HW_OPEN_ORDER_SNAPSHOT"
+            entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
+            entityName="darpan.hotwax.HotWaxOmsOpenOrderSnapshot"
+            filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
     <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_SHOPIFY_AUTH"
             entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
             entityName="darpan.shopify.ShopifyAuthConfig"

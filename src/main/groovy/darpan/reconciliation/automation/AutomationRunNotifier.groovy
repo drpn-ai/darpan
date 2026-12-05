@@ -49,8 +49,9 @@ class AutomationRunNotifier {
      * DAR-BE-015. The one path for a run error (FAILED, DEAD_LETTER, ONE_SIDE_EMPTY, KEPT_NOTHING; see RunErrorKinds): the card
      * goes to Darpan's own error space, one per audit check this automation runs or one for a non-audit automation. A client
      * destination never gets the error. Notify-me subscribers get only the neutral line (copy block DARPAN_ERROR_NOTICE /
-     * client.notrun) on any run: they asked to be told. DAR-BE-378 (Aditi 2026-11-26): no client chat room is ever posted a
-     * run error, not even the neutral line; the error space is where it goes.
+     * client.notrun) on a run outside an audit: they asked to be told. DAR-BE-378 (Aditi 2026-11-26): no client chat room is
+     * ever posted a run error, not even the neutral line; the error space is where it goes. DRP-196 (Aditi 2026-12-04, "audit
+     * notifications are all encompassing"): an audit check's subscribers get no line either; their subscriptions go.
      * Called for the terminal outcome only, never for an attempt that will be retried. Never throws: the run's own outcome
      * must reach the caller unchanged, and its subscriptions never outlive it.
      *
@@ -70,8 +71,9 @@ class AutomationRunNotifier {
                         readField(automation, "automationId"), lookupError.getClass().name)
             }
             Map<String, Object> event = runErrorEvent(ec, automation, execution, kind, reason, runResultId, trigger)
+            // DRP-196: an audit check's error tells no subscriber either (its audit's run update does); unknown membership still tells.
             return [tenantId: normalize(readField(automation, "companyUserGroupId")), name: event.automationName,
-                    cards   : (subjects ?: [[:]]).collect { Map subject -> event + subject }]
+                    cards   : (subjects ?: [[:]]).collect { Map subject -> event + subject }, toClients: !subjects]
         }
     }
 
@@ -183,6 +185,10 @@ class AutomationRunNotifier {
                 } catch (Throwable postError) {
                     logger.warn("Run error card for {} failed: {}", card.automationId ?: card.subjectKey, postError.getClass().name)
                 }
+            }
+            if (plan.toClients == false) {
+                TenantNotificationSupport.purgeSubscriptionsForUnnotifiedRun(ec, runResultId)
+                return
             }
             String line = noticeCopy(ec).text(blockId, [name: plan.name])
             TenantNotificationSupport.notifyRunLine(ec, plan.tenantId as String, null, runResultId, line)

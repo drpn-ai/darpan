@@ -4314,7 +4314,7 @@ class AutomationExecutionSupportTests {
     }
 
     @Test
-    void aFailedAuditCheckTellsItsSubscriberButNotTheAutomationSpace() {
+    void aFailedAuditCheckTellsNeitherItsSubscriberNorTheAutomationSpace() {
         FakeEc ec = fakeEc()
         seedApiAutomation(ec)
         FakeValue automation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find { it.automationId == "AUTO_API" }
@@ -4340,11 +4340,9 @@ class AutomationExecutionSupportTests {
             assertEquals(["Month close", "Month close"], cards*.auditName)
             assertEquals(["R1", "R1, R2"], cards*.statementId)
             assertEquals(["FAILED", "FAILED"], cards*.kind)
-            // The automation's space (CS_OPS) gets nothing: an audit's client line is its run update. The person who asked to
-            // be told (notify me, CS_ME) gets the neutral line, and the subscription goes with that claim.
-            assertEquals(1, deliveries.size())
-            assertEquals(ME_WEBHOOK, deliveries[0].webhookUrl)
-            assertEquals([text: "API Automation" + NOT_RUN_SUFFIX], deliveries[0].payload)
+            // DRP-196: neither the automation's space (CS_OPS) nor the person who asked to be told (notify me, CS_ME) gets a
+            // line: an audit's client message is its run update. The subscription still goes.
+            assertEquals(0, deliveries.size(), "${deliveries}")
             assertTrue(claims.isEmpty(), "an audit automation never claims the chat-space line")
             assertTrue(ec.entity.rows["darpan.reconciliation.ReconciliationRunNotifySubscription"].isEmpty())
         } finally {

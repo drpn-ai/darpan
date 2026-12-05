@@ -108,6 +108,29 @@ class AuditLedgerBackdatedPlaySmokeTests {
                 "an earlier morning moves the first-found day back, nothing else")
     }
 
+    /**
+     * DRP-185. A play reports on its own day; the next scheduled morning reports the day before it fires (DAR-BE-438), the
+     * same day. The morning read later, so it is not back-dated: it refreshes the evidence and closes what it no longer
+     * reports, with no second sighting of that day.
+     */
+    @Test
+    void aMorningReportingThePlaysDayRefreshesAndClosesWhatThePlayLeftOpen() {
+        String stays = (record("2026-10-23", "BD-4", "Played on the 23rd").findingIds as List)[0]
+        String fixed = (record("2026-10-23", "BD-5", "Played on the 23rd").findingIds as List)[0]
+
+        // The next morning, also the 23rd, a later stamp: BD-4 still broken, BD-5 fixed since the play.
+        Map seen = record("2026-10-23", "BD-4", "Read by the morning")
+        assertEquals([0, 1], [seen.backdatedCount, seen.refreshedCount], "the morning is not back-dated: it refreshes")
+        Map out = close("2026-10-23", ["BD-4", "BD-5"], seen.findingIds as List)
+
+        assertEquals([fixed], out.closedFindingIds, "the morning closes what the play left open")
+        Map f = row(stays)
+        assertEquals(["AUDFS_OPEN", "Read by the morning", 1L], [f.stateEnumId, f.headline, f.timesSeen as Long])
+        assertEquals([["AUDFE_FOUND", "2026-10-23"]], history(stays), "one sighting per day")
+        assertEquals("AUDFS_FIXED", row(fixed).stateEnumId)
+        assertEquals([["AUDFE_FOUND", "2026-10-23"], ["AUDFE_FIXED", "2026-10-23"]], history(fixed))
+    }
+
     // -----------------------------------------------------------------------------------------
 
     private Map record(String day, String recordKey, String headline, Map extra = [:]) {
@@ -119,10 +142,10 @@ class AuditLedgerBackdatedPlaySmokeTests {
         return out
     }
 
-    private Map close(String day, List<String> examined) {
+    private Map close(String day, List<String> examined, List reported = []) {
         Map out = ec.service.sync().name("${SVC}.close#ResolvedFindings").parameters([companyUserGroupId: TENANT, checkId: CHECK,
                 reportDate: Date.valueOf(day), period: "2026-10", checkStamp: nextStamp(),
-                checkStatusEnumId: "AUDCS_RAN", examinedRecordKeys: examined, reportedFindingIds: []]).call()
+                checkStatusEnumId: "AUDCS_RAN", examinedRecordKeys: examined, reportedFindingIds: reported]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         return out
     }

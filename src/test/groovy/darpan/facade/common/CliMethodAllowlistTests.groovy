@@ -99,8 +99,6 @@ class CliMethodAllowlistTests {
             "facade.AgentReadFacadeServices.find#AuditFindingLookalikes",
             // DAR-CLI-008 part 3: the order lookup and the tenant's lookup reads and links
             "facade.LookupFacadeServices.lookup#Order",
-            // DAR-BE-455: a HotWax connection's look-back alone, credential-free (its save stays NEVER_ALLOWED)
-            "facade.HotWaxOmsFacadeServices.set#HotWaxOmsChangedReadLookback",
     ].asImmutable()
 
     /** Final review Important 2: credentials by name, so a NEW credential service is caught, not only today's names. */

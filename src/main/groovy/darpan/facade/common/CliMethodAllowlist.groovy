@@ -56,9 +56,6 @@ class CliMethodAllowlist {
             "facade.HotWaxOmsFacadeServices.list#HotWaxOmsRestSourceConfigs",
             "facade.HotWaxOmsFacadeServices.run#OmsGraphqlAgentQuery",
             "facade.HotWaxOmsFacadeServices.restore#HotWaxOmsRestSourceConfig", // DAR-BE-420 P3, as restore#NsAuthConfig
-            // DAR-BE-455: the one connection field an operator changes on prod with no deploy (the look-back an audit reads when
-            // HotWax cannot say what changed); writes nothing else and carries no credential, unlike save#, which stays EXCLUDED.
-            "facade.HotWaxOmsFacadeServices.set#HotWaxOmsChangedReadLookback",
 
             "facade.JsonSchemaFacadeServices.get#JsonSchema",
             "facade.JsonSchemaFacadeServices.list#JsonSchemas",

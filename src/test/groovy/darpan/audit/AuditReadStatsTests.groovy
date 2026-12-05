@@ -41,6 +41,14 @@ class AuditReadStatsTests {
                 AuditAutomationSupport.readStats("FILE_2", [:], [reconcileResult: reconcile]).lookupJson)
     }
 
+    /** DRP-184: a copied shared read keeps the execution it was copied from, so the read report counts it as a copy. */
+    @Test
+    void aCopiedSharedReadKeepsWhereItWasCopiedFrom() {
+        Map result = [recordCount: 49311, sharedReadFrom: "103064", requestMetadata: [sharedReadFrom: "103064"]]
+        Map stats = AuditAutomationSupport.readStats("FILE_1", result, [sideConfigIds: [FILE_1: "NS_MAIN"]])
+        assertEquals([sourceConfigId: "NS_MAIN", sharedReadFrom: "103064"], stats)
+    }
+
     @Test
     void unknownFactsAreLeftOutNotGuessed() {
         Map stats = AuditAutomationSupport.readStats("FILE_2", [recordCount: 5], [reconcileResult: [file2Label: "OMS"]])

@@ -712,6 +712,9 @@
         <field name="lookupJson" type="text-intermediate">
             <description>DAR-BE-320. The verify pass on this side: candidates, checkedAgainst, maxSharePercent, lookedUp, found, skipped (NO_COUNT / OVER_SHARE), failed.</description>
         </field>
+        <field name="sharedReadFrom" type="id">
+            <description>DRP-184. Set on a copy of a shared read: the execution whose read this side copied. The read report counts a copy as shared, never as another read.</description>
+        </field>
         <relationship type="one" related="darpan.audit.AuditCheckRun" fk-name="AUDSRD_CHECK_RUN">
             <key-map field-name="checkRunId"/>
         </relationship>

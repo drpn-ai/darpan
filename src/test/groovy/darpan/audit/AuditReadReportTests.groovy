@@ -53,6 +53,47 @@ class AuditReadReportTests {
         assertEquals([3, 2400L, 30L], [group.reads, group.records, (group.calls as Map).graphql])
     }
 
+    // DRP-184 (UAT 2026-12-02, R10-R12): one check read q100307 and two copied it; the report said reads 3,
+    // records 3 x 49,311 and DUPLICATE_READ. A copy is shown as shared under its connection, never as another read.
+    @Test
+    void aSharedReadsCopiesCountOnceAndAreNeverADuplicate() {
+        Map copy = [sharedReadFrom: "103064", calls: null]
+        Map report = AuditReadReport.build([read(checkCode: "R10"), read(copy + [checkId: "C11", checkCode: "R11"]),
+                                            read(copy + [checkId: "C12", checkCode: "R12"])], [], LIMITS)
+        assertEquals([], flags(report))
+        assertEquals([reads: 1, connections: 1, records: 800L, calls: [graphql: 10L, costPoints: 40L, bulkStarts: 1L]], report.totals)
+        Map group = (report.groups as List<Map>)[0]
+        assertEquals([1, 2, 800L, ["R10", "R11", "R12"]], [group.reads, group.shared, group.records, group.checks])
+        assertEquals([reads: 1, connections: 1, calls: 10L, flags: 0], AuditReadReport.summary(report))
+    }
+
+    @Test
+    void twoRealReadsBesideACopyAreStillADuplicate() {
+        Map report = AuditReadReport.build([read(), read(checkId: "C3", checkCode: "R3"),
+                                            read(checkId: "C5", checkCode: "R5", sharedReadFrom: "103064")], [], LIMITS)
+        assertEquals(["DUPLICATE_READ"], flags(report))
+        Map f = (report.flags as List<Map>)[0]
+        assertEquals([reads: 2], f.detail)
+        assertEquals("SHOPIFY on STORE_US was read 2 times this morning (R2, R3, R5); one read should serve them all.", f.text)
+        assertEquals(2, report.totals.reads)
+    }
+
+    // DRP-184: "3 times over 1 connections. 4 of those reads could cost less" counted one DUPLICATE_READ and three
+    // WHOLE_PERIOD_READ flags on the same read. The summary counts the reads a flag touches, never the flags.
+    @Test
+    void theSummaryCountsFlaggedReadsNotFlags() {
+        Map wholePeriod = [reportDay: "2026-11-30", windowFromDay: "2026-11-01"]
+        Map copy = wholePeriod + [sharedReadFrom: "103064", calls: null]
+        Map shared = AuditReadReport.build([read(wholePeriod + [checkCode: "R10"]), read(copy + [checkId: "C11", checkCode: "R11"]),
+                                            read(copy + [checkId: "C12", checkCode: "R12"])], [], LIMITS)
+        assertEquals(["WHOLE_PERIOD_READ"], flags(shared), "the copies did not choose the window; the reader is flagged once")
+        assertEquals([reads: 1, connections: 1, calls: 10L, flags: 1], AuditReadReport.summary(shared))
+
+        Map twice = AuditReadReport.build([read(wholePeriod), read(wholePeriod + [checkId: "C3", checkCode: "R3"])], [], LIMITS)
+        assertEquals(["DUPLICATE_READ", "WHOLE_PERIOD_READ", "WHOLE_PERIOD_READ"], flags(twice))
+        assertEquals(2, AuditReadReport.summary(twice).flags, "three flags on two reads: two reads could cost less")
+    }
+
     @Test
     void readsWithNoKnownConnectionAreCountedButNeverCalledDuplicates() {
         Map report = AuditReadReport.build([read(sourceConfigId: null), read(checkId: "C3", checkCode: "R3", sourceConfigId: null)], [], LIMITS)

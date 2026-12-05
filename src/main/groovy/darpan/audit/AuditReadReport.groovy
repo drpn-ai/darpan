@@ -101,26 +101,49 @@ class AuditReadReport {
      * Answers totals, groups (one per endpoint + connection) and flags, each flag with its plain-words text.
      */
     static Map build(List<Map> play, List<List<Map>> history, Map limits) {
+        // DRP-184: a copy of a shared read (sharedReadFrom) is shown as shared under its connection; it is not another
+        // read, nor more records, and its check did not choose the window. A group of copies alone (the read was
+        // another audit's) counts as the one read they copied.
         Map<String, Map> groups = new LinkedHashMap<>()
+        Map<String, Map> firstCopy = [:]
         play.each { Map r ->
             Map g = groups.computeIfAbsent(groupKey(r)) {
                 [endpointEnumId: r.endpointEnumId, systemEnumId: r.systemEnumId, sourceConfigId: r.sourceConfigId,
-                 reads: 0, records: 0L, checks: [], windows: [], calls: new LinkedHashMap<String, Long>(), failed: 0]
+                 reads: 0, shared: 0, records: 0L, checks: [], windows: [], calls: new LinkedHashMap<String, Long>(), failed: 0]
             }
-            g.reads = (g.reads as int) + 1
-            g.records = (g.records as long) + ((r.recordCount ?: 0) as long)
-            if (r.statusEnumId == "AUDSR_FAILED") g.failed = (g.failed as int) + 1
+            if (isCopy(r)) {
+                g.shared = (g.shared as int) + 1
+                firstCopy.putIfAbsent(groupKey(r), r)
+            } else {
+                g.reads = (g.reads as int) + 1
+                g.records = (g.records as long) + ((r.recordCount ?: 0) as long)
+                if (r.statusEnumId == "AUDSR_FAILED") g.failed = (g.failed as int) + 1
+            }
             if (!(g.checks as List).contains(r.checkCode)) (g.checks as List) << r.checkCode
             if (r.windowFrom || r.windowThru) (g.windows as List) << [check: r.checkCode, from: r.windowFrom, thru: r.windowThru]
             AuditReadReport.addCalls(g.calls, r.calls)
         }
+        groups.each { String key, Map g ->
+            if ((g.reads as int) > 0 || !firstCopy.containsKey(key)) return
+            g.reads = 1
+            g.records = (firstCopy.get(key).recordCount ?: 0) as long
+        }
         Map<String, Long> totalCalls = new LinkedHashMap<>()
         groups.values().each { AuditReadReport.addCalls(totalCalls, it.calls) }
-        Map totals = [reads      : play.size(), connections: groups.values().count { it.sourceConfigId } as int,
+        Map totals = [reads      : groups.values().sum(0) { it.reads as int } as int, connections: groups.values().count { it.sourceConfigId } as int,
                       records    : groups.values().sum(0L) { it.records as long }, calls: totalCalls]
+
+        // DRP-184: "N of those reads could cost less" counts reads, never flags. A connection's flag touches each of its
+        // reads; a read's flag touches its read, and a copy's flag the read it copied (its connection's read).
+        Set<String> flaggedReads = new LinkedHashSet<>()
+        Closure<List<String>> readsOfGroup = { Map g ->
+            List<Integer> real = (0..<play.size()).findAll { int i -> groupKey(play[i]) == groupKey(g) && !isCopy(play[i]) } as List<Integer>
+            return real ? real.collect { "read:${it}".toString() } : ["shared:${groupKey(g)}".toString()]
+        }
 
         List<Map> flags = []
         groups.values().each { Map g ->
+            int flagsBefore = flags.size()
             String where = where(g)
             if (g.sourceConfigId && (g.reads as int) > 1) {
                 flags << flag("DUPLICATE_READ", g, g.checks as List, [reads: g.reads],
@@ -139,10 +162,12 @@ class AuditReadReport {
                 flags << flag("CALLS_GREW", g, g.checks as List, [calls: now, previousCalls: before],
                         "${where} made ${now} calls, up from ${before} on the play before.")
             }
+            if (flags.size() > flagsBefore) flaggedReads.addAll(readsOfGroup(g))
         }
-        play.each { Map r ->
+        play.eachWithIndex { Map r, int i ->
             String where = where(r)
-            if (r.playedBefore && r.windowFromDay && r.periodFirstDay && r.reportDay
+            int flagsBefore = flags.size()
+            if (!isCopy(r) && r.playedBefore && r.windowFromDay && r.periodFirstDay && r.reportDay
                     && r.windowFromDay <= r.periodFirstDay
                     && ChronoUnit.DAYS.between(LocalDate.parse(r.periodFirstDay as String), LocalDate.parse(r.reportDay as String))
                     > ((limits.wholePeriodGraceDays ?: 0) as long)) {
@@ -161,6 +186,7 @@ class AuditReadReport {
                 flags << flag("LOOKUP_EVERY_PLAY", r, [r.checkCode], [plays: runs, lookedUp: lookup.lookedUp],
                         "${r.checkCode} looked records up on ${where} on each of the last ${runs} plays; a lookup that runs every play means the read should carry that data.")
             }
+            if (flags.size() > flagsBefore) flaggedReads.addAll(isCopy(r) ? readsOfGroup(r).take(1) : ["read:${i}".toString()])
         }
         Set<String> alarmed = new HashSet<>()
         play.each { Map r ->
@@ -170,8 +196,11 @@ class AuditReadReport {
                     "${r.checkCode}: ${stuck} open findings of ${r.period} were not in its read, so it can never close them. " +
                             "A read filter its conclusion tree does not test keeps their records out, or they are gone from the source.")
         }
-        return [totals: totals, groups: groups.values() as List, flags: flags]
+        return [totals: totals, groups: groups.values() as List, flags: flags, flaggedReads: flaggedReads.size()]
     }
+
+    /** DRP-184: a read step that copied another execution's shared read. */
+    private static boolean isCopy(Map r) { return r.sharedReadFrom as boolean }
 
     /** The report without its alarms: what the read-economy reviewer is sent. */
     static Map withoutAlarms(Map report) {
@@ -187,7 +216,7 @@ class AuditReadReport {
                 sourceConfigId: read.sourceConfigId, statusEnumId: read.statusEnumId, recordCount: read.recordCount,
                 windowFrom    : stamp(read.windowFromDate), windowThru: stamp(read.windowThruDate),
                 windowFromDay : read.windowFromDate ? ((Timestamp) read.windowFromDate).toInstant().atZone(zone).toLocalDate().toString() : null,
-                calls         : json(read.callsJson), lookup: json(read.lookupJson),
+                calls         : json(read.callsJson), lookup: json(read.lookupJson), sharedReadFrom: read.sharedReadFrom,
                 checkStatus   : run.statusEnumId, unclosableCount: run.unclosableCount]
     }
 
@@ -197,8 +226,9 @@ class AuditReadReport {
         Map t = report.totals as Map
         List<Map> all = (report.flags ?: []) as List<Map>
         List<String> cannotClose = all.findAll { ALARMS.contains(it.flag) }*.text.collect { it as String }
+        // DRP-184: flags = the reads that could cost less, never the count of flags
         return [reads: t.reads, connections: t.connections, calls: ((t.calls as Map)?.graphql ?: 0L),
-                flags: all.count { !ALARMS.contains(it.flag) } as int] + (cannotClose ? [cannotClose: cannotClose] : [:])
+                flags: (report.flaggedReads ?: 0) as int] + (cannotClose ? [cannotClose: cannotClose] : [:])
     }
 
     private static Map flag(String code, Map at, List checks, Map detail, String text) {

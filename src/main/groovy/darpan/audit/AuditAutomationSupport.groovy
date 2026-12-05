@@ -636,6 +636,9 @@ class AuditAutomationSupport {
         Map sides = reconcile?.verificationSides instanceof Map ? (Map) reconcile.verificationSides : null
         Object lookup = sides ? (sides.get(fileSide) ?: (label ? sides.get(label) : null)) : null
         if (lookup instanceof Map && lookup) out.lookupJson = truncate(groovy.json.JsonOutput.toJson(lookup), REASON_MAX)
+        // DRP-184: a copy of a shared read says whose read it copied, so the read report counts it once
+        String sharedFrom = normalize(result?.sharedReadFrom)
+        if (sharedFrom) out.sharedReadFrom = sharedFrom
         return out
     }
 

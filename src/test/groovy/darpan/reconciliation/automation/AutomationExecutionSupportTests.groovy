@@ -2296,6 +2296,114 @@ class AutomationExecutionSupportTests {
                 extracts.collectEntries { [(it.params.fileSide): it.params.progressStageCode] })
     }
 
+    /** DAR-BE-455: the one side's extract the change-mark tests call, as an audit window's read would. */
+    private static Map<String, Object> changeMarkExtract(FakeEc ec, Map<String, Object> window, Map params = [:]) {
+        ec.service.responder = { FakeServiceCall call ->
+            return [dataAvailable: true, fileLocation: "runtime://tmp/f.json", fileName: "f.json", recordCount: 1, changeMark: "SNAP_TODAY"]
+        }
+        def source = ec.entity.rows["darpan.reconciliation.ReconciliationAutomationSource"].find { it.fileSide == "FILE_1" }
+        AutomationExtractStep.callConfiguredSourceExtractor(ec, ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"][0],
+                source, window, params)
+        return ec.service.calls.findAll { it.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE }.last().params
+    }
+
+    /**
+     * DAR-BE-455: an audit window's read asks an extract that declares takeChangeMark for today's open-order snapshot over
+     * the window's OWN start (the period start), never the start it reads from: the other side of an OMS pair reads a few
+     * days before the recent start, and the snapshot still covers the whole window.
+     */
+    @Test
+    void anAuditWindowsReadTakesAChangeMarkFromTheWindowsOwnStart() {
+        FakeEc ec = fakeEc()
+        seedApiAutomation(ec)
+        ec.service.declaredInParameters = [AutomationExtractStep.TAKE_CHANGE_MARK, AutomationExtractStep.CHANGE_MARK_FROM_DATE,
+                                           AutomationExtractStep.CHANGE_MARK_SINCE]
+        Timestamp periodStart = timestamp("2026-12-01T08:00:00Z"), otherSide = timestamp("2026-12-02T08:00:00Z")
+        Map<String, Object> window = [childWindowStartDate: periodStart, childWindowEndDate: timestamp("2026-12-05T08:00:00Z"),
+                                      auditId: "AUDIT_1", auditPeriod: "2026-12", auditRecentReadStartDate: timestamp("2026-12-04T08:00:00Z"),
+                                      auditOtherSideStartDate: otherSide]
+        Map params = changeMarkExtract(ec, window)
+        assertEquals(otherSide, params.windowStartDate, "the read itself starts where the pair's other side starts")
+        assertEquals(true, params.takeChangeMark)
+        assertEquals(periodStart, params.changeMarkFromDate, "the snapshot is over the window's own start")
+        assertNull(params.changeMarkSince, "no basis marks asked for: none sent")
+        assertEquals(periodStart, window.childWindowStartDate, "the caller's window is not changed")
+    }
+
+    /** DAR-BE-455: a run that is not an audit's sends neither change-mark parameter, declared or not; nor does a read by key. */
+    @Test
+    void aRunThatIsNotAnAuditsAndAReadByKeyTakeNoChangeMark() {
+        FakeEc ec = fakeEc()
+        seedApiAutomation(ec)
+        ec.service.declaredInParameters = [AutomationExtractStep.TAKE_CHANGE_MARK, AutomationExtractStep.CHANGE_MARK_FROM_DATE,
+                                           AutomationExtractStep.CHANGE_MARK_SINCE, "lookupKeys"]
+        Map params = changeMarkExtract(ec, [childWindowStartDate: timestamp("2026-12-04T00:00:00Z"), childWindowEndDate: timestamp("2026-12-05T00:00:00Z")])
+        assertFalse(params.containsKey(AutomationExtractStep.TAKE_CHANGE_MARK), params.toString())
+        assertFalse(params.containsKey(AutomationExtractStep.CHANGE_MARK_FROM_DATE), params.toString())
+        assertFalse(params.containsKey(AutomationExtractStep.CHANGE_MARK_SINCE), params.toString())
+        // an audit window read by key (a verify's or a re-check's keys) reads records, not the window: no snapshot
+        Map<String, Object> keyed = [lookupKeys: ["K1"]] as Map<String, Object>
+        AutomationExtractStep.applyChangeMarkParameters(keyed, timestamp("2026-12-01T00:00:00Z"), [:], { true })
+        assertEquals([lookupKeys: ["K1"]], keyed)
+        // an extract that does not declare takeChangeMark is sent none, on an audit window too
+        Map<String, Object> undeclared = [:]
+        AutomationExtractStep.applyChangeMarkParameters(undeclared, timestamp("2026-12-01T00:00:00Z"), [changeMarkSince: "SNAP_A"], { false })
+        assertEquals([:], undeclared)
+    }
+
+    /** DAR-BE-455: a read of what changed carries its basis marks (changeMarkSince) to an extract that declares them. */
+    @Test
+    void aReadOfWhatChangedSendsItsBasisMarksToAnExtractThatDeclaresThem() {
+        FakeEc ec = fakeEc()
+        seedApiAutomation(ec)
+        ec.service.declaredInParameters = ["changedSince", AutomationExtractStep.TAKE_CHANGE_MARK, AutomationExtractStep.CHANGE_MARK_SINCE]
+        Timestamp since = timestamp("2026-12-04T08:00:00Z")
+        Map params = changeMarkExtract(ec, [childWindowStartDate: timestamp("2026-12-01T08:00:00Z"), childWindowEndDate: timestamp("2026-12-05T08:00:00Z"),
+                                            auditId: "AUDIT_1", auditPeriod: "2026-12"], [changedSince: since, changeMarkSince: " SNAP_A,SNAP_B "])
+        assertEquals([since, "SNAP_A,SNAP_B", true], [params.changedSince, params.changeMarkSince, params.takeChangeMark])
+        ec.service.declaredInParameters = ["changedSince"]
+        Map undeclared = changeMarkExtract(ec, [childWindowStartDate: timestamp("2026-12-01T08:00:00Z"), childWindowEndDate: timestamp("2026-12-05T08:00:00Z"),
+                                                auditId: "AUDIT_1", auditPeriod: "2026-12"], [changedSince: since, changeMarkSince: "SNAP_A"])
+        assertFalse(undeclared.containsKey(AutomationExtractStep.CHANGE_MARK_SINCE), "an extract that cannot use them is not sent them")
+    }
+
+    /** DAR-BE-455: each side's answered change mark is kept on the execution, as {"FILE_1": mark, "FILE_2": mark}. */
+    @Test
+    void eachSidesChangeMarkIsKeptOnTheExecution() {
+        FakeEc ec = fakeEc()
+        seedApiAutomation(ec)
+        ec.service.responder = { FakeServiceCall call ->
+            if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+                String side = call.params.fileSide
+                // side 2 read nothing and still answers its mark: a quiet window took its snapshot too
+                return side == "FILE_1" ? [dataAvailable: true, fileLocation: "runtime://tmp/f1.json", fileName: "f1.json", recordCount: 1, changeMark: "SNAP_1"] :
+                        [dataAvailable: false, fileName: "f2.json", recordCount: 0, changeMark: "SNAP_2"]
+            }
+            return [:]
+        }
+        AutomationExecutionSupport.executeAutomation(ec, [automationId: "AUTO_API", scheduledFireTime: NOW])
+        FakeValue execution = ec.entity.createdValues("darpan.reconciliation.ReconciliationAutomationExecution")[0]
+        assertEquals('{"FILE_1":"SNAP_1","FILE_2":"SNAP_2"}', execution.changeMarksJson)
+    }
+
+    /** DAR-BE-455: a retry re-drives the same execution row, and the side it read again overwrites that side's mark. */
+    @Test
+    void aRetryOverwritesItsSidesChangeMark() {
+        FakeEc ec = fakeEc()
+        FakeValue execution = new FakeValue([automationExecutionId: "EXEC_1", changeMarksJson: '{"FILE_1":"SNAP_OLD","FILE_2":"SNAP_KEPT"}'],
+                "darpan.reconciliation.ReconciliationAutomationExecution", ec.entity)
+        AutomationRunRecords.stampExtract(ec, execution, "file1", [dataAvailable: true, fileLocation: "runtime://tmp/f1.json",
+                                                                    fileName: "f1.json", recordCount: 2, changeMark: "SNAP_NEW"])
+        assertEquals('{"FILE_1":"SNAP_NEW","FILE_2":"SNAP_KEPT"}', execution.changeMarksJson)
+        assertTrue(execution.updated)
+        AutomationRunRecords.stampExtract(ec, execution, "file2", [dataAvailable: true, fileLocation: "runtime://tmp/f2.json",
+                                                                    fileName: "f2.json", recordCount: 2])
+        assertEquals('{"FILE_1":"SNAP_NEW","FILE_2":"SNAP_KEPT"}', execution.changeMarksJson, "a read that answers no mark keeps the last")
+        assertNull(AutomationRunRecords.changeMarksWith('{"FILE_1":"A"}', "FILE_2", " "), "a blank mark writes nothing")
+        assertEquals('{"FILE_2":"B"}', AutomationRunRecords.changeMarksWith("not json", "FILE_2", "B"), "unreadable stored marks are replaced")
+        assertEquals([FILE_1: "A"], AutomationRunRecords.parseChangeMarks('{"FILE_1":" A ","FILE_2":""}'))
+    }
+
     /**
      * DAR-BE-130: a service that throws is caught by Moqui, which puts the error on the message facade and answers an
      * empty map. The run read that as a window with no data (gorjana 2026-10-26: the Oct 1-25 order-items extract threw

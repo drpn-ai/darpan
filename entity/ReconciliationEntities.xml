@@ -761,6 +761,13 @@
         <field name="safeMetadataJson" type="text-long">
             <description>Non-secret execution metadata safe to show in diagnostics.</description>
         </field>
+        <field name="changeMarksJson" type="text-medium">
+            <description>DAR-BE-455. The change mark each side's extract answered (changeMark: for HotWax, the id of the
+                open-order snapshot taken for the audit window), as {"FILE_1": "mark", "FILE_2": "mark"}. Opaque to darpan
+                core. Written when the side's extract finishes; a retry overwrites its side. The next audit morning sends
+                these marks back to the extract as changeMarkSince, so its read of what changed needs no status timeline.
+                Empty: no side answered one, and a morning that builds on this run reads its whole window.</description>
+        </field>
         <field name="errorMessage" type="text-long"/>
         <field name="errorDetail" type="text-very-long">
             <description>Sanitized error details; do not store credentials or raw request secrets.</description>

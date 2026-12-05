@@ -178,15 +178,50 @@ class AutomationRunRecords {
     /**
      * DAR-BE-142. Each side's file and count go on the execution as soon as that side is read, not only when the window
      * succeeds, so a window that fails later still names the extracts a retry can replay. Best effort.
+     * DAR-BE-455: and the change mark the side's extract answered (changeMarksJson), with data or without: a quiet window
+     * still took its open-order snapshot. A retry re-drives the same row and overwrites its side's mark.
      */
     protected static void stampExtract(def ec, def execution, String field, Map<String, Object> result) {
-        if (!AutomationNoDataJudge.hasData(result)) return
+        String changeMarksJson = changeMarksWith(readField(execution, "changeMarksJson"),
+                field == "file1" ? AutomationExecutionSupport.FILE_SIDE_1 : AutomationExecutionSupport.FILE_SIDE_2,
+                result?.get(AutomationExtractStep.CHANGE_MARK))
+        boolean hasData = AutomationNoDataJudge.hasData(result)
+        if (!hasData && changeMarksJson == null) return
         try {
-            updateAutomationExecution(ec, execution, [("${field}Name".toString())          : normalize(result.fileName),
-                                                      ("${field}DataManagerPath".toString()): landedStamp(ec, result),
-                                                      ("${field}RecordCount".toString())    : normalizeInt(result.recordCount)])
+            Map<String, Object> fields = hasData ? [("${field}Name".toString())          : normalize(result.fileName),
+                                                    ("${field}DataManagerPath".toString()): landedStamp(ec, result),
+                                                    ("${field}RecordCount".toString())    : normalizeInt(result.recordCount)] as Map<String, Object> : [:]
+            if (changeMarksJson != null) fields.changeMarksJson = changeMarksJson
+            updateAutomationExecution(ec, execution, fields)
         } catch (Throwable t) {
             logger.warn("Could not stamp the {} extract on execution {}: {}", field, readField(execution, "automationExecutionId"), t.message)
+        }
+    }
+
+    /**
+     * DAR-BE-455. changeMarksJson (the execution's {"FILE_1": mark, "FILE_2": mark}) with fileSide's mark set to `mark`,
+     * the other side's kept; null when there is no mark to write (blank). Unreadable stored text is replaced. Pure.
+     */
+    static String changeMarksWith(Object changeMarksJson, String fileSide, Object mark) {
+        String value = normalize(mark)
+        if (!value || !fileSide) return null
+        Map<String, Object> marks = new TreeMap<String, Object>(parseChangeMarks(changeMarksJson))
+        marks.put(fileSide, value)
+        return groovy.json.JsonOutput.toJson(marks)
+    }
+
+    /** DAR-BE-455. An execution's changeMarksJson as side -> mark; empty when blank or unreadable. Pure. */
+    static Map<String, String> parseChangeMarks(Object changeMarksJson) {
+        String text = normalize(changeMarksJson)
+        if (!text) return [:]
+        try {
+            Object parsed = new groovy.json.JsonSlurper().parseText(text)
+            if (!(parsed instanceof Map)) return [:]
+            return ((Map) parsed).findAll { k, v -> normalize(k) && normalize(v) }
+                    .collectEntries { k, v -> [(normalize(k)): normalize(v)] } as Map<String, String>
+        } catch (Exception unreadable) {
+            logger.warn("An execution's changeMarksJson is not a JSON object ({}); read as no marks", unreadable.message)
+            return [:]
         }
     }
 

@@ -88,6 +88,9 @@ class AutomationExtractStep {
         // DAR-BE-116 / DAR-BE-122: an audit reads HotWax OMS (rate-limited) from its checks' last complete read
         // (AuditRecentReadSupport).
         Object recentStart = window?.auditRecentReadStartDate
+        // DAR-BE-455: an audit window's own start (its period start, or the first day picked), before either start below
+        // replaces it: the change mark (an open-order snapshot) is taken over the whole window, whatever the read reads.
+        Object auditWindowStart = window?.auditId != null ? window.childWindowStartDate : null
         if (recentStart != null && darpan.audit.AuditRecentReadSupport.sourceReadsRecentOnly(ec, source)) {
             window = new LinkedHashMap<String, Object>(window) + [childWindowStartDate: recentStart] as Map<String, Object>
         } else if (window?.auditOtherSideStartDate != null) {
@@ -164,6 +167,8 @@ class AutomationExtractStep {
             if (!declaresParameter(ec, serviceName, "changedSince")) throw new IllegalStateException("${serviceName} cannot read changed records")
             serviceParams.changedSince = params.changedSince
         }
+        // DAR-BE-455: the change marks, sent only to an extract that declares them.
+        applyChangeMarkParameters(serviceParams, auditWindowStart, params, { String name -> declaresParameter(ec, serviceName, name) })
         // DAR-BE-318 plan 3a: the window from the tenant's kept copy when the copy covers it; otherwise the live read below.
         Map served = KeptCopySupport.sliceIfServed(ec, KeptCopySupport.side(connectorForService, serviceParams, [
                 tenantId   : serviceParams.companyUserGroupId, windowStart: serviceParams.windowStartDate,
@@ -404,6 +409,31 @@ class AutomationExtractStep {
         // an EntityValue is a Map too: ask it first
         if (source instanceof org.moqui.entity.EntityValue) return ((org.moqui.entity.EntityValue) source).isField(name) ? source.get(name) : null
         return readField(source, name)
+    }
+
+    /** DAR-BE-455. Take (or reuse) today's change mark for this read's audit window and answer it as changeMark. */
+    static final String TAKE_CHANGE_MARK = "takeChangeMark"
+    /** DAR-BE-455. The audit window's first instant (its own start, never the recent start): the change mark's fromDate. */
+    static final String CHANGE_MARK_FROM_DATE = "changeMarkFromDate"
+    /** DAR-BE-455. The basis reads' change marks, comma-joined: with changedSince, what changed is told from them. */
+    static final String CHANGE_MARK_SINCE = "changeMarkSince"
+    /** DAR-BE-455. The out-parameter an extract answers its change mark in. */
+    static final String CHANGE_MARK = "changeMark"
+
+    /**
+     * DAR-BE-455. An audit window's read (auditWindowStart: the window's own start; null off an audit) asks an extract that
+     * declares takeChangeMark for one, with changeMarkFromDate the window's own start: on every read of the window but a
+     * read by key (lookupKeys), whatever the recent start, so a morning that reads its whole window still takes one for the
+     * next. changeMarkSince rides along when the caller sends it (params) and the extract declares it. declares(name):
+     * whether the extract declares the in-parameter. Pure.
+     */
+    static void applyChangeMarkParameters(Map<String, Object> serviceParams, Object auditWindowStart, Map params, Closure declares) {
+        if (auditWindowStart != null && !serviceParams.lookupKeys && declares.call(TAKE_CHANGE_MARK)) {
+            serviceParams.put(TAKE_CHANGE_MARK, true)
+            serviceParams.put(CHANGE_MARK_FROM_DATE, auditWindowStart)
+        }
+        String since = normalize(params?.get(CHANGE_MARK_SINCE))
+        if (since && declares.call(CHANGE_MARK_SINCE)) serviceParams.put(CHANGE_MARK_SINCE, since)
     }
 
     /** Whether serviceName's definition declares the in-parameter (ServiceDefinition.inParameterNameList). */

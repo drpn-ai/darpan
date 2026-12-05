@@ -66,6 +66,8 @@ class ExtractReplaySupport {
         }
         String dataManagerLocation = DataManagerSupport.resolveDataManagerLocation(ec)
         File root = DataManagerSupport.resolveDirectoryFile(ec, dataManagerLocation, false)
+        // DAR-BE-455: each side's change mark, as the read that wrote the file answered it, so the retry's row keeps it
+        Map<String, String> changeMarks = AutomationRunRecords.parseChangeMarks(readField(execution, "changeMarksJson"))
         files.each { String side, Map<String, Object> file ->
             Map<String, Object> landed = DataManagerSupport.landedFile(file.fileLocation, dataManagerLocation, root)
             File onDisk = landed?.file as File
@@ -78,6 +80,7 @@ class ExtractReplaySupport {
             file.recordCount = counts[side]
             file.dataAvailable = true
             file.replayedFromExecutionId = executionId
+            if (changeMarks[side]) file.put(AutomationExtractStep.CHANGE_MARK, changeMarks[side])
         }
         return files
     }

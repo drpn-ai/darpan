@@ -107,6 +107,21 @@ class AgentProvenanceTests {
         assertThrows(IllegalArgumentException) { AgentProvenance.identifiersOf("STATEMENT_EDIT", [text: "x", category: "returns"]) }
     }
 
+    /** DRP-176: a check is drafted with the owner the person named; an owner with a digit or symbol needs provenance like any id. */
+    @Test
+    void "ADD_CHECK takes an optional fix owner, a non-word owner needs provenance, and another key is still refused"() {
+        Map check = [label: "Online order totals", savedRunId: "RS_100255", statementCode: "R1"]
+        assertEquals(["RS_100255", "R1"] as Set, AgentProvenance.identifiersOf("ADD_CHECK", check + [fixOwner: "Vega"]))
+        assertEquals(["RS_100255", "R1", "ops-team2"] as Set, AgentProvenance.identifiersOf("ADD_CHECK", check + [fixOwner: "ops-team2"]))
+        assertEquals("PASS", AgentProvenance.check("ADD_CHECK", check + [fixOwner: "ops-team2"],
+                ["R1 reads RS_100255 as Online order totals, owner ops-team2"], [:], [] as Set).status)
+        assertEquals(["ops-team2"], AgentProvenance.check("ADD_CHECK", check + [fixOwner: "ops-team2"],
+                ["R1 reads RS_100255 as Online order totals"], [:], [] as Set).blockedIds)
+        assertThrows(IllegalArgumentException) { AgentProvenance.identifiersOf("ADD_CHECK", check + [fixOwner: 7]) }
+        assertThrows(IllegalArgumentException) { AgentProvenance.identifiersOf("ADD_CHECK", check + [fixOwner: "Ve${ZW}ga".toString()]) }
+        assertThrows(IllegalArgumentException) { AgentProvenance.identifiersOf("ADD_CHECK", check + [owner: "Vega"]) }
+    }
+
     @Test
     void "an unknown kind fails closed"() {
         assertThrows(IllegalArgumentException) { AgentProvenance.identifiersOf("NOPE", [:]) }

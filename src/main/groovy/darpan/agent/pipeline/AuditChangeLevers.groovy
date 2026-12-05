@@ -413,7 +413,8 @@ class AuditChangeLevers {
                     throw new IllegalArgumentException("Statement ${statementCode} is not an active statement of audit ${state.audit}.".toString())
                 auditChecks << [id: checkCode, savedRunId: after.savedRunId as String, findings: 0, runs: 0]
                 state.add = [id: checkCode, label: (after.label as String).trim(), savedRunId: after.savedRunId as String,
-                             statementCode: statementCode, diffTypes: ((after.diffTypes ?: []) as List).collect { it as String }]
+                             statementCode: statementCode, diffTypes: ((after.diffTypes ?: []) as List).collect { it as String },
+                             fixOwner: (after.fixOwner as String)?.trim() ?: null]
                 break
             case "STATEMENT_EDIT":
                 // DAR-BE-242: the statement's wording and on/off, as the settings page saves them; its checks and findings stay.
@@ -687,7 +688,7 @@ class AuditChangeLevers {
     /** save#AuditCheck makes the check (refusing a code already used); the audit then gives it an automation on its own schedule. */
     private static void addCheck(def ec, String auditCode, Map add) {
         ec.service.sync().name("facade.AuditFacadeServices.save#AuditCheck").parameters([audit: auditCode,
-                check: [id: add.id, label: add.label, savedRunId: add.savedRunId, create: true],
+                check: [id: add.id, label: add.label, savedRunId: add.savedRunId, fixOwner: add.fixOwner, create: true],
                 statements: [[id: add.statementCode, diffTypes: add.diffTypes, ruleIds: []]]]).call()
         if (ec.message.hasError()) return
         String tenantId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)

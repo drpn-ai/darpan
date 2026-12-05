@@ -41,6 +41,7 @@ class AgentProvenance {
         } else if (kind == "ADD_CHECK") {
             out.add((String) after.get("savedRunId")); out.add((String) after.get("statementCode"))
             freeTextIds(out, (String) after.get("label"))
+            if (after.get("fixOwner") != null) freeTextIds(out, (String) after.get("fixOwner"))
         } else if (kind == "FIX_TEXT") {
             freeTextIds(out, (String) after.get("fixActionTemplate"))
         } else if (kind == "CONCLUSION_ROWS") {
@@ -141,9 +142,11 @@ class AgentProvenance {
                 level(after)
                 break
             case "ADD_CHECK":
-                keys(after, ["label", "savedRunId", "statementCode", "diffTypes"], "after")
+                // DRP-176: and the owner the person named, as the check's fixOwner.
+                keys(after, ["label", "savedRunId", "statementCode", "diffTypes", "fixOwner"], "after")
                 ["label", "savedRunId", "statementCode"].each { String k -> str(after, k, true, "after") }
-                freeText(after, "label", "after")
+                str(after, "fixOwner", false, "after")
+                freeText(after, "label", "after"); freeText(after, "fixOwner", "after")
                 canon(after, ["savedRunId", "statementCode"], "after")
                 strList(after, "diffTypes", false, "after")
                 if (after.get("diffTypes") != null) ((List) after.get("diffTypes")).each { Object e -> canonical((String) e, "after.diffTypes entry", true) }

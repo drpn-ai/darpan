@@ -327,6 +327,20 @@ class AuditSetupLeverSmokeTests {
         assertEquals("REVERTED", proposal(p.proposalId).status)
     }
 
+    /** DRP-176: the owner the person named reaches the check (it was dropped, so every drafted check had none). */
+    @Test
+    void "a check proposed with an owner is added with that owner"() {
+        Map p = propose("ADD_CHECK", [auditId: "month-close"], [label: NEW_CHECK, savedRunId: runIds[2], statementCode: "R1", fixOwner: " Ops "])
+        assertEquals("PLANNED", p.status, p.statusMessage as String)
+        assertEquals("PASS", p.provenanceStatus, p.blockedIds as String)
+        Map plan = call("plan#AuditChange", [proposalId: p.proposalId])
+        assertFalse(plan.hadError as boolean, plan.errorText as String)
+        Map out = call("apply#AuditChange", [proposalId: p.proposalId, planHash: plan.planHash])
+        assertFalse(out.hadError as boolean, out.errorText as String)
+        def check = asSystem(ec) { ec.entity.find("darpan.audit.AuditCheck").condition("checkCode", NEW_CODE).useCache(false).one() }
+        assertEquals("Ops", check.fixOwner)
+    }
+
     @Test
     void "a check on a statement the audit does not have is refused"() {
         Map p = propose("ADD_CHECK", [auditId: "month-close"], [label: NEW_CHECK, savedRunId: runIds[2], statementCode: "R9"])

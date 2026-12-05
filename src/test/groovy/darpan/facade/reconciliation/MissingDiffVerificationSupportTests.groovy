@@ -266,6 +266,9 @@ class MissingDiffVerificationSupportTests {
         assertEquals(before, file.getText("UTF-8"))
         assertTrue(((List) result.warnings).any { it.toString().contains("3 of 10") && it.toString().contains("5%") },
                 "the warning names the share and the gate: ${result.warnings}")
+        assertEquals(["Verification pass skipped for SHOPIFY: 3 of 10 records are reported missing there, above the 5% " +
+                "a lookup is for, so nothing was looked up. Either the two reads cover different windows or date fields, " +
+                "or the read of SHOPIFY misses records."], result.warnings, "DRP-200: names the causes it cannot tell apart")
         assertEquals([candidates: 3, checkedAgainst: 10L, maxSharePercent: 5L, lookedUp: 0, found: 0, skipped: "OVER_SHARE"],
                 ((Map) result.sideOutcomes).get(SIDE2), "the audit's read report sees why nothing was looked up")
     }
@@ -345,6 +348,12 @@ class MissingDiffVerificationSupportTests {
         assertEquals([], result.warnings, "followed up, so nothing to warn about")
         assertTrue((result.auditNote as String).contains("3 of 10") && (result.auditNote as String).contains("5%"),
                 "the read's coverage is still said: ${result.auditNote}")
+        // DRP-200: the note says what was found and never guesses one cause; above the gate it names the
+        // causes it cannot tell apart (a returns run read NetSuite by modified date, HotWax by entry date).
+        assertEquals("Verification pass: 3 of 10 records were reported missing in SHOPIFY, above the 5% a read should leave; " +
+                "all were looked up. Either the two reads cover different windows or date fields, or the read of SHOPIFY " +
+                "misses records. Verification pass: 2 of 3 'missing in SHOPIFY' difference(s) confirmed present in SHOPIFY " +
+                "by point lookup and removed; 1 confirmed missing.", result.auditNote)
         assertEquals(["1003"], ((List) parseDocument(file).differences).collect { it.primaryId })
     }
 

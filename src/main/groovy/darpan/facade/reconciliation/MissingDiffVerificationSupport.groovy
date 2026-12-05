@@ -32,6 +32,13 @@ class MissingDiffVerificationSupport {
      *  note, not as a run issue. This pass's real warnings open with "Verification lookup for …". */
     static final String AUDIT_NOTE_PREFIX = "Verification pass: "
 
+    /** DRP-200: above the gate the pass cannot tell why rows are missing, so it names both causes and
+     *  picks neither (a daily returns run read NetSuite RMAs by modified date and HotWax returns by entry
+     *  date; the old "bulk-export index gap" guess sent people to a read that had no gap). */
+    private static String overShareCauses(String label) {
+        return "Either the two reads cover different windows or date fields, or the read of ${label} misses records.".toString()
+    }
+
     /** Joins a lookup result's errors for a warning, matching the failure branch's phrasing. */
     private static String lookupErrorsOf(Map lookupResult) {
         List errors = lookupResult?.errors instanceof List ? (List) lookupResult.errors : []
@@ -176,11 +183,11 @@ class MissingDiffVerificationSupport {
                 // clears its doubts by looking up, and still says the read left too much to look up.
                 if (args.auditRun == true) {
                     outcome.skipped = "OVER_SHARE"
-                    warnings.add("Verification pass skipped for ${label}: ${candidates.size()} of ${checked} records are reported missing there, above the ${maxShare}% a lookup is for. The read or the pairing needs fixing; nothing was looked up.".toString())
+                    warnings.add("Verification pass skipped for ${label}: ${candidates.size()} of ${checked} records are reported missing there, above the ${maxShare}% a lookup is for, so nothing was looked up. ${overShareCauses(label)}".toString())
                     return
                 }
                 outcome.overShare = true
-                auditSentences.add("${AUDIT_NOTE_PREFIX}the read left ${candidates.size()} of ${checked} records missing in ${label}, above the ${maxShare}% a read should leave; all were looked up. The read or the pairing needs fixing.".toString())
+                auditSentences.add("${AUDIT_NOTE_PREFIX}${candidates.size()} of ${checked} records were reported missing in ${label}, above the ${maxShare}% a read should leave; all were looked up. ${overShareCauses(label)}".toString())
             }
             List<String> ids = new ArrayList<>(candidates)
             Map lookupResult
@@ -254,7 +261,7 @@ class MissingDiffVerificationSupport {
             }
             if (removable) {
                 removeIdsBySide.put(side, removable)
-                auditSentences.add("${AUDIT_NOTE_PREFIX}${removable.size()} of ${ids.size()} 'missing in ${label}' difference(s) confirmed present in ${label} by point lookup (bulk-export index gap) and removed; ${confirmedMissingHere} confirmed missing${unresolved ? ", ${unresolved.size()} unchecked" : ""}.".toString())
+                auditSentences.add("${AUDIT_NOTE_PREFIX}${removable.size()} of ${ids.size()} 'missing in ${label}' difference(s) confirmed present in ${label} by point lookup and removed; ${confirmedMissingHere} confirmed missing${unresolved ? ", ${unresolved.size()} unchecked" : ""}.".toString())
             }
         }
 

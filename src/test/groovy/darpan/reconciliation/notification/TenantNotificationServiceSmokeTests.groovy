@@ -244,7 +244,7 @@ class TenantNotificationServiceSmokeTests {
                                         "0 confirmed by lookup, 0 missing from HotWax, 0 pending (younger than 3h).",
                                 "Exchange presence check skipped: manifest unreadable (boom).",
                                 "Verification pass: 3 of 5 'missing in HotWax' difference(s) confirmed present in HotWax " +
-                                        "by point lookup (bulk-export index gap) and removed; 2 confirmed missing.",
+                                        "by point lookup and removed; 2 confirmed missing.",
                                 "Shopify exchange sweep failed: connection reset",
                         ],
                 ])

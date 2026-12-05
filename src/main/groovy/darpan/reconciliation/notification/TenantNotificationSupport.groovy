@@ -147,7 +147,7 @@ class TenantNotificationSupport {
         return null
     }
 
-    static Map<String, Object> notifyRunCompleted(def ec, Map<String, Object> runResult) {
+    static Map<String, Object> notifyRunCompleted(def ec, Map<String, Object> runResult, boolean toClients = true) {
         Map<String, Object> context = new LinkedHashMap<String, Object>((runResult ?: [:]) as Map<String, Object>)
         String tenantId = ((context.companyUserGroupId)?.toString()?.trim())
         String resultId = ((context.reconciliationRunResultId)?.toString()?.trim())
@@ -167,7 +167,10 @@ class TenantNotificationSupport {
 
         Map<String, Object> resolution = resolveDestinationChatSpaces(
                 ec, tenantId, ((context.chatSpaceId)?.toString()?.trim()), resultId)
-        List<Map<String, Object>> destinations = (List<Map<String, Object>>) resolution.destinations
+        // DRP-196: an audit check's run (toClients false) tells no chat space and no subscriber; the audit's run update does (the
+        // run email already skips an audit's automation). It still claims the run, drops its subscriptions and sends its
+        // warnings to Darpan's alerts room.
+        List<Map<String, Object>> destinations = toClients ? (List<Map<String, Object>>) resolution.destinations : []
         List subscriptionRows = (List) resolution.subscriptionRows
         // The card's words, built once whoever needs them first (a chat space, or the automation's run email).
         Map<String, Object> built = null
@@ -192,7 +195,7 @@ class TenantNotificationSupport {
                 emailRun(ec, context, tenantId, build)
             }
             return claimed ?
-                    [ok: true, attempted: false, skippedReason: "NO_DESTINATIONS"] :
+                    [ok: true, attempted: false, skippedReason: toClients ? "NO_DESTINATIONS" : "AUDIT_CHECK_RUN"] :
                     [ok: true, attempted: false, skippedReason: "ALREADY_NOTIFIED"]
         }
         // Atomic claim-then-deliver: the conditional update below (WHERE notifiedDate IS NULL) is the

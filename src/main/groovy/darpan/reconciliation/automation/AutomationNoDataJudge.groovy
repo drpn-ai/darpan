@@ -16,10 +16,14 @@ class AutomationNoDataJudge {
      */
     static final String NOTICE_RUN_ERROR = "RUN_ERROR", NOTICE_QUIET_DAY = "QUIET_DAY"
 
-    /** DAR-BE-390. Who a NO_DATA close tells: NOTICE_RUN_ERROR (a did-not-run kind), NOTICE_QUIET_DAY, or null (a verify, or a shape neither is: nobody). */
-    static String noDataNotice(String errorKind, Object verifying, Map file1Result, Map file2Result, Map reconcileResult, boolean evaluateMode) {
+    /**
+     * DAR-BE-390. Who a NO_DATA close tells: NOTICE_RUN_ERROR (a did-not-run kind), NOTICE_QUIET_DAY, or null (a verify, an
+     * audit check's quiet day, DRP-196: its audit's run update tells; or a shape neither is: nobody).
+     */
+    static String noDataNotice(String errorKind, Object verifying, Map file1Result, Map file2Result, Map reconcileResult, boolean evaluateMode,
+                               boolean auditCheck = false) {
         if (errorKind != null) return NOTICE_RUN_ERROR
-        return !verifying && quietDay(file1Result, file2Result, reconcileResult, evaluateMode) ? NOTICE_QUIET_DAY : null
+        return !verifying && !auditCheck && quietDay(file1Result, file2Result, reconcileResult, evaluateMode) ? NOTICE_QUIET_DAY : null
     }
 
     /**

@@ -786,7 +786,8 @@ class AutomationExecutionSupport {
                     // won notification claim). An orphan there never fires AND pins its chat space against deletion
                     // forever, so purge it here.
                     Map<String, Object> closedExecution = executionMap(execution) + noDataFields
-                    String notice = noDataNotice(RunErrorKinds.of(closedExecution), verifying, file1Result, file2Result, reconcileResult, evaluateMode)
+                    String notice = noDataNotice(RunErrorKinds.of(closedExecution), verifying, file1Result, file2Result, reconcileResult, evaluateMode,
+                            auditChecks as boolean)
                     if (notice == NOTICE_RUN_ERROR) {
                         AutomationRunNotifier.notifyRunError(ec, automation, closedExecution, mintedRunResultId, sideReason)
                     } else if (notice == NOTICE_QUIET_DAY) {
@@ -948,9 +949,10 @@ class AutomationExecutionSupport {
                     AutomationRunNotifier.notifyRunError(ec, automation, executionMap(execution) + successFields, mintedRunResultId, ruleError)
                 // DAR-BE-123: a verify answers the person who asked, on the finding; the run's space is not told.
                 // S99-047: the payload is AutomationRuntimeSupport's, shared with the SFTP poller.
-                } else if (!window?.auditVerifyKeys) notifyCompletedRun(ec, auditChecks, mintedRunResultId, stepCtx,
+                // DRP-196: an audit check's run tells no client (its audit's run update does); its warnings still reach Darpan.
+                } else if (!window?.auditVerifyKeys) notifyRunCompletedWithStage(ec, mintedRunResultId, stepCtx,
                         AutomationRuntimeSupport.runCompletedPayload(automation, file1Source, file2Source, reconciliationRunResultId,
-                                resultDataManagerPath, reconcileResult, successFields))
+                                resultDataManagerPath, reconcileResult, successFields), !auditChecks)
                 executionResults << successFields + [
                         automationExecutionId: automationExecutionId,
                         childWindowStartDate : window.childWindowStartDate,
@@ -1073,19 +1075,6 @@ class AutomationExecutionSupport {
     }
 
     /**
-     * DRP-196: a run that belongs to an audit's check sends no notification of its own (the audit's combined run
-     * update goes out), so its notify-me subscriptions are cleared; any other run notifies as before.
-     */
-    protected static void notifyCompletedRun(def ec, List<Map> auditChecks, String runResultId, Map stepCtx,
-                                             Map<String, Object> payload) {
-        if (auditChecks) {
-            TenantNotificationSupport.purgeSubscriptionsForUnnotifiedRun(ec, runResultId)
-            return
-        }
-        notifyRunCompletedWithStage(ec, runResultId, stepCtx, payload)
-    }
-
-    /**
      * Notify a completed scheduled run, inside its own STAGE_NOTIFY step.
      *
      * <p>Both run paths notify, but only the interactive one opened a NOTIFY step, so a scheduled
@@ -1093,13 +1082,15 @@ class AutomationExecutionSupport {
      * UI. Mirrors {@code runSavedRunDiff.groovy}'s notify stage, best-effort included: a notification
      * failure is recorded and logged, never allowed to change the outcome of a run whose results are
      * already written.</p>
+     *
+     * @param toClients false for an audit check's run (DRP-196): no chat space or subscriber is told
      */
     protected static void notifyRunCompletedWithStage(def ec, String runResultId, Map stepCtx,
-                                                      Map<String, Object> payload) {
+                                                      Map<String, Object> payload, boolean toClients = true) {
         def notifyStep = runResultId ?
                 RunObservability.beginStep(ec, runResultId, stepCtx, RunObservability.STAGE_NOTIFY) : null
         try {
-            TenantNotificationSupport.notifyRunCompleted(ec, payload)
+            TenantNotificationSupport.notifyRunCompleted(ec, payload, toClients)
             RunObservability.endStep(ec, notifyStep, RunObservability.STATUS_SUCCESS, [:])
         } catch (Throwable notifyError) {
             RunObservability.endStep(ec, notifyStep, RunObservability.STATUS_FAILED,

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir
 
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertFalse
+import static org.junit.jupiter.api.Assertions.assertNull
 import static org.junit.jupiter.api.Assertions.assertTrue
 
 class ExcludedRecordsSidecarTests {
@@ -105,6 +106,24 @@ class ExcludedRecordsSidecarTests {
         Map into = ExcludedRecordsSidecar.newCollector()
         ExcludedRecordsSidecar.merge(into, null)
         assertEquals(0, into.total)
+    }
+
+    // DRP-152: a re-read whose extractor excludes nothing must not leave the last read's side file beside the new extract,
+    // where Keep (EXTRACTOR_SIDE_FILE) and the Judge replay would still read it. A read that excludes rows still writes one.
+    @Test
+    void aReReadThatExcludesNothingRemovesTheLastReadsSideFile() {
+        def ec = [resource: [getLocationReference: { String loc -> [getFile: { new File(dir, loc.substring(loc.lastIndexOf('/') + 1)) }] }]]
+        File extract = new File(dir, "ns.json")
+        extract.text = '{"records":[]}'
+        Map first = ExcludedRecordsSidecar.newCollector()
+        ExcludedRecordsSidecar.collect(first, [orderId: "M1"], RULE)
+        assertEquals("dm://out/ns.excluded.json", ExcludedRecordsSidecar.writeBeside(ec, first, "dm://out", "ns.json", dir))
+        assertTrue(ExcludedRecordsSidecar.read(extract).present as boolean)
+
+        assertNull(ExcludedRecordsSidecar.writeBeside(ec, ExcludedRecordsSidecar.newCollector(), "dm://out", "ns.json", dir))
+        assertFalse(new File(dir, ExcludedRecordsSidecar.fileNameFor("ns.json")).exists(), "the stale side file is gone")
+        assertFalse(ExcludedRecordsSidecar.read(extract).present as boolean)
+        assertNull(ExcludedRecordsSidecar.writeBeside(null, null, "dm://out", "ns.json", dir), "no ec, nothing to clear: no throw")
     }
 
     // Security review 2026-10-22: the spill holds customer records, so it is owner-only and gone once written.

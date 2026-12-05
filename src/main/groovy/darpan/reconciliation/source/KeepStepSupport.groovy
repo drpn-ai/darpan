@@ -182,8 +182,9 @@ class KeepStepSupport {
     /**
      * DAR-BE-418. The EXTRACTOR_SIDE_FILE mark of the Keep summary beside the extract, as written ([total, kept, truncated]; the
      * extractor's part is the side file's first `kept` entries), or null. Read whether or not the summary is still this extract's
-     * (KeepArtifacts.forExtract): the mark is about the side file, and an extractor that set nothing aside on a re-read leaves the
-     * old side file in place, so dropping a stale mark would hand Spark's old entries to the extractor's part.
+     * (KeepArtifacts.forExtract): the mark is about the side file. DRP-152: a re-read whose extractor set nothing aside removes the
+     * old side file (ExcludedRecordsSidecar.writeBeside), so a stale mark can name a side file that is gone; extractorPart then
+     * answers none, never Spark's old entries.
      */
     static Map extractorSideFileMark(File extract) {
         return KeepArtifacts.summaryAsWritten(extract)?.get(EXTRACTOR_SIDE_FILE) as Map

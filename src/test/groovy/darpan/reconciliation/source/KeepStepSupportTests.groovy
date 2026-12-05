@@ -387,6 +387,26 @@ class KeepStepSupportTests {
         assertEquals(["acme-orders.excluded.json", "acme-orders.json"].sort(), untouched.parentFile.list().toList().sort())
     }
 
+    /**
+     * DRP-152. A re-read whose extractor set nothing aside now removes the last read's side file (ExcludedRecordsSidecar.writeBeside),
+     * so the old Keep summary's EXTRACTOR_SIDE_FILE mark names a side file that is gone. forgetKeep must not throw on it, must not
+     * conjure a side file, and still removes the summary and the rows.
+     */
+    @Test
+    void forgetKeepOverAMarkWhoseSideFileAReReadRemoved() {
+        File file = extract(sixRecords(), "acme-orders.json", new File(dir, "re-read"))
+        File side = extractorSideFile(file)
+        ingest(file, sideKeep(rules(), true))
+        assertTrue(KeepStepSupport.extractorSideFileMark(file) != null && side.isFile(), "test precondition: a mark and its side file")
+        assertTrue(side.delete(), "the re-read removed it")
+
+        KeepStepSupport.forgetKeep(file)
+
+        assertFalse(side.exists(), "no side file comes back")
+        assertFalse(KeepArtifacts.keepFile(file).exists())
+        assertFalse(KeepArtifacts.rowsFile(file).exists())
+    }
+
     @Test
     void anExtractorFilesTruncationAndTotalCarryOver() {
         File file = extract(sixRecords())

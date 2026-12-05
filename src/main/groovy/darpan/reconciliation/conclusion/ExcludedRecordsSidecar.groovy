@@ -108,6 +108,10 @@ class ExcludedRecordsSidecar {
     static String writeBeside(def ec, Map collector, String outputBaseLocation, String outputFileName, File outputDirectory) {
         if (!collector || ((collector.total ?: 0) as int) == 0) {
             discard(collector)
+            // DRP-152: this runs only after a fresh extract moved into place, so a side file still here is the last
+            // read's; left in place, Keep (EXTRACTOR_SIDE_FILE) and the Judge replay would read it as this read's
+            File stale = ec?.resource?.getLocationReference(DataManagerSupport.childLocation(outputBaseLocation, fileNameFor(outputFileName)))?.getFile()
+            if (stale?.isFile()) stale.delete()
             return null
         }
         File work = null

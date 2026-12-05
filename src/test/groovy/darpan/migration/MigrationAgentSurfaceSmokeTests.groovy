@@ -142,6 +142,37 @@ class MigrationAgentSurfaceSmokeTests {
                 "naming a parked migration explicitly must say it is parked, not silently run it")
     }
 
+    // DRP-195: a dry run changes nothing, so the switch guards only a real run. Checking what a parked destructive migration
+    // would do must not mean switching it on, where any sweep would run it for real.
+    @Test
+    void aDisabledMigrationCanBeDryRunByNameButNotRunForReal() {
+        ec.service.sync().name("migration.MigrationServices.set#MigrationEnabled")
+                .parameters([migrationId: "AUTOMATION_FILTER_COPY", enabled: false])
+                .disableAuthz().call()
+
+        Map<String, Object> dry = ec.service.sync()
+                .name("migration.MigrationServices.dryRun#Migration")
+                .parameters([migrationId: "AUTOMATION_FILTER_COPY"]).disableAuthz().call()
+        assertEquals("APPLIED", dry.outcome, String.valueOf(dry))
+        assertEquals(1L, ec.entity.find("darpan.migration.DarpanMigrationRun")
+                .condition("migrationId", "AUTOMATION_FILTER_COPY")
+                .condition("statusId", MigrationLedgerSupport.STATUS_DRY_RUN).disableAuthz().count())
+        assertEquals("N", registryRow("AUTOMATION_FILTER_COPY").getString("enabled"), "the dry run leaves it parked")
+
+        Map<String, Object> real = ec.service.sync()
+                .name("migration.MigrationServices.run#Migration")
+                .parameters([migrationId: "AUTOMATION_FILTER_COPY"]).disableAuthz().call()
+        assertEquals("DISABLED", real.outcome)
+        Map<String, Object> sweepPreview = ec.service.sync()
+                .name("migration.MigrationServices.run#PendingMigrations")
+                .parameters([dryRun: true]).disableAuthz().call()
+        assertFalse(((sweepPreview.results ?: []) as List<Map>).any { it.migrationId == "AUTOMATION_FILTER_COPY" },
+                "a sweep never touches a parked migration, dry run or not")
+        assertEquals(0L, ec.entity.find("darpan.migration.DarpanMigrationRun")
+                .condition("migrationId", "AUTOMATION_FILTER_COPY")
+                .condition("statusId", MigrationLedgerSupport.STATUS_SUCCESS).disableAuthz().count())
+    }
+
     @Test
     void aDisabledMigrationReportsAsDisabledInStatusRatherThanPending() {
         // THE DEFECT THIS TEST EXISTS FOR: statusList does not filter on enabled, so a parked

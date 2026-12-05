@@ -128,8 +128,8 @@
 
     <service verb="dryRun" noun="Migration" authenticate="false" allow-remote="false"
              transaction="ignore">
-        <description>Preview one named migration. Writes a DRY_RUN ledger row, which never satisfies
-            the already-applied check.</description>
+        <description>Preview one named migration, parked or not (DRP-195: a preview changes nothing). Writes a
+            DRY_RUN ledger row, which never satisfies the already-applied check.</description>
         <in-parameters>
             <parameter name="migrationId" required="true"/>
         </in-parameters>

@@ -153,7 +153,9 @@ class MigrationSupervisorSupport {
             return [migrationId: migrationId, outcome: OUTCOME_NOT_FOUND,
                     detail     : "no registered migration with that id"]
         }
-        if (row.getString("enabled") != "Y") {
+        // DRP-195: a dry run changes nothing, so the switch guards a real run only; checking what a parked migration would
+        // do no longer means switching it on, where a sweep would run it for real. runPending still skips it, dry run or not.
+        if (!dryRun && row.getString("enabled") != "Y") {
             return [migrationId: migrationId, outcome: OUTCOME_DISABLED,
                     detail     : "this migration is parked; re-enable it before running"]
         }

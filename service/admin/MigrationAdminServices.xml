@@ -165,7 +165,7 @@
     </service>
 
     <service verb="dryRun" noun="Migration" allow-remote="true" transaction="ignore">
-        <description>Preview one named migration.</description>
+        <description>Preview one named migration, parked or not (DRP-195: a preview changes nothing).</description>
         <in-parameters><parameter name="migrationId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="ok" type="Boolean"/>
@@ -187,7 +187,8 @@
     <service verb="set" noun="MigrationEnabled" allow-remote="true">
         <description>Park or unpark a migration on this installation. Parking lets the rest of a
             sweep through when one migration is broken, instead of stranding the whole upgrade.
-            A parked migration reports status DISABLED and is refused even when named directly.</description>
+            A parked migration reports status DISABLED and a real run is refused even when named directly;
+            a dry run by name still previews it (DRP-195).</description>
         <in-parameters>
             <parameter name="migrationId" required="true"/>
             <parameter name="enabled" type="Boolean" required="true"/>

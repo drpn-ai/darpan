@@ -7258,7 +7258,7 @@
                 "required": [
                     "migrationId"
                 ],
-                "description": "Preview one named migration."
+                "description": "Preview one named migration, parked or not (DRP-195: a preview changes nothing)."
             },
             "DryRunMigrationResult": {
                 "type": "object",
@@ -7950,7 +7950,7 @@
                     "migrationId",
                     "enabled"
                 ],
-                "description": "Park or unpark a migration on this installation. Parking lets the rest of a\n            sweep through when one migration is broken, instead of stranding the whole upgrade.\n            A parked migration reports status DISABLED and is refused even when named directly."
+                "description": "Park or unpark a migration on this installation. Parking lets the rest of a\n            sweep through when one migration is broken, instead of stranding the whole upgrade.\n            A parked migration reports status DISABLED and a real run is refused even when named directly;\n            a dry run by name still previews it (DRP-195)."
             },
             "SetMigrationEnabledResult": {
                 "type": "object",

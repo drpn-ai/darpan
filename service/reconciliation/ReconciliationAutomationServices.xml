@@ -139,6 +139,10 @@
                     Re-check and Resolve send the latest date the period's runs recorded, so a close is never backdated (it would
                     write only a FIXED event) and never stamped ahead of the mornings (DRP-185). Blank: the day of the fire.</description>
             </parameter>
+            <parameter name="auditPlayChecks">
+                <description>DRP-183. With auditWindowFromDate: the check codes a play named, comma-separated, stored on the
+                    execution row so the run update speaks only of the checks played. Blank: a whole-audit play.</description>
+            </parameter>
             <parameter name="auditFullRead" type="Boolean">
                 <description>DAR-BE-122. Read every source for the whole window, not just the days since the checks' last
                     complete read.</description>

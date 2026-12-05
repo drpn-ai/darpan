@@ -140,6 +140,8 @@ class AutomationRunRecords {
             execution.set("scheduledDate", scheduledFireTime)
             // DAR-BE-015: kept across retries (a re-drive reuses this row), so a dead letter knows what started it.
             execution.set("triggerType", triggerType ?: TRIGGER_SCHEDULED)
+            // DRP-183: the checks a play of some checks named (blank for any other run), kept across retries like triggerType
+            execution.set("auditPlayChecks", normalize(window.auditPlayChecks as String))
             execution.set("childWindowSequenceNum", sequenceNum)
             execution.set("windowStartDate", toTimestamp(window.windowStartDate))
             execution.set("windowEndDate", toTimestamp(window.windowEndDate))

@@ -79,10 +79,36 @@ class AuditPlay {
         return automations.collect { Map automation ->
             Map submitted = AutomationScheduler.submitExecuteAutomationService(ec, [automationId: automation.automationId,
                     scheduledFireTime: now, auditWindowFromDate: Date.valueOf(from), auditWindowThruDate: Date.valueOf(thru),
-                    auditFullRead: fullRead], tenantId)
+                    auditFullRead: fullRead, auditPlayChecks: picked ? picked.sort().join(",") : null], tenantId)
             [automationId: automation.automationId, savedRunId: automation.savedRunId, submitted: submitted.submitted == true,
              queued: submitted.queued == true, error: submitted.error]
         }
+    }
+
+    /**
+     * DRP-183. The check codes a run (its morning and period) played, when only a play of some checks recorded it; null
+     * for every check. Read off the executions behind that day's check runs: each play of some checks stamped its picked
+     * codes on its rows (auditPlayChecks), and a morning or a whole-audit play left them blank. A play on day D and the
+     * next morning both report D, so one blank row (or no run row at all) means every check.
+     */
+    static Set<String> playedChecks(def ec, String tenantId, Map audit, Date reportDate, String period) {
+        if (reportDate == null || !period) return null
+        List<String> checkIds = AuditSettingsSupport.checksByStatement(ec, tenantId, AuditSettingsSupport.statementsOf(ec, tenantId, audit, true))
+                .values().flatten()*.checkId.findAll { it }.collect { it as String }.unique()
+        if (!checkIds) return null
+        List<String> executionIds = AuditSettingsSupport.rows(ec, "darpan.audit.AuditCheckRun", tenantId)
+                .condition("checkId", EntityCondition.IN, checkIds).condition("reportDate", reportDate).condition("period", period)
+                .list()*.automationExecutionId.collect { normalize(it as String) }.findAll { it }.unique()
+        if (!executionIds) return null
+        List executions = AuditSettingsSupport.rows(ec, "darpan.reconciliation.ReconciliationAutomationExecution", tenantId)
+                .condition("automationExecutionId", EntityCondition.IN, executionIds).list()
+        Set<String> played = new LinkedHashSet<>()
+        for (def execution : executions) {
+            String codes = normalize(execution.auditPlayChecks as String)
+            if (!codes) return null
+            played.addAll(codes.split(",")*.trim().findAll { it })
+        }
+        return played ?: null
     }
 
     /**

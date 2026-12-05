@@ -178,7 +178,11 @@ class AuditRunUpdateSupport {
         // DAR-BE-361: the groups and per-rule CSVs list the findings still open; the Unexplained CSV keeps the acknowledged too.
         List<Map> units = AuditReportAssembler.findingsByOrder(ec, tenantId, auditId, null, reportPeriod, null, "open")
         List<Map> everyUnit = AuditReportAssembler.findingsByOrder(ec, tenantId, auditId, null, reportPeriod)
-        Map facts = AuditRunFacts.build(report, units) { String rule, String cause, String findingId -> fixTextOf(ec, tenantId, findingId) }
+        // DRP-183: a play of some checks speaks only of the checks it played
+        Map audit = TenantScopedFinder.findOneOwnedByTenant(ec, "darpan.audit.Audit", "auditId", auditId, tenantId, WHY)?.getMap()
+        String day = report.report?.date as String
+        Set<String> played = audit && day ? AuditPlay.playedChecks(ec, tenantId, audit, Date.valueOf(day), reportPeriod) : null
+        Map facts = AuditRunFacts.build(report, units, { String rule, String cause, String findingId -> fixTextOf(ec, tenantId, findingId) }, played)
         Map words = words(ec, tenantId, facts)
         // DAR-BE-320: after the words, so the writer's fact sheet stays the findings only.
         Map readReport = readReport(ec, tenantId, auditId, reportDate, period)

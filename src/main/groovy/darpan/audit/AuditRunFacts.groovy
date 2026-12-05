@@ -17,8 +17,10 @@ class AuditRunFacts {
      * rules [{id, text, open, newToday, fixedToday, checksNotRun, checksTotal}], groups [{rule, cause, count, fixText, ids}]}.
      * A group is one rule and one cause; its count is the distinct orders and returns it holds. fixTextOf(rule, cause,
      * findingId) is asked once per group, with one finding of it, for the cause's fix; any {placeholder} it leaves is cut.
+     * played (DRP-183): the check codes a play of some checks named (AuditPlay.playedChecks); a check left out of it is
+     * neither counted nor "not run". Null: every check of the audit, as a morning or a whole-audit play runs them.
      */
-    static Map build(Map report, List<Map> units, Closure<String> fixTextOf) {
+    static Map build(Map report, List<Map> units, Closure<String> fixTextOf, Set<String> played = null) {
         Map head = (report?.report ?: [:]) as Map
         Map tenant = (head.tenant ?: [:]) as Map
         Map audit = (head.audit ?: [:]) as Map
@@ -27,14 +29,15 @@ class AuditRunFacts {
         Map<String, Long> stepOf = statements(report).collectEntries { Map st -> [(st.id as String): st.step == null ? null : (st.step as Long)] }
         List<Map> rules = statements(report).collect { Map st ->
             Map counts = (st.counts ?: [:]) as Map
+            List<Map> checks = ((st.checks ?: []) as List<Map>).findAll { played == null || played.contains(it.id as String) }
             [id          : st.id,
              text        : st.text,
              open        : count(counts.open),
              newToday    : count(counts.newToday),
              fixedToday  : count(counts.fixedToday),
              // OC99: a partial check (a read failed) did not fully run either: never read clean, always the alerts room's.
-             checksNotRun: ((st.checks ?: []) as List<Map>).findAll { it.status != "ran" }*.id,
-             checksTotal : ((st.checks ?: []) as List).size()]
+             checksNotRun: checks.findAll { it.status != "ran" }*.id,
+             checksTotal : checks.size()]
         }.sort(false) { Map a, Map b -> stepOrder(stepOf, a.id as String, b.id as String) }
 
         Map<String, Map> byKey = new LinkedHashMap<>()

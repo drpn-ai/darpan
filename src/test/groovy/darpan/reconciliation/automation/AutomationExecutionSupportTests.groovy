@@ -4618,6 +4618,22 @@ class AutomationExecutionSupportTests {
                 "a new execution is created claimed by its creator, never left PENDING for another caller to claim")
     }
 
+    // DRP-183: a play of some checks names them on its windows; the execution row keeps them so the run update speaks only of
+    // the checks played. Any other window leaves the field blank.
+    @Test
+    void aPlayOfSomeChecksStampsItsChecksOnTheExecutionRow() {
+        FakeEc ec = fakeEc()
+        seedApiAutomation(ec)
+        def automation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find { it.automationId == "AUTO_API" }
+        Map window = [windowStartDate: timestamp("2026-04-30T00:00:00Z"), windowEndDate: timestamp("2026-05-01T00:00:00Z"),
+                      childWindowStartDate: timestamp("2026-04-30T00:00:00Z"), childWindowEndDate: timestamp("2026-05-01T00:00:00Z")]
+        Map played = AutomationRunRecords.findOrCreateExecution(ec, automation, NOW, window + [auditPlayChecks: "R10,R11"], 1, "play")
+        assertEquals("R10,R11", readFieldOf(played.execution, "auditPlayChecks"))
+        Map morning = AutomationRunRecords.findOrCreateExecution(ec, automation, NOW,
+                window + [childWindowStartDate: timestamp("2026-05-01T00:00:00Z"), childWindowEndDate: timestamp("2026-05-02T00:00:00Z")], 2)
+        assertNull(readFieldOf(morning.execution, "auditPlayChecks"))
+    }
+
     private static Object readFieldOf(def row, String field) { return row instanceof Map ? ((Map) row).get(field) : row."${field}" }
 
     // DAR-OPS-029 F-E1 (conservation): every window ends in exactly one bucket of the envelope, a window queued for retry included.

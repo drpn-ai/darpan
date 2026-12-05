@@ -150,8 +150,10 @@ class AuditAutomationSupport {
         // never backdated (gorjana R1, 2026-12-02: FIXED events only) and never ahead of the mornings (DRP-185).
         LocalDate verifyDay = verify && explicit.auditVerifyReportDate ? toLocalDate(explicit.auditVerifyReportDate) : null
         if (explicit?.auditWindowFromDate && explicit?.auditWindowThruDate) {
+            // DRP-183: a play of some checks names them on each window, so its execution rows say what was played
+            String playChecks = normalize(explicit.auditPlayChecks as String)
             return pickedWindows(ec, audit, zone, fireDay, toLocalDate(explicit.auditWindowFromDate), toLocalDate(explicit.auditWindowThruDate),
-                    checkIds, verify)
+                    checkIds, verify + (playChecks ? [auditPlayChecks: playChecks] : [:]))
         }
         LocalDate reportDay = AuditPeriods.reportDayOfFire(fireDay)
         // DAR-BE-443 regression (UAT 2026-12-02): a verify reads and records its findings' period, not the fire's. "Re-check

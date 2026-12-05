@@ -458,6 +458,9 @@ class AutomationScheduler {
             executeParams.auditWindowFromDate = java.sql.Date.valueOf(start.toInstant().atZone(zone).toLocalDate())
             executeParams.auditWindowThruDate = java.sql.Date.valueOf(new Timestamp(end.time - 1).toInstant().atZone(zone).toLocalDate())
             executeParams.auditFullRead = true
+            // DRP-183: a retry of a play of some checks is still that play
+            String playChecks = normalize(readField(execution, "auditPlayChecks") as String)
+            if (playChecks) executeParams.auditPlayChecks = playChecks
         } else {
             executeParams.windowStartDate = start
             executeParams.windowEndDate = end

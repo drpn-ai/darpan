@@ -360,6 +360,29 @@ class AuditRunUpdateSmokeTests {
         assertEquals(1, mails.size())
     }
 
+    // DRP-183: the checks a run played are read off the executions behind its check runs. Only when every one is a play of
+    // some checks (auditPlayChecks) is the run scoped; a morning or a whole-audit play (blank) is every check.
+    @Test
+    void aRunIsScopedToItsPlayedChecksOnlyWhenEveryExecutionBehindItWasAScopedPlay() {
+        Map audit = ec.entity.find("darpan.audit.Audit").condition("auditId", AUDIT).one().getMap()
+        Date day = Date.valueOf(today)
+        def checkRun = ec.entity.find("darpan.audit.AuditCheckRun").condition("checkId", CHECK).condition("reportDate", day).one()
+        try {
+            assertNull(AuditPlay.playedChecks(ec, GORJANA, audit, day, period), "a run row with no execution: every check")
+
+            execution("AUT_STAT_SUCCESS", [automationExecutionId: "TRU_EX_PLAY", auditPlayChecks: "close-checks,late-checks"])
+            checkRun.set("automationExecutionId", "TRU_EX_PLAY").update()
+            assertEquals(["close-checks", "late-checks"] as Set, AuditPlay.playedChecks(ec, GORJANA, audit, day, period))
+            assertNull(AuditPlay.playedChecks(ec, GORJANA, audit, Date.valueOf(today.minusDays(1)), period), "another day: no run rows")
+
+            execution("AUT_STAT_SUCCESS", [automationExecutionId: "TRU_EX_MORNING"])
+            checkRun.set("automationExecutionId", "TRU_EX_MORNING").update()
+            assertNull(AuditPlay.playedChecks(ec, GORJANA, audit, day, period), "a morning (or a whole-audit play) is every check")
+        } finally {
+            checkRun.set("automationExecutionId", null).update()
+        }
+    }
+
     @Test
     void anAuditStillRunningSendsNothing() {
         execution("AUT_STAT_RUNNING")

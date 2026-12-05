@@ -80,6 +80,27 @@ class AuditRunFactsTests {
         assertTrue(AuditRunMessage.alertText(facts, null, COPY).contains("R10"))
     }
 
+    // DRP-183 (UAT 2026-12-02: a play of R10-R12 alerted "R7, R4, R13, R1, R8, R5, R2, R9, R6 did not run"): a play of some
+    // checks speaks only of the checks it played. A picked check that did not run still alerts; no scope is every check.
+    @Test
+    void aPlayOfSomeChecksSpeaksOnlyOfTheChecksItPlayed() {
+        Map scoped = AuditRunFacts.build(report(), [], { String rule, String cause, String id -> null }, ["returns-credited"] as Set)
+        Map r9 = (scoped.rules as List<Map>).find { it.id == "R9" }
+        assertEquals([[], 0], [r9.checksNotRun, r9.checksTotal], "R9's check was not played: not counted, not 'not run'")
+        assertNull(AuditRunMessage.alertText(scoped, null, COPY), "nothing played failed, so the alerts room hears nothing")
+        assertFalse(AuditRunMessage.emailText(scoped, [:], null, COPY).contains("Not checked this morning."))
+
+        Map lost = report()
+        lost.categories.returns.statements.R10.checks = [[id: "returns-credited", status: "notRun"]]
+        Map lostFacts = AuditRunFacts.build(lost, [], { String rule, String cause, String id -> null }, ["returns-credited"] as Set)
+        String alert = AuditRunMessage.alertText(lostFacts, null, COPY)
+        assertTrue(alert.contains("\nR10 did not run this morning. Darpan has been alerted and is working on a fix."), alert)
+        assertFalse(alert.contains("R9"), "a played check that did not run still alerts, alone: ${alert}")
+
+        Map whole = AuditRunFacts.build(report(), []) { String rule, String cause, String id -> null }
+        assertEquals(["shopify-vs-netsuite"], (whole.rules as List<Map>).find { it.id == "R9" }.checksNotRun, "no scope: every check counts")
+    }
+
     @Test
     void csvEscapesAsRfc4180AndNeverHandsASpreadsheetAFormula() {
         assertEquals('"a,b"', AuditRunFacts.csvField("a,b"))

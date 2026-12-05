@@ -295,6 +295,30 @@ class AuditLedgerServicesSmokeTests {
         assertEquals(["OLD-B"], records(old)*.recordId)
     }
 
+    // DRP-171: a known finding's records and evidence checks are left as they are when the latest read says the same, and
+    // replaced when any part differs, down to one record's data or one check's value.
+    @Test
+    void aKnownFindingsEvidenceIsReplacedWhenAnyPartOfItChanges() {
+        Closure<Map> read = { String data, String value ->
+            finding("R4", "EVID-CHG-1") + [records: [[systemEnumId: "OMS_RETURNS_GQL", recordType: "return", recordId: "R-1", recordStatus: "Done",
+                                                  recordData: [amount: data]]],
+                                       checks: [[label: "amount", passed: false, value: value]]]
+        }
+        String id = (record(CHECK, "2026-10-16", [read("10.00", "10 vs 9")]).findingIds as List)[0]
+
+        record(CHECK, "2026-10-17", [read("10.00", "10 vs 9")])
+        assertEquals(['{"amount":"10.00"}'], records(id)*.recordData, "the same read: the same rows")
+
+        record(CHECK, "2026-10-18", [read("11.00", "10 vs 9")])
+        assertEquals(['{"amount":"11.00"}'], records(id)*.recordData, "only the record's data changed: replaced")
+
+        record(CHECK, "2026-10-19", [read("11.00", "11 vs 9")])
+        assertEquals(["11 vs 9"], ec.entity.find("darpan.audit.AuditFindingCondition").condition("findingId", id)
+                .useCache(false).list()*.checkValue, "only a check's value changed: replaced")
+        assertEquals(['{"amount":"11.00"}'], records(id)*.recordData)
+        assertEquals(["AUDFE_FOUND", "AUDFE_STILL_OPEN", "AUDFE_STILL_OPEN", "AUDFE_STILL_OPEN"], events(id)*.eventTypeEnumId)
+    }
+
     @Test
     void oneRecordBreakingTwoStatementsIsTwoFindings() {
         Map out = record(CHECK, "2026-10-07", [finding("R4", "TWO-1"), finding("R9", "TWO-1")])

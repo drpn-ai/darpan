@@ -114,6 +114,9 @@ class AuditMorningsSmokeTests {
                 "the record a person searches by, NetSuite's own key, and its status in NetSuite's words")
         Map run1 = checkRun("2026-10-14")
         assertEquals(["AUDCS_RAN", "2026-10"], [run1.statusEnumId, run1.period])
+        // DAR-BE-455: the read's change mark is kept on the execution the check run names
+        assertEquals('{"FILE_1":"SNAP_2026-10-14"}', find("darpan.reconciliation.ReconciliationAutomationExecution",
+                [automationExecutionId: run1.automationExecutionId])?.changeMarksJson)
         assertEquals([["NETSUITE", "AUDSR_COMPLETE", 3L]], reads(run1.checkRunId), "one system read, all three invoices")
 
         List<Map> second2 = fixture("component://darpan/data/test/mornings-invoices-morning-2.json")
@@ -124,6 +127,12 @@ class AuditMorningsSmokeTests {
         assertEquals([[kind: "changed", from: at("2026-10-01"), changedSince: at("2026-10-14"), keys: null],
                       [kind: "byKey", from: at("2026-10-01"), changedSince: null, keys: ["INV9000003"]]], stubReads,
                 "one read of what changed, over the month; then the open finding it lacks, by key; never the month to date")
+        // DAR-BE-455: the morning builds on the 14th's execution. NetSuite's extract declares no changeMarkSince, so it is sent
+        // none; the read of what changed (side 1's own read) answers today's mark, kept on today's execution.
+        assertEquals([run1.automationExecutionId], stubCalls[0].window.auditBasisExecutionIds)
+        assertFalse(stubCalls.any { ((Map) it.params).containsKey("changeMarkSince") }, stubCalls*.params.toString())
+        assertEquals('{"FILE_1":"SNAP_2026-10-15"}', find("darpan.reconciliation.ReconciliationAutomationExecution",
+                [automationExecutionId: checkRun("2026-10-15").automationExecutionId])?.changeMarksJson)
 
         Map<String, Map> second = findingsByRecord()
         assertEquals(["INV9000002", "INV9000003"] as Set, second.keySet(), "a fixed finding stays on the ledger")
@@ -591,6 +600,8 @@ class AuditMorningsSmokeTests {
     private List<Map> stubReads = []
     /** DAR-BE-430: the stub refuses every read by change, as the extractor does for a query it cannot read so. */
     private boolean refuseChanged = false
+    /** DAR-BE-455: the windows and parameters the stub was read with on the last morning, beside stubReads. */
+    private List<Map> stubCalls = []
 
     /**
      * The scheduled morning that reports `day`: 06:00 in Los Angeles the day after (DAR-BE-438). The NetSuite read answers `main` for the morning's own read, `changed`
@@ -661,6 +672,7 @@ class AuditMorningsSmokeTests {
     private void mornings(String day, List<String> automationIds, List<Map> main, List<Map> changed = main, List<Map> pool = main,
                           Map<String, List<String>> verifyKeys = null, String verifyPeriod = null, Map extraInput = [:]) {
         stubReads = []
+        stubCalls = []
         AutomationExecutionSupport.resetExecutionHooks()
         AutomationExecutionSupport.setSourceExtractor { def ignoredEc, def ignoredAutomation, def source,
                 Map<String, Object> window, Map<String, Object> params ->
@@ -669,14 +681,16 @@ class AuditMorningsSmokeTests {
             List keys = (params?.lookupKeys ?: window?.auditVerifyKeys) as List
             String kind = params?.changedSince != null ? "changed" : keys ? "byKey" : "window"
             stubReads << [kind: kind, from: window.childWindowStartDate, changedSince: params?.changedSince, keys: keys]
+            stubCalls << [window: new LinkedHashMap(window), params: new LinkedHashMap(params ?: [:])]
             // DAR-BE-430: as netsuite-darpan refuses a query it cannot read by change, before any request
             if (kind == "changed" && refuseChanged) throw new IllegalArgumentException("${AuditRecentReadSupport.CHANGED_READ_REFUSED}: test query cannot be read so")
             List<Map> rows = kind == "changed" ? changed : kind == "byKey" ? pool.findAll { keys.contains(it.tranId) } : main
             File f = File.createTempFile("mornings-${kind}-", ".json")
             f.deleteOnExit()
             f.text = JsonOutput.toJson([records: rows])
+            // DAR-BE-455: as an extract that takes a change mark answers it (a read by key takes none)
             return [dataAvailable: !rows.isEmpty(), fileLocation: f.absolutePath, fileName: f.name, fileTypeEnumId: "DftJson",
-                    recordCount: rows.size()]
+                    recordCount: rows.size()] + (kind == "byKey" ? [:] : [changeMark: "SNAP_${day}".toString()])
         }
         // DAR-BE-438: the run that reports `day` fires the morning after it.
         // A verify fires later the same morning, as a person asks for it (a run per automation and fire time).

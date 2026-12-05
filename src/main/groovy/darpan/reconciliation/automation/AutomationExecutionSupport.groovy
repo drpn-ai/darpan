@@ -300,6 +300,30 @@ class AutomationExecutionSupport {
         Thread t = new Thread(r, "automation-side2-extract"); t.daemon = true; t
     } as java.util.concurrent.ThreadFactory)
 
+    /**
+     * DAR-BE-455. The sides of a window read from its recent start whose extract tells what changed from change marks
+     * (declares changeMarkSince): a recent-only side (AuditRecentReadSupport.sourceReadsRecentOnly: HotWax), or side 1 when
+     * it is read by what changed (side1ByChange). Their basis reads' marks are gathered in RESOLVE (applyChangeMarks).
+     */
+    static List<String> changeMarkSides(def ec, def file1Source, def file2Source, boolean side1ByChange, Map windowParams) {
+        List<String> sides = []
+        [[FILE_SIDE_1, file1Source], [FILE_SIDE_2, file2Source]].each { List pair ->
+            def source = pair[1]
+            if (source == null) return
+            boolean recent = darpan.audit.AuditRecentReadSupport.sourceReadsRecentOnly(ec, source) || (pair[0] == FILE_SIDE_1 && side1ByChange)
+            if (!recent) return
+            String service = normalize(AutomationExtractStep.extractTarget(ec, source, windowParams)?.serviceName)
+            if (AutomationExtractStep.declaresParameter(ec, service, AutomationExtractStep.CHANGE_MARK_SINCE)) sides << (String) pair[0]
+        }
+        return sides
+    }
+
+    /** DAR-BE-455. A side's basis change marks as a shared read's key part: none when it has none, so other keys stay as they were. */
+    static List<Object> sharedChangeMarkPart(Map window, def source) {
+        String marks = darpan.audit.AuditRecentReadSupport.changeMarkSince(window, normalize(readField(source, "fileSide")))
+        return marks ? [marks] as List<Object> : []
+    }
+
     /** DAR-BE-192: the run option that has a side read by the other side's keys instead of by the window. */
     static final String READ_BY_OTHER_SIDE_KEYS = "readByOtherSideKeys"
 
@@ -578,7 +602,26 @@ class AutomationExecutionSupport {
                 // resolution, source lookup and the subscription carry-forward above. Opened and closed
                 // together because there is no cancel checkpoint inside it to interleave with.
                 openStep = RunObservability.beginStep(ec, mintedRunResultId, stepCtx, RunObservability.STAGE_RESOLVE)
-                RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS, [:])
+                // DAR-BE-320: a one-sided check whose source OMS rule does not cover (NetSuite) reads by what changed: the
+                // window's records that could have moved since the recent start, the new days among them, is its read; a query
+                // its extractor refuses keeps the whole window. Pairs keep their reads (AuditRecentReadSupport.readsByChange).
+                // Never on a retry from the last extract: a replayed file is not a read of what changed (DAR-BE-356).
+                // DAR-BE-443 regression (UAT 2026-12-02): a verify reads its findings' records by key (window.auditVerifyKeys),
+                // which no shared read's key names: R11 and R12 took R10's 30 rows. A read by key is never shared.
+                boolean sharesReads = evaluateMode && audit != null && !replayFrom && !window?.auditVerifyKeys
+                boolean side1ByChangeCandidate = window?.auditRecentReadStartDate != null && sharesReads &&
+                        AutomationExtractStep.sourceReadsByChange(ec, automation, file1Source, windowParams)
+                // DAR-BE-455: a side read from the recent start (HotWax, or a side read by change) whose extract tells what
+                // changed from change marks gets its basis reads' marks (auditChangeMarks); a basis read without one reads
+                // the window whole. Before any side's start is set from the recent start.
+                String changedReadNote = window?.auditRecentReadStartDate == null ? null : darpan.audit.AuditRecentReadSupport.applyChangeMarks(window,
+                        changeMarkSides(ec, file1Source, file2Source, side1ByChangeCandidate, windowParams),
+                        darpan.audit.AuditAutomationSupport.changeMarksOf(ec, normalize(readField(automation, "companyUserGroupId")),
+                                (Collection<String>) (window?.auditBasisExecutionIds ?: [])))
+                if (changedReadNote) logger.info("Audit window ${window.auditPeriod} of automation ${automationId}: ${changedReadNote} " +
+                        "(basis executions ${window.auditBasisExecutionIds})")
+                RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS,
+                        changedReadNote ? [metricsJson: groovy.json.JsonOutput.toJson([changedRead: changedReadNote])] as Map<String, Object> : [:])
                 openStep = null
 
                 // DAR-BE-116: side 2 is read while side 1 is. On a check pairing OMS with another system, the other side
@@ -599,20 +642,18 @@ class AutomationExecutionSupport {
                 Closure<Map> readChangedSince = { def source ->
                     String changedService = normalize(AutomationExtractStep.extractTarget(ec, source, windowParams)?.serviceName)
                     if (!AutomationExtractStep.declaresParameter(ec, changedService, "changedSince")) return null
+                    String fileSide = normalize(readField(source, "fileSide"))
                     Map<String, Object> byChange = new LinkedHashMap<String, Object>(windowParams) + [changedSince: window.auditRecentReadStartDate,
                             sideOutputLocation: DataManagerSupport.resolveReconciliationRunLocation(ec, windowParams?.automationExecutionId,
-                                    DataManagerSupport.formatRunTimestamp(ec) + "-" + normalize(readField(source, "fileSide")) + "-changed")]
+                                    DataManagerSupport.formatRunTimestamp(ec) + "-" + fileSide + "-changed")]
+                    // DAR-BE-455: what changed is told from the basis reads' change marks (AutomationExtractStep sends them
+                    // only to an extract that declares changeMarkSince)
+                    String changeMarkSince = darpan.audit.AuditRecentReadSupport.changeMarkSince(window, fileSide)
+                    if (changeMarkSince) byChange.put(AutomationExtractStep.CHANGE_MARK_SINCE, changeMarkSince)
                     return normalizeSourceResult(extract.call(ec, automation, source, recheckWindow, byChange), source)
                 }
-                // DAR-BE-320: a one-sided check whose source OMS rule does not cover (NetSuite) reads by what changed: the
-                // window's records that could have moved since the recent start, the new days among them, is its read; a query
-                // its extractor refuses keeps the whole window. Pairs keep their reads (AuditRecentReadSupport.readsByChange).
-                // Never on a retry from the last extract: a replayed file is not a read of what changed (DAR-BE-356).
-                // DAR-BE-443 regression (UAT 2026-12-02): a verify reads its findings' records by key (window.auditVerifyKeys),
-                // which no shared read's key names: R11 and R12 took R10's 30 rows. A read by key is never shared.
-                boolean sharesReads = evaluateMode && audit != null && !replayFrom && !window?.auditVerifyKeys
-                boolean side1ByChange = recentRead != null && sharesReads &&
-                        AutomationExtractStep.sourceReadsByChange(ec, automation, file1Source, windowParams)
+                // DAR-BE-320: side 1 read by what changed (side1ByChangeCandidate above), unless the window now reads whole.
+                boolean side1ByChange = recentRead != null && side1ByChangeCandidate
                 Map byChangeFirst = [changed: null]
                 // DAR-BE-320 (read economy): checks of one morning that read the same source over the same window from the
                 // same start share one read (gorjana R10, R11 and R12 read one NetSuite query): the first reads, the rest copy.
@@ -624,7 +665,9 @@ class AutomationExecutionSupport {
                             AutomationExtractStep.extractTarget(ec, source, windowParams)?.serviceName] +
                             AutomationExtractStep.sharedReadSourceParts(source) +
                             [AutomationExtractStep.sharedReadFilterPart(ec, automation, source)] +
-                            [window.childWindowStartDate, window.childWindowEndDate, window.auditRecentReadStartDate])
+                            [window.childWindowStartDate, window.childWindowEndDate, window.auditRecentReadStartDate] +
+                            // DAR-BE-455: checks told what changed from different basis marks read on their own
+                            sharedChangeMarkPart(window, source))
                     Map shared = darpan.audit.AuditSharedReadSupport.readOnce(ec, normalize(readField(automation, "companyUserGroupId")),
                             sharedKey, normalize(windowParams?.automationExecutionId), { -> readChangedSince(source) },
                             { String name -> DataManagerSupport.childLocation(sideOut, name) },

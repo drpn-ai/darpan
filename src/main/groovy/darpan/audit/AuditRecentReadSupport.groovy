@@ -45,6 +45,77 @@ class AuditRecentReadSupport {
     }
 
     /**
+     * DAR-BE-455. The basis of a window's recent read: each check's last complete run in the period (runs: AUDCS_RAN rows
+     * with checkId, windowThruDate, runStamp, automationExecutionId), the one that covered the latest day, the later recorded
+     * on a tie, by its automationExecutionId; unique, in check order. Empty when a check has no such run, or its run names
+     * no execution (recorded before DAR-UI-072): there is then no complete basis, and a side that needs its marks reads its
+     * whole window. Pure.
+     */
+    static List<String> basisExecutionIds(Collection<Map> runs, List<String> checkIds) {
+        if (!checkIds) return []
+        Map<String, Map> last = [:]
+        (runs ?: []).each { Map r ->
+            String checkId = r.checkId as String
+            Map seen = last.get(checkId)
+            if (seen == null || laterRun(r, seen)) last.put(checkId, r)
+        }
+        List<String> ids = []
+        for (String checkId : checkIds) {
+            String id = darpan.common.ValueSupport.normalize(last.get(checkId)?.automationExecutionId)
+            if (!id) return []
+            if (!ids.contains(id)) ids.add(id)
+        }
+        return ids
+    }
+
+    private static boolean laterRun(Map a, Map b) {
+        int byDay = compareDates(a.windowThruDate, b.windowThruDate)
+        return byDay != 0 ? byDay > 0 : compareDates(a.runStamp, b.runStamp) > 0
+    }
+
+    private static int compareDates(Object a, Object b) {
+        long x = a instanceof java.util.Date ? ((java.util.Date) a).time : Long.MIN_VALUE
+        long y = b instanceof java.util.Date ? ((java.util.Date) b).time : Long.MIN_VALUE
+        return x <=> y
+    }
+
+    /** DAR-BE-455. Why a window with a recent start reads whole after all: a basis read left a side no change mark. */
+    static final String NO_BASIS_CHANGE_MARK = "no open-order snapshot from the last complete read: whole window"
+
+    /**
+     * DAR-BE-455. For a window with a recent start (auditRecentReadStartDate), the change marks its basis reads
+     * (auditBasisExecutionIds) answered for each of markSides (the sides read from the recent start whose extract declares
+     * changeMarkSince); marksByExecution: execution id -> its side -> mark (AutomationRunRecords.parseChangeMarks). Every
+     * basis execution must hold a mark for every such side: then window.auditChangeMarks = side -> marks (unique, in basis
+     * order) and null is answered. One without (none recorded, or a basis read before the marks existed) reads the window
+     * whole: auditRecentReadStartDate goes null, and NO_BASIS_CHANGE_MARK is answered. No markSides, or no recent start:
+     * the window is untouched.
+     */
+    static String applyChangeMarks(Map window, Collection<String> markSides, Map<String, Map> marksByExecution) {
+        if (window?.auditRecentReadStartDate == null || !markSides) return null
+        List<String> basis = ((window.auditBasisExecutionIds ?: []) as List).collect { darpan.common.ValueSupport.normalize(it) }
+        Map<String, List<String>> bySide = [:]
+        for (String side : markSides) {
+            List<String> marks = basis.collect { String id -> darpan.common.ValueSupport.normalize(marksByExecution?.get(id)?.get(side)) }
+            if (!basis || marks.any { !it }) {
+                window.auditRecentReadStartDate = null
+                window.remove("auditChangeMarks")
+                return NO_BASIS_CHANGE_MARK
+            }
+            bySide.put(side, marks.unique())
+        }
+        window.auditChangeMarks = bySide
+        return null
+    }
+
+    /** DAR-BE-455. A side's basis change marks as changeMarkSince sends them (comma-joined); null when it has none. */
+    static String changeMarkSince(Map window, String fileSide) {
+        Object marks = window?.auditChangeMarks instanceof Map ? ((Map) window.auditChangeMarks).get(fileSide) : null
+        List<String> list = marks instanceof Collection ? ((Collection) marks).collect { darpan.common.ValueSupport.normalize(it) }.findAll { it }.unique() : []
+        return list ? list.join(",") : null
+    }
+
+    /**
      * True for a HotWax OMS endpoint, the system read from the last complete read, unless its connector reads the whole
      * population whatever the window (DAR-BE-157: windowed N, the product catalogue).
      */

@@ -473,6 +473,20 @@ class AuditAutomationSmokeTests {
         // DAR-OPS-029 S11: a verify over picked days carries its keys on every window too, so it writes no check run either.
         assertEquals([["V1"]], AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime, [auditVerifyKeys: ["V1"],
                 auditWindowFromDate: Date.valueOf("2026-10-20"), auditWindowThruDate: Date.valueOf("2026-10-21")])*.auditVerifyKeys)
+        // DAR-BE-455: the window names the execution it builds on, whose change marks tell its read what changed. The Oct 21
+        // run was recorded naming none, so there is no complete basis; a full read builds on nothing.
+        assertEquals([], AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime)[0].auditBasisExecutionIds)
+        assertFalse(AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime, [auditFullRead: true])[0].containsKey("auditBasisExecutionIds"))
+        AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-10-22", [], []), omsSource, nsSource,
+                [recordCount: 0], [recordCount: 0], null, null, "EXEC_BASIS_OCT22")
+        assertFalse(ec.message.hasError(), ec.message.errorsString)
+        Map built = AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime)[0]
+        assertEquals([at("2026-10-22", "00:00:00"), ["EXEC_BASIS_OCT22"]], [built.auditRecentReadStartDate, built.auditBasisExecutionIds],
+                "the last complete run's execution")
+        // a play builds on the same runs
+        Map played = AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime, [auditWindowFromDate: Date.valueOf("2026-10-01"),
+                auditWindowThruDate: Date.valueOf("2026-10-22")])[0]
+        assertEquals(["EXEC_BASIS_OCT22"], played.auditBasisExecutionIds)
     }
 
     // DAR-BE-443 regression (UAT 2026-12-02): "Re-check all" for month-close 2026-11 ran on Dec 2 and read and recorded the

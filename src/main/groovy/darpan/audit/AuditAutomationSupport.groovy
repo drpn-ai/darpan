@@ -4,6 +4,7 @@ import darpan.common.DarpanEntityConstants
 import darpan.facade.common.TenantScopedFinder
 import darpan.facade.reconciliation.DiffDocumentStreamSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationRunRecords
 import darpan.reconciliation.conclusion.ConclusionKeySupport
 import darpan.reconciliation.conclusion.ConclusionTreeSupport
 import darpan.reconciliation.conclusion.RunConclusionSupport
@@ -171,7 +172,7 @@ class AuditAutomationSupport {
             Timestamp start = fromGoLive(Timestamp.from((run.windowFromDate as Date).toLocalDate().atStartOfDay(zone).toInstant()), end, goLive)
             if (start == null) return
             windows << window(windows.size() + 1, start, end, audit, run.period as String, reportDay,
-                    readStart(ec, audit, checkIds, run.period as String, start, end, zone), verify)
+                    readBasis(ec, audit, checkIds, run.period as String, start, end, zone), verify)
         }
         return windows
     }
@@ -195,9 +196,14 @@ class AuditAutomationSupport {
         return window(1, start, end, audit, w.period as String, fireDay, null, verify)
     }
 
-    /** One window of a morning or a play: its read [start, end), and what the ledger records it under. */
+    /**
+     * One window of a morning or a play: its read [start, end), and what the ledger records it under. basis (readBasis):
+     * where its recent read starts and, when it does, the executions it builds on (DAR-BE-455: auditBasisExecutionIds).
+     */
     private static Map<String, Object> window(int sequenceNum, Timestamp start, Timestamp end, Map audit, String period,
-                                              LocalDate reportDay, Timestamp recentReadStart, Map extra) {
+                                              LocalDate reportDay, Map basis, Map extra) {
+        Timestamp recentReadStart = basis?.start as Timestamp
+        Map<String, Object> basisIds = recentReadStart != null ? [auditBasisExecutionIds: basis.executionIds ?: []] as Map<String, Object> : [:]
         return ([sequenceNum             : sequenceNum,
                  windowStartDate         : start,
                  windowEndDate           : end,
@@ -206,7 +212,7 @@ class AuditAutomationSupport {
                  auditId                 : audit.auditId,
                  auditPeriod             : period,
                  auditReportDate         : Date.valueOf(reportDay),
-                 auditRecentReadStartDate: recentReadStart] + extra) as Map<String, Object>
+                 auditRecentReadStartDate: recentReadStart] + basisIds + extra) as Map<String, Object>
     }
 
     /**
@@ -241,7 +247,7 @@ class AuditAutomationSupport {
             Timestamp start = fromGoLive(Timestamp.from((p.from as LocalDate).atStartOfDay(zone).toInstant()), end, goLive)
             if (start == null) return
             windows << window(windows.size() + 1, start, end, audit, p.period as String, reportDay,
-                    readStart(ec, audit, checkIds, p.period as String, start, end, zone),
+                    readBasis(ec, audit, checkIds, p.period as String, start, end, zone),
                     [auditWindowFromDate: Date.valueOf(p.from as LocalDate), auditWindowThruDate: Date.valueOf(p.thru as LocalDate)] + verify)
         }
         if (!windows) {
@@ -270,18 +276,37 @@ class AuditAutomationSupport {
         return goLive.toInstant().atZone(zone).toLocalDateTime().toString().replace('T', ' ')
     }
 
-    /** DAR-BE-122. A window's read start from its checks' last complete runs in the period (null: read the whole window). */
-    private static Timestamp readStart(def ec, Map audit, List<String> checkIds, String period, Timestamp start, Timestamp end, ZoneId zone) {
-        if (!checkIds) return null
+    /**
+     * DAR-BE-122. A window's read start from its checks' last complete runs in the period (start; null: read the whole
+     * window). DAR-BE-455: and those runs' executions (executionIds, AuditRecentReadSupport.basisExecutionIds), whose change
+     * marks the window's read of what changed is told.
+     */
+    private static Map readBasis(def ec, Map audit, List<String> checkIds, String period, Timestamp start, Timestamp end, ZoneId zone) {
+        if (!checkIds) return [start: null, executionIds: []]
         Map<String, java.util.Date> lastCovered = [:]
+        List<Map> runs = []
         tenantRows(ec, "darpan.audit.AuditCheckRun", audit.companyUserGroupId as String)
                 .condition("checkId", EntityCondition.IN, checkIds).condition("period", period).condition("statusEnumId", "AUDCS_RAN")
                 .list().each { def r ->
                     java.util.Date thru = r.windowThruDate as java.util.Date
                     java.util.Date seen = lastCovered.get(r.checkId as String)
                     if (seen == null || thru.after(seen)) lastCovered.put(r.checkId as String, thru)
+                    runs << [checkId: r.checkId, windowThruDate: thru, runStamp: r.runStamp, automationExecutionId: r.automationExecutionId]
                 }
-        return AuditRecentReadSupport.incrementalStart(lastCovered, checkIds, start, end, zone)
+        return [start       : AuditRecentReadSupport.incrementalStart(lastCovered, checkIds, start, end, zone),
+                executionIds: AuditRecentReadSupport.basisExecutionIds(runs, checkIds)]
+    }
+
+    /**
+     * DAR-BE-455. The change marks of these executions of the tenant: execution id -> side -> mark
+     * (ReconciliationAutomationExecution.changeMarksJson). An execution not found, or with none, is absent or empty.
+     */
+    static Map<String, Map> changeMarksOf(def ec, String tenantId, Collection<String> executionIds) {
+        List<String> ids = (executionIds ?: []).collect { normalize(it) }.findAll { it }.unique()
+        if (!ids || !tenantId) return [:]
+        return tenantRows(ec, DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION, tenantId)
+                .condition("automationExecutionId", EntityCondition.IN, ids).list()
+                .collectEntries { def e -> [(e.automationExecutionId as String): AutomationRunRecords.parseChangeMarks(e.changeMarksJson)] } as Map<String, Map>
     }
 
     private static LocalDate toLocalDate(Object value) {

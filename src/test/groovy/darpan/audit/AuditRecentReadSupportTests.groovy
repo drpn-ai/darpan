@@ -157,4 +157,76 @@ class AuditRecentReadSupportTests {
         assertNull(AuditRecentReadSupport.readByChangeFirst(window + [auditRecentReadStartDate: null], true, { -> asked++; [fileLocation: "x"] }).changed)
         assertEquals(1, asked, "nothing is read for a source that is no candidate, or on a full read")
     }
+
+    /**
+     * DAR-BE-455. A window builds on each check's last complete run in the period: the one that covered the latest day (the
+     * later recorded on a tie, as a play the same morning), by its execution, once each. A check with no such run, or whose
+     * run names no execution, leaves no complete basis.
+     */
+    @Test
+    void theBasisIsEachChecksLastCompleteRunsExecution() {
+        List<Map> runs = [[checkId: "A", windowThruDate: java.sql.Date.valueOf("2026-12-03"), runStamp: at("2026-12-04"), automationExecutionId: "E_DEC03"],
+                          [checkId: "A", windowThruDate: java.sql.Date.valueOf("2026-12-04"), runStamp: at("2026-12-05"), automationExecutionId: "E_DEC04"],
+                          [checkId: "A", windowThruDate: java.sql.Date.valueOf("2026-12-04"), runStamp: at("2026-12-04"), automationExecutionId: "E_PLAY_EARLIER"],
+                          [checkId: "B", windowThruDate: java.sql.Date.valueOf("2026-12-04"), runStamp: at("2026-12-05"), automationExecutionId: "E_DEC04"]]
+        assertEquals(["E_DEC04"], AuditRecentReadSupport.basisExecutionIds(runs, ["A", "B"]), "both checks ran in one execution: once")
+        assertEquals(["E_DEC04", "E_C"], AuditRecentReadSupport.basisExecutionIds(runs +
+                [[checkId: "C", windowThruDate: java.sql.Date.valueOf("2026-12-02"), runStamp: at("2026-12-03"), automationExecutionId: "E_C"]], ["A", "C"]))
+        assertEquals([], AuditRecentReadSupport.basisExecutionIds(runs, ["A", "D"]), "D never ran complete")
+        assertEquals([], AuditRecentReadSupport.basisExecutionIds(runs +
+                [[checkId: "D", windowThruDate: java.sql.Date.valueOf("2026-12-04"), runStamp: at("2026-12-05"), automationExecutionId: null]], ["A", "D"]),
+                "a run recorded before runs named their execution")
+        assertEquals([], AuditRecentReadSupport.basisExecutionIds(runs, []))
+    }
+
+    /**
+     * DAR-BE-455 (Aditi 2026-12-05: no status timeline). A side read from the recent start is told what changed from the
+     * change marks its basis reads answered: each basis execution's mark for the side, once each, comma-joined when sent.
+     */
+    @Test
+    void theBasisReadsChangeMarksAreGatheredPerSide() {
+        Map window = [auditRecentReadStartDate: at("2026-12-04"), childWindowStartDate: at("2026-12-01"), auditBasisExecutionIds: ["E1", "E2"]]
+        assertNull(AuditRecentReadSupport.applyChangeMarks(window, ["FILE_1", "FILE_2"],
+                [E1: [FILE_1: "SNAP_A", FILE_2: "SNAP_X"], E2: [FILE_1: "SNAP_B", FILE_2: "SNAP_X"]]))
+        assertEquals(at("2026-12-04"), window.auditRecentReadStartDate, "the recent read stands")
+        assertEquals([FILE_1: ["SNAP_A", "SNAP_B"], FILE_2: ["SNAP_X"]], window.auditChangeMarks)
+        assertEquals("SNAP_A,SNAP_B", AuditRecentReadSupport.changeMarkSince(window, "FILE_1"))
+        assertEquals("SNAP_X", AuditRecentReadSupport.changeMarkSince(window, "FILE_2"))
+        assertNull(AuditRecentReadSupport.changeMarkSince(window, "FILE_3"))
+        assertNull(AuditRecentReadSupport.changeMarkSince([:], "FILE_1"))
+    }
+
+    /**
+     * DAR-BE-455. A basis read without a mark for a side that needs one (read before the marks existed: the first morning
+     * after the release; or its extract answered none) reads the whole window, once, and says so.
+     */
+    @Test
+    void aBasisReadWithoutAChangeMarkReadsTheWholeWindow() {
+        Map window = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1", "E2"], auditChangeMarks: [FILE_1: ["STALE"]]]
+        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(window, ["FILE_1"],
+                [E1: [FILE_1: "SNAP_A"], E2: [:]]))
+        assertNull(window.auditRecentReadStartDate, "the whole window")
+        assertNull(window.auditChangeMarks)
+        assertEquals("no open-order snapshot from the last complete read: whole window", AuditRecentReadSupport.NO_BASIS_CHANGE_MARK)
+
+        Map unknown = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1", "E_GONE"]]
+        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(unknown, ["FILE_1"], [E1: [FILE_1: "SNAP_A"]]))
+        Map noBasis = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: []]
+        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(noBasis, ["FILE_1"], [:]),
+                "no complete basis (a check's run names no execution)")
+        Map otherSide = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]]
+        assertEquals(AuditRecentReadSupport.NO_BASIS_CHANGE_MARK, AuditRecentReadSupport.applyChangeMarks(otherSide, ["FILE_2"], [E1: [FILE_1: "SNAP_A"]]),
+                "a mark for the other side is not this side's")
+    }
+
+    /** DAR-BE-455. No side needs marks (none declares changeMarkSince), or the window reads whole already: untouched. */
+    @Test
+    void aWindowWithNoSideNeedingMarksIsUntouched() {
+        Map window = [auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]]
+        assertNull(AuditRecentReadSupport.applyChangeMarks(window, [], [:]))
+        assertEquals([auditRecentReadStartDate: at("2026-12-04"), auditBasisExecutionIds: ["E1"]], window)
+        Map whole = [auditRecentReadStartDate: null, auditBasisExecutionIds: ["E1"]]
+        assertNull(AuditRecentReadSupport.applyChangeMarks(whole, ["FILE_1"], [:]))
+        assertFalse(whole.containsKey("auditChangeMarks"))
+    }
 }

@@ -228,7 +228,8 @@ class AutomationExecutionSupport {
         List<Map<String, Object>> windows = AutomationWindows.resolveWindows(automation, input + [scheduledFireTime: scheduledFireTime])
         List<Map<String, Object>> executionResults = []
         windows.eachWithIndex { Map<String, Object> window, int index ->
-            Map<String, Object> executionState = findOrCreateExecution(ec, automation, scheduledFireTime, window, index + 1, runTriggerOf(input))
+            Map<String, Object> executionState = findOrCreateExecution(ec, automation, scheduledFireTime, window, index + 1, runTriggerOf(input),
+                    AutomationRunRecords.retryBudgetOf(input))
             def execution = executionState.execution
             String automationExecutionId = normalize(readField(execution, "automationExecutionId"))
             if (executionState.duplicate == true) {
@@ -524,7 +525,8 @@ class AutomationExecutionSupport {
 
         List<Map<String, Object>> executionResults = []
         windows.eachWithIndex { Map<String, Object> window, int index ->
-            Map<String, Object> executionState = findOrCreateExecution(ec, automation, scheduledFireTime, window, index + 1, runTriggerOf(input))
+            Map<String, Object> executionState = findOrCreateExecution(ec, automation, scheduledFireTime, window, index + 1, runTriggerOf(input),
+                    AutomationRunRecords.retryBudgetOf(input))
             def execution = executionState.execution
             String automationExecutionId = normalize(readField(execution, "automationExecutionId"))
 

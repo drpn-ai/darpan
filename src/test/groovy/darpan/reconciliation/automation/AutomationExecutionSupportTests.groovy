@@ -2966,6 +2966,32 @@ class AutomationExecutionSupportTests {
         assertNull(execution.completedDate)
     }
 
+    // DRP-169 (RAILS 2026-11-30): a re-check's retry was re-driven without its keys, so it ran as a full read and sent the day's
+    // run update before the morning. The row cannot carry a verify's keys or a play's days, so neither is ever retried: a
+    // transient failure ends it, and the person re-checks or plays again.
+    @Test
+    void aVerifyOrPlayThatFailsIsNeverQueuedForARetryThatWouldLoseItsInput() {
+        [[auditVerifyKeys: ["#1001"]],
+         [auditWindowFromDate: java.sql.Date.valueOf("2026-04-29"), auditWindowThruDate: java.sql.Date.valueOf("2026-04-29")]].each { Map asked ->
+            FakeEc ec = fakeEc()
+            seedApiAutomation(ec)
+            ec.service.responder = { FakeServiceCall call ->
+                if (call.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE) {
+                    throw new RuntimeException("connection reset by peer")
+                }
+                return [:]
+            }
+
+            AutomationExecutionSupport.executeAutomation(ec, [automationId: "AUTO_API", scheduledFireTime: NOW] + asked)
+
+            FakeValue execution = ec.entity.createdValues("darpan.reconciliation.ReconciliationAutomationExecution")[0]
+            assertEquals([AutomationExecutionSupport.STATUS_FAILED, 0, null],
+                    [execution.statusEnumId, execution.maxRetryCount as Integer, execution.nextRetryDate], "${asked.keySet()}: no retry")
+        }
+        assertEquals(null, AutomationRunRecords.retryBudgetOf([:]), "a scheduled run keeps the configured retries")
+        assertEquals(null, AutomationRunRecords.retryBudgetOf([runTrigger: "manual"]), "Run now keeps them: a retry reads the same")
+    }
+
     @Test
     void permanentFailureMarksExecutionFailedWithoutRetry() {
         // DAR-300: a permanent (config/bad-input) failure is terminal — FAILED, no retry scheduled.

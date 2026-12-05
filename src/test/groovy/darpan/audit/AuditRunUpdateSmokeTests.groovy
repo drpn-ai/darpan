@@ -286,6 +286,27 @@ class AuditRunUpdateSmokeTests {
         }
     }
 
+    // DRP-169 (RAILS 2026-11-30): an execution that finished at 01:32 before the 01:45 morning read the audit as idle, because a
+    // fire still to come was never owed, and its update claimed the day the morning reports. A fire due later today that
+    // reports the run's day is that run's; tomorrow's fire, or one that reports another day, is not.
+    @Test
+    void aFireStillToComeTodayThatReportsTheRunsDayHoldsItsUpdate() {
+        Map audit = peakAudit()
+        AutomationPeakGate.setPeakWindowsLoader { def e, String t, LocalDate d -> [] }
+        AutomationPeakGate.setTenantZoneLoader { def e, String t -> LA }
+
+        assertFalse(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 28, 7, 30), Date.valueOf("2026-11-27")),
+                "08:00 today reports 11-27, the run's day: its update waits for it")
+        assertFalse(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 28, 7, 30)),
+                "no report date: the run is the one today's fires report (11-27)")
+        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 28, 7, 30), Date.valueOf("2026-11-28")),
+                "a play reports its own day (11-28): the 08:00 fire reports 11-27, another run")
+        ec.entity.find("darpan.reconciliation.ReconciliationAutomation").condition("automationId", "TRU_PEAK_0800")
+                .updateAll([nextScheduledFireTime: la(11, 29, 8, 0), lastScheduledFireTime: la(11, 28, 8, 0)])
+        assertTrue(AuditRunUpdateSupport.idle(ec, GORJANA, audit, "TRU_PEAK_0755", la(11, 28, 9, 30), Date.valueOf("2026-11-28")),
+                "a play after the morning: tomorrow's fire reports the play's day but is tomorrow's run")
+    }
+
     /** GORJANA's peak periods: peak hours 00:00-01:30 on 11-28..12-01, and both peak-close automations' sync pair allows
      *  15 minutes normally, periodMinutes in the period. The run that just finished is the 11-29 fire's; 11-30's is due. */
     private void gorjanaPeakHold(int periodMinutes) {

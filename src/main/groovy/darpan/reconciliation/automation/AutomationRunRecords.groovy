@@ -50,6 +50,16 @@ class AutomationRunRecords {
         return TRIGGER_SCHEDULED
     }
 
+    /**
+     * DRP-169. An execution's retry budget from execute#Automation's input; null keeps the configured one. A retry re-drives
+     * the row with its fire time and trigger only (AutomationScheduler.reprocessDueRetries), and the row keeps neither a
+     * verify's keys nor a play's days, so either would come back as a full read: RAILS 2026-11-30, a re-check's retry read
+     * as the morning and sent the day's run update before it. Neither is retried (0): the person asks again.
+     */
+    static Integer retryBudgetOf(Map input) {
+        return input?.auditVerifyKeys || input?.auditWindowFromDate != null ? 0 : null
+    }
+
     /** DAR-BE-015: what started an execution row; a row from before triggerType existed was scheduled. */
     static String triggerOf(Object execution) {
         return normalize(readField(execution, "triggerType")) ?: TRIGGER_SCHEDULED
@@ -107,7 +117,7 @@ class AutomationRunRecords {
     }
 
     protected static Map<String, Object> findOrCreateExecution(def ec, def automation, Timestamp scheduledFireTime,
-            Map<String, Object> window, int sequenceNum, String triggerType = null) {
+            Map<String, Object> window, int sequenceNum, String triggerType = null, Integer maxRetryCount = null) {
         String automationId = normalize(readField(automation, "automationId"))
         Timestamp childStart = toTimestamp(window.childWindowStartDate)
         Timestamp childEnd = toTimestamp(window.childWindowEndDate)
@@ -142,6 +152,7 @@ class AutomationRunRecords {
             execution.set("triggerType", triggerType ?: TRIGGER_SCHEDULED)
             // DRP-183: the checks a play of some checks named (blank for any other run), kept across retries like triggerType
             execution.set("auditPlayChecks", normalize(window.auditPlayChecks as String))
+            if (maxRetryCount != null) execution.set("maxRetryCount", maxRetryCount)
             execution.set("childWindowSequenceNum", sequenceNum)
             execution.set("windowStartDate", toTimestamp(window.windowStartDate))
             execution.set("windowEndDate", toTimestamp(window.windowEndDate))

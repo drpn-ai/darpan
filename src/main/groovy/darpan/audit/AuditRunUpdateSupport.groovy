@@ -385,7 +385,8 @@ class AuditRunUpdateSupport {
      * on: the run of the 11-29 fire ends on 11-30 with the 11-30 fire due and held to 12-01), so counting it as owed kept
      * every update back while the period lasted. DAR-BE-438: judged by the day the fire reports (the day before it, in
      * the automation's zone), not the day its held start falls on: a held fire that reports this run's day still waits,
-     * any other is another run's.
+     * any other is another run's. DRP-169 (RAILS 2026-11-30): so is a fire still to come today; one that reports the run's
+     * day is owed, or an execution ending before the 01:45 morning claims the update that morning's run owns.
      */
     static boolean stillOwed(def ec, Map<String, Object> peakTick, Map automation, Timestamp now, java.util.Date reportDate = null) {
         Timestamp fire = AutomationWindows.resolveCandidateFireTime(automation, now)
@@ -393,13 +394,15 @@ class AuditRunUpdateSupport {
         Instant start = AutomationPeakGate.peakStart(ec, peakTick, fire.toInstant(), automation.automationId as String,
                 automation.companyUserGroupId as String, true, automation.lastScheduledFireTime as Timestamp, automation)
         if (start.isAfter(now.toInstant())) {
-            if (fire.after(now)) return false
+            ZoneId fireZone = AutomationWindows.automationZone(ec, automation)
+            LocalDate fireDay = fire.toInstant().atZone(fireZone).toLocalDate()
+            // DRP-169: a fire still to come is owed only when it comes today; tomorrow's reports today, a play's own day.
+            if (fire.after(now) && fireDay != now.toInstant().atZone(fireZone).toLocalDate()) return false
             ZoneId zone = AutomationPeakGate.peakZoneOf(ec, peakTick, automation.companyUserGroupId as String)
             LocalDate runDay = reportDate != null ? runDayOf(reportDate, zone) : AuditPeriods.reportDayOfFire(runDayOf(now, zone))
             // DAR-BE-438: a fire reports the day before it, whenever its held start comes. Only the fire that reports the
             // run's day is this run's; one that reports a later day is the next run, an earlier day a past one.
-            LocalDate fireReports = AuditPeriods.reportDayOfFire(fire.toInstant().atZone(AutomationWindows.automationZone(ec, automation)).toLocalDate())
-            return fireReports == runDay
+            return AuditPeriods.reportDayOfFire(fireDay) == runDay
         }
         return now.time - start.toEpochMilli() < STILL_DUE_MS
     }

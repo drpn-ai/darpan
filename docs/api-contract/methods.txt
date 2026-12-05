@@ -72,6 +72,8 @@ admin.SettingAdminServices.get#Setting
 admin.SettingAdminServices.get#Settings
 admin.SettingAdminServices.reset#Setting
 admin.SettingAdminServices.update#Setting
+admin.ShopifyApiVersionAdminServices.list#ShopifyApiVersions
+admin.ShopifyApiVersionAdminServices.save#ShopifyApiVersion
 admin.ShopifyAppAdminServices.list#ShopifyApps
 admin.ShopifyAppAdminServices.save#ShopifyApp
 admin.SystemAdminServices.clear#Cache

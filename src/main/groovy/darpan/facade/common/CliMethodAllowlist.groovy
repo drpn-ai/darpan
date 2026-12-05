@@ -381,6 +381,9 @@ class CliMethodAllowlist {
             "admin.TransferAdminServices.begin#SecretHandoff",
             "admin.ShopifyAppAdminServices.list#ShopifyApps",
             "admin.ShopifyAppAdminServices.save#ShopifyApp",
+            // DAR-ADMIN-020: Shopify API version retirement dates and the connections on each version (admin app).
+            "admin.ShopifyApiVersionAdminServices.list#ShopifyApiVersions",
+            "admin.ShopifyApiVersionAdminServices.save#ShopifyApiVersion",
 
             "admin.TransferAdminServices.export#ConfigBundle",
             "admin.TransferAdminServices.get#TransferCatalog",

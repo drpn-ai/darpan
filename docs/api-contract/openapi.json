@@ -246,6 +246,12 @@
                                         "$ref": "#/components/schemas/UpdateSettingRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/ListShopifyApiVersionsRequest"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/SaveShopifyApiVersionRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/ListShopifyAppsRequest"
                                     },
                                     {
@@ -1160,6 +1166,8 @@
                                         "admin.SettingAdminServices.get#Settings": "#/components/schemas/GetSettingsRequest",
                                         "admin.SettingAdminServices.reset#Setting": "#/components/schemas/ResetSettingRequest",
                                         "admin.SettingAdminServices.update#Setting": "#/components/schemas/UpdateSettingRequest",
+                                        "admin.ShopifyApiVersionAdminServices.list#ShopifyApiVersions": "#/components/schemas/ListShopifyApiVersionsRequest",
+                                        "admin.ShopifyApiVersionAdminServices.save#ShopifyApiVersion": "#/components/schemas/SaveShopifyApiVersionRequest",
                                         "admin.ShopifyAppAdminServices.list#ShopifyApps": "#/components/schemas/ListShopifyAppsRequest",
                                         "admin.ShopifyAppAdminServices.save#ShopifyApp": "#/components/schemas/SaveShopifyAppRequest",
                                         "admin.SystemAdminServices.clear#Cache": "#/components/schemas/ClearCacheRequest",
@@ -1676,6 +1684,12 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/UpdateSettingResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/ListShopifyApiVersionsResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/SaveShopifyApiVersionResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/ListShopifyAppsResponse"
@@ -9762,6 +9776,183 @@
                     },
                     "result": {
                         "$ref": "#/components/schemas/UpdateSettingResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
+            "ListShopifyApiVersionsParams": {
+                "type": "object",
+                "properties": {
+                    
+                },
+                "description": "Every Shopify API version a live connection names, every dated version Darpan supports and every\n            saved one: its retirement date (saved, or Shopify's rule), days left, state (OK, DUE within warnDays, RETIRED,\n            UNDATED) and the connections on it."
+            },
+            "ListShopifyApiVersionsResult": {
+                "type": "object",
+                "properties": {
+                    "shopifyApiVersions": {
+                        "type": "array",
+                        "items": {
+                            
+                        }
+                    },
+                    "warnDays": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "ListShopifyApiVersionsRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for admin.ShopifyApiVersionAdminServices.list#ShopifyApiVersions",
+                "x-darpan-method": "admin.ShopifyApiVersionAdminServices.list#ShopifyApiVersions",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "admin.ShopifyApiVersionAdminServices.list#ShopifyApiVersions"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/ListShopifyApiVersionsParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "ListShopifyApiVersionsResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for admin.ShopifyApiVersionAdminServices.list#ShopifyApiVersions. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/ListShopifyApiVersionsResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
+            "SaveShopifyApiVersionParams": {
+                "type": "object",
+                "properties": {
+                    "apiVersion": {
+                        "type": "string",
+                        "description": "A dated version, such as 2026-10."
+                    },
+                    "retiresDate": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ],
+                        "description": "Timestamp \u2014 ISO-8601 string or epoch milliseconds"
+                    },
+                    "note": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "apiVersion"
+                ],
+                "description": "Saves the date Shopify retires a version, when it is not Shopify's usual one. An empty retiresDate\n            removes the saved date, so the version goes back to Shopify's rule."
+            },
+            "SaveShopifyApiVersionResult": {
+                "type": "object",
+                "properties": {
+                    "shopifyApiVersion": {
+                        "type": "object",
+                        "additionalProperties": true
+                    }
+                }
+            },
+            "SaveShopifyApiVersionRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for admin.ShopifyApiVersionAdminServices.save#ShopifyApiVersion",
+                "x-darpan-method": "admin.ShopifyApiVersionAdminServices.save#ShopifyApiVersion",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "admin.ShopifyApiVersionAdminServices.save#ShopifyApiVersion"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/SaveShopifyApiVersionParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "SaveShopifyApiVersionResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for admin.ShopifyApiVersionAdminServices.save#ShopifyApiVersion. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/SaveShopifyApiVersionResult"
                     }
                 },
                 "required": [
@@ -45305,6 +45496,8 @@
         "admin.SettingAdminServices.get#Settings": "GetSettings",
         "admin.SettingAdminServices.reset#Setting": "ResetSetting",
         "admin.SettingAdminServices.update#Setting": "UpdateSetting",
+        "admin.ShopifyApiVersionAdminServices.list#ShopifyApiVersions": "ListShopifyApiVersions",
+        "admin.ShopifyApiVersionAdminServices.save#ShopifyApiVersion": "SaveShopifyApiVersion",
         "admin.ShopifyAppAdminServices.list#ShopifyApps": "ListShopifyApps",
         "admin.ShopifyAppAdminServices.save#ShopifyApp": "SaveShopifyApp",
         "admin.SystemAdminServices.clear#Cache": "ClearCache",

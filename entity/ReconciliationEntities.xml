@@ -1399,14 +1399,6 @@
                 test#SourceConnection facade service — never by a run. Blank disables diagnostics
                 for this connector, which is reported as unavailable rather than as an error.</description>
         </field>
-        <field name="changedReadSupportServiceName" type="text-medium">
-            <description>DAR-BE-455. Optional check#* service (reconciliation.*ExtractionServices only, enforced by the
-                changed-read fence) an audit asks, with this connector's config parameter, before it reads a window from its
-                recent start: whether the connection can say which records changed (DAR-BE-356's changedSince read). It
-                answers ok, canReadChanged, lookbackDays and reason. canReadChanged false moves the window's recent read
-                lookbackDays earlier on both sides and skips the changed read; ok false fails the run. Blank: the connector's
-                changed read is asked as before.</description>
-        </field>
         <field name="extractOptionsJson" type="text-medium">
             <description>DAR-UI-064. The extract options a run side of this connector may set, beyond the config id and
                 window: [{"name":"onlyCancelledReturns","label":"Only cancelled returns","type":"boolean"}] (type

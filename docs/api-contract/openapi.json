@@ -23682,9 +23682,6 @@
                                 "canReadOrders": {
                                     "type": "boolean"
                                 },
-                                "changedReadLookbackDays": {
-                                    "type": "integer"
-                                },
                                 "createdDate": {
                                     "type": "string"
                                 },
@@ -24042,10 +24039,6 @@
                     },
                     "canReadOrders": {
                         "type": "boolean"
-                    },
-                    "changedReadLookbackDays": {
-                        "type": "integer",
-                        "description": "DAR-BE-455: 1 to 31. When this HotWax cannot say\n                which orders changed (no orderStatusTimeline), an audit window reads this many days before its usual start\n                instead. Left out, the stored value is kept (7 when none)."
                     }
                 },
                 "required": [
@@ -24122,9 +24115,6 @@
                             },
                             "canReadOrders": {
                                 "type": "boolean"
-                            },
-                            "changedReadLookbackDays": {
-                                "type": "integer"
                             },
                             "createdDate": {
                                 "type": "string"

@@ -13,7 +13,6 @@
     <darpan.reconciliation.SourceSystemConnector
             systemEnumId="OMS_GQL"
             extractServiceName="reconciliation.HotWaxOmsExtractionServices.extract#HotWaxOmsGqlOrders"
-            changedReadSupportServiceName="reconciliation.HotWaxOmsExtractionServices.check#HotWaxOmsChangedRead"
             dateFromParameterName="windowStart"
             dateToParameterName="windowEnd"
             expectedSourceConfigType="HOTWAX_OMS_GQL"
@@ -128,7 +127,6 @@
     <darpan.reconciliation.SourceSystemConnector
             systemEnumId="OMS_ORDER_ITEMS_GQL"
             extractServiceName="reconciliation.HotWaxOmsExtractionServices.extract#HotWaxOmsGqlOrderItems"
-            changedReadSupportServiceName="reconciliation.HotWaxOmsExtractionServices.check#HotWaxOmsChangedRead"
             dateFromParameterName="windowStart"
             dateToParameterName="windowEnd"
             expectedSourceConfigType="HOTWAX_OMS_GQL_ORDER_ITEMS"

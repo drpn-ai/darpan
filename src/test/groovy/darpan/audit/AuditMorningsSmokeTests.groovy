@@ -587,128 +587,6 @@ class AuditMorningsSmokeTests {
                 found.collect { [it.statementId, it.recordKey, it.headline] }, "the cancelled one with no RMA and the uncancelled RMA are not findings")
     }
 
-    /**
-     * DAR-BE-455. New Era Caps' HotWax has no orderStatusTimeline, so DAR-BE-356's changed read failed and every check of the
-     * morning was PARTIAL. Before the read the audit asks the connection (the connector's changedReadSupportServiceName,
-     * stubbed here with its three answers): "cannot" reads the window from 7 days before its recent start by order date and
-     * skips the changed read, so the check is complete and its open findings are still read again by key; "can" keeps
-     * today's reads exactly; a connection that cannot be asked fails the run, never guessed either way.
-     */
-    @Test
-    void aHotWaxThatCannotSayWhatChangedIsReadAWeekFurtherBack() {
-        String auto = "MORNINGS_AUTO_NEC", chk = "MORNINGS_CHK_NEC"
-        // the HotWax endpoints' own fields (their Keep lines), as prod has them
-        ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan-hotwax/data/HotWaxConnectorSeedData.xml")
-        Map automation = find("darpan.reconciliation.ReconciliationAutomation", [automationId: AUTOMATION]).getMap()
-        Map source = find("darpan.reconciliation.ReconciliationAutomationSource", [automationId: AUTOMATION, fileSide: "FILE_1"]).getMap()
-        upsert("darpan.reconciliation.ReconciliationAutomation", [automationId: auto], automation + [automationId: auto])
-        upsert("darpan.reconciliation.ReconciliationAutomationSource", [automationId: auto, fileSide: "FILE_1"], source + [automationId: auto,
-                systemEnumId: "OMS_GQL", safeMetadataJson: '{"parameters":{"omsRestSourceConfigId":"NEC_OMS"}}'])
-        upsert("darpan.audit.AuditCheck", [checkId: chk], find("darpan.audit.AuditCheck", [checkId: CHECK]).getMap() +
-                [checkId: chk, checkCode: "nec-hotwax", automationId: auto])
-        upsert("darpan.audit.AuditStatementCheck", [statementId: "MORNINGS_R2", checkId: chk],
-                find("darpan.audit.AuditStatementCheck", [statementId: "MORNINGS_R2", checkId: CHECK]).getMap() + [checkId: chk])
-        List<Map> asked = []
-        Map answer = [ok: true, canReadChanged: false, lookbackDays: null, reason: "no order status timeline", errors: []]
-        changedReadAnswer = { def ignoredEc, String service, Map params -> asked << ([service: service] + params); answer }
-        try {
-            List<Map> rows = fixture("component://darpan/data/test/mornings-invoices-morning-1.json")
-            mornings("2026-11-12", [auto], rows)
-            assertEquals([[kind: "window", from: at("2026-11-01"), changedSince: null, keys: null]], stubReads, "a first morning reads it all")
-            assertEquals([], asked, "a whole-window read asks nothing")
-
-            List<Map> rows2 = fixture("component://darpan/data/test/mornings-invoices-morning-2.json")
-            List<Map> newDay = rows2.findAll { it.tranId == "INV9000004" }
-            mornings("2026-11-13", [auto], newDay, [], rows2)
-            assertEquals([[service: "reconciliation.HotWaxOmsExtractionServices.check#HotWaxOmsChangedRead", omsRestSourceConfigId: "NEC_OMS",
-                           systemEnumId: "OMS_GQL", companyUserGroupId: TENANT]], asked, "asked once, through the side's own connection")
-            assertEquals([[kind: "window", from: at("2026-11-01"), changedSince: null, keys: null],
-                          [kind: "byKey", from: at("2026-11-01"), changedSince: null, keys: ["INV9000002", "INV9000003"]]], stubReads,
-                    "no read of what changed, and the open findings by key within the month")
-            assertEquals([at("2026-11-05"), null], stubRecentStarts, "the HotWax read starts a week before the 12th, by order date")
-            Map run = checkRunOf(chk, "2026-11-13")
-            assertEquals("AUDCS_RAN", run.statusEnumId, "complete, not partial: ${run.reason}")
-            assertEquals(["AUDFS_FIXED", "AUDFS_OPEN"], ["INV9000002", "INV9000003"].collect { findingOf(chk, it)?.stateEnumId },
-                    "a complete morning closes what it read fixed")
-            assertTrue(resolveNote(auto)?.contains("HotWax cannot say what changed; read 7 more days by order date"), resolveNote(auto))
-
-            answer = [ok: true, canReadChanged: true, lookbackDays: 7, reason: "answers", errors: []]
-            mornings("2026-11-14", [auto], newDay, [], rows2)
-            assertEquals([[kind: "window", from: at("2026-11-01"), changedSince: null, keys: null],
-                          [kind: "changed", from: at("2026-11-01"), changedSince: at("2026-11-13"), keys: null],
-                          [kind: "byKey", from: at("2026-11-01"), changedSince: null, keys: ["INV9000003"]]], stubReads,
-                    "a HotWax that can say what changed keeps today's reads")
-            assertEquals(at("2026-11-13"), stubRecentStarts[0], "from the last complete read, as before")
-            assertEquals("AUDCS_RAN", checkRunOf(chk, "2026-11-14").statusEnumId)
-            assertNull(resolveNote(auto), "nothing moved, nothing said")
-
-            answer = [ok: false, canReadChanged: null, lookbackDays: 7, errors: ["HotWax could not be asked [TRANSIENT]: timed out"]]
-            stubReads = []
-            Map result = AutomationExecutionSupport.executeAutomation(ec, [automationId: auto, sparkMaster: "local[1]",
-                    sparkAppName: "AuditMorningsSmokeTests",
-                    scheduledFireTime: Timestamp.from(LocalDateTime.parse("2026-11-16T06:00:00").atZone(LA).toInstant())])
-            ec.message.clearErrors()
-            def failed = ec.entity.find("darpan.reconciliation.ReconciliationAutomationExecution").condition("automationId", auto)
-                    .orderBy("-createdDate").disableAuthz().useCache(false).list()[0]
-            assertTrue(failed.statusEnumId != AutomationExecutionSupport.STATUS_SUCCEEDED, "${result}")
-            assertTrue((failed.errorMessage as String)?.contains("could not be asked whether it can say what changed"), failed.errorMessage as String)
-            assertEquals([], stubReads, "an outage reads nothing: neither a guess of can nor of cannot")
-        } finally {
-            changedReadAnswer = null
-            AutomationExecutionSupport.resetExecutionHooks()
-        }
-    }
-
-    /**
-     * DAR-BE-455. The real question, through the connector's own check#HotWaxOmsChangedRead: a connection this tenant cannot
-     * use is refused by the service's config gate, and that refusal fails the question (never read as "can" or "cannot")
-     * without leaving its error on the run's message facade.
-     */
-    @Test
-    void aConnectionTheServiceRefusesFailsTheQuestionNotGuessed() {
-        AutomationExecutionSupport.resetExecutionHooks()
-        ec.message.clearErrors()
-        Map source = [systemEnumId: "OMS_GQL", fileSide: "FILE_1", companyUserGroupId: TENANT,
-                      safeMetadataJson: '{"parameters":{"omsRestSourceConfigId":"NO_SUCH_OMS"}}']
-        IllegalStateException e = assertThrows(IllegalStateException) {
-            AutomationExecutionSupport.changedReadAnswers(ec, [automationId: "X", companyUserGroupId: TENANT], [source], [:], [:])
-        }
-        assertTrue(e.message.contains("could not be asked whether it can say what changed"), e.message)
-        assertFalse(ec.message.hasError(), "the refusal is the question's, not the run's: ${ec.message.errorsString}")
-        assertEquals([], AutomationExecutionSupport.changedReadAnswers(ec, [automationId: "X", companyUserGroupId: TENANT],
-                [[systemEnumId: "NETSUITE_SUITEQL", fileSide: "FILE_1"], null], [:], [:]), "a side not read from the recent start is not asked")
-    }
-
-    /**
-     * DAR-BE-455: each stub read's window recent start (the stub stands in for AutomationExtractStep, which reads a HotWax side
-     * from it), beside stubReads.
-     */
-    private List stubRecentStarts = []
-
-    /** DAR-BE-455: the changed-read answer the next mornings get; null asks the connector's own service. */
-    private Closure changedReadAnswer = null
-
-    private Map checkRunOf(String checkId, String day) {
-        return ec.entity.find("darpan.audit.AuditCheckRun").condition("checkId", checkId).condition("reportDate", Date.valueOf(day))
-                .disableAuthz().useCache(false).one()?.getMap()
-    }
-
-    private Map findingOf(String checkId, String recordKey) {
-        return ec.entity.find("darpan.audit.AuditFinding").condition("checkId", checkId).condition("recordKey", recordKey)
-                .disableAuthz().useCache(false).one()?.getMap()
-    }
-
-    /** The changed-read note on the RESOLVE step of the automation's last run. */
-    private String resolveNote(String automationId) {
-        def execution = ec.entity.find("darpan.reconciliation.ReconciliationAutomationExecution").condition("automationId", automationId)
-                .orderBy("-createdDate").disableAuthz().useCache(false).list()[0]
-        def step = ec.entity.find("darpan.reconciliation.ReconciliationRunStep")
-                .condition("reconciliationRunResultId", execution.reconciliationRunResultId)
-                .condition("stageCode", darpan.facade.reconciliation.RunObservability.STAGE_RESOLVE).disableAuthz().useCache(false).one()
-        String json = step?.metricsJson as String
-        return json ? (new JsonSlurper().parseText(json) as Map).changedRead as String : null
-    }
-
     /** DAR-BE-320: the reads the NetSuite stub answered on the last morning, in order. */
     private List<Map> stubReads = []
     /** DAR-BE-430: the stub refuses every read by change, as the extractor does for a query it cannot read so. */
@@ -783,7 +661,6 @@ class AuditMorningsSmokeTests {
     private void mornings(String day, List<String> automationIds, List<Map> main, List<Map> changed = main, List<Map> pool = main,
                           Map<String, List<String>> verifyKeys = null, String verifyPeriod = null, Map extraInput = [:]) {
         stubReads = []
-        stubRecentStarts = []
         AutomationExecutionSupport.resetExecutionHooks()
         AutomationExecutionSupport.setSourceExtractor { def ignoredEc, def ignoredAutomation, def source,
                 Map<String, Object> window, Map<String, Object> params ->
@@ -792,7 +669,6 @@ class AuditMorningsSmokeTests {
             List keys = (params?.lookupKeys ?: window?.auditVerifyKeys) as List
             String kind = params?.changedSince != null ? "changed" : keys ? "byKey" : "window"
             stubReads << [kind: kind, from: window.childWindowStartDate, changedSince: params?.changedSince, keys: keys]
-            stubRecentStarts << window?.auditRecentReadStartDate
             // DAR-BE-430: as netsuite-darpan refuses a query it cannot read by change, before any request
             if (kind == "changed" && refuseChanged) throw new IllegalArgumentException("${AuditRecentReadSupport.CHANGED_READ_REFUSED}: test query cannot be read so")
             List<Map> rows = kind == "changed" ? changed : kind == "byKey" ? pool.findAll { keys.contains(it.tranId) } : main
@@ -802,7 +678,6 @@ class AuditMorningsSmokeTests {
             return [dataAvailable: !rows.isEmpty(), fileLocation: f.absolutePath, fileName: f.name, fileTypeEnumId: "DftJson",
                     recordCount: rows.size()]
         }
-        if (changedReadAnswer != null) AutomationExecutionSupport.setChangedReadCaller(changedReadAnswer)
         // DAR-BE-438: the run that reports `day` fires the morning after it.
         // A verify fires later the same morning, as a person asks for it (a run per automation and fire time).
         Timestamp fire = Timestamp.from(LocalDateTime.parse("${day}T0${verifyKeys ? 7 : 6}:00:00").plusDays(1).atZone(LA).toInstant())

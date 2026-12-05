@@ -42,64 +42,6 @@ class AuditRecentReadSupportTests {
                 "the window's first day: that is the whole window")
     }
 
-    /**
-     * DAR-BE-455. A HotWax that cannot say what changed (New Era Caps: no orderStatusTimeline) has its window read from
-     * lookbackDays before the recent start, never before the window: reaching the window's first day is the whole window.
-     */
-    @Test
-    void aLookbackStartsDaysEarlierButNeverBeforeTheWindow() {
-        Timestamp from = at("2026-11-01")
-        assertEquals(at("2026-11-20"), AuditRecentReadSupport.lookbackStart(at("2026-11-27"), from, 7, LA))
-        assertEquals(at("2026-11-17"), AuditRecentReadSupport.lookbackStart(at("2026-11-27"), from, 10, LA))
-        assertEquals(at("2026-11-02"), AuditRecentReadSupport.lookbackStart(at("2026-11-09"), from, 7, LA), "one day inside the window")
-        // Los Angeles left daylight time on Nov 1, 2026: a week back from Nov 8 is Nov 1's midnight, the window's start
-        assertNull(AuditRecentReadSupport.lookbackStart(at("2026-11-08"), from, 7, LA), "reaches the window's first day: the whole window")
-        assertNull(AuditRecentReadSupport.lookbackStart(at("2026-11-03"), from, 7, LA), "past it: the whole window, never before it")
-        assertNull(AuditRecentReadSupport.lookbackStart(null, from, 7, LA), "a window read whole stays whole")
-        assertEquals(at("2026-10-20"), AuditRecentReadSupport.lookbackStart(at("2026-10-27"), null, 7), "no window start: days back")
-    }
-
-    /** DAR-BE-455. Prod's New Era Caps connection predates the field: null (and zero, negative, unreadable) is 7 days. */
-    @Test
-    void aBlankZeroOrNegativeLookbackIsSevenDays() {
-        Timestamp from = at("2026-11-01"), recent = at("2026-11-27")
-        [null, 0, -2, "", "seven"].each {
-            assertEquals(at("2026-11-20"), AuditRecentReadSupport.lookbackStart(recent, from, it, LA), "${it}")
-            assertEquals(7, AuditRecentReadSupport.lookbackDays(it), "${it}")
-        }
-        assertEquals(1, AuditRecentReadSupport.lookbackDays(1))
-        assertEquals(14, AuditRecentReadSupport.lookbackDays("14"))
-    }
-
-    /**
-     * DAR-BE-455. Only a connection that answered "cannot" moves the window: the longest look-back among those, the window
-     * marked so its changed read is skipped, and the reason in words. "Can" answers, or none, leave it exactly as it was.
-     */
-    @Test
-    void onlyACannotAnswerMovesTheWindowAndMarksIt() {
-        Map window = [childWindowStartDate: at("2026-11-01"), auditRecentReadStartDate: at("2026-11-27")]
-        Map untouched = new LinkedHashMap(window)
-        assertNull(AuditRecentReadSupport.applyChangedReadAnswers(window, []))
-        assertNull(AuditRecentReadSupport.applyChangedReadAnswers(window, [[canReadChanged: true, lookbackDays: 7], null]))
-        assertEquals(untouched, window, "a connection that can say what changed keeps today's read exactly")
-
-        String reason = AuditRecentReadSupport.applyChangedReadAnswers(window,
-                [[canReadChanged: true, lookbackDays: 30], [canReadChanged: false, lookbackDays: null], [canReadChanged: false, lookbackDays: 9]], LA)
-        assertEquals("HotWax cannot say what changed; read 9 more days by order date", reason)
-        assertEquals(at("2026-11-18"), window.auditRecentReadStartDate)
-        assertTrue(window.auditChangedReadUnavailable as boolean)
-        assertEquals(at("2026-11-15"), AuditRecentReadSupport.otherSideStart((Timestamp) window.auditRecentReadStartDate,
-                (Timestamp) window.childWindowStartDate), "the other side reads from the new start, with its slack")
-
-        Map early = [childWindowStartDate: at("2026-11-01"), auditRecentReadStartDate: at("2026-11-05")]
-        assertEquals("HotWax cannot say what changed; read the whole window",
-                AuditRecentReadSupport.applyChangedReadAnswers(early, [[canReadChanged: false, lookbackDays: 7]], LA))
-        assertNull(early.auditRecentReadStartDate)
-        Map whole = [childWindowStartDate: at("2026-11-01"), auditRecentReadStartDate: null]
-        assertNull(AuditRecentReadSupport.applyChangedReadAnswers(whole, [[canReadChanged: false]]), "a whole-window read is left alone")
-        assertNull(whole.auditChangedReadUnavailable)
-    }
-
     @Test
     void aRecordDateIsReadInEveryShapeTheSourcesWrite() {
         LocalDate d = LocalDate.parse("2026-10-17")

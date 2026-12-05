@@ -140,28 +140,8 @@ class AutomationExecutionSupport {
                 callRuleSetCompareScope(ec, automation, file1Source, file2Source, file1Result, file2Result, window, params)
     }
 
-    /**
-     * DAR-BE-455: asks a connector's changedReadSupportServiceName (serviceName, params) -> its answer [ok, canReadChanged,
-     * lookbackDays, reason, errors]. Errors the service leaves on the message facade (a refused config) are moved into its
-     * answer, so they fail this question, not the run's later checks.
-     */
-    private static final Closure DEFAULT_CHANGED_READ_CALLER = { def ec, String serviceName, Map params ->
-        List before = new ArrayList((ec.message.getErrors() ?: []) as List)
-        // the run's one audited internal dispatch (the verification passes' too), with the trusted run tenant
-        Map out = new LinkedHashMap((Map) internalDispatcher(ec).call(serviceName, params))
-        List after = new ArrayList((ec.message.getErrors() ?: []) as List)
-        if (after.size() > before.size()) {
-            ec.message.clearErrors()
-            before.each { ec.message.addError(it as String) }
-            out.ok = false
-            out.errors = ((out.errors ?: []) as List) + after.drop(before.size())
-        }
-        return out
-    }
-
     private static Closure sourceExtractor = DEFAULT_SOURCE_EXTRACTOR
     private static Closure reconcileRunner = DEFAULT_RECONCILE_RUNNER
-    private static Closure changedReadCaller = DEFAULT_CHANGED_READ_CALLER
 
     static void setSourceExtractor(Closure extractor) {
         sourceExtractor = extractor ?: DEFAULT_SOURCE_EXTRACTOR
@@ -171,15 +151,9 @@ class AutomationExecutionSupport {
         reconcileRunner = runner ?: DEFAULT_RECONCILE_RUNNER
     }
 
-    /** DAR-BE-455 test seam: replaces the changed-read question (DEFAULT_CHANGED_READ_CALLER); null restores it. */
-    static void setChangedReadCaller(Closure caller) {
-        changedReadCaller = caller ?: DEFAULT_CHANGED_READ_CALLER
-    }
-
     static void resetExecutionHooks() {
         sourceExtractor = DEFAULT_SOURCE_EXTRACTOR
         reconcileRunner = DEFAULT_RECONCILE_RUNNER
-        changedReadCaller = DEFAULT_CHANGED_READ_CALLER
     }
 
     /** DAR-BE-015 test seam: replaces AuditAutomationSupport.recordWindow for a NO_DATA close. Null in production. */
@@ -328,45 +302,6 @@ class AutomationExecutionSupport {
 
     /** DAR-BE-192: the run option that has a side read by the other side's keys instead of by the window. */
     static final String READ_BY_OTHER_SIDE_KEYS = "readByOtherSideKeys"
-
-    /**
-     * DAR-BE-455. What each side read from the recent start (AuditRecentReadSupport.sourceReadsRecentOnly) says of its changed
-     * read, asked through its connector's changedReadSupportServiceName with the connection the side's extract reads through
-     * (its configParameterName, resolved as the extract resolves it). Core never names a connector: a connector with no such
-     * service, or a side with no connection to ask (its own read reports that), answers nothing. Asked once per connection
-     * (asked); an answer that is not ok, or carries no canReadChanged, throws: an outage is never read as "can" or "cannot".
-     */
-    static List<Map> changedReadAnswers(def ec, def automation, List sources, Map windowParams, Map<String, Map> asked) {
-        List<Map> answers = []
-        for (def source : (sources ?: [])) {
-            if (source == null || !darpan.audit.AuditRecentReadSupport.sourceReadsRecentOnly(ec, source)) continue
-            String systemEnumId = normalize(readField(source, "systemEnumId"))
-            Map<String, Object> connector = SourceSystemConnectorSupport.resolve(ec, systemEnumId)
-            String service = normalize(connector?.changedReadSupportServiceName)
-            if (!service) continue
-            if (!SourceSystemConnectorSupport.isAllowedChangedReadServiceShape(service)) {
-                throw new IllegalStateException("Connector ${connector.systemEnumId} declares changedReadSupportServiceName '${service}', " +
-                        "which is not a check# service of an extraction service file.")
-            }
-            String parameterName = normalize(connector.configParameterName)
-            Map parameters = parameterName ? (Map) AutomationExtractStep.extractTarget(ec, source, windowParams)?.metadata?.parameters : null
-            String configId = normalize(parameters?.get(parameterName))
-            if (!configId) continue
-            String key = [service, configId, connector.systemEnumId].join("|")
-            Map answer = asked.get(key)
-            if (answer == null) {
-                answer = (Map) changedReadCaller.call(ec, service, [(parameterName): configId, systemEnumId: connector.systemEnumId,
-                        companyUserGroupId: normalize(readField(automation, "companyUserGroupId"))])
-                if (answer?.ok != true || !(answer.canReadChanged instanceof Boolean)) {
-                    throw new IllegalStateException("${sourceLabel(ec, connector.systemEnumId as String, connector.systemEnumId as String)} could not be asked whether it can say what " +
-                            "changed: ${((answer?.errors ?: ["no answer"]) as List).join("; ")}")
-                }
-                asked.put(key, answer)
-            }
-            answers.add(answer)
-        }
-        return answers
-    }
 
     /**
      * DAR-BE-192. A side whose run options set readByOtherSideKeys (an option a connector declares only when its extract
@@ -562,8 +497,6 @@ class AutomationExecutionSupport {
         }
 
         List<Map<String, Object>> executionResults = []
-        // DAR-BE-455: each connection is asked once per run whether it can say what changed, whatever its windows.
-        Map<String, Map> changedReadAsked = [:]
         windows.eachWithIndex { Map<String, Object> window, int index ->
             Map<String, Object> executionState = findOrCreateExecution(ec, automation, scheduledFireTime, window, index + 1, runTriggerOf(input))
             def execution = executionState.execution
@@ -645,16 +578,7 @@ class AutomationExecutionSupport {
                 // resolution, source lookup and the subscription carry-forward above. Opened and closed
                 // together because there is no cancel checkpoint inside it to interleave with.
                 openStep = RunObservability.beginStep(ec, mintedRunResultId, stepCtx, RunObservability.STAGE_RESOLVE)
-                // DAR-BE-455: a HotWax that cannot say what changed (no orderStatusTimeline: New Era Caps) is read further back
-                // by order date instead, on both sides, and its changed read is skipped; before any side's start is set from
-                // the recent start. A connection that cannot be asked fails here, never guessed either way.
-                String changedReadNote = window?.auditRecentReadStartDate == null ? null :
-                        darpan.audit.AuditRecentReadSupport.applyChangedReadAnswers(window, changedReadAnswers(ec, automation,
-                                [file1Source, file2Source], windowParams, changedReadAsked), AutomationWindows.automationZone(ec, automation))
-                if (changedReadNote) logger.info("Audit window ${window.auditPeriod} of automation ${automationId}: ${changedReadNote}; " +
-                        "recent read from ${window.auditRecentReadStartDate ?: 'the window start'}")
-                RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS,
-                        changedReadNote ? [metricsJson: groovy.json.JsonOutput.toJson([changedRead: changedReadNote])] as Map<String, Object> : [:])
+                RunObservability.endStep(ec, openStep, RunObservability.STATUS_SUCCESS, [:])
                 openStep = null
 
                 // DAR-BE-116: side 2 is read while side 1 is. On a check pairing OMS with another system, the other side
@@ -673,8 +597,6 @@ class AutomationExecutionSupport {
                 // DAR-BE-356: the window's records that changed since the recent read started (an order placed Nov 3 and
                 // completed Nov 8 is outside every orderDate read after Nov 5), from an extractor that can say so; null otherwise.
                 Closure<Map> readChangedSince = { def source ->
-                    // DAR-BE-455: its connection cannot say what changed; the window was read further back instead
-                    if (window.auditChangedReadUnavailable == true && darpan.audit.AuditRecentReadSupport.sourceReadsRecentOnly(ec, source)) return null
                     String changedService = normalize(AutomationExtractStep.extractTarget(ec, source, windowParams)?.serviceName)
                     if (!AutomationExtractStep.declaresParameter(ec, changedService, "changedSince")) return null
                     Map<String, Object> byChange = new LinkedHashMap<String, Object>(windowParams) + [changedSince: window.auditRecentReadStartDate,

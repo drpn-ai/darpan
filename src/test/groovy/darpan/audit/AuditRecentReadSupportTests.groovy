@@ -180,6 +180,38 @@ class AuditRecentReadSupportTests {
     }
 
     /**
+     * DAR-BE-455 (review 2026-12-05). A play of Dec 4 only, after the Dec 5 morning, ties on the last day covered and was
+     * recorded later; its snapshot holds only orders from Dec 4. A run that did not read from the window's first day is no
+     * basis, and does not move where the read starts either.
+     */
+    @Test
+    void aNarrowPlayIsNeverABasis() {
+        Map morning = [checkId: "A", windowFromDate: java.sql.Date.valueOf("2026-12-01"), windowThruDate: java.sql.Date.valueOf("2026-12-04"),
+                       runStamp: at("2026-12-05"), automationExecutionId: "E_MORNING"]
+        Map play = [checkId: "A", windowFromDate: java.sql.Date.valueOf("2026-12-04"), windowThruDate: java.sql.Date.valueOf("2026-12-04"),
+                    runStamp: at("2026-12-06"), automationExecutionId: "E_PLAY_DEC04"]
+        assertEquals(["E_PLAY_DEC04"], AuditRecentReadSupport.basisExecutionIds([morning, play], ["A"]), "unfiltered, the play wins the tie")
+        List<Map> fromStart = AuditRecentReadSupport.runsFromWindowStart([morning, play], LocalDate.parse("2026-12-01"))
+        assertEquals([morning], fromStart)
+        assertEquals(["E_MORNING"], AuditRecentReadSupport.basisExecutionIds(fromStart, ["A"]))
+        assertEquals([morning, play], AuditRecentReadSupport.runsFromWindowStart([morning, play], LocalDate.parse("2026-12-04")),
+                "a window starting Dec 4 (a play of its own) may build on either")
+        Map undated = [checkId: "B", windowThruDate: java.sql.Date.valueOf("2026-12-04")]
+        assertEquals([undated], AuditRecentReadSupport.runsFromWindowStart([undated], LocalDate.parse("2026-12-01")), "no first day: kept")
+    }
+
+    /** DAR-BE-455 (review). A basis run older than BASIS_MAX_AGE_DAYS (darpan-hotwax deletes snapshots at 45) is no basis. */
+    @Test
+    void aStaleBasisRunIsNoBasis() {
+        Map run = [checkId: "A", windowFromDate: java.sql.Date.valueOf("2026-10-01"), windowThruDate: java.sql.Date.valueOf("2026-10-20"),
+                   runStamp: at("2026-10-21"), automationExecutionId: "E_OLD"]
+        assertEquals(40, AuditRecentReadSupport.BASIS_MAX_AGE_DAYS)
+        assertEquals(["E_OLD"], AuditRecentReadSupport.basisExecutionIds([run], ["A"], at("2026-10-20")))
+        assertEquals([], AuditRecentReadSupport.basisExecutionIds([run], ["A"], at("2026-10-22")), "recorded before the cut-off")
+        assertEquals([], AuditRecentReadSupport.basisExecutionIds([run + [runStamp: null]], ["A"], at("2026-10-22")), "no stamp: not trusted")
+    }
+
+    /**
      * DAR-BE-455 (Aditi 2026-12-05: no status timeline). A side read from the recent start is told what changed from the
      * change marks its basis reads answered: each basis execution's mark for the side, once each, comma-joined when sent.
      */

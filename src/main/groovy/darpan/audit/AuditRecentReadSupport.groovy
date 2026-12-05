@@ -44,14 +44,33 @@ class AuditRecentReadSupport {
         return start.after(windowStart) ? start : null
     }
 
+    /** DAR-BE-455. A basis run recorded longer ago than this is no basis: darpan-hotwax deletes snapshots at 45 days. */
+    static final int BASIS_MAX_AGE_DAYS = 40
+
+    /**
+     * DAR-BE-455 (review 2026-12-05). The complete runs a window can build on: those whose own window started on or before
+     * the window's first day (windowFromDate, a tenant calendar day, against windowStartDay). A run that started later (a
+     * play of Dec 4 only) did not cover the days before it, so it says nothing of them: neither where the read starts nor
+     * whose change marks tell it what changed (its snapshot holds only orders from its own first day). A run with no
+     * windowFromDate is kept. Pure.
+     */
+    static List<Map> runsFromWindowStart(Collection<Map> runs, LocalDate windowStartDay) {
+        return (runs ?: []).findAll { Map r ->
+            Object from = r.windowFromDate
+            if (!(from instanceof java.util.Date) || windowStartDay == null) return true
+            return !new java.sql.Date(((java.util.Date) from).time).toLocalDate().isAfter(windowStartDay)
+        } as List<Map>
+    }
+
     /**
      * DAR-BE-455. The basis of a window's recent read: each check's last complete run in the period (runs: AUDCS_RAN rows
-     * with checkId, windowThruDate, runStamp, automationExecutionId), the one that covered the latest day, the later recorded
-     * on a tie, by its automationExecutionId; unique, in check order. Empty when a check has no such run, or its run names
-     * no execution (recorded before DAR-UI-072): there is then no complete basis, and a side that needs its marks reads its
-     * whole window. Pure.
+     * with checkId, windowThruDate, runStamp, automationExecutionId, already runsFromWindowStart), the one that covered the
+     * latest day, the later recorded on a tie, by its automationExecutionId; unique, in check order. Empty when a check has no
+     * such run, its run names no execution (recorded before DAR-UI-072), or its run was recorded before staleBefore
+     * (BASIS_MAX_AGE_DAYS: its snapshot may be gone): there is then no complete basis, and a side that needs its marks reads
+     * its whole window (or, read by change, is sent none). Pure.
      */
-    static List<String> basisExecutionIds(Collection<Map> runs, List<String> checkIds) {
+    static List<String> basisExecutionIds(Collection<Map> runs, List<String> checkIds, java.util.Date staleBefore = null) {
         if (!checkIds) return []
         Map<String, Map> last = [:]
         (runs ?: []).each { Map r ->
@@ -61,8 +80,10 @@ class AuditRecentReadSupport {
         }
         List<String> ids = []
         for (String checkId : checkIds) {
-            String id = darpan.common.ValueSupport.normalize(last.get(checkId)?.automationExecutionId)
+            Map run = last.get(checkId)
+            String id = darpan.common.ValueSupport.normalize(run?.automationExecutionId)
             if (!id) return []
+            if (staleBefore != null && compareDates(run.runStamp, staleBefore) < 0) return []
             if (!ids.contains(id)) ids.add(id)
         }
         return ids

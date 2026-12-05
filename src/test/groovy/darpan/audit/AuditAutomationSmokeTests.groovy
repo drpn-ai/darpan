@@ -487,6 +487,16 @@ class AuditAutomationSmokeTests {
         Map played = AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime, [auditWindowFromDate: Date.valueOf("2026-10-01"),
                 auditWindowThruDate: Date.valueOf("2026-10-22")])[0]
         assertEquals(["EXEC_BASIS_OCT22"], played.auditBasisExecutionIds)
+        // DAR-BE-455 (review): a play of Oct 22 alone, recorded after that morning, ties on the last day covered but read none
+        // of the days before it (its snapshot holds orders from Oct 22 only). The next morning builds on the morning's run.
+        AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-10-23", [], []) + [auditWindowFromDate: Date.valueOf("2026-10-22"),
+                auditWindowThruDate: Date.valueOf("2026-10-22")], omsSource, nsSource, [recordCount: 0], [recordCount: 0], null, null, "EXEC_NARROW_PLAY_OCT22")
+        assertFalse(ec.message.hasError(), ec.message.errorsString)
+        assertEquals(Date.valueOf("2026-10-22"), ec.entity.find("darpan.audit.AuditCheckRun").condition("automationExecutionId", "EXEC_NARROW_PLAY_OCT22")
+                .disableAuthz().useCache(false).list().find()?.windowFromDate, "the play is recorded from its own first day")
+        Map afterPlay = AuditAutomationSupport.resolveWindows(ec, automation, audit, fireTime)[0]
+        assertEquals([at("2026-10-22", "00:00:00"), ["EXEC_BASIS_OCT22"]], [afterPlay.auditRecentReadStartDate, afterPlay.auditBasisExecutionIds],
+                "the narrow play is never the basis")
     }
 
     // DAR-BE-443 regression (UAT 2026-12-02): "Re-check all" for month-close 2026-11 ran on Dec 2 and read and recorded the

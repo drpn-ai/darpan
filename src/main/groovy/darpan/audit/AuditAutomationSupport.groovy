@@ -283,18 +283,22 @@ class AuditAutomationSupport {
      */
     private static Map readBasis(def ec, Map audit, List<String> checkIds, String period, Timestamp start, Timestamp end, ZoneId zone) {
         if (!checkIds) return [start: null, executionIds: []]
-        Map<String, java.util.Date> lastCovered = [:]
-        List<Map> runs = []
-        tenantRows(ec, "darpan.audit.AuditCheckRun", audit.companyUserGroupId as String)
+        List<Map> runs = tenantRows(ec, "darpan.audit.AuditCheckRun", audit.companyUserGroupId as String)
                 .condition("checkId", EntityCondition.IN, checkIds).condition("period", period).condition("statusEnumId", "AUDCS_RAN")
-                .list().each { def r ->
-                    java.util.Date thru = r.windowThruDate as java.util.Date
-                    java.util.Date seen = lastCovered.get(r.checkId as String)
-                    if (seen == null || thru.after(seen)) lastCovered.put(r.checkId as String, thru)
-                    runs << [checkId: r.checkId, windowThruDate: thru, runStamp: r.runStamp, automationExecutionId: r.automationExecutionId]
-                }
+                .list().collect { def r -> [checkId: r.checkId, windowFromDate: r.windowFromDate, windowThruDate: r.windowThruDate,
+                                            runStamp: r.runStamp, automationExecutionId: r.automationExecutionId] as Map }
+        // DAR-BE-455 (review): only runs that read from this window's first day; a narrower play covered none of the days before it
+        runs = AuditRecentReadSupport.runsFromWindowStart(runs, start.toInstant().atZone(zone).toLocalDate())
+        Map<String, java.util.Date> lastCovered = [:]
+        runs.each { Map r ->
+            java.util.Date thru = r.windowThruDate as java.util.Date
+            java.util.Date seen = lastCovered.get(r.checkId as String)
+            if (seen == null || thru.after(seen)) lastCovered.put(r.checkId as String, thru)
+        }
+        Timestamp now = ec.user.nowTimestamp as Timestamp
+        Timestamp staleBefore = now == null ? null : new Timestamp(now.time - AuditRecentReadSupport.BASIS_MAX_AGE_DAYS * 86_400_000L)
         return [start       : AuditRecentReadSupport.incrementalStart(lastCovered, checkIds, start, end, zone),
-                executionIds: AuditRecentReadSupport.basisExecutionIds(runs, checkIds)]
+                executionIds: AuditRecentReadSupport.basisExecutionIds(runs, checkIds, staleBefore)]
     }
 
     /**

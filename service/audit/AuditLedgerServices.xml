@@ -115,31 +115,53 @@
             <set field="reopenedCount" from="0" type="Integer"/>
             <set field="refreshedCount" from="0" type="Integer"/>
             <set field="backdatedCount" from="0" type="Integer"/>
-            <iterate list="findings" entry="f">
-                <set field="statementId" from="statementIdByCode[f.statementCode]"/>
-                <entity-find entity-name="darpan.audit.AuditFinding" list="existingList" for-update="true">
+            <!-- DRP-171: the findings of the reported records are read (for update) once, 500 records a query, instead of twice
+                 per finding: existing, by statement and record; left behind, open under a statement this check no longer tests,
+                 by record, first found first (DAR-BE-254). Kept current below as findings are written, so a record reported
+                 twice reads what the first report wrote. -->
+            <set field="testedStatementIds" from="new HashSet(statementIdByCode.values())"/>
+            <set field="existingByKey" from="[:]"/>
+            <set field="leftBehindByKey" from="[:]"/>
+            <set field="writtenIds" from="new HashSet()"/>
+            <set field="keyBatches" from="findings.collect { it.recordKey.toString() }.unique().collate(500)"/>
+            <iterate list="keyBatches" entry="keyBatch">
+                <entity-find entity-name="darpan.audit.AuditFinding" list="batchFindings" for-update="true">
                     <econdition field-name="companyUserGroupId"/>
                     <econdition field-name="checkId"/>
-                    <econdition field-name="statementId"/>
                     <econdition field-name="period"/>
-                    <econdition field-name="recordKey" from="f.recordKey"/>
+                    <econdition field-name="recordKey" operator="in" from="keyBatch"/>
+                    <order-by field-name="firstFoundDate"/>
+                    <order-by field-name="findingId"/>
                 </entity-find>
+                <script><![CDATA[
+                    batchFindings.each { v ->
+                        existingByKey.putIfAbsent(v.statementId + '|' + v.recordKey, v)
+                        if (v.stateEnumId == 'AUDFS_OPEN' && !testedStatementIds.contains(v.statementId))
+                            leftBehindByKey.computeIfAbsent(v.recordKey as String) { [] } << v
+                    }
+                ]]></script>
+            </iterate>
+            <iterate list="findings" entry="f">
+                <set field="statementId" from="statementIdByCode[f.statementCode]"/>
+                <set field="existing" from="existingByKey[statementId + '|' + f.recordKey]"/>
+                <!-- A record reported twice in one call reads the row the first report wrote, as before: a value this call
+                     already wrote is read again, never reused (Moqui keeps no database copy of a value it just created). -->
+                <if condition="existing != null &amp;&amp; writtenIds.contains(existing.findingId)">
+                    <entity-find entity-name="darpan.audit.AuditFinding" list="reread" for-update="true">
+                        <econdition field-name="companyUserGroupId"/>
+                        <econdition field-name="findingId" from="existing.findingId"/>
+                    </entity-find>
+                    <set field="existing" from="reread ? reread[0] : null"/>
+                </if>
+                <set field="existingList" from="existing != null ? [existing] : []"/>
+                <set field="isNew" from="false"/>
                 <set field="eventTypeEnumId" from="null"/>
                 <!-- DAR-BE-254. A check moved to another statement keeps its findings: an open one it left under a statement
                      it no longer tests is the same problem, so it moves here with its history (RAILS 2026-11-12: the ship
                      group check moved R8 -> R10 and every order showed twice). If this statement already holds one, the
                      left-behind copy closes, saying where it went. Of several left behind, the one found first moves, so the
                      record keeps its first-found day on every database (DAR-OPS-029 S13). -->
-                <entity-find entity-name="darpan.audit.AuditFinding" list="leftBehind" for-update="true">
-                    <econdition field-name="companyUserGroupId"/>
-                    <econdition field-name="checkId"/>
-                    <econdition field-name="period"/>
-                    <econdition field-name="recordKey" from="f.recordKey"/>
-                    <econdition field-name="stateEnumId" value="AUDFS_OPEN"/>
-                    <econdition field-name="statementId" operator="not-in" from="statementIdByCode.values()"/>
-                    <order-by field-name="firstFoundDate"/>
-                    <order-by field-name="findingId"/>
-                </entity-find>
+                <set field="leftBehind" from="leftBehindByKey.remove(f.recordKey.toString()) ?: []"/>
                 <if condition="!existingList &amp;&amp; leftBehind">
                     <set field="existingList" from="[leftBehind[0]]"/>
                     <set field="leftBehind" from="leftBehind.size() > 1 ? leftBehind[1..-1] : []"/>
@@ -190,7 +212,7 @@
                         <if condition="reportDate &gt; finding.lastSeenDate"><set field="finding.lastSeenDate" from="reportDate"/></if>
                         <entity-update value-field="finding"/>
                         <set field="backdatedCount" from="backdatedCount + 1"/>
-                        <script>findingIds.add(finding.findingId)</script>
+                        <script>findingIds.add(finding.findingId); existingByKey.put(statementId + '|' + f.recordKey, finding); writtenIds.add(finding.findingId)</script>
                         <continue/>
                     </if>
                     <if condition="finding.stateEnumId == 'AUDFS_FIXED'">
@@ -222,6 +244,7 @@
                         <set field="finding.firstFoundDate" from="reportDate"/>
                         <set field="finding.lastSeenDate" from="reportDate"/>
                         <set field="finding.timesSeen" from="1"/>
+                        <set field="isNew" from="true"/>
                         <set field="eventTypeEnumId" value="AUDFE_FOUND"/>
                         <set field="foundCount" from="foundCount + 1"/>
                     </else>
@@ -244,15 +267,20 @@
                 <set field="finding.causeRuleId" from="f.causeRuleId"/>
                 <set field="finding.orderLinesOmittedJson" from="omittedJsonByFinding.get(f)"/>
                 <set field="finding.lastCheckedStamp" from="checkStamp"/>
-                <entity-create value-field="finding" or-update="true"/>
-
-                <!-- The latest read replaces the last one's records and evidence checks. -->
-                <entity-delete-by-condition entity-name="darpan.audit.AuditFindingRecord">
-                    <econdition field-name="findingId" from="finding.findingId"/>
-                    <econdition field-name="companyUserGroupId"/></entity-delete-by-condition>
-                <entity-delete-by-condition entity-name="darpan.audit.AuditFindingCondition">
-                    <econdition field-name="findingId" from="finding.findingId"/>
-                    <econdition field-name="companyUserGroupId"/></entity-delete-by-condition>
+                <!-- DRP-171: a new finding is inserted with nothing to replace; or-update would read for it first. -->
+                <if condition="isNew"><entity-create value-field="finding"/>
+                    <else>
+                        <entity-create value-field="finding" or-update="true"/>
+                        <!-- The latest read replaces the last one's records and evidence checks. -->
+                        <entity-delete-by-condition entity-name="darpan.audit.AuditFindingRecord">
+                            <econdition field-name="findingId" from="finding.findingId"/>
+                            <econdition field-name="companyUserGroupId"/></entity-delete-by-condition>
+                        <entity-delete-by-condition entity-name="darpan.audit.AuditFindingCondition">
+                            <econdition field-name="findingId" from="finding.findingId"/>
+                            <econdition field-name="companyUserGroupId"/></entity-delete-by-condition>
+                    </else>
+                </if>
+                <script>existingByKey.put(statementId + '|' + f.recordKey, finding); writtenIds.add(finding.findingId)</script>
                 <set field="recordSeq" from="0"/>
                 <set field="fRecords" from="f.records ?: []"/>
                 <iterate list="fRecords" entry="r">

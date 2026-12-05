@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.moqui.context.ExecutionContext
+import org.moqui.entity.EntityCondition
 
 import java.nio.file.Path
 import java.sql.Date
@@ -258,6 +259,40 @@ class AuditLedgerServicesSmokeTests {
         assertEquals("Moved to R4 with its check; reported there.", row(leftBehind).diagnosisText)
         assertEquals(1L, ec.entity.find("darpan.audit.AuditFinding").condition("recordKey", "MOVE-2")
                 .condition("stateEnumId", "AUDFS_OPEN").count(), "one open finding per problem")
+    }
+
+    // DRP-171: one morning's findings are read once, in batches, and kept current as they are written. New findings are inserted,
+    // a known one has its evidence replaced, a record reported twice in one call is one finding, and a rerun the same morning
+    // writes no event.
+    @Test
+    void oneMorningsWritesReadEachFindingOnceAndARerunCountsNothingTwice() {
+        Map before = finding("R4", "BATCH-OLD") + [records: [[systemEnumId: "OMS_RETURNS_GQL", recordType: "return", recordId: "OLD-A"],
+                                                            [systemEnumId: "NETSUITE", recordType: "creditMemo", recordId: "CM-OLD"]]]
+        String old = (record(CHECK, "2026-10-14", [before]).findingIds as List)[0]
+
+        Map now = finding("R4", "BATCH-OLD") + [headline: "Read again", records: [[systemEnumId: "OMS_RETURNS_GQL", recordType: "return", recordId: "OLD-B"]],
+                                                checks: [[label: "one", passed: true, value: "1"], [label: "two", passed: false, value: "2"]]]
+        List morning = [finding("R4", "BATCH-1"), now, finding("R9", "BATCH-2"), finding("R4", "BATCH-1") + [headline: "BATCH-1 again"]]
+        Map out = record(CHECK, "2026-10-15", morning)
+
+        List ids = out.findingIds as List
+        assertEquals([2, 1, 1, 0], [out.foundCount, out.stillOpenCount, out.refreshedCount, out.reopenedCount + out.backdatedCount],
+                "two found, the old one still open, and the second BATCH-1 refreshes the first")
+        assertEquals(ids[0], ids[3], "a record reported twice in one call is one finding")
+        assertEquals(old, ids[1])
+        assertEquals(["OLD-B"], records(old)*.recordId, "the old read's records are replaced")
+        assertEquals(["one", "two"], ec.entity.find("darpan.audit.AuditFindingCondition").condition("findingId", old)
+                .orderBy("sequenceNum").useCache(false).list()*.label)
+        assertEquals(["Read again", "BATCH-1 again"], [row(old).headline, row(ids[0] as String).headline])
+        assertEquals([["BATCH-1"], ["BATCH-2"]], [records(ids[0] as String)*.recordId, records(ids[2] as String)*.recordId])
+        long eventsAfterMorning = ec.entity.find("darpan.audit.AuditFindingEvent").condition("findingId", EntityCondition.IN, ids.toUnique()).count()
+        assertEquals(3L + 1L, eventsAfterMorning, "found x2, stillOpen x1, plus the old one's found on the 14th")
+
+        Map rerun = record(CHECK, "2026-10-15", morning)
+        assertEquals(ids, rerun.findingIds)
+        assertEquals(eventsAfterMorning, ec.entity.find("darpan.audit.AuditFindingEvent").condition("findingId", EntityCondition.IN, ids.toUnique()).count(),
+                "a rerun the same morning never double-counts")
+        assertEquals(["OLD-B"], records(old)*.recordId)
     }
 
     @Test

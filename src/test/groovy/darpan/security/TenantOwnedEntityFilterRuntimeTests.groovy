@@ -51,8 +51,8 @@ import static darpan.reconciliation.support.TestHelpers.withProductionAuthz
 @SharedMoqui
 class TenantOwnedEntityFilterRuntimeTests {
 
-    private static final String KREWE = "KREWE"
-    private static final String GORJANA = "GORJANA"
+    private static final String KESTREL = "KESTREL"
+    private static final String GANNET = "GANNET"
     private static final String NO_TENANT = TenantAccessSupport.NO_ACTIVE_TENANT_FILTER_VALUE
     private static final String PREF_KEY = TenantAccessSupport.ACTIVE_TENANT_PREFERENCE_KEY
 
@@ -66,7 +66,7 @@ class TenantOwnedEntityFilterRuntimeTests {
     /** A facade service the caller's DARPAN_USER grant covers; its grant is what binds the filter. */
     private static final String FACADE_GRANT = "facade.ReconciliationFacadeServices.list#Reconciliations"
 
-    private static final String HWC_OWNED = "TOEF_HWC_KREWE"
+    private static final String HWC_OWNED = "TOEF_HWC_KESTREL"
     private static final String OBS_RUN_RESULT = "TOEF_RR_OBS"
 
     /** entity -> the field that tells this test's fixture rows apart (suffix K / G / N). */
@@ -139,9 +139,10 @@ class TenantOwnedEntityFilterRuntimeTests {
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/AutomationSeedData.xml")
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/DarpanSystemSourceSeedData.xml")
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/SourceSystemConnectorSeedData.xml")
-        ReconciliationSmokeTestSupport.seedSchemaBackedCsvMappingFixtures(ec)   // also seedCompanyScope: KREWE editor
+        ReconciliationSmokeTestSupport.seedSchemaBackedCsvMappingFixtures(ec)   // also seedCompanyScope: the editor user and group
 
-        seedTenant(GORJANA, "Gorjana")
+        seedTenant(KESTREL, "Kestrel")
+        seedTenant(GANNET, "Gannet")
         insert("moqui.security.UserGroupMember", [userGroupId: "DARPAN_USER", userId: EDITOR_ID, fromDate: FROM_DATE])
         insert("moqui.security.UserAccount", [userId: NO_TENANT_ID, username: NO_TENANT_USERNAME,
                                               userFullName: "No tenant", currentPassword: "", disabled: "N"])
@@ -149,25 +150,25 @@ class TenantOwnedEntityFilterRuntimeTests {
         // UserFacade caches a user's groups per login and reuses that login for the same username, so
         // the DARPAN_USER membership above is only seen after a real switch of user.
         actAs(NO_TENANT_USERNAME, null)
-        actAs(EDITOR_USERNAME, KREWE)
+        actAs(EDITOR_USERNAME, KESTREL)
 
         seedFilterMatrix()
         seedSharedOmsConfig()
         insert("darpan.reconciliation.ReconciliationRunResult", [reconciliationRunResultId: OBS_RUN_RESULT,
-                companyUserGroupId: KREWE, statusEnumId: RunObservability.STATUS_RUNNING])
+                companyUserGroupId: KESTREL, statusEnumId: RunObservability.STATUS_RUNNING])
         seedFlowchartFixtures()
     }
 
     /** Rows for the run-flowchart services (DAR-BE-074 candidates 5-7), on top of the matrix rows. */
     private void seedFlowchartFixtures() {
-        // TOEF_REC_K's question count: TOEF_RUN_K counts; a switched-off KREWE question and a question
-        // stamped GORJANA but hung on TOEF_REC_K must not.
+        // TOEF_REC_K's question count: TOEF_RUN_K counts; a switched-off KESTREL question and a question
+        // stamped GANNET but hung on TOEF_REC_K must not.
         insert("darpan.reconciliation.ReconciliationRun", [reconciliationRunId: "TOEF_RUN_K_OFF",
-                reconciliationId: "TOEF_REC_K", companyUserGroupId: KREWE, isActive: "N"])
+                reconciliationId: "TOEF_REC_K", companyUserGroupId: KESTREL, isActive: "N"])
         insert("darpan.reconciliation.ReconciliationRun", [reconciliationRunId: "TOEF_RUN_K_FORGED_G",
-                reconciliationId: "TOEF_REC_K", companyUserGroupId: GORJANA, isActive: "Y"])
+                reconciliationId: "TOEF_REC_K", companyUserGroupId: GANNET, isActive: "Y"])
         // One press of Run whose result rows carry three different stamps.
-        [K: KREWE, G: GORJANA, N: null].each { String suffix, String tenant ->
+        [K: KESTREL, G: GANNET, N: null].each { String suffix, String tenant ->
             insert("darpan.reconciliation.ReconciliationRunResult", [reconciliationRunResultId: "TOEF_EXEC_RR_${suffix}".toString(),
                     reconciliationExecutionId: "TOEF_EXEC", companyUserGroupId: tenant,
                     statusEnumId: RunObservability.STATUS_SUCCESS, differenceCount: 7L,
@@ -175,13 +176,13 @@ class TenantOwnedEntityFilterRuntimeTests {
         }
         // Questions to delete, on a run that is not one of the TOEF_REC_ fixtures above.
         insert("darpan.reconciliation.Reconciliation", [reconciliationId: "TOEF_DREC_K", reconciliationName: "TOEF delete",
-                companyUserGroupId: KREWE, isActive: "Y", isArchived: "N"])
+                companyUserGroupId: KESTREL, isActive: "Y", isArchived: "N"])
         ["TOEF_DEL_K", "TOEF_DEL_K2"].each { String id ->
             insert("darpan.reconciliation.ReconciliationRun", [reconciliationRunId: id, reconciliationId: "TOEF_DREC_K",
-                    companyUserGroupId: KREWE, isActive: "Y"])
+                    companyUserGroupId: KESTREL, isActive: "Y"])
         }
         insert("darpan.reconciliation.ReconciliationRun", [reconciliationRunId: "TOEF_DEL_K_CHILD_G", reconciliationId: "TOEF_DREC_K",
-                parentReconciliationRunId: "TOEF_DEL_K", companyUserGroupId: GORJANA, isActive: "Y"])
+                parentReconciliationRunId: "TOEF_DEL_K", companyUserGroupId: GANNET, isActive: "Y"])
     }
 
     @AfterAll
@@ -190,8 +191,8 @@ class TenantOwnedEntityFilterRuntimeTests {
     }
 
     @BeforeEach
-    void actAsKreweEditor() {
-        actAs(EDITOR_USERNAME, KREWE)
+    void actAsKestrelEditor() {
+        actAs(EDITOR_USERNAME, KESTREL)
     }
 
     // -----------------------------------------------------------------------------------------
@@ -210,13 +211,13 @@ class TenantOwnedEntityFilterRuntimeTests {
 
     @Test
     void aFacadeReadSeesOnlyTheActiveTenantsRows() {
-        assertEquals([], tenantLeaks(KREWE, "K"), "KREWE facade read")
+        assertEquals([], tenantLeaks(KESTREL, "K"), "KESTREL facade read")
     }
 
     @Test
     void theFilterFollowsTheActiveTenantNotTheUser() {
-        actAs(EDITOR_USERNAME, GORJANA)
-        assertEquals([], tenantLeaks(GORJANA, "G"), "GORJANA facade read by the same user")
+        actAs(EDITOR_USERNAME, GANNET)
+        assertEquals([], tenantLeaks(GANNET, "G"), "GANNET facade read by the same user")
     }
 
     @Test
@@ -286,7 +287,7 @@ class TenantOwnedEntityFilterRuntimeTests {
         assertEquals(["reconciliationRunResultId", "reconciliationRunId", "parentRunResultId", "statusEnumId", "yesCount",
                       "noCount", "unaskedCount", "differenceCount", "errorMessage", "resultDataManagerPath"].toSet(), own.keySet())
         assertEquals(7L, own.differenceCount as Long)
-        actAs(EDITOR_USERNAME, GORJANA)
+        actAs(EDITOR_USERNAME, GANNET)
         assertEquals(["TOEF_EXEC_RR_G"], executionResultIds(true))
     }
 
@@ -319,7 +320,7 @@ class TenantOwnedEntityFilterRuntimeTests {
 
     @Test
     void deleteReconciliationQuestionSoftDeletesTheTenantsOwnQuestion() {
-        // Its only child is stamped GORJANA: invisible to KREWE, so it does not block the delete.
+        // Its only child is stamped GANNET: invisible to KESTREL, so it does not block the delete.
         Map<String, Object> out = deleteQuestion("TOEF_DEL_K")
         assertEquals(true, out.ok, "${out.errors}")
         assertEquals("N", questionActive("TOEF_DEL_K"))
@@ -355,7 +356,7 @@ class TenantOwnedEntityFilterRuntimeTests {
 
         // The peer the config is shared with must read the SAME decision. Its rows are stamped with
         // the owner's tenant, so a tenant-filtered read would find none — and absent means enabled.
-        actAs(EDITOR_USERNAME, GORJANA)
+        actAs(EDITOR_USERNAME, GANNET)
         Map<String, Object> peer = listEndpoints(HWC_OWNED)
         assertTrue(peer.ok as Boolean, "shared peer was refused: ${peer.errors}")
         assertEquals(false, endpointState(peer, "OMS_GQL"),
@@ -377,7 +378,7 @@ class TenantOwnedEntityFilterRuntimeTests {
         assertNotNull(step, "beginStep failed")
         def row = ec.entity.find("darpan.reconciliation.ReconciliationRunStep")
                 .condition("reconciliationRunStepId", step.get("reconciliationRunStepId")).disableAuthz().useCache(false).one()
-        assertEquals(KREWE, row.get("companyUserGroupId"), "the step must carry its run's tenant")
+        assertEquals(KESTREL, row.get("companyUserGroupId"), "the step must carry its run's tenant")
         assertEquals(42L, row.get("recordCount") as Long, "the heartbeat did not reach the step")
     }
 
@@ -397,7 +398,7 @@ class TenantOwnedEntityFilterRuntimeTests {
         List rows = ec.entity.find("darpan.rule.RuleSetCompareSourceFilter").condition("compareScopeId", compareScopeId)
                 .condition("fileSide", "FILE_2").disableAuthz().useCache(false).list()
         assertEquals(["NEW"], rows*.filterValues, "the old unstamped row must be replaced, not kept beside the new one")
-        assertEquals([KREWE], rows*.companyUserGroupId)
+        assertEquals([KESTREL], rows*.companyUserGroupId)
     }
 
     @Test
@@ -419,7 +420,7 @@ class TenantOwnedEntityFilterRuntimeTests {
 
         List rows = ec.entity.find("darpan.rule.RuleSetCompareSourceFilter").condition("compareScopeId", created.compareScopeId)
                 .disableAuthz().useCache(false).list()
-        assertEquals([KREWE], rows*.companyUserGroupId, "the sweep must stamp the filter row from its scope's rule set")
+        assertEquals([KESTREL], rows*.companyUserGroupId, "the sweep must stamp the filter row from its scope's rule set")
         assertEquals(1, visibleOnAFacadeRead().size(), "the healed row is visible to its own tenant again")
     }
 
@@ -438,7 +439,7 @@ class TenantOwnedEntityFilterRuntimeTests {
         assertTrue(saved?.ok == true, "save#RuleSetRun failed under production authz: ${saved?.errors ?: ec.message.errors}")
         List rows = keyFieldRows(created.compareScopeId)
         assertEquals(["order_id", "sku"], rows*.fieldExpression, "the old unstamped key fields must be replaced, not kept")
-        assertEquals([KREWE, KREWE], rows*.companyUserGroupId)
+        assertEquals([KESTREL, KESTREL], rows*.companyUserGroupId)
     }
 
     @Test
@@ -459,7 +460,7 @@ class TenantOwnedEntityFilterRuntimeTests {
                 .disableAuthz().call()
         assertFalse(ec.message.hasError(), "${ec.message.errors}")
 
-        assertEquals([KREWE, KREWE], keyFieldRows(created.compareScopeId)*.companyUserGroupId,
+        assertEquals([KESTREL, KESTREL], keyFieldRows(created.compareScopeId)*.companyUserGroupId,
                 "the sweep must stamp key-field rows from their scope's rule set")
         assertEquals(2, visibleOnAFacadeRead().size(), "the healed rows are visible to their own tenant again")
     }
@@ -468,7 +469,7 @@ class TenantOwnedEntityFilterRuntimeTests {
     // Helpers
     // -----------------------------------------------------------------------------------------
 
-    /** A KREWE rule set with a two-field FILE_1 key, both key-field rows unstamped as if written before the stamp. */
+    /** A KESTREL rule set with a two-field FILE_1 key, both key-field rows unstamped as if written before the stamp. */
     private Map<String, String> createRuleSetRunWithUnstampedKeyFields(String runName) {
         Map<String, Object> created = ec.service.sync().name("facade.ReconciliationFacadeServices.create#RuleSetRun")
                 .parameters(compositeKeyParams(null, runName, ["order_id", "line_id"]))
@@ -556,7 +557,7 @@ class TenantOwnedEntityFilterRuntimeTests {
         return (listing.endpoints as List).find { it.systemEnumId == systemEnumId }?.isEnabled
     }
 
-    /** A KREWE rule set with one FILE_2 exclusion row, unstamped as if written before the stamp existed. */
+    /** A KESTREL rule set with one FILE_2 exclusion row, unstamped as if written before the stamp existed. */
     private Map<String, String> createRuleSetRunWithUnstampedFilter(String runName) {
         Map<String, Object> created = ec.service.sync().name("facade.ReconciliationFacadeServices.create#RuleSetRun")
                 .parameters(ruleSetParams(null, runName) + [file2ExcludeFilters: [[fieldExpression: "statusId", values: ["OLD"]]]])
@@ -614,19 +615,19 @@ class TenantOwnedEntityFilterRuntimeTests {
                 permissionUserGroupId: TenantAccessSupport.DARPAN_COMPANY_EDITOR_GROUP_ID, fromDate: FROM_DATE])
     }
 
-    /** KREWE owns an OMS config and shares it with GORJANA (ConfigTenantAccess, DAR-BE-005). */
+    /** KESTREL owns an OMS config and shares it with GANNET (ConfigTenantAccess, DAR-BE-005). */
     private void seedSharedOmsConfig() {
         insert("darpan.hotwax.HotWaxOmsRestSourceConfig", [omsRestSourceConfigId: HWC_OWNED,
-                description: "TOEF shared OMS", companyUserGroupId: KREWE, baseUrl: "https://oms.toef.invalid", isActive: "Y"])
+                description: "TOEF shared OMS", companyUserGroupId: KESTREL, baseUrl: "https://oms.toef.invalid", isActive: "Y"])
         insert("darpan.auth.ConfigTenantAccess", [configTypeEnumId: SharedConfigAccessSupport.CONFIG_TYPE_HOTWAX_OMS,
-                configId: HWC_OWNED, tenantUserGroupId: GORJANA, fromDate: FROM_DATE, grantedByUserId: EDITOR_ID])
+                configId: HWC_OWNED, tenantUserGroupId: GANNET, fromDate: FROM_DATE, grantedByUserId: EDITOR_ID])
     }
 
-    /** One row per tenant (K = KREWE, G = GORJANA) and one unstamped (N) where the column allows it. */
+    /** One row per tenant (K = KESTREL, G = GANNET) and one unstamped (N) where the column allows it. */
     private void seedFilterMatrix() {
         withoutReferentialIntegrity {
             MARKER_FIELD.keySet().each { String entityName ->
-                [K: KREWE, G: GORJANA, N: null].each { String suffix, String tenant ->
+                [K: KESTREL, G: GANNET, N: null].each { String suffix, String tenant ->
                     if (tenant == null && TENANT_REQUIRED.contains(entityName)) return
                     ReconciliationSmokeTestSupport.insertEntityDirect(ec, entityName,
                             fixtureRow(entityName, suffix) + [companyUserGroupId: tenant])
@@ -715,9 +716,9 @@ class TenantOwnedEntityFilterRuntimeTests {
             case "darpan.reconciliation.AutomationStreakBadge": return [automationId: id, badgeKey: "HIGH_FIVE", timesEarned: 1L]
             // The tenant is part of this entity's primary key, so the PK read needs it on the fixture too.
             case "darpan.reconciliation.TenantStreakQuest": return [questKey: id, earnedDate: FROM_DATE,
-                    companyUserGroupId: [K: KREWE, G: GORJANA][s]]
+                    companyUserGroupId: [K: KESTREL, G: GANNET][s]]
             case "darpan.reconciliation.TenantStreakFact": return [factId: id, awardKey: "HIGH_FIVE", usedDate: FROM_DATE,
-                    companyUserGroupId: [K: KREWE, G: GORJANA][s]]
+                    companyUserGroupId: [K: KESTREL, G: GANNET][s]]
             case "darpan.audit.AuditDigest": return [auditDigestId: id, auditId: "TOEF_AUD_${s}".toString(),
                     chatSpaceId: "TOEF_SPACE_${s}".toString(), kindEnumId: "AUDDK_DAILY", sendTime: "07:00"]
         }

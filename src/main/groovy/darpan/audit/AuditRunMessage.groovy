@@ -93,14 +93,17 @@ class AuditRunMessage {
     }
 
     /**
-     * DAR-BE-320. One line on what the play read and what it cost: "reads", "reads.calls" when calls were counted, and
+     * DAR-BE-320. One line on what the play read and what it cost: "reads" ("reads.once" for one read, "reads.oneConnection"
+     * for one connection; DRP-184), "reads.calls" when calls were counted, and
      * "reads.flags" when any read could cost less; null when the facts carry no read summary. Darpan's alone (OC102): only
      * staffText carries it, never a client's email or card.
      */
     static String readsLine(Map facts, EmailCopyReader copy) {
         Map r = facts?.reads as Map
         if (!r) return null
-        String line = copy.text("reads", [reads: r.reads, connections: r.connections])
+        int reads = (r.reads ?: 0) as int
+        String block = reads == 1 ? "reads.once" : ((r.connections ?: 0) as int) == 1 ? "reads.oneConnection" : "reads"
+        String line = copy.text(block, [reads: r.reads, connections: r.connections])
         String calls = ((r.calls ?: 0) as long) > 0 ? copy.text("reads.calls", [calls: r.calls]) : ""
         String flags = ((r.flags ?: 0) as int) > 0 ? copy.text("reads.flags", [flags: r.flags]) : ""
         return [line, calls, flags].findAll().join(" ") ?: null

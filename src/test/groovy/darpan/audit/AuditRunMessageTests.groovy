@@ -33,6 +33,17 @@ class AuditRunMessageTests {
 
     private static int times(String text, String part) { return text.split(java.util.regex.Pattern.quote(part), -1).length - 1 }
 
+    // DRP-184 / DRP-183 (UAT play 2026-12-02: "read your systems 3 times over 1 connections"): one connection, or one read, reads singular.
+    @Test
+    void oneConnectionOrOneReadReadsSingular() {
+        assertEquals("This morning Darpan read your systems 3 times over 1 connection.",
+                AuditRunMessage.readsLine([reads: [reads: 3, connections: 1, calls: 0L, flags: 0]], COPY))
+        assertEquals("This morning Darpan read your systems once.",
+                AuditRunMessage.readsLine([reads: [reads: 1, connections: 1, calls: 0L, flags: 0]], COPY))
+        assertEquals("This morning Darpan read your systems 9 times over 4 connections. 1 of those reads could cost less; the Darpan team reviews them.",
+                AuditRunMessage.readsLine([reads: [reads: 9, connections: 4, calls: 0L, flags: 1]], COPY))
+    }
+
     // OC102 (Aditi 2026-11-28, "dont ever send this to client"): no client render of a run (email text, HTML email, chat card)
     // carries what Darpan read or what it cost; Darpan's alerts room does, and only when there is something to act on.
     @Test

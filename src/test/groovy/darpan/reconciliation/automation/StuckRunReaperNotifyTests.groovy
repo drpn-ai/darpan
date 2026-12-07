@@ -141,6 +141,34 @@ class StuckRunReaperNotifyTests {
         assertEquals([], deliveries)
     }
 
+    /** DAR-BE-381: the execution's run result is fresher than the cutoff, yet fails with it; an unowned stale one is reaped as before. */
+    @Test
+    void aReapedExecutionFailsItsRunResultInTheSameSweepAndAnUnownedOneIsStillReaped() {
+        FakeStore store = storeWithStaleRunResult(StuckRunReaper.STATUS_RUNNING)
+        Timestamp stale = new Timestamp(System.currentTimeMillis() - (200 * 60_000L))
+        store.rows[DarpanEntityConstants.RECONCILIATION_RUN_RESULT][0].lastUpdatedStamp = new Timestamp(System.currentTimeMillis())
+        store.add(DarpanEntityConstants.RECONCILIATION_RUN_RESULT, [reconciliationRunResultId: "RUN_2", companyUserGroupId: "TENANT_A",
+                statusEnumId: StuckRunReaper.STATUS_RUNNING, lastUpdatedStamp: stale])
+        store.add("darpan.reconciliation.ReconciliationAutomation", [automationId: "AUTO_1", automationName: "Daily Orders",
+                companyUserGroupId: "TENANT_A", savedRunId: "RS_ORDER"])
+        store.add(DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION, [automationExecutionId: "EXEC_1", automationId: "AUTO_1",
+                companyUserGroupId: "TENANT_A", statusEnumId: StuckRunReaper.STATUS_RUNNING, triggerType: "scheduled",
+                reconciliationRunResultId: "RUN_1", lastUpdatedStamp: stale])
+        AutomationRunNotifier.errorCardPoster = { def ignoredEc, Map event -> true }
+        AutomationRunNotifier.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
+        Map<String, Object> result
+        try {
+            result = StuckRunReaper.sweep(fakeEc(store))
+        } finally {
+            AutomationExecutionSupport.resetForTests()
+        }
+        assertEquals(1, result.reapedExecutionCount)
+        assertEquals(1, result.reapedRunResultCount)
+        assertEquals(StuckRunReaper.STATUS_FAILED, store.rows[DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION][0].statusEnumId)
+        assertEquals([StuckRunReaper.STATUS_FAILED, StuckRunReaper.STATUS_FAILED],
+                store.rows[DarpanEntityConstants.RECONCILIATION_RUN_RESULT]*.statusEnumId)
+    }
+
     private static FakeStore storeWithStaleRunResult(String status) {
         FakeStore store = new FakeStore()
         Timestamp stale = new Timestamp(System.currentTimeMillis() - (200 * 60_000L))

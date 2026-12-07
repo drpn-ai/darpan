@@ -1029,7 +1029,7 @@ class AutomationExecutionSupport {
                 // DAR-BE-123: a verify answers the person who asked, on the finding; the run's space is not told.
                 // S99-047: the payload is AutomationRuntimeSupport's, shared with the SFTP poller.
                 // DRP-196: an audit check's run tells no client (its audit's run update does); its warnings still reach Darpan.
-                } else if (!window?.auditVerifyKeys) notifyRunCompletedWithStage(ec, mintedRunResultId, stepCtx,
+                } else if (tellsRunSpace(window)) notifyRunCompletedWithStage(ec, mintedRunResultId, stepCtx,
                         AutomationRuntimeSupport.runCompletedPayload(automation, file1Source, file2Source, reconciliationRunResultId,
                                 resultDataManagerPath, reconcileResult, successFields) + [uncheckedReasons: uncheckedReasons], !auditChecks)
                 executionResults << successFields + [
@@ -1164,6 +1164,13 @@ class AutomationExecutionSupport {
      *
      * @param toClients false for an audit check's run (DRP-196): no chat space or subscriber is told
      */
+
+    /**
+     * DAR-BE-123: a verify (a finding recheck) answers the person who asked, on the finding; the run's space is not told.
+     * DAR-OPS-034: a loop rechecks after each change it applies, so this is what keeps a loop silent in client rooms.
+     */
+    static boolean tellsRunSpace(Map window) { return !window?.auditVerifyKeys }
+
     protected static void notifyRunCompletedWithStage(def ec, String runResultId, Map stepCtx,
                                                       Map<String, Object> payload, boolean toClients = true) {
         def notifyStep = runResultId ?

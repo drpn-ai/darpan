@@ -5,10 +5,14 @@ import darpan.common.ThrowableSupport
 import darpan.common.Digests
 import darpan.agent.AgentCallMarker
 import darpan.config.TenantConfigVersionSupport
+import darpan.facade.auth.CliAuthSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
+import darpan.reconciliation.conclusion.RunConclusionAuthoringSupport
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+
+import java.sql.Timestamp
 
 
 /**
@@ -67,7 +71,8 @@ class AuditChangePlanner {
             context = openContextForFinding(ec, tenantId, findingId)
             if (!context) { ec.message.addError("Finding ${findingId} was not found.".toString()); return null }
         }
-        Map evidenceMap = [origin: "PERSON", personWords: words, findingId: findingId, evidence: evidence]
+        // DAR-OPS-034: a self-starting loop proposes through the same path; its origin is LOOP, and apply holds it to LoopApplyPolicy.
+        Map evidenceMap = [origin: CliAuthSupport.isLoopCliSession(ec) ? "LOOP" : "PERSON", personWords: words, findingId: findingId, evidence: evidence]
         // Aditi 2026-11-26: the person's words vouch for nothing (the same AI writes the values and the words); they are kept
         // as the record of why. Only the named finding and the config vouch, so every new value is shown and named back.
         Map out = createCore(ec, tenantId, null, ec.user.userId as String, kind, target, after, reasonText, JsonOutput.toJson(evidenceMap), [], context)
@@ -269,6 +274,10 @@ class AuditChangePlanner {
             }
         }
         String approver = TenantAccessSupport.currentUserId(ec)
+        if (CliAuthSupport.isLoopCliSession(ec)) {
+            String refused = loopRefusal(ec, row, tenantId, approver)
+            if (refused) { ec.message.addError(refused); return null }
+        }
         String reason = "Agent proposal ${row.proposalId} for ${row.proposedForUserId}, approved by ${approver}".toString()
         Map before = TenantConfigVersionSupport.snapshot(ec, tenantId, reason, CHANGE_SOURCE, approver)
         if (before == null || ec.message.hasError()) return null
@@ -337,7 +346,8 @@ class AuditChangePlanner {
         revert.setAll([proposalId: TenantScopedFinder.mintId(ec, ENTITY, "proposalId"), companyUserGroupId: tenantId,
                        conversationId: row.conversationId, kind: kind, targetJson: row.targetJson, afterJson: JsonOutput.toJson(lever),
                        reasonText: "Revert of proposal ${row.proposalId}".toString(), provenanceStatus: "PASS", blockedIds: "[]",
-                       status: "DRAFT", proposedForUserId: TenantAccessSupport.currentUserId(ec), revertOfProposalId: row.proposalId])
+                       status: "DRAFT", proposedForUserId: TenantAccessSupport.currentUserId(ec), revertOfProposalId: row.proposalId,
+                       evidenceJson: CliAuthSupport.isLoopCliSession(ec) ? JsonOutput.toJson([origin: "LOOP"]) : null])
         revert.create()
         Map planned = planRow(ec, revert, current)
         noteInConversation(ec, revert)
@@ -385,9 +395,10 @@ class AuditChangePlanner {
      *  still to confirm and the planHash an apply must name. withState false leaves out before/after (lists). */
     static Map view(def row, boolean withState = true) {
         boolean person = row.conversationId == null
+        Map evidence = row.evidenceJson ? parse(row.evidenceJson) : [:]
         List<String> blocked = row.provenanceStatus == "BLOCKED" ? unconfirmedOf(row) : []
         Map out = [proposalId: row.proposalId, kind: row.kind, status: row.status, statusMessage: row.statusMessage,
-                   origin: person ? "PERSON" : "AGENT", provenanceStatus: row.provenanceStatus,
+                   origin: originOf(row, evidence), provenanceStatus: row.provenanceStatus,
                    unconfirmedIds: blocked,
                    target: parse(row.targetJson), reasonText: row.reasonText, planHash: row.planHash,
                    backtest: row.backtestJson ? parse(row.backtestJson) : null, appliedVersionId: row.appliedVersionId,
@@ -395,10 +406,47 @@ class AuditChangePlanner {
         if (withState) {
             out.before = row.beforeJson ? parse(row.beforeJson) : null
             out.after = parse(row.afterJson)
-            Map evidence = row.evidenceJson ? parse(row.evidenceJson) : [:]
             if (person && evidence.personWords) out.personWords = evidence.personWords
         }
         return out.findAll { it.value != null }
+    }
+
+    // ---------------------------------------------------------------- DAR-OPS-034: a self-starting loop
+
+    /** LOOP or PERSON (from the evidence; a row from before DAR-OPS-034 has none), else AGENT for a conversation's proposal. */
+    private static String originOf(def row, Map evidence) {
+        if (evidence?.origin == "LOOP") return "LOOP"
+        return row.conversationId == null ? "PERSON" : "AGENT"
+    }
+
+    /** Why a LOOP session may not apply this planned row now (LoopApplyPolicy), or null. */
+    private static String loopRefusal(def ec, def row, String tenantId, String userId) {
+        def original = row.revertOfProposalId == null ? null
+                : TenantScopedFinder.findOneOwnedByTenant(ec, ENTITY, "proposalId", row.revertOfProposalId, tenantId, WHY)
+        Map after = parse(row.afterJson)
+        Map p = [kind: row.kind, tenantId: tenantId, provenanceStatus: row.provenanceStatus,
+                 addedCodes: row.kind == "CONCLUSION_ROWS" ? ((after.rows ?: []) as List<Map>).collect { it.conclusionCode as String }.findAll { it } : [],
+                 isRevert: original != null && originOf(original, original.evidenceJson ? parse(original.evidenceJson) : [:]) == "LOOP"]
+        Map backtest = row.backtestJson ? parse(row.backtestJson) : null
+        return LoopApplyPolicy.refusal(p, backtest, loopAppliedToday(ec, tenantId, userId), establishedCodes(ec, tenantId), LoopApplyPolicy.current())
+    }
+
+    /** Changes (not undos) this user applied in this tenant since the start of the UTC day, counting any undone since. */
+    private static int loopAppliedToday(def ec, String tenantId, String userId) {
+        long now = System.currentTimeMillis()
+        Timestamp dayStart = new Timestamp(now - Math.floorMod(now, 86_400_000L))
+        return (int) ec.entity.find(ENTITY).condition("companyUserGroupId", tenantId).condition("approvedByUserId", userId)
+                .condition("status", "in", ["APPLIED", "REVERTED"]).condition("revertOfProposalId", null)
+                .condition("approvedDate", ">=", dayStart).useCache(false).count()
+    }
+
+    /** The cause codes this tenant's run trees already use: a loop maps findings onto these, never onto a new cause. */
+    private static Set<String> establishedCodes(def ec, String tenantId) {
+        List scopeIds = ec.entity.find("darpan.rule.RuleSetCompareScope").condition("companyUserGroupId", tenantId)
+                .useCache(false).list()*.compareScopeId
+        if (!scopeIds) return [] as Set<String>
+        return ec.entity.find(RunConclusionAuthoringSupport.RULE).condition("compareScopeId", "in", scopeIds).useCache(false).list()
+                *.conclusionEnumId.collect { it as String } as Set<String>
     }
 
     // ---------------------------------------------------------------- provenance inputs (R21)

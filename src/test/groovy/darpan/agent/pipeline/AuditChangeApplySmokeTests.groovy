@@ -1,12 +1,15 @@
 package darpan.agent.pipeline
 
 import darpan.agent.AgentCallMarker
+import darpan.config.DarpanSettings
+import darpan.facade.auth.CliAuthSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.conclusion.RunConclusionAuthoringSupport
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import darpan.reconciliation.support.SharedMoqui
 import groovy.json.JsonSlurper
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -42,6 +45,8 @@ class AuditChangeApplySmokeTests {
     private static final String CONV = "TAC_CONV"
     private static final String AUTO = "TAC_AUTO"
     private static final String AUTO2 = "TAC_AUTO2"
+    private static final List<String> LOOP_KEYS = [LoopApplyPolicy.ENABLED, LoopApplyPolicy.TENANTS, LoopApplyPolicy.DAILY_CAP,
+            LoopApplyPolicy.KINDS, LoopApplyPolicy.MAX_RECAUSED]
     private static final String NEW_FIELD = '$.records[*].tranId'
     private static final Timestamp FROM = Timestamp.valueOf("2026-04-21 00:00:00")
 
@@ -137,7 +142,16 @@ class AuditChangeApplySmokeTests {
 
     @AfterAll
     void cleanup() {
+        loopOff()
         ReconciliationSmokeTestSupport.cleanupMoqui(ec)
+    }
+
+    /** DAR-OPS-034: no test leaves a LOOP session or loop settings behind. */
+    @AfterEach
+    void loopOff() {
+        CliAuthSupport.sharedMap(ec)?.remove(CliAuthSupport.LOOP_CLI_SESSION_CONTEXT_KEY)
+        asSystem(ec) { ec.entity.find(DarpanSettings.ENTITY).condition("settingKey", "in", LOOP_KEYS).deleteAll() }
+        DarpanSettings.expire()
     }
 
     /** One filter on the run and the same on its automation; a check linked to R1 and R2; a two-cause tree. */
@@ -647,6 +661,87 @@ class AuditChangeApplySmokeTests {
         assertEquals("Re-sync the memo", node(after, "CONC_TAC_A").fix)
     }
 
+    // ------------------------------------------------------------------ DAR-OPS-034: a self-starting loop
+
+    @Test
+    void "a loop's proposal is recorded and shown as LOOP, a person's stays PERSON"() {
+        String person = loopFixText(false).proposalId as String
+        String loop = loopFixText(true).proposalId as String
+        assertEquals("PERSON", (call("get#AuditChangeProposal", [proposalId: person]).proposal as Map).origin)
+        assertEquals("LOOP", (call("get#AuditChangeProposal", [proposalId: loop]).proposal as Map).origin)
+    }
+
+    @Test
+    void "a loop's apply is refused while loops are off, and the proposal stays planned"() {
+        Map p = loopFixText(true)
+        Map out = loopApply(p.proposalId as String)
+        assertTrue(out.hadError as boolean)
+        assertTrue((out.errorText as String).contains("LOOP_POLICY: loops may not apply changes"), out.errorText as String)
+        assertEquals("PLANNED", proposal(p.proposalId).status)
+        assertEquals(0L, versionCount(), "nothing was written")
+        assertEquals("Re-sync the memo", node(tree(), "CONC_TAC_A").fix)
+    }
+
+    @Test
+    void "a loop applies a fix text within policy, and its tenant must be listed"() {
+        loopSettings(enabled: "true", tenants: "SOME_OTHER")
+        Map p = loopFixText(true)
+        assertTrue((loopApply(p.proposalId as String).errorText as String).contains("LOOP_POLICY: this tenant is not enabled"))
+        loopSettings(enabled: "true", tenants: "SOME_OTHER, ${MINE}".toString())
+        Map out = loopApply(p.proposalId as String)
+        assertFalse(out.hadError as boolean, out.errorText as String)
+        assertEquals("APPLIED", out.status)
+        assertEquals("Re-import the memo for {tranId}", node(tree(), "CONC_TAC_A").fix)
+    }
+
+    @Test
+    void "a loop may not apply expected causes, even with every value named back"() {
+        loopSettings(enabled: "true", tenants: MINE)
+        loopOn()
+        Map p = call("propose#AuditChange", [kind: "EXPECTED_CAUSES", target: expectedTarget(), after: [expectedCodes: ["CONC_TAC_B"]],
+                personWords: "loop: CONC_TAC_B is expected", reasonText: "test"])
+        assertFalse(p.hadError as boolean, p.errorText as String)
+        Map out = loopApply(p.proposalId as String, (p.unconfirmedIds ?: []) as List)
+        assertTrue((out.errorText as String).contains("LOOP_POLICY: EXPECTED_CAUSES needs Aditi's yes"), out.errorText as String)
+        assertEquals([CONC_TAC_A: null, CONC_TAC_B: null], ruleOutcomes())
+    }
+
+    @Test
+    void "a loop's conclusion rows need an established cause and a preview that moves findings"() {
+        loopSettings(enabled: "true", tenants: MINE)
+        loopOn()
+        Map fresh = call("propose#AuditChange", [kind: "CONCLUSION_ROWS", target: [savedRunId: runId], after: [rows: [
+                [conclusionCode: "CONC_TAC_C", bucket: "FINDING", conditions: [[fieldExpression: "status", operator: "IN", checkValue: "Open"]]]]],
+                personWords: "loop: open memos are CONC_TAC_C", reasonText: "test"])
+        assertEquals("PASS", (call("get#AuditChangeProposal", [proposalId: fresh.proposalId]).proposal as Map).provenanceStatus,
+                "Open is in the run's config, so only the new cause stops it")
+        Map refusedFresh = loopApply(fresh.proposalId as String, (fresh.unconfirmedIds ?: []) as List)
+        assertTrue((refusedFresh.errorText as String).contains("LOOP_POLICY: a new cause (CONC_TAC_C)"), refusedFresh.errorText as String)
+        Map known = call("propose#AuditChange", [kind: "CONCLUSION_ROWS", target: [savedRunId: runId], after: [rows: [
+                [conclusionCode: "CONC_TAC_B", fixActionTemplate: "Ask the store again"]]],
+                personWords: "loop: ask the store again", reasonText: "test"])
+        Map refusedKnown = loopApply(known.proposalId as String, (known.unconfirmedIds ?: []) as List)
+        assertTrue((refusedKnown.errorText as String).startsWith("LOOP_POLICY: "), "no finding sits on this run: ${refusedKnown.errorText}")
+        assertEquals(["CONC_TAC_A", "CONC_TAC_B"], tree()*.conclusion)
+    }
+
+    @Test
+    void "a loop's daily cap stops its next change but never the undo of its own"() {
+        loopSettings(enabled: "true", tenants: MINE, dailyCap: "1")
+        Map first = loopFixText(true)
+        assertEquals("APPLIED", loopApply(first.proposalId as String).status)
+        Map second = call("propose#AuditChange", [kind: "FIX_TEXT", target: [savedRunId: runId, conclusionCode: "CONC_TAC_B"],
+                after: [fixActionTemplate: "Ask the store twice"], personWords: "loop: ask twice", reasonText: "test"])
+        assertTrue((loopApply(second.proposalId as String).errorText as String).contains("LOOP_POLICY: today's 1 loop changes"))
+        Map r = call("revert#AuditChange", [proposalId: first.proposalId])
+        assertFalse(r.hadError as boolean, r.errorText as String)
+        assertEquals("LOOP", (call("get#AuditChangeProposal", [proposalId: r.newProposalId]).proposal as Map).origin)
+        Map undone = loopApply(r.newProposalId as String)
+        assertFalse(undone.hadError as boolean, undone.errorText as String)
+        assertEquals("Re-sync the memo", node(tree(), "CONC_TAC_A").fix)
+        assertEquals("REVERTED", proposal(first.proposalId).status)
+    }
+
     // ------------------------------------------------------------------ revert and tenants
 
     @Test
@@ -774,7 +869,7 @@ class AuditChangeApplySmokeTests {
         assertEquals("DRAFT", p.status)
         assertEquals("An editor must plan and approve this change.", p.statusMessage)
         assertEquals("PASS", p.provenanceStatus)
-        assertEquals([supported: true, reason: "DISPLAY_ONLY", basisExecutionId: null, closed: [], opened: [], unchanged: 0, limits: []], p.backtest)
+        assertEquals([supported: true, reason: "DISPLAY_ONLY", basisExecutionId: null, closed: [], opened: [], unchanged: 0, limits: [], recaused: []], p.backtest)
         assertNull(proposal(p.proposalId).planHash)
         Map viewerPlan = call("plan#AuditChange", [proposalId: p.proposalId])
         assertTrue(viewerPlan.hadError as boolean, "a viewer cannot plan")
@@ -1392,5 +1487,35 @@ class AuditChangeApplySmokeTests {
     /** Async pending marks from earlier saves land before a test looks. */
     private void settle() {
         sleep(1000)
+    }
+
+    // ------------------------------------------------------------------ DAR-OPS-034 helpers
+
+    /** The LOOP session as isLoopCliSession reads it (its shared-map memo); loopOff removes it. */
+    private void loopOn() { CliAuthSupport.sharedMap(ec).put(CliAuthSupport.LOOP_CLI_SESSION_CONTEXT_KEY, true) }
+
+    /** Loop settings rows by short name (enabled, tenants, dailyCap, kinds, maxRecaused); loopOff deletes them. */
+    private void loopSettings(Map<String, String> values) {
+        Map<String, String> keys = [enabled: LoopApplyPolicy.ENABLED, tenants: LoopApplyPolicy.TENANTS, dailyCap: LoopApplyPolicy.DAILY_CAP,
+                                    kinds: LoopApplyPolicy.KINDS, maxRecaused: LoopApplyPolicy.MAX_RECAUSED]
+        asSystem(ec) { values.each { String k, String v -> upsert(ec, DarpanSettings.ENTITY, [settingKey: keys[k], settingValue: v]) } }
+        DarpanSettings.expire()
+    }
+
+    /** A FIX_TEXT on CONC_TAC_A proposed through the facade, by a loop (LOOP session) or a person. */
+    private Map loopFixText(boolean asLoop) {
+        if (asLoop) loopOn() else CliAuthSupport.sharedMap(ec)?.remove(CliAuthSupport.LOOP_CLI_SESSION_CONTEXT_KEY)
+        Map p = call("propose#AuditChange", [kind: "FIX_TEXT", target: [savedRunId: runId, conclusionCode: "CONC_TAC_A"],
+                after: [fixActionTemplate: "Re-import the memo for {tranId}"], personWords: "loop: the memo needs a re-import", reasonText: "test"])
+        assertFalse(p.hadError as boolean, p.errorText as String)
+        assertEquals("PLANNED", p.status, p.statusMessage as String)
+        return p
+    }
+
+    /** Applies as a LOOP session with the plan's own hash. */
+    private Map loopApply(String proposalId, List confirmedIds = null) {
+        loopOn()
+        String hash = (call("get#AuditChangeProposal", [proposalId: proposalId]).proposal as Map).planHash
+        return call("apply#AuditChange", [proposalId: proposalId, planHash: hash] + (confirmedIds ? [confirmedIds: confirmedIds] : [:]))
     }
 }

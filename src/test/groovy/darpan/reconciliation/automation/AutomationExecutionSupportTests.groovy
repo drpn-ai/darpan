@@ -5047,6 +5047,15 @@ class AutomationExecutionSupportTests {
     }
 
     @Test
+    void aVerifyTellsNoRunSpaceSoALoopsRecheckSendsNothing() {
+        // DAR-OPS-034 spec section 12: a loop rechecks findings after its change through verify; that run posts no run card.
+        assertFalse(AutomationExecutionSupport.tellsRunSpace([auditVerifyKeys: ["#1001"]]))
+        assertTrue(AutomationExecutionSupport.tellsRunSpace([:]))
+        assertTrue(AutomationExecutionSupport.tellsRunSpace(null))
+        assertTrue(AutomationExecutionSupport.tellsRunSpace([auditVerifyKeys: []]), "an empty list is no verify")
+    }
+
+    @Test
     void whatStartedARunIsReadFromItsInput() {
         assertEquals("scheduled", AutomationRunRecords.runTriggerOf([:]))
         assertEquals("scheduled", AutomationRunRecords.runTriggerOf([runTrigger: "scheduled"]))

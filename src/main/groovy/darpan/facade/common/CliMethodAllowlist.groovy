@@ -331,6 +331,8 @@ class CliMethodAllowlist {
             "admin.KnowledgeAdminServices.retire#KnowledgeEntry",
             "admin.KnowledgeAdminServices.search#Knowledge",
             "admin.KnowledgeAdminServices.store#KnowledgeEntry",
+            // DAR-OPS-034: returns a raw loop key; admin-only, never the tenant CLI.
+            "admin.LoopAdminServices.issue#LoopKey",
 
             "admin.MembershipAdminServices.add#TenantMember",
             "admin.MembershipAdminServices.remove#TenantMember",

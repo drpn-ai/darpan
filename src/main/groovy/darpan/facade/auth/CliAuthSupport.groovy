@@ -39,6 +39,7 @@ class CliAuthSupport {
     static final String CLI_SESSION_MARK_ATTRIBUTE = "darpan.cliSessionKeyHash"
     /** The memo on the servlet request (a Boolean) for isAdminCliSession. A client cannot set it. */
     static final String ADMIN_CLI_SESSION_ATTRIBUTE = "darpan.adminCliSession"
+    static final String LOOP_CLI_SESSION_ATTRIBUTE = "darpan.loopCliSession"
     static final int HOST_LABEL_MAX_LENGTH = 60
     static final int CLI_SESSION_ID_LENGTH = 12
 
@@ -175,7 +176,8 @@ class CliAuthSupport {
      */
     static Map<String, Object> issueLoginKey(def ec, String userId, String description = null, String scopeId = null) {
         if (!userId) throw new IllegalArgumentException("issueLoginKey needs a userId")
-        int expiresInSeconds = scopeId == CliAccess.ADMIN_SCOPE ? CliAccess.ADMIN_SIGN_IN_HOURS * 3600 : CliAccess.keyLifetimeDays(ec, userId) * 86_400
+        Integer fixed = CliAccess.fixedLifetimeSeconds(scopeId)
+        int expiresInSeconds = fixed != null ? fixed : CliAccess.keyLifetimeDays(ec, userId) * 86_400
         if (expiresInSeconds <= 0) throw new IllegalStateException(CLI_ACCESS_REFUSED)
         String rawKey = StringUtilities.getRandomString(40)
         String hash = AuthSessionSupport.hashLoginKey(ec, rawKey)
@@ -234,8 +236,11 @@ class CliAuthSupport {
             answer = mark != null || cliKeyHash != null
             request.setAttribute(CLI_SESSION_ATTRIBUTE, answer)
             // DAR-BE-295: the scope of the session just found (a marked web session's is read by its mark)
-            if (answer) request.setAttribute(ADMIN_CLI_SESSION_ATTRIBUTE,
-                    (mark ? cliSessionRow(ec, mark) : keySession)?.scopeId == CliAccess.ADMIN_SCOPE)
+            if (answer) {
+                String scope = (mark ? cliSessionRow(ec, mark) : keySession)?.scopeId as String
+                request.setAttribute(ADMIN_CLI_SESSION_ATTRIBUTE, scope == CliAccess.ADMIN_SCOPE)
+                request.setAttribute(LOOP_CLI_SESSION_ATTRIBUTE, scope == CliAccess.LOOP_SCOPE)
+            }
             if (cliKeyHash) markSession(request, cliKeyHash)
         }
         shared?.put(CLI_SESSION_CONTEXT_KEY, answer)
@@ -257,6 +262,23 @@ class CliAuthSupport {
         if (request == null || !isCliSession(ec)) return false
         boolean answer = request.getAttribute(ADMIN_CLI_SESSION_ATTRIBUTE) == Boolean.TRUE
         if (answer) shared?.put(ADMIN_CLI_SESSION_CONTEXT_KEY, true)
+        return answer
+    }
+
+    /** The shared-map memo key of isLoopCliSession. */
+    static final String LOOP_CLI_SESSION_CONTEXT_KEY = "darpanLoopCliSession"
+
+    /**
+     * DAR-OPS-034: true when the request's CLI session is a LOOP-scope one (a self-starting loop). Read like
+     * isAdminCliSession: isCliSession notes the scope on the servlet request, which no client can set.
+     */
+    static boolean isLoopCliSession(def ec) {
+        Map shared = sharedMap(ec)
+        if (shared?.get(LOOP_CLI_SESSION_CONTEXT_KEY) == Boolean.TRUE) return true
+        def request = ec?.web?.request
+        if (request == null || !isCliSession(ec)) return false
+        boolean answer = request.getAttribute(LOOP_CLI_SESSION_ATTRIBUTE) == Boolean.TRUE
+        if (answer) shared?.put(LOOP_CLI_SESSION_CONTEXT_KEY, true)
         return answer
     }
 
@@ -382,7 +404,7 @@ class CliAuthSupport {
         // up, is refused.
         if (AuthSessionSupport.predatesSessionsEnd(cliSession.createdDate, account?.sessionsEndedDate) ||
                 AuthSessionSupport.predatesSessionsEnd(loginKey.fromDate, account?.sessionsEndedDate)) return expired
-        if (TwoFactorPolicy.requiredButNotEnrolled(ec, (String) cliSession.userId)) return CLI_TWO_FACTOR_NEEDED
+        if (CliAccess.twoFactorApplies((String) cliSession.scopeId) && TwoFactorPolicy.requiredButNotEnrolled(ec, (String) cliSession.userId)) return CLI_TWO_FACTOR_NEEDED
         // OC207d: a temporary lockout pauses no live key (keepsSignIn); the framework's key login lets it through too.
         if (!keepsSignIn(ec, account)) return "This account can no longer sign in."
         if (!cliAccessAllowed(ec, (String) cliSession.userId)) return CLI_ACCESS_REFUSED

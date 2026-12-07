@@ -162,6 +162,9 @@
                                         "$ref": "#/components/schemas/StoreKnowledgeEntryRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/IssueLoopKeyRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/AddTenantMemberRequest"
                                     },
                                     {
@@ -1144,6 +1147,7 @@
                                         "admin.KnowledgeAdminServices.retire#KnowledgeEntry": "#/components/schemas/RetireKnowledgeEntryRequest",
                                         "admin.KnowledgeAdminServices.search#Knowledge": "#/components/schemas/SearchKnowledgeRequest",
                                         "admin.KnowledgeAdminServices.store#KnowledgeEntry": "#/components/schemas/StoreKnowledgeEntryRequest",
+                                        "admin.LoopAdminServices.issue#LoopKey": "#/components/schemas/IssueLoopKeyRequest",
                                         "admin.MembershipAdminServices.add#TenantMember": "#/components/schemas/AddTenantMemberRequest",
                                         "admin.MembershipAdminServices.remove#TenantMember": "#/components/schemas/RemoveTenantMemberRequest",
                                         "admin.MembershipAdminServices.send#TenantWelcome": "#/components/schemas/SendTenantWelcomeRequest",
@@ -1608,6 +1612,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/StoreKnowledgeEntryResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IssueLoopKeyResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/AddTenantMemberResponse"
@@ -6884,6 +6891,98 @@
                     },
                     "result": {
                         "$ref": "#/components/schemas/StoreKnowledgeEntryResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
+            "IssueLoopKeyParams": {
+                "type": "object",
+                "properties": {
+                    "userId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "userId"
+                ],
+                "description": "Issues a LOOP-scope CLI key for an editor-only user; returns the raw key once."
+            },
+            "IssueLoopKeyResult": {
+                "type": "object",
+                "properties": {
+                    "loginKey": {
+                        "type": "string",
+                        "description": "The raw key, shown once; store it in the loop's secret."
+                    },
+                    "thruDate": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ],
+                        "description": "Timestamp \u2014 ISO-8601 string or epoch milliseconds"
+                    }
+                }
+            },
+            "IssueLoopKeyRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for admin.LoopAdminServices.issue#LoopKey",
+                "x-darpan-method": "admin.LoopAdminServices.issue#LoopKey",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "admin.LoopAdminServices.issue#LoopKey"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/IssueLoopKeyParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "IssueLoopKeyResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for admin.LoopAdminServices.issue#LoopKey. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/IssueLoopKeyResult"
                     }
                 },
                 "required": [
@@ -45727,6 +45826,7 @@
         "admin.KnowledgeAdminServices.retire#KnowledgeEntry": "RetireKnowledgeEntry",
         "admin.KnowledgeAdminServices.search#Knowledge": "SearchKnowledge",
         "admin.KnowledgeAdminServices.store#KnowledgeEntry": "StoreKnowledgeEntry",
+        "admin.LoopAdminServices.issue#LoopKey": "IssueLoopKey",
         "admin.MembershipAdminServices.add#TenantMember": "AddTenantMember",
         "admin.MembershipAdminServices.remove#TenantMember": "RemoveTenantMember",
         "admin.MembershipAdminServices.send#TenantWelcome": "SendTenantWelcome",

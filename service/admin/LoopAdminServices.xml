@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  DAR-OPS-034. A super admin issues a self-starting loop's key (scope LOOP, 90 days) to an editor-only user. admin.* and
+  therefore inside the DARPAN_ADMIN_API fence; the service checks super admin again first. Logic: darpan.admin.LoopKeySupport.
+  Revoke the key with revoke#CliSession. Spec: docs/superpowers/specs/2026-12-07-agent-loops-design.md, section 6.
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/service-definition-3.xsd">
+
+    <service verb="issue" noun="LoopKey" allow-remote="true" authenticate="true">
+        <description>Issues a LOOP-scope CLI key for an editor-only user; returns the raw key once.</description>
+        <in-parameters>
+            <parameter name="userId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="loginKey"><description>The raw key, shown once; store it in the loop's secret.</description></parameter>
+            <parameter name="thruDate" type="Timestamp"/>
+        </out-parameters>
+        <actions>
+            <if condition="!darpan.admin.AdminAccessSupport.requireSuperAdmin(ec)"><return/></if>
+            <set field="issued" from="darpan.admin.LoopKeySupport.issue(ec, userId)"/>
+            <if condition="issued == null"><return error="true"/></if>
+            <set field="loginKey" from="issued.loginKey"/>
+            <set field="thruDate" from="issued.thruDate"/>
+            <service-call name="create#darpan.admin.AdminAuditLog" in-map="[adminUserId: ec.user.userId,
+                    serviceName: 'admin.LoopAdminServices.issue#LoopKey', targetType: 'UserAccount', targetId: userId,
+                    detailText: 'Issued a loop key to ' + userId + ', ends ' + thruDate + '.', auditTimestamp: ec.user.nowTimestamp]"/>
+        </actions>
+    </service>
+</services>

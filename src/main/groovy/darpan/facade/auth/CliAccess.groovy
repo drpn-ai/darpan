@@ -35,6 +35,9 @@ class CliAccess {
     /** DAR-BE-295: an ADMIN-scope sign-in (darpan-admin) lasts this long, key and session both. */
     static final int ADMIN_SIGN_IN_HOURS = 12
     static final String ADMIN_SCOPE = "ADMIN"
+    /** DAR-OPS-034: a self-starting loop's key, issued by a super admin (admin.LoopAdminServices.issue#LoopKey). */
+    static final String LOOP_SCOPE = "LOOP"
+    static final int LOOP_SIGN_IN_DAYS = 90
     /** The permission groups that can use the CLI in a tenant (given a grant there). */
     static final List<String> CLI_ROLE_GROUP_IDS = [TenantAccessSupport.ADMIN_USER_GROUP_ID, TenantAccessSupport.DARPAN_ADMIN_GROUP_ID,
                                                     TenantAccessSupport.DARPAN_SUPER_ADMIN_GROUP_ID, TenantAccessSupport.DARPAN_TENANT_ADMIN_GROUP_ID,
@@ -77,8 +80,22 @@ class CliAccess {
 
     /** Whether a CLI sign-in made at signedInAt has outlived SIGN_IN_DAYS. Held on every call, admins included, so a key
      *  issued before DAR-BE-261 with a longer end stops at the same age. */
+    /** A scope whose key lives a fixed time whoever holds it (ADMIN 12 hours, LOOP 90 days), in seconds; null for the others. */
+    static Integer fixedLifetimeSeconds(String scopeId) {
+        if (scopeId == ADMIN_SCOPE) return ADMIN_SIGN_IN_HOURS * 3600
+        if (scopeId == LOOP_SCOPE) return LOOP_SIGN_IN_DAYS * 86_400
+        return null
+    }
+
+    /**
+     * DAR-OPS-034: a LOOP key runs unattended, so it cannot answer a second factor; a super admin (who has one) issues it, to an
+     * editor-only user, and RpcMethodFence holds it to LoopMethodAllowlist. Every other scope keeps the two-factor rule.
+     */
+    static boolean twoFactorApplies(String scopeId) { return scopeId != LOOP_SCOPE }
+
     static boolean signInExpired(Timestamp signedInAt, String scopeId = null) {
-        long limitMs = scopeId == ADMIN_SCOPE ? ADMIN_SIGN_IN_HOURS * 3_600_000L : SIGN_IN_DAYS * DAY_MS
+        Integer fixed = fixedLifetimeSeconds(scopeId)
+        long limitMs = fixed != null ? fixed * 1000L : SIGN_IN_DAYS * DAY_MS
         return signedInAt != null && System.currentTimeMillis() - signedInAt.time >= limitMs
     }
 

@@ -208,6 +208,30 @@ class RpcMethodFenceTests {
         assertNull(RpcMethodFence.cliRejection("/rpc/json", ["facade.TenantConfigFacadeServices.restore#TenantConfigVersion"]))
     }
 
+    // ---- DAR-OPS-034: a LOOP-scope session reaches only LoopMethodAllowlist.ALLOWED ----
+
+    @Test
+    void loopScopeRefusesSaveRunConclusions() {
+        String reason = RpcMethodFence.cliRejection("/rpc/json", ["facade.RunConclusionFacadeServices.save#RunConclusions"], false, true)
+        assertNotNull(reason)
+        assertTrue(reason.contains("not available"), reason)
+    }
+
+    @Test
+    void loopScopeAllowsChangeApply() {
+        assertNull(RpcMethodFence.cliRejection("/rpc/json", ["facade.AgentChangeFacadeServices.apply#AuditChange"], false, true))
+    }
+
+    @Test
+    void loopScopeRefusesAdminMethods() {
+        assertNotNull(RpcMethodFence.cliRejection("/rpc/json", ["admin.TenantAdminServices.get#TenantList"], false, true))
+    }
+
+    @Test
+    void nonLoopScopeUnchanged() {
+        assertNull(RpcMethodFence.cliRejection("/rpc/json", ["facade.RunConclusionFacadeServices.save#RunConclusions"], false, false))
+    }
+
     @Test
     void cliABatchWithOneExcludedMethodIsRefused() {
         assertEquals("${SAVE_ACTIVE_TENANT} is not available to the Darpan CLI; use the app.".toString(),

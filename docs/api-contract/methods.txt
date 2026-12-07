@@ -44,6 +44,7 @@ admin.KnowledgeAdminServices.publish#ProductKnowledge
 admin.KnowledgeAdminServices.retire#KnowledgeEntry
 admin.KnowledgeAdminServices.search#Knowledge
 admin.KnowledgeAdminServices.store#KnowledgeEntry
+admin.LoopAdminServices.issue#LoopKey
 admin.MembershipAdminServices.add#TenantMember
 admin.MembershipAdminServices.remove#TenantMember
 admin.MembershipAdminServices.send#TenantWelcome

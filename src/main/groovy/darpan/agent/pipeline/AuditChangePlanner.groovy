@@ -291,10 +291,9 @@ class AuditChangePlanner {
         if (confirmed) row.set("provenanceStatus", "CONFIRMED")
         // DAR-OPS-034: a loop's apply is stamped on the row; the daily cap counts these stamps, and only a loop's undo of its
         // own (non-undo) change is exempt from the policy.
-        if (loopApply != null) {
-            Map evidence = row.evidenceJson ? parse(row.evidenceJson) : [:]
-            row.set("evidenceJson", JsonOutput.toJson(evidence + [appliedByLoop: true, loopUndo: loopApply.undo == true]))
-        }
+        // Written on every apply, so a value a proposer put in its own evidence never stands.
+        Map stamped = row.evidenceJson ? parse(row.evidenceJson) : [:]
+        row.set("evidenceJson", JsonOutput.toJson(stamped + [appliedByLoop: loopApply != null, loopUndo: loopApply?.undo == true]))
         row.update()
         if (row.revertOfProposalId) {
             def original = TenantScopedFinder.findOneOwnedByTenant(ec, ENTITY, "proposalId", row.revertOfProposalId, tenantId, WHY)
@@ -420,10 +419,13 @@ class AuditChangePlanner {
 
     // ---------------------------------------------------------------- DAR-OPS-034: a self-starting loop
 
-    /** LOOP or PERSON (from the evidence; a row from before DAR-OPS-034 has none), else AGENT for a conversation's proposal. */
+    /**
+     * AGENT for a conversation's proposal (its evidence is the agent's own, so its origin key is not believed); otherwise LOOP
+     * when the server wrote origin LOOP (createForPerson, a loop's revert), else PERSON.
+     */
     private static String originOf(def row, Map evidence) {
-        if (evidence?.origin == "LOOP") return "LOOP"
-        return row.conversationId == null ? "PERSON" : "AGENT"
+        if (row.conversationId != null) return "AGENT"
+        return evidence?.origin == "LOOP" ? "LOOP" : "PERSON"
     }
 
     /**

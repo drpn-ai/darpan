@@ -782,6 +782,21 @@ class AuditChangeApplySmokeTests {
         assertFalse(out.hadError as boolean, out.errorText as String)
     }
 
+    @Test
+    void "an agent's evidence cannot claim a loop's apply or a LOOP origin"() {
+        loopSettings(enabled: "true", tenants: MINE, dailyCap: "0")
+        Map p = call("create#AuditChangeProposal", [conversationId: CONV, kind: "FIX_TEXT", target: [savedRunId: runId, conclusionCode: "CONC_TAC_A"],
+                after: [fixActionTemplate: "Re-import the memo for {tranId}"], reasonText: "test",
+                evidence: [findings: [], origin: "LOOP", appliedByLoop: true, loopUndo: false]])
+        assertEquals("AGENT", (call("get#AuditChangeProposal", [proposalId: p.proposalId]).proposal as Map).origin)
+        String hash = (call("get#AuditChangeProposal", [proposalId: p.proposalId]).proposal as Map).planHash
+        assertEquals("APPLIED", call("apply#AuditChange", [proposalId: p.proposalId, planHash: hash]).status, "a person applies it")
+        loopOn()
+        Map undo = call("revert#AuditChange", [proposalId: p.proposalId])
+        Map out = loopApply(undo.newProposalId as String)
+        assertTrue((out.errorText as String).contains("LOOP_POLICY: today's 0 loop changes"), "not a loop's own change: ${out.errorText}")
+    }
+
     // ------------------------------------------------------------------ revert and tenants
 
     @Test

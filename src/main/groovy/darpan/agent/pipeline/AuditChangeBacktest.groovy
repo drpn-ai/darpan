@@ -314,7 +314,8 @@ class AuditChangeBacktest {
         Map<String, String> periodKinds = periodKindsOf(ec, tenantId, open)
         Set<String> closedIds = closedBy(open, periodKinds, bases, changedByBasis, candidateReported)
         List<String> opened = recordKeysOf(candidateReported - savedReported - openInBasisPeriods(open, periodKinds, bases))
-        return result(true, null, basisId(bases), closedIds as List<String>, opened, open.size() - closedIds.size(), [LATEST_WINDOW_ONLY])
+        List<String> recaused = recausedBy(open, periodKinds, bases, changedByBasis, closedIds) as List<String>
+        return result(true, null, basisId(bases), closedIds as List<String>, opened, open.size() - closedIds.size(), [LATEST_WINDOW_ONLY], recaused)
     }
 
     /**
@@ -491,6 +492,20 @@ class AuditChangeBacktest {
         return closed
     }
 
+    /** DAR-OPS-034: the open findings in a basis period whose record's cause changes and that the change does not close. */
+    private static Set<String> recausedBy(List open, Map<String, String> periodKinds, List<Map> bases, Map<String, Set<String>> changedByBasis,
+                                          Set<String> closed) {
+        Set<String> recaused = new TreeSet<String>()
+        bases.each { Map basis ->
+            Set<String> changed = changedByBasis[basis.executionId as String]
+            open.each { f ->
+                if (changed.contains(f.recordKey as String) && !closed.contains(f.findingId as String) &&
+                        periodHolds(f, periodKinds, basis)) recaused.add(f.findingId as String)
+            }
+        }
+        return recaused
+    }
+
     /**
      * OC171. The open findings that hide a record a change newly reports: those whose period holds a basis window. An open
      * finding of another period does not, since the basis would raise its own.
@@ -546,8 +561,8 @@ class AuditChangeBacktest {
     }
 
     private static Map result(boolean supported, String reason, String basisExecutionId, List<String> closed, List<String> opened,
-                              int unchanged, List<String> limits) {
+                              int unchanged, List<String> limits, List<String> recaused = []) {
         return [supported: supported, reason: reason, basisExecutionId: basisExecutionId, closed: closed, opened: opened,
-                unchanged: unchanged, limits: limits]
+                unchanged: unchanged, limits: limits, recaused: recaused]
     }
 }

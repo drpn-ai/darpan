@@ -229,7 +229,7 @@ class AuditChangeBacktestSmokeTests {
         assertTrue("WIDENING_NOT_COMPUTED" in wider.limits, "an include that lists more lets records back in: ${wider}")
 
         Map other = AuditChangeBacktest.run(ec, "TBT_OTHER_TENANT", "EXCLUSION_FILTER", target, merged)
-        assertEquals([supported: false, reason: "TENANT_MISMATCH", basisExecutionId: null, closed: [], opened: [], unchanged: 0, limits: []], other,
+        assertEquals([supported: false, reason: "TENANT_MISMATCH", basisExecutionId: null, closed: [], opened: [], unchanged: 0, limits: [], recaused: []], other,
                 "only the session's active tenant is ever read")
     }
 
@@ -315,9 +315,30 @@ class AuditChangeBacktestSmokeTests {
         assertEquals("TBT_EXEC1", out.basisExecutionId)
         assertEquals(["F-TBT2", "F-TBT3"], out.closed, "CM-2's cause is now expected, so neither statement counts it; October's stays")
         assertEquals(["CM-1"], out.opened, "R2 would newly count CM-1 (R1 already has F-TBT1); the candidate keeps the saved EXPECTED, as the save does")
+        assertEquals(["F-TBT1"], out.recaused, "CM-1 stays open under a new cause; CM-2's findings close, so they are not also recaused")
         assertEquals(4, out.unchanged)
         assertEquals(["LATEST_WINDOW_ONLY"], out.limits)
         assertEquals(before, snapshot())
+    }
+
+    @Test
+    void "conclusion rows backtest lists the open findings whose cause changes but stay open"() {
+        Map target = [savedRunId: runId]
+        // No cause is expected: CM-2 (Closed) moves to CONC_TBT_A and CM-1 (Open) falls to CONC_TBT_B. Both causes count on
+        // both statements, so every open finding on those records stays open under its new cause.
+        Map merged = AuditChangeLevers.merge("CONCLUSION_ROWS", AuditChangeLevers.current(ec, "CONCLUSION_ROWS", target),
+                [rows: [[conclusionCode: "CONC_TBT_A", conditions: [[fieldExpression: "status", operator: "IN", checkValue: "Closed"]]]]])
+
+        Map out = AuditChangeBacktest.run(ec, MINE, "CONCLUSION_ROWS", target, merged)
+
+        assertEquals(true, out.supported, out.toString())
+        assertEquals(["F-TBT1", "F-TBT2", "F-TBT3"], out.recaused, "CM-1 and CM-2 stay open under new causes; October's F-TBT7 is another period")
+        assertEquals([], out.closed)
+    }
+
+    @Test
+    void "an unsupported backtest recauses nothing"() {
+        assertEquals([], AuditChangeBacktest.unsupported("BRAIN_SCOPE").recaused)
     }
 
     @Test
@@ -325,7 +346,7 @@ class AuditChangeBacktestSmokeTests {
         Map target = [savedRunId: runId, conclusionCode: "CONC_TBT_A"]
         Map merged = AuditChangeLevers.merge("FIX_TEXT", AuditChangeLevers.current(ec, "FIX_TEXT", target), [fixActionTemplate: "Re-import the memo"])
         Map out = AuditChangeBacktest.run(ec, MINE, "FIX_TEXT", target, merged)
-        assertEquals([supported: true, reason: "DISPLAY_ONLY", basisExecutionId: null, closed: [], opened: [], unchanged: 0, limits: []], out)
+        assertEquals([supported: true, reason: "DISPLAY_ONLY", basisExecutionId: null, closed: [], opened: [], unchanged: 0, limits: [], recaused: []], out)
     }
 
     @Test

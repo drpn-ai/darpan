@@ -554,12 +554,15 @@ class AuditSettingsSmokeTests {
                 (facade("get#AuditSettings", [audit: "system-health"]).settings as Map).runEmail, "DAR-BE-207: on, read-only to an editor")
 
         String name = (facade("get#AuditSettings", [audit: "system-health"]).settings as Map).audit.name
+        // Not zero: an earlier test's audit run made its audit's default run digest (ensureDefaultDigest). The refused save adds none.
+        long digests = ec.entity.find("darpan.audit.AuditDigest").condition("companyUserGroupId", MINE).disableAuthz().count()
         Map editor = facade("save#AuditSettings", [audit: "system-health", name: "Not saved", runEmail: [alsoSendTo: ["me@elsewhere.example"]]])
         assertTrue(editor.hadError as boolean)
         assertTrue((editor.errorText as String).contains("Only a tenant admin can change who gets audit system-health's run email."),
                 editor.errorText as String)
         assertEquals(name, (facade("get#AuditSettings", [audit: "system-health"]).settings as Map).audit.name, "the whole save refused")
-        assertEquals(0L, ec.entity.find("darpan.audit.AuditDigest").condition("companyUserGroupId", MINE).disableAuthz().count())
+        assertEquals(digests, ec.entity.find("darpan.audit.AuditDigest").condition("companyUserGroupId", MINE).disableAuthz().count(),
+                "the refused save wrote no run digest")
 
         boolean wasDisabled = ec.artifactExecution.disableAuthz()
         Timestamp granted = new Timestamp(System.currentTimeMillis() - 1000)

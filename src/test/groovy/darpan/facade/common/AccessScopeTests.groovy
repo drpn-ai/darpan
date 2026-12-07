@@ -290,6 +290,8 @@ class AccessScopeTests {
                 "darpan/src/main/groovy/darpan/facade/reconciliation/AutomationRowSupport.groovy#hasActiveTenantRunAccess"         : 1,
                 "darpan/src/main/groovy/darpan/facade/common/SharedConfigGrantSupport.groovy#isTenantAdmin"                        : 2, // canManage on a read
                 "darpan/src/main/groovy/darpan/audit/AuditRunUpdateSupport.groovy#isTenantAdmin"                                   : 1, // runEmail.canEdit
+                // DAR-BE-451: an automation's runEmail.canEdit; set#AutomationRunEmail decides on isTenantAdminLive
+                "darpan/src/main/groovy/darpan/reconciliation/notification/RunEmailSupport.groovy#isTenantAdmin"                   : 1,
                 "darpan-agent/src/main/groovy/darpan/agent/AgentOrchestrator.groovy#canEditActiveTenantData"                       : 1, // status canApprove
                 "database-darpan/src/main/groovy/darpan/database/facade/previewDatabaseQuery.groovy#canRunActiveTenantReconciliation"     : 1,
                 "database-darpan/src/main/groovy/darpan/database/facade/validateDatabaseConnection.groovy#canRunActiveTenantReconciliation": 1,

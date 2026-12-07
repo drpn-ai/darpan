@@ -11,6 +11,9 @@ import org.junit.jupiter.api.TestInstance
 
 import java.sql.Timestamp
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 
 import static org.junit.jupiter.api.Assertions.*
 
@@ -121,14 +124,17 @@ class TwoFactorReminderSmokeTests extends TwoFactorTestSupport {
     @Test
     @DisplayName("the reminder's subject words are copy blocks: shipped by default, an edit is sent, a breakout falls back")
     void theSubjectLineIsACopyBlock() {
-        setPolicy(TwoFactorPolicy.EVERYONE, Timestamp.from(Instant.parse("2026-12-02T00:00:00Z")))
+        // A deadline still ahead, within the reminder window: a fixed 2 December 2026 went past and sent the "required" subject.
+        LocalDate due = LocalDate.now(ZoneOffset.UTC).plusDays(3)
+        String day = due.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH))
+        setPolicy(TwoFactorPolicy.EVERYONE, Timestamp.from(due.atStartOfDay(ZoneOffset.UTC).toInstant()))
         assertEquals([], call(JOB, [:]).errors)
-        assertEquals("Set up two-factor sign-in for Darpan by 2 December 2026", sent.find { it.to == "tfr.nofactor@example.com" }.params.subjectLine)
+        assertEquals("Set up two-factor sign-in for Darpan by ${day}".toString(), sent.find { it.to == "tfr.nofactor@example.com" }.params.subjectLine)
         def block = ec.entity.makeValue("darpan.email.EmailCopyBlock").setAll([emailTemplateId: TwoFactorSupport.TEMPLATE_REMINDER, blockId: "subject.before",
                 defaultText: 'Set up two-factor sign-in for Darpan by ${requiredDate}']).createOrUpdate()
         try {
-            Map<String, String> cases = ['Two-factor by ${requiredDate}, please': "Two-factor by 2 December 2026, please",
-                                         'Say "hi" ${requiredDate}': "Set up two-factor sign-in for Darpan by 2 December 2026"]
+            Map<String, String> cases = ['Two-factor by ${requiredDate}, please': "Two-factor by ${day}, please".toString(),
+                                         'Say "hi" ${requiredDate}': "Set up two-factor sign-in for Darpan by ${day}".toString()]
             for (Map.Entry<String, String> c : cases.entrySet()) {
                 block.set("copyText", c.key).update()
                 AuditLogTestSupport.wipe(ec, TwoFactorRecords.EVENT)

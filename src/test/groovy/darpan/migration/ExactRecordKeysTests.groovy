@@ -63,7 +63,11 @@ class ExactRecordKeysTests {
                 }
             }
         }
-        assertEquals([AuditFinding: "recordKey", SyncPulsePresentKey: "recordKey"], exact,
+        // A field first made text-medium-exact (its entity new in that change) is created binary on every database, so no
+        // old table holds it as utf8_general_ci and it needs no TARGETS entry. Only a field whose type CHANGED to exact on an
+        // existing table belongs in TARGETS; adding one here is a claim that its table never existed before.
+        Map<String, String> bornExact = [RunRecordAcknowledgement: "recordKey"] // DAR-BE-450, cb195ce1: new entity
+        assertEquals([AuditFinding: "recordKey", SyncPulsePresentKey: "recordKey"] + bornExact, exact,
                 "a text-medium-exact field an old database still has as utf8_general_ci needs an ExactRecordKeys.TARGETS entry")
     }
 

@@ -176,7 +176,7 @@ class AuditReadReportTests {
         Map report = AuditReadReport.build(play, [], LIMITS)
         assertEquals(["FINDINGS_CANNOT_CLOSE"], flags(report))
         Map f = (report.flags as List<Map>)[0]
-        String text = "R12: 21987 open findings of 2026-11 were not in its read, so it can never close them. A read filter its conclusion tree does not test keeps their records out, or they are gone from the source."
+        String text = "R12: 21987 open findings of 2026-11 were not in its last two reads, so it can never close them. A read filter its conclusion tree does not test keeps their records out, or they are gone from the source."
         assertEquals([["R12"], [openNotRead: 21987L], text], [f.checks, f.detail, f.text])
         assertEquals([text], AuditReadReport.summary(report).cannotClose, "the alerts room gets the sentence, not only a count")
         assertEquals(["DUPLICATE_READ"], flags(AuditReadReport.withoutAlarms(AuditReadReport.build(play + [read(checkId: "C9", checkCode: "R9")], [], LIMITS))),

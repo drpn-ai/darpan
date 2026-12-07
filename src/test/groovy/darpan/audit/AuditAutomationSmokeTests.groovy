@@ -676,17 +676,24 @@ class AuditAutomationSmokeTests {
     // OC33 (F-E3): closing is by finding, not by record. K1 was missing in NetSuite (R4); now it is missing in HotWax (R8).
     // Still reported under R8, its R4 finding is no longer true and closes; under the per-record close it stayed open forever.
     // DAR-BE-444 (a): a complete morning reads every open finding of its period again (by key when it reads recent days), so
-    // one whose record is not in the read can never close. The run says how many (gorjana R12: 21,987).
+    // one whose record is not in the read can never close. The run says how many (gorjana R12: 21,987). One miss is not
+    // enough: a read dated on a column that moves (gorjana R8, lastmodifieddate) loses a record changed after its window's
+    // end and has it back the next morning (F-218287, 2026-12-05). Counted when the morning before missed it too.
     @Test
-    void aCompleteMorningCountsTheOpenFindingsItsReadNoLongerHolds() {
-        AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-06-10", ["UC1", "UC2"], []), omsSource, nsSource,
-                [recordCount: 2], [recordCount: 0], [diffLocation: diff("uc-1", [row("MISSING_IN_FILE_2", "UC1", "missing in NetSuite"),
-                                                                                row("MISSING_IN_FILE_2", "UC2", "missing in NetSuite")])], null)
-        assertEquals(0L, checkRun("2026-06-10").unclosableCount, "both were read")
+    void aCompleteMorningCountsTheOpenFindingsItsLastTwoReadsDidNotHold() {
+        AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-06-10", ["UC1", "UC2", "UC3"], []), omsSource, nsSource,
+                [recordCount: 3], [recordCount: 0], [diffLocation: diff("uc-1", [row("MISSING_IN_FILE_2", "UC1", "missing in NetSuite"),
+                                                                                row("MISSING_IN_FILE_2", "UC2", "missing in NetSuite"),
+                                                                                row("MISSING_IN_FILE_2", "UC3", "missing in NetSuite")])], null)
+        assertEquals(0L, checkRun("2026-06-10").unclosableCount, "all were read")
         AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-06-11", ["UC1"], ["UC1"]), omsSource, nsSource,
                 [recordCount: 1], [recordCount: 1], [diffLocation: diff("uc-2", [])], null)
-        assertEquals(["AUDFS_FIXED", "AUDFS_OPEN"], [finding("UC1").stateEnumId, finding("UC2").stateEnumId])
-        assertEquals(1L, checkRun("2026-06-11").unclosableCount, "UC2 left the read: its finding can never close")
+        assertEquals(["AUDFS_FIXED", "AUDFS_OPEN", "AUDFS_OPEN"], ["UC1", "UC2", "UC3"].collect { finding(it).stateEnumId })
+        assertEquals(0L, checkRun("2026-06-11").unclosableCount, "missed once: the next morning may read them again")
+        AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-06-12", ["UC3"], ["UC3"]), omsSource, nsSource,
+                [recordCount: 1], [recordCount: 1], [diffLocation: diff("uc-3", [])], null)
+        assertEquals(["AUDFS_OPEN", "AUDFS_FIXED"], [finding("UC2").stateEnumId, finding("UC3").stateEnumId], "UC3 came back and closed")
+        assertEquals(1L, checkRun("2026-06-12").unclosableCount, "UC2 left two reads in a row: its finding can never close")
     }
 
     @Test

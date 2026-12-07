@@ -470,7 +470,7 @@ class AuditAutomationSupport {
         Map runParams = base + dates + [runStamp: now, sourceReads: reads, automationExecutionId: automationExecutionId]
         // DAR-BE-444 (a): open findings this morning did not read again can never close; the run keeps how many.
         if (!window.auditVerifyKeys && !notRunReason && diff != null && examined != null) {
-            runParams.unclosableCount = unclosableCount(ec, tenantId, check, window.auditPeriod as String, examined, unjudged)
+            runParams.unclosableCount = unclosableCount(ec, tenantId, check, window.auditPeriod as String, window.auditReportDate, examined, unjudged)
         }
         Map run = !window.auditVerifyKeys ? call(ec, "${LEDGER}.record#CheckRun", runParams + [notRunReason: notRunReason]) :
                 verifyStatus(ec, reads, notRunReason)
@@ -535,19 +535,35 @@ class AuditAutomationSupport {
 
     /**
      * DAR-BE-444 (a). A complete morning reads every open finding of its period again (by key when it reads recent days,
-     * DAR-BE-119), so an open finding whose record is in neither the examined keys nor the deliberately unjudged ones is one
-     * this check can never close: a read filter its tree does not test keeps the record out (gorjana R12, 21,987 orders), or
-     * the record is gone from the source. Logged with a few keys; the read report flags it.
+     * DAR-BE-119), so an open finding whose record is in neither the examined keys nor the deliberately unjudged ones, and
+     * that the period's previous complete morning did not see either (lastSeenDate before it), is one this check can never
+     * close: a read filter its tree does not test keeps the record out (gorjana R12, 21,987 orders), or the record is gone
+     * from the source. One miss is not counted: a read dated on a column that moves loses a record changed after its
+     * window's end and has it back the next morning (gorjana R8 on lastmodifieddate, F-218287, 2026-12-05). Logged with a
+     * few keys; the read report flags it.
      */
-    static int unclosableCount(def ec, String tenantId, Map check, String period, Collection<String> examined, Set<String> unjudged) {
+    static int unclosableCount(def ec, String tenantId, Map check, String period, Object reportDate, Collection<String> examined,
+                               Set<String> unjudged) {
+        Date before = previousCompleteMorning(ec, tenantId, check, period, reportDate)
+        if (before == null) return 0
         Set<String> seen = new HashSet<String>(examined ?: [])
         if (unjudged) seen.addAll(unjudged)
         List<String> missed = tenantRows(ec, "darpan.audit.AuditFinding", tenantId).condition("checkId", check.checkId)
-                .condition("period", period).condition("stateEnumId", "AUDFS_OPEN").selectField("recordKey").list()
+                .condition("period", period).condition("stateEnumId", "AUDFS_OPEN")
+                .condition("lastSeenDate", EntityCondition.LESS_THAN, before).selectField("recordKey").list()
                 *.recordKey.collect { it as String }.unique().findAll { !seen.contains(it) }
-        if (missed) logger.warn("Audit check ${check.checkCode} (${period}): ${missed.size()} open finding(s) not in this morning's read, " +
-                "so they cannot close (e.g. ${missed.take(3).join(', ')})")
+        if (missed) logger.warn("Audit check ${check.checkCode} (${period}): ${missed.size()} open finding(s) not in this morning's read " +
+                "nor the one before, so they cannot close (e.g. ${missed.take(3).join(', ')})")
         return missed.size()
+    }
+
+    /** DAR-BE-444 (a). The report day of the check's latest complete run of the period before reportDate; null when none. */
+    private static Date previousCompleteMorning(def ec, String tenantId, Map check, String period, Object reportDate) {
+        if (reportDate == null) return null
+        Date today = reportDate instanceof Date ? (Date) reportDate : Date.valueOf(reportDate.toString())
+        return tenantRows(ec, "darpan.audit.AuditCheckRun", tenantId).condition("checkId", check.checkId).condition("period", period)
+                .condition("statusEnumId", "AUDCS_RAN").condition("reportDate", EntityCondition.LESS_THAN, today)
+                .selectField("reportDate").orderBy("-reportDate").limit(1).list().find()?.reportDate as Date
     }
 
     /**

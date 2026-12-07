@@ -589,8 +589,10 @@
                 record#CheckRun and set by record#CheckFindings.</description>
         </field>
         <field name="unclosableCount" type="number-integer">
-            <description>DAR-BE-444 (a). Open findings of the period this complete morning did not read again, so it can never
-                close them (a read filter its tree does not test, or records gone from the source). Null on a verify or a run
+            <description>DAR-BE-444 (a). Open findings of the period this complete morning did not read again, nor the
+                period's complete morning before it, so it can never close them (a read filter its tree does not test, or
+                records gone from the source). One miss is not counted: a read dated on lastmodifieddate has a record changed
+                after its window's end back the next morning. Null on a verify or a run
                 that judged nothing.</description></field>
         <field name="outsideRulesJson" type="text-very-long">
             <description>DAR-OPS-029 D11. The first 200 of those rows as a JSON array of {recordKey, diffType, bucket, note,

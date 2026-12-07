@@ -193,7 +193,7 @@ class AuditReadReport {
             long stuck = (r.unclosableCount ?: 0) as long
             if (r.checkStatus != "AUDCS_RAN" || stuck <= 0 || !alarmed.add(r.checkId as String)) return
             flags << flag("FINDINGS_CANNOT_CLOSE", r, [r.checkCode], [openNotRead: stuck],
-                    "${r.checkCode}: ${stuck} open findings of ${r.period} were not in its read, so it can never close them. " +
+                    "${r.checkCode}: ${stuck} open findings of ${r.period} were not in its last two reads, so it can never close them. " +
                             "A read filter its conclusion tree does not test keeps their records out, or they are gone from the source.")
         }
         return [totals: totals, groups: groups.values() as List, flags: flags, flaggedReads: flaggedReads.size()]

@@ -274,9 +274,10 @@ class AuditChangePlanner {
             }
         }
         String approver = TenantAccessSupport.currentUserId(ec)
+        Map loopApply = null
         if (CliAuthSupport.isLoopCliSession(ec)) {
-            String refused = loopRefusal(ec, row, tenantId, approver)
-            if (refused) { ec.message.addError(refused); return null }
+            loopApply = loopCheck(ec, row, tenantId)
+            if (loopApply.refusal) { ec.message.addError(loopApply.refusal as String); return null }
         }
         String reason = "Agent proposal ${row.proposalId} for ${row.proposedForUserId}, approved by ${approver}".toString()
         Map before = TenantConfigVersionSupport.snapshot(ec, tenantId, reason, CHANGE_SOURCE, approver)
@@ -288,6 +289,12 @@ class AuditChangePlanner {
         row.setAll([status: "APPLIED", statusMessage: null, approvedByUserId: approver, approvedDate: ec.user.nowTimestamp,
                     beforeVersionId: before.version?.id, appliedVersionId: after.version?.id])
         if (confirmed) row.set("provenanceStatus", "CONFIRMED")
+        // DAR-OPS-034: a loop's apply is stamped on the row; the daily cap counts these stamps, and only a loop's undo of its
+        // own (non-undo) change is exempt from the policy.
+        if (loopApply != null) {
+            Map evidence = row.evidenceJson ? parse(row.evidenceJson) : [:]
+            row.set("evidenceJson", JsonOutput.toJson(evidence + [appliedByLoop: true, loopUndo: loopApply.undo == true]))
+        }
         row.update()
         if (row.revertOfProposalId) {
             def original = TenantScopedFinder.findOneOwnedByTenant(ec, ENTITY, "proposalId", row.revertOfProposalId, tenantId, WHY)
@@ -419,25 +426,34 @@ class AuditChangePlanner {
         return row.conversationId == null ? "PERSON" : "AGENT"
     }
 
-    /** Why a LOOP session may not apply this planned row now (LoopApplyPolicy), or null. */
-    private static String loopRefusal(def ec, def row, String tenantId, String userId) {
+    /**
+     * [refusal: why a LOOP session may not apply this planned row now (LoopApplyPolicy) or null, undo: whether it is a loop's
+     * undo of its own change]. Locks the tenant's row first, so two loop applies in one tenant are counted one after the other.
+     */
+    private static Map loopCheck(def ec, def row, String tenantId) {
+        ec.entity.find("moqui.security.UserGroup").condition("userGroupId", tenantId).forUpdate(true).useCache(false).one()
         def original = row.revertOfProposalId == null ? null
                 : TenantScopedFinder.findOneOwnedByTenant(ec, ENTITY, "proposalId", row.revertOfProposalId, tenantId, WHY)
+        // Exempt: the undo of a change a loop applied that was not itself an undo; a redo is a change like any other.
+        boolean undo = original != null && original.revertOfProposalId == null && loopStamp(original).appliedByLoop == true
         Map after = parse(row.afterJson)
         Map p = [kind: row.kind, tenantId: tenantId, provenanceStatus: row.provenanceStatus,
                  addedCodes: row.kind == "CONCLUSION_ROWS" ? ((after.rows ?: []) as List<Map>).collect { it.conclusionCode as String }.findAll { it } : [],
-                 isRevert: original != null && originOf(original, original.evidenceJson ? parse(original.evidenceJson) : [:]) == "LOOP"]
+                 isRevert: undo]
         Map backtest = row.backtestJson ? parse(row.backtestJson) : null
-        return LoopApplyPolicy.refusal(p, backtest, loopAppliedToday(ec, tenantId, userId), establishedCodes(ec, tenantId), LoopApplyPolicy.current())
+        String refusal = LoopApplyPolicy.refusal(p, backtest, loopAppliedToday(ec, tenantId), establishedCodes(ec, tenantId), LoopApplyPolicy.current())
+        return [refusal: refusal, undo: undo]
     }
 
-    /** Changes (not undos) this user applied in this tenant since the start of the UTC day, counting any undone since. */
-    private static int loopAppliedToday(def ec, String tenantId, String userId) {
+    private static Map loopStamp(def row) { return row.evidenceJson ? parse(row.evidenceJson) : [:] }
+
+    /** Changes loops applied in this tenant since the start of the UTC day (by any loop user), counting any undone since. */
+    private static int loopAppliedToday(def ec, String tenantId) {
         long now = System.currentTimeMillis()
         Timestamp dayStart = new Timestamp(now - Math.floorMod(now, 86_400_000L))
-        return (int) ec.entity.find(ENTITY).condition("companyUserGroupId", tenantId).condition("approvedByUserId", userId)
-                .condition("status", "in", ["APPLIED", "REVERTED"]).condition("revertOfProposalId", null)
-                .condition("approvedDate", ">=", dayStart).useCache(false).count()
+        return ec.entity.find(ENTITY).condition("companyUserGroupId", tenantId).condition("status", "in", ["APPLIED", "REVERTED"])
+                .condition("approvedDate", ">=", dayStart).useCache(false).list()
+                .count { Map stamp = loopStamp(it); stamp.appliedByLoop == true && stamp.loopUndo != true } as int
     }
 
     /** The cause codes this tenant's run trees already use: a loop maps findings onto these, never onto a new cause. */

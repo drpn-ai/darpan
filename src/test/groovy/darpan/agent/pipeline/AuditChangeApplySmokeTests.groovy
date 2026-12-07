@@ -742,6 +742,46 @@ class AuditChangeApplySmokeTests {
         assertEquals("REVERTED", proposal(first.proposalId).status)
     }
 
+    @Test
+    void "a loop's undo of its own undo is held to the policy"() {
+        loopSettings(enabled: "true", tenants: MINE, dailyCap: "1")
+        Map first = loopFixText(true)
+        assertEquals("APPLIED", loopApply(first.proposalId as String).status)
+        Map undo = call("revert#AuditChange", [proposalId: first.proposalId])
+        assertEquals("APPLIED", loopApply(undo.newProposalId as String).status)
+        Map redo = call("revert#AuditChange", [proposalId: undo.newProposalId])
+        assertFalse(redo.hadError as boolean, redo.errorText as String)
+        Map out = loopApply(redo.newProposalId as String)
+        assertTrue((out.errorText as String).contains("LOOP_POLICY: today's 1 loop changes"), "a redo is a change: ${out.errorText}")
+        assertEquals("Re-sync the memo", node(tree(), "CONC_TAC_A").fix)
+    }
+
+    @Test
+    void "a loop's undo of a change a person applied is held to the policy"() {
+        loopSettings(enabled: "true", tenants: MINE, dailyCap: "0")
+        Map p = loopFixText(true)
+        CliAuthSupport.sharedMap(ec).remove(CliAuthSupport.LOOP_CLI_SESSION_CONTEXT_KEY)
+        String hash = (call("get#AuditChangeProposal", [proposalId: p.proposalId]).proposal as Map).planHash
+        assertEquals("APPLIED", call("apply#AuditChange", [proposalId: p.proposalId, planHash: hash]).status, "the person applies it")
+        loopOn()
+        Map undo = call("revert#AuditChange", [proposalId: p.proposalId])
+        Map out = loopApply(undo.newProposalId as String)
+        assertTrue((out.errorText as String).contains("LOOP_POLICY: today's 0 loop changes"), out.errorText as String)
+    }
+
+    @Test
+    void "a person's applies do not use a loop's daily cap"() {
+        loopSettings(enabled: "true", tenants: MINE, dailyCap: "1")
+        Map person = loopFixText(false)
+        String hash = (call("get#AuditChangeProposal", [proposalId: person.proposalId]).proposal as Map).planHash
+        assertEquals("APPLIED", call("apply#AuditChange", [proposalId: person.proposalId, planHash: hash]).status)
+        Map loop = call("propose#AuditChange", [kind: "FIX_TEXT", target: [savedRunId: runId, conclusionCode: "CONC_TAC_B"],
+                after: [fixActionTemplate: "Ask the store twice"], personWords: "loop: ask twice", reasonText: "test"])
+        loopOn()
+        Map out = loopApply(loop.proposalId as String)
+        assertFalse(out.hadError as boolean, out.errorText as String)
+    }
+
     // ------------------------------------------------------------------ revert and tenants
 
     @Test

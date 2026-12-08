@@ -1,5 +1,6 @@
 package darpan.query
 
+import darpan.audit.AuditDigestSupport
 import darpan.common.TransactionDetachSupport
 import darpan.facade.common.SharedConfigAccessSupport
 import darpan.facade.common.TenantAccessSupport
@@ -242,6 +243,9 @@ class TenantQuerySupport {
             if (space.isActive == "N") { ec.message.addError("Chat space '${space.spaceName}' is switched off."); return null }
         }
         List<String> addresses = ((p.emailTo ?: "") + "," + (p.emailCc ?: "")).toString().split(/[\s,;]+/).findAll { it } as List<String>
+        // DAR-UI-181: every address an address; the mail service only checked that To was not blank.
+        String notAnAddress = addresses.find { !AuditDigestSupport.emailsOf(it) }
+        if (notAnAddress) { ec.message.addError("${notAnAddress} is not an email address."); return null }
         if (addresses.size() > MAX_RECIPIENTS) {
             ec.message.addError("A schedule sends to at most ${MAX_RECIPIENTS} addresses; this one names ${addresses.size()}.".toString()); return null
         }

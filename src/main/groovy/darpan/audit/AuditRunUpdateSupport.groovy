@@ -567,15 +567,24 @@ class AuditRunUpdateSupport {
 
     /** The tenant's current members' addresses. */
     static List<String> tenantMemberEmails(def ec, String tenantId) {
-        return tenantId ? groupEmails(ec, [tenantId]) : []
+        return tenantMembers(ec, tenantId)*.email
+    }
+
+    /**
+     * DAR-UI-181. The tenant's current members as [name, email], by address: whom the query schedule popup offers. The
+     * same people as tenantMemberEmails (no Darpan admins); name is the account's full name, or null.
+     */
+    static List<Map> tenantMembers(def ec, String tenantId) {
+        return tenantId ? groupMembers(ec, [tenantId]) : []
     }
 
     /** The Darpan admins' addresses, by the rule behind isSuperAdmin. */
     static List<String> adminEmails(def ec) {
-        return groupEmails(ec, TenantAccessSupport.SUPER_ADMIN_GROUP_IDS)
+        return groupMembers(ec, TenantAccessSupport.SUPER_ADMIN_GROUP_IDS)*.email
     }
 
-    private static List<String> groupEmails(def ec, List<String> groupIds) {
+    /** Current members of the groups with an enabled account and a valid address, lowercased: one [name, email] per address. */
+    private static List<Map> groupMembers(def ec, List<String> groupIds) {
         Timestamp now = new Timestamp(System.currentTimeMillis())
         def cf = ec.entity.conditionFactory
         List userIds = TenantScopedFinder.findGlobalUnscoped(ec, "moqui.security.UserGroupMember",
@@ -589,9 +598,9 @@ class AuditRunUpdateSupport {
                 "run-update recipients: accounts of those members")
                 .condition("userId", EntityCondition.IN, userIds).useCache(false).list()
                 .findAll { it.disabled != "Y" }
-                .collect { normalize(it.emailAddress)?.toLowerCase() }
-                .findAll { it && AuditDigestSupport.emailsOf(it) }
-                .unique().sort()
+                .collect { [name: normalize(it.userFullName), email: normalize(it.emailAddress)?.toLowerCase()] }
+                .findAll { it.email && AuditDigestSupport.emailsOf(it.email) }
+                .unique { it.email }.sort { it.email }
     }
 
     private static def rows(def ec, String entityName, String tenantId) {

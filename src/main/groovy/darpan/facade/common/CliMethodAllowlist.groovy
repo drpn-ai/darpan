@@ -116,6 +116,7 @@ class CliMethodAllowlist {
             "facade.SettingsFacadeServices.get#UserNotificationDefault",
             "facade.SettingsFacadeServices.list#BinnedConnections", // DAR-BE-420 P3: masked (type, id, name, date); finds what to restore
             "facade.SettingsFacadeServices.list#EnumOptions",
+            "facade.SettingsFacadeServices.list#TenantMembers", // DAR-UI-181: schedule recipients; tenant admins only, as save#TenantQuerySchedule
             "facade.SettingsFacadeServices.test#SourceConnection",
 
             "facade.ShopifyFacadeServices.get#ShopifyAuthConfig",

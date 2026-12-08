@@ -305,6 +305,7 @@ facade.SettingsFacadeServices.list#GraphqlApiKeys
 facade.SettingsFacadeServices.list#NsAuthConfigs
 facade.SettingsFacadeServices.list#SftpServers
 facade.SettingsFacadeServices.list#TenantChatSpaces
+facade.SettingsFacadeServices.list#TenantMembers
 facade.SettingsFacadeServices.restore#NsAuthConfig
 facade.SettingsFacadeServices.restore#SftpServer
 facade.SettingsFacadeServices.rotate#GraphqlApiKey

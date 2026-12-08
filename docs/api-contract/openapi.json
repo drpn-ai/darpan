@@ -945,6 +945,9 @@
                                         "$ref": "#/components/schemas/ListTenantChatSpacesRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/ListTenantMembersRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/RestoreNsAuthConfigRequest"
                                     },
                                     {
@@ -1396,6 +1399,7 @@
                                         "facade.SettingsFacadeServices.list#NsAuthConfigs": "#/components/schemas/ListNsAuthConfigsRequest",
                                         "facade.SettingsFacadeServices.list#SftpServers": "#/components/schemas/ListSftpServersRequest",
                                         "facade.SettingsFacadeServices.list#TenantChatSpaces": "#/components/schemas/ListTenantChatSpacesRequest",
+                                        "facade.SettingsFacadeServices.list#TenantMembers": "#/components/schemas/ListTenantMembersRequest",
                                         "facade.SettingsFacadeServices.restore#NsAuthConfig": "#/components/schemas/RestoreNsAuthConfigRequest",
                                         "facade.SettingsFacadeServices.restore#SftpServer": "#/components/schemas/RestoreSftpServerRequest",
                                         "facade.SettingsFacadeServices.rotate#GraphqlApiKey": "#/components/schemas/RotateGraphqlApiKeyRequest",
@@ -2379,6 +2383,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/ListTenantChatSpacesResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/ListTenantMembersResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/RestoreNsAuthConfigResponse"
@@ -39964,6 +39971,107 @@
                     "result"
                 ]
             },
+            "ListTenantMembersParams": {
+                "type": "object",
+                "properties": {
+                    
+                },
+                "description": "DAR-UI-181. The active tenant's current members whom an email can go to, as the query schedule popup offers\n            them: one per address (lowercased), with the account's full name or null. Enabled accounts with a valid address only;\n            Darpan admins are not members, so not listed. Other people's addresses, so it needs tenant-admin access, as\n            save#TenantQuerySchedule does."
+            },
+            "ListTenantMembersResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "members": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {
+                                    "type": "string"
+                                },
+                                "email": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "ListTenantMembersRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.SettingsFacadeServices.list#TenantMembers",
+                "x-darpan-method": "facade.SettingsFacadeServices.list#TenantMembers",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.SettingsFacadeServices.list#TenantMembers"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/ListTenantMembersParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "ListTenantMembersResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.SettingsFacadeServices.list#TenantMembers. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/ListTenantMembersResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
             "RestoreNsAuthConfigParams": {
                 "type": "object",
                 "properties": {
@@ -45657,6 +45765,7 @@
         "facade.SettingsFacadeServices.list#NsAuthConfigs": "ListNsAuthConfigs",
         "facade.SettingsFacadeServices.list#SftpServers": "ListSftpServers",
         "facade.SettingsFacadeServices.list#TenantChatSpaces": "ListTenantChatSpaces",
+        "facade.SettingsFacadeServices.list#TenantMembers": "ListTenantMembers",
         "facade.SettingsFacadeServices.restore#NsAuthConfig": "RestoreNsAuthConfig",
         "facade.SettingsFacadeServices.restore#SftpServer": "RestoreSftpServer",
         "facade.SettingsFacadeServices.rotate#GraphqlApiKey": "RotateGraphqlApiKey",

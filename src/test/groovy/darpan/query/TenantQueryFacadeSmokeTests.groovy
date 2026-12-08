@@ -47,6 +47,19 @@ class TenantQueryFacadeSmokeTests {
         insert(ec, "jexl.script.UserScript", [userScriptId: "QT_GORJANA", companyUserGroupId: GORJANA, scriptName: "Gorjana secret",
                 scriptProfile: "QUERY", scriptBody: "'g'", isActive: "Y"])
         TenantNotificationSupport.setDeliveryHook { String ref, Map payload -> posts << [ref: ref, text: payload?.text]; return [ok: true, statusCode: 200] }
+        // DAR-UI-181: people the schedule popup offers. A KREWE member with a name and a capitalised address, one with no
+        // name, a disabled one, one whose membership ended, and a member of GORJANA.
+        person("QT_MIA", "Mia Member", "Mia@Krewe.example", KREWE, null, "N")
+        person("QT_NONAME", null, "noname@krewe.example", KREWE, null, "N")
+        person("QT_OFF", "Off Person", "off@krewe.example", KREWE, null, "Y")
+        person("QT_GONE", "Gone Person", "gone@krewe.example", KREWE, Timestamp.valueOf("2026-05-01 00:00:00"), "N")
+        person("QT_GUS", "Gus Gorjana", "gus@gorjana.example", GORJANA, null, "N")
+    }
+
+    private void person(String userId, String name, String email, String tenant, Timestamp thruDate, String disabled) {
+        insert(ec, "moqui.security.UserAccount", [userId: userId, username: userId.toLowerCase(), userFullName: name,
+                emailAddress: email, currentPassword: "", disabled: disabled])
+        insert(ec, "moqui.security.UserGroupMember", [userGroupId: tenant, userId: userId, fromDate: FROM_DATE, thruDate: thruDate])
     }
 
     @AfterAll
@@ -108,6 +121,45 @@ class TenantQueryFacadeSmokeTests {
         Map out = call("save#TenantQuerySchedule", [tenantQueryId: id, dailyAt: "09:00", emailTo: "ops@example.test"])
         assertFalse(out.ok as boolean)
         assertTrue("${out.errors}".contains("tenant-admin"), "${out.errors}")
+    }
+
+    // DAR-UI-181: the schedule popup's people picker. Other people's addresses, so only who may save a schedule sees them.
+    private Map members() {
+        Map out = ec.service.sync().name("facade.SettingsFacadeServices.list#TenantMembers").call()
+        ec.message.clearErrors()
+        return out
+    }
+
+    @Test
+    void aTenantAdminSeesTheTenantsCurrentMembersByNameAndAddress() {
+        Map out = members()
+        assertTrue(out.ok as boolean, "${out.errors}")
+        List<Map> people = out.members as List<Map>
+        assertTrue(people.contains([name: "Mia Member", email: "mia@krewe.example"]), "lowercased, with the name: ${people}")
+        assertTrue(people.contains([name: null, email: "noname@krewe.example"]), "a member with no name still offered: ${people}")
+        List emails = people*.email
+        assertFalse(emails.contains("off@krewe.example"), "a disabled account is never offered")
+        assertFalse(emails.contains("gone@krewe.example"), "an ended membership is not offered")
+        assertFalse(emails.contains("gus@gorjana.example"), "another tenant's member leaked: ${emails}")
+        assertEquals(emails.unique(false), emails, "each address once")
+    }
+
+    @Test
+    void anEditorWhoCannotScheduleSeesNoMembers() {
+        assertTrue(ec.user.internalLoginUser("qt.editor2"))
+        ec.user.setPreference(TenantAccessSupport.ACTIVE_TENANT_PREFERENCE_KEY, KREWE)
+        Map out = members()
+        assertFalse(out.ok as boolean)
+        assertTrue("${out.errors}".contains("tenant-admin"), "${out.errors}")
+        assertFalse(out.members as boolean, "an editor got the tenant's addresses: ${out.members}")
+    }
+
+    @Test
+    void aScheduleRefusesAnAddressThatIsNotOne() {
+        String id = saveHello("Hello bad address")
+        Map out = call("save#TenantQuerySchedule", [tenantQueryId: id, dailyAt: "09:00", emailTo: "ops@example.test", emailCc: "finance"])
+        assertFalse(out.ok as boolean, "saved with a cc of 'finance'")
+        assertTrue("${out.errors}".contains("finance is not an email address."), "${out.errors}")
     }
 
     @Test

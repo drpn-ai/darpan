@@ -102,6 +102,29 @@
         </actions>
     </service>
 
+    <service verb="list" noun="TenantMembers" authz-action="view" allow-remote="true" authenticate="true">
+        <description>DAR-UI-181. The active tenant's current members whom an email can go to, as the query schedule popup offers
+            them: one per address (lowercased), with the account's full name or null. Enabled accounts with a valid address only;
+            Darpan admins are not members, so not listed. Other people's addresses, so it needs tenant-admin access, as
+            save#TenantQuerySchedule does.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
+        <out-parameters>
+            <parameter name="members" type="List">
+                <parameter name="name"/><parameter name="email"/>
+            </parameter>
+        </out-parameters>
+        <actions>
+            <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
+            <if condition="!tenantId"><message error="true">Choose a tenant first.</message></if>
+            <if condition="tenantId &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdminLive(ec, tenantId)">
+                <message error="true">The tenant's members are listed for scheduling, so it needs tenant-admin access.</message></if>
+            <set field="members" from="ec.message.hasError() ? [] : darpan.audit.AuditRunUpdateSupport.tenantMembers(ec, tenantId)"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
+            <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
+        </actions>
+    </service>
+
     <service verb="save" noun="TenantChatSpace" allow-remote="true" authenticate="true">
         <description>Create or update one named chat space (Google Chat or Slack) for the active tenant.</description>
         <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>

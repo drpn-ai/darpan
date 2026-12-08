@@ -23,7 +23,7 @@ class EmailSamples {
                                     subjectLine: "Set up two-factor before 2 December 2026"],
             // DAR-BE-459: a browser sign-in from a new device, and an approved CLI sign-in.
             NewDeviceSignIn      : [firstName: "Riya", at: AT, device: "Chrome on Windows", ip: "203.0.113.24",
-                                    method: "your password and an authenticator app code"],
+                                    method: "Password and authenticator app code"],
             CliSignIn            : [firstName: "Riya", at: AT, hostLabel: "riya-macbook", ip: "203.0.113.24", cliName: "darpan"],
     ].asImmutable()
 

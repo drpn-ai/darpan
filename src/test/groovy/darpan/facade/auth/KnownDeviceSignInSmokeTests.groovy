@@ -85,7 +85,7 @@ class KnownDeviceSignInSmokeTests extends TwoFactorTestSupport {
         Map params = emails[0].params
         assertEquals(USERNAME, params.firstName)
         assertNotNull(params.at)
-        assertEquals("a browser", params.device, "no User-Agent in a booted test")
+        assertEquals("Unknown browser", params.device, "no User-Agent in a booted test")
         assertNotNull(params.ip)
         assertEquals(KnownDeviceSupport.methodLabel(KnownDeviceSupport.METHOD_PASSWORD), params.method)
         assertEquals(2, devices(USER_ID).size())

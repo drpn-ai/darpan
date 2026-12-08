@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*
 class KnownDeviceSupportTests {
 
     @Test
-    @DisplayName("the device line names the browser and the system from the User-Agent, or says 'a browser'")
+    @DisplayName("the device line names the browser and the system from the User-Agent, or says 'Unknown browser'")
     void describesTheDevice() {
         [
                 ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Chrome on macOS"],
@@ -21,9 +21,9 @@ class KnownDeviceSupportTests {
                 ["Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36", "Chrome on Android"],
                 ["Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 OPR/115.0.0.0", "Opera on Linux"],
                 ["Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Chrome on ChromeOS"],
-                ["curl/8.7.1", "a browser"],
-                ["", "a browser"],
-                [null, "a browser"],
+                ["curl/8.7.1", "Unknown browser"],
+                ["", "Unknown browser"],
+                [null, "Unknown browser"],
         ].each { List c ->
             assertEquals(c[1], KnownDeviceSupport.describeAgent(c[0] as String), "${c[0]}")
         }
@@ -33,7 +33,7 @@ class KnownDeviceSupportTests {
     @DisplayName("a known browser on an unknown system, and the reverse, still say what is known")
     void halfKnownAgents() {
         assertEquals("Firefox", KnownDeviceSupport.describeAgent("Mozilla/5.0 (Plan9) Gecko/20100101 Firefox/133.0"))
-        assertEquals("a browser on Windows", KnownDeviceSupport.describeAgent("Mozilla/5.0 (Windows NT 10.0) SomeBrowser/1.0"))
+        assertEquals("Unknown browser on Windows", KnownDeviceSupport.describeAgent("Mozilla/5.0 (Windows NT 10.0) SomeBrowser/1.0"))
     }
 
     @Test

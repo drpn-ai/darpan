@@ -134,20 +134,27 @@ class EmailTemplatesRenderTests {
         assertTrue(render("TwoFactorRecoveryUsed", SECURITY.TwoFactorRecoveryUsed, "text").contains("Phone in the other bag? Happens."))
     }
 
-    /** DAR-BE-459: the facts land as given, and the CLI's own host name (anyone running the CLI picks it) is text. */
+    /** DAR-BE-459: the facts sit in their own table (one "Label: value" line each in the text part), the smile line opens
+     *  the "what next" paragraph, and the CLI's own host name (anyone running the CLI picks it) is text. */
     @Test
-    void theSignInNoticesCarryTheirFactsAndTheHostNameIsText() {
+    void theSignInNoticesShowTheirFactsAsATable() {
         String device = render("NewDeviceSignIn", SECURITY.NewDeviceSignIn, "text")
-        ["Hi Riya,", "Chrome on Windows", "203.0.113.24", AT, "your password and an authenticator app code", "Not you?"].each {
-            assertTrue(device.contains(it), "${it}\n${device}")
-        }
+        ["Hi Riya,", "Someone (hopefully you)", "Time: ${AT}".toString(), "Browser: Chrome on Windows", "IP address: 203.0.113.24",
+         "Signed in with: Password and authenticator app code", "Not you?"].each { assertTrue(device.contains(it), "${it}\n${device}") }
         String cli = render("CliSignIn", SECURITY.CliSignIn, "text")
-        ["You approved a darpan sign-in", "\"riya-macbook\"", "203.0.113.24", AT, "Didn't approve it?"].each {
+        ["Time: ${AT}".toString(), "Tool: darpan", "Computer name: riya-macbook", "IP address: 203.0.113.24", "Didn't approve it?"].each {
             assertTrue(cli.contains(it), "${it}\n${cli}")
         }
-        String html = render("CliSignIn", SECURITY.CliSignIn + [hostLabel: "<img src=x>"], "html")
-        assertFalse(html.contains("<img src=x>"), html)
-        assertTrue(html.contains("&lt;img src=x&gt;"), html)
+        // No agent answers in this JVM: each sends its own smile line, before the "what next" sentence.
+        assertTrue(device.contains("Airport lounge, new laptop, or a browser fresh out of the box? If it was you, there's nothing to do"), device)
+        assertTrue(cli.contains("The command line called, and you picked up. If you just ran darpan login"), cli)
+
+        String html = render("NewDeviceSignIn", SECURITY.NewDeviceSignIn, "html")
+        assertTrue((html =~ /Browser<\/td><td[^>]*>Chrome on Windows<\/td>/).find(), html)
+        assertFalse(html.contains("<b>") || html.contains("<strong>") || html.contains("font-weight"), "no bold in the table")
+        String hostile = render("CliSignIn", SECURITY.CliSignIn + [hostLabel: "<img src=x>"], "html")
+        assertFalse(hostile.contains("<img src=x>"), hostile)
+        assertTrue(hostile.contains("&lt;img src=x&gt;"), hostile)
     }
 
     @Test

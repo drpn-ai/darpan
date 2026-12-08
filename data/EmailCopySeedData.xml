@@ -57,17 +57,27 @@
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_2FA_PASSKEY_ADDED" blockId="smile" defaultText="Look at you, going passwordless."/>
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_2FA_PASSKEY_ADDED" blockId="guides" defaultText="Manage your passkeys and app|guides/two-factor#manage-your-factors&#10;Trouble signing in|troubleshooting/login-and-session#two-factor"/>
 
-    <!-- DAR-BE-459: new-device sign-in and CLI sign-in (alarms: no smile slot). -->
+    <!-- DAR-BE-459: new-device sign-in and CLI sign-in. The facts sit in a table whose labels are blocks too; the smile block is the live Haiku line's fallback. -->
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="greeting" defaultText="Hi ${firstName},"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="body" defaultText="A device Darpan hasn't met yet just signed in to your account. It was ${device} at ${ip} on ${at}, and it got in with ${method}."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="next" defaultText="New laptop or a fresh browser? Then there's nothing to do, and Darpan will recognise it next time."/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="body" defaultText="Someone (hopefully you) just signed in to your Darpan account from a device Darpan hasn't met yet. Here's what it saw:"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="label.time" defaultText="Time"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="label.device" defaultText="Browser"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="label.ip" defaultText="IP address"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="label.method" defaultText="Signed in with"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="next" defaultText="${smile} If it was you, there's nothing to do, and Darpan will treat that one like a regular from now on."/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="smile" defaultText="Airport lounge, new laptop, or a browser fresh out of the box?"/>
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="note" defaultText="Not you? Change your password in Darpan now, which signs you out on every device, and tell your Darpan administrator."/>
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="guides" defaultText="Signing in with two-factor|guides/two-factor#sign-in&#10;Lockouts and session length|troubleshooting/login-and-session#lockouts-and-session-length"/>
 
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="greeting" defaultText="Hi ${firstName},"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="body" defaultText="You approved a ${cliName} sign-in on ${at}. The request came from ${ip}, on a computer that calls itself &quot;${hostLabel}&quot;."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="next" defaultText="If you just ran ${cliName} login, you're set: the terminal has its key."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="note" defaultText="Didn't approve it? Change your password in Darpan now (that ends this CLI's key and every other sign-in) and tell your Darpan administrator."/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="body" defaultText="You (hopefully) just approved a command-line sign-in to your Darpan account. Here's what Darpan saw:"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="label.time" defaultText="Time"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="label.tool" defaultText="Tool"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="label.computer" defaultText="Computer name"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="label.ip" defaultText="IP address"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="next" defaultText="${smile} If you just ran ${cliName} login, you're set: the terminal has its key."/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="smile" defaultText="The command line called, and you picked up."/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="note" defaultText="Didn't approve it? Change your password in Darpan now (that ends this CLI's key and every other sign-in) and tell your Darpan administrator. The computer name is whatever the CLI said, so go by the time and address."/>
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="guides" defaultText="See and end your CLI sign-ins|getting-started/set-up-darpan-cli#see-and-end-your-sign-ins&#10;Approve a CLI sign-in|guides/two-factor#approve-a-cli-sign-in"/>
 
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_2FA_RECOVERY_USED" blockId="greeting" defaultText="Hi ${firstName},"/>

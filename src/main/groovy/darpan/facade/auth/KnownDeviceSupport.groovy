@@ -33,7 +33,7 @@ class KnownDeviceSupport {
     static final int MAX_DEVICES = 20
     static final long STALE_MILLIS = 365L * 24L * 3600L * 1000L
     static final int USER_AGENT_MAX = 255
-    static final String UNKNOWN_IP = "an address Darpan could not read"
+    static final String UNKNOWN_IP = "Not readable"
 
     static final String METHOD_PASSWORD = "PASSWORD"
     static final String METHOD_APP_CODE = "APP_CODE"
@@ -43,15 +43,15 @@ class KnownDeviceSupport {
     static final String METHOD_PASSKEY_SETUP = "PASSKEY_SETUP"
     static final String METHOD_PASSKEY = "PASSKEY"
 
-    /** How the person signed in, as the email says it ("... signed in with ${method}"). */
+    /** How the person signed in, as the email's facts table shows it. */
     private static final Map<String, String> METHOD_LABELS = [
-            (METHOD_PASSWORD)      : "your password",
-            (METHOD_APP_CODE)      : "your password and an authenticator app code",
-            (METHOD_RECOVERY_CODE) : "your password and a recovery code",
-            (METHOD_PASSKEY_SECOND): "your password and a passkey",
-            (METHOD_APP_SETUP)     : "your password and a newly set up authenticator app",
-            (METHOD_PASSKEY_SETUP) : "your password and a newly added passkey",
-            (METHOD_PASSKEY)       : "a passkey",
+            (METHOD_PASSWORD)      : "Password",
+            (METHOD_APP_CODE)      : "Password and authenticator app code",
+            (METHOD_RECOVERY_CODE) : "Password and recovery code",
+            (METHOD_PASSKEY_SECOND): "Password and passkey",
+            (METHOD_APP_SETUP)     : "Password and a newly set up authenticator app",
+            (METHOD_PASSKEY_SETUP) : "Password and a newly added passkey",
+            (METHOD_PASSKEY)       : "Passkey",
     ].asImmutable()
 
     private static final String TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -89,7 +89,7 @@ class KnownDeviceSupport {
         try {
             String ip = normalize(deviceRow.requestIp)
             TwoFactorRecords.notify(ec, userId, TEMPLATE_CLI_SIGN_IN, [
-                    hostLabel: normalize(deviceRow.hostLabel) ?: "a computer with no name",
+                    hostLabel: normalize(deviceRow.hostLabel) ?: "No name given",
                     ip       : (ip && ip != CliAuthSupport.UNKNOWN_ADDRESS) ? ip : UNKNOWN_IP,
                     cliName  : deviceRow.scopeId == "ADMIN" ? "darpan-admin" : "darpan"])
         } catch (Exception e) {
@@ -140,7 +140,7 @@ class KnownDeviceSupport {
         return METHOD_APP_CODE
     }
 
-    /** "Chrome on macOS", "Safari on iPhone", "Firefox", "a browser on Windows" or "a browser": a rough reading, for a person
+    /** "Chrome on macOS", "Safari on iPhone", "Firefox", "Unknown browser on Windows" or "Unknown browser": a rough reading, for a person
      *  to recognise their own device by, never for a decision. */
     static String describeAgent(String userAgent) {
         String ua = userAgent ?: ""
@@ -160,8 +160,8 @@ class KnownDeviceSupport {
                 : null
         if (browser && system) return "${browser} on ${system}".toString()
         if (browser) return browser
-        if (system) return "a browser on ${system}".toString()
-        return "a browser"
+        if (system) return "Unknown browser on ${system}".toString()
+        return "Unknown browser"
     }
 
     // ---- reads ----

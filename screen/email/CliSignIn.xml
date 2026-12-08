@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- DAR-BE-459 every approved CLI sign-in, darpan or darpan-admin (KnownDeviceSupport.noteCliApproval).
-     Wears EmailFrame and the darpan-email skill's shape; the words are EmailCopyBlock rows (DAR-BE-303). An alarm: no live
-     smile slot, no wink; the steadying line is a fact. No bold. The only links are the user guide's (EmailFrame.guides). -->
+     Wears EmailFrame and the darpan-email skill's shape; the words are EmailCopyBlock rows (DAR-BE-303), the facts table's
+     labels included. Aditi 2026-12-08: "add whimsy to the copy like other emails" and "display the important info clearly":
+     the facts sit in their own table (EmailFrame.facts: label, value, one weight, no bold), and one live smile line (Claude
+     Haiku, EmailSmile; the smile block is its fallback) opens the "what next" paragraph. The not-you line stays plain. The
+     only links are the user guide's (EmailFrame.guides). -->
 <screen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/xml-screen-3.xsd"
         require-authentication="false">
     <macro-template type="text" location="component://darpan/template/email/EmailText.ftl"/>
@@ -9,17 +12,22 @@
         <!-- frameOpen, frameClose, guideLinks, guidesHtml, guidesText (EmailFrame.preamble). -->
         <script>context.putAll(darpan.email.EmailFrame.preamble(ec, 'DARPAN · SECURITY', 'DARPAN_CLI_SIGN_IN'))</script>
         <set field="copyVars" from="[firstName: firstName, at: at, hostLabel: hostLabel, ip: ip, cliName: cliName]"/>
+        <set field="smile" from="darpan.email.EmailSmile.line(ec, &quot;DARPAN_CLI_SIGN_IN&quot;, darpan.email.EmailCopy.text(ec, &quot;DARPAN_CLI_SIGN_IN&quot;, &quot;smile&quot;, copyVars))"/>
+        <set field="copyVars" from="copyVars + [smile: smile]"/>
         <set field="copyGreeting" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_CLI_SIGN_IN&quot;, &quot;greeting&quot;, copyVars)"/>
         <set field="copyBody" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_CLI_SIGN_IN&quot;, &quot;body&quot;, copyVars)"/>
+        <set field="factRows" from="[[darpan.email.EmailCopy.text(ec, &quot;DARPAN_CLI_SIGN_IN&quot;, &quot;label.time&quot;, copyVars), at], [darpan.email.EmailCopy.text(ec, &quot;DARPAN_CLI_SIGN_IN&quot;, &quot;label.tool&quot;, copyVars), cliName], [darpan.email.EmailCopy.text(ec, &quot;DARPAN_CLI_SIGN_IN&quot;, &quot;label.computer&quot;, copyVars), hostLabel], [darpan.email.EmailCopy.text(ec, &quot;DARPAN_CLI_SIGN_IN&quot;, &quot;label.ip&quot;, copyVars), ip]]"/>
+        <set field="factsHtml" from="darpan.email.EmailFrame.facts(factRows)"/>
         <set field="copyNext" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_CLI_SIGN_IN&quot;, &quot;next&quot;, copyVars)"/>
         <set field="copyNote" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_CLI_SIGN_IN&quot;, &quot;note&quot;, copyVars)"/>
-        <!-- DAR-BE-315: the plain-text part is these same copy blocks, one per paragraph, never cut or dropped. -->
-        <set field="emailText" from="darpan.email.EmailFrame.textOf([copyGreeting, copyBody, copyNext, copyNote, '— Darpan'])"/>
+        <!-- DAR-BE-315: the plain-text part is these same blocks, one per paragraph (the facts one "Label: value" line each). -->
+        <set field="emailText" from="darpan.email.EmailFrame.textOf([copyGreeting, copyBody, darpan.email.EmailFrame.factsText(factRows), copyNext, copyNote, '— Darpan'])"/>
     </actions>
     <widgets>
         <render-mode><text type="html" no-boundary-comment="true"><![CDATA[${frameOpen}]]></text></render-mode>
         <container style="dp-p"><label text="${copyGreeting}"/></container>
         <container style="dp-p"><label text="${copyBody}"/></container>
+        <render-mode><text type="html" no-boundary-comment="true"><![CDATA[${factsHtml}]]></text></render-mode>
         <container style="dp-p"><label text="${copyNext}"/></container>
         <container style="dp-note"><label text="${copyNote}"/></container>
         <container style="dp-sign"><label text="— Darpan"/></container>

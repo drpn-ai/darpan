@@ -529,6 +529,11 @@
             entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
             entityName="darpan.agent.BrainChangeTicket"
             filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
+    <!-- DAR-OPS-034 (A7) — what the in-run triage made of a run's Unexplained rows; every read also names the tenant. -->
+    <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_RUN_TRIAGE"
+            entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
+            entityName="darpan.agent.RunTriage"
+            filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
     <!-- DAR-BE-164 — a tenant's scripts; every read also names the tenant. -->
     <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_TENANT_SCRIPT"
             entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"

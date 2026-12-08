@@ -183,6 +183,28 @@
         <index name="BRAIN_TICKET_CONV"><index-field name="conversationId"/></index>
         <index name="BRAIN_TICKET_ONCE" unique="true"><index-field name="companyUserGroupId"/><index-field name="conversationId"/><index-field name="textHash"/></index>
     </entity>
+    <entity entity-name="RunTriage" package="darpan.agent" cache="never">
+        <description>DAR-OPS-034 (A7). What the in-run triage (agent.AgentWriterServices.triage#RunUnexplained) made of one
+            Unexplained row of a run result, after the run's NOTIFY: its sort, the evidence and the proposal it left. A row
+            whose record key and data hash already have one is not triaged again; a changed row is. A fold the triage handed
+            to apply#TreeFold is one row too (sort FOLD, recordKey FOLD:&lt;code&gt;). Internal: nothing here reaches a result
+            row, a notice or the run's words.</description>
+        <field name="runTriageId" type="id" is-pk="true"/>
+        <field name="companyUserGroupId" type="id" not-null="true"><description>The tenant.</description></field>
+        <field name="savedRunId" type="id"><description>The saved run whose result it is; the seen check is per run.</description></field>
+        <field name="runResultId" type="id"><description>The ReconciliationRunResult the row was read from.</description></field>
+        <field name="recordKey" type="text-medium"><description>The row's key (its primaryId), or FOLD:&lt;code&gt; for a fold.</description></field>
+        <field name="dataHash" type="text-medium"><description>Hex SHA-256 of the values the compare wrote on the row (what the
+            conclude pass added left out), so the same record with changed data is triaged again.</description></field>
+        <field name="sort" type="text-short"><description>EXISTING_CAUSE, NEW_CAUSE, NEEDS_CODE, UNKNOWN, or FOLD.</description></field>
+        <field name="evidence" type="text-very-long"><description>JSON: what the agent found (one line), the cause it named, and
+            for a fold what apply#TreeFold answered (status, refusal, why).</description></field>
+        <field name="proposalId" type="id"><description>The AuditChangeProposal it left (origin AGENT, evidence runTriage), or the fold's.</description></field>
+        <field name="createdDate" type="date-time"/>
+        <index name="RUN_TRIAGE_TENANT"><index-field name="companyUserGroupId"/></index>
+        <index name="RUN_TRIAGE_SEEN"><index-field name="companyUserGroupId"/><index-field name="savedRunId"/><index-field name="recordKey"/></index>
+    </entity>
+
     <entity entity-name="AgentReadCatalog" package="darpan.agent" use="configuration" cache="never">
         <description>One read the agent may make of a system record, by key (inspect#AgentRecord): which data definition runs, the
             field the key is a value of, and the only fields that come back. Product-level, so no tenant column and no scope

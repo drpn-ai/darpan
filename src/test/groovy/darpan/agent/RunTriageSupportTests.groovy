@@ -1,0 +1,142 @@
+package darpan.agent
+
+import darpan.agent.pipeline.TreeFoldGate
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+
+import static org.junit.jupiter.api.Assertions.*
+
+/**
+ * DAR-OPS-034 (A7). Core's side of the in-run triage: the hand-off after NOTIFY (async, never in the notice's way), what a
+ * row's data hash covers, the one pass over a result document, and the fold a triage drafts. Pure: no Moqui.
+ */
+class RunTriageSupportTests {
+
+    @AfterEach
+    void restore() { RunTriageSupport.resetForTests() }
+
+    @Test
+    void theHandOffIsAsyncAndNeverThrows() {
+        List<String> calls = []
+        Map async = [:]
+        def call = new Expando()
+        call.name = { String n -> async.name = n; call }
+        call.parameters = { Map p -> async.parameters = p; call }
+        call.call = { -> calls << "async-call"; null }
+        def ec = new Expando(service: new Expando(
+                isServiceDefined: { String n -> calls << "defined:${n}".toString(); true },
+                async: { -> calls << "async"; call },
+                sync: { -> fail("the triage is never run in line with the notice") }))
+
+        RunTriageSupport.afterNotify(ec, "MINE", "RR_1")
+        assertEquals(["defined:${RunTriageSupport.SERVICE}".toString(), "async", "async-call"], calls)
+        assertEquals(RunTriageSupport.SERVICE, async.name)
+        assertEquals([companyUserGroupId: "MINE", runResultId: "RR_1"], async.parameters)
+
+        // Without darpan-agent nothing is sent; no run, no tenant, nothing is asked.
+        calls.clear()
+        ec.service.isServiceDefined = { String n -> calls << "defined"; false }
+        RunTriageSupport.afterNotify(ec, "MINE", "RR_1")
+        assertEquals(["defined"], calls)
+        calls.clear()
+        RunTriageSupport.afterNotify(ec, null, "RR_1")
+        RunTriageSupport.afterNotify(ec, "MINE", null)
+        assertEquals([], calls)
+
+        // A hand-off that fails is logged; the run and its notice stand.
+        ec.service.isServiceDefined = { String n -> true }
+        RunTriageSupport.dispatcher = { def e, Map p -> throw new IllegalStateException("worker pool full") }
+        RunTriageSupport.afterNotify(ec, "MINE", "RR_1")
+    }
+
+    @Test
+    void theDataHashIsTheComparedValuesOnly() {
+        Map row = [primaryId: "1001", bucket: "MISSING_FROM_FILE_2", data: '{"totalPrice":"0.00","name":"#1001"}', ids: [file1: [id: "1"]]]
+        String hash = RunTriageSupport.dataHash(row)
+        assertEquals(64, hash.length())
+        // What the conclude pass adds (and a person's note) does not move it; key order does not either.
+        Map concluded = [bucket: "MISSING_FROM_FILE_2", primaryId: "1001", data: row.data, ids: [file1: [id: "1"], file2: [tranId: "SO1"]],
+                         conclusion: [code: "UNEXPLAINED"], lookedUp: [[x: 1]], firstKeyRecords: [file1: [[a: 1]]],
+                         firstKeyRecordsOmitted: [file1: 2], sideRecords: [file2: [b: 2]], acknowledgement: [note: "seen"]]
+        assertEquals(hash, RunTriageSupport.dataHash(concluded))
+        // A changed value is a changed row.
+        assertNotEquals(hash, RunTriageSupport.dataHash(row + [data: '{"totalPrice":"12.00","name":"#1001"}']))
+    }
+
+    @Test
+    void onePassReadsTheUnexplainedRowsTheirLookAlikesAndTheBorrowedRows() {
+        File doc = document([
+                row("1001", "UNEXPLAINED", [totalPrice: "5.00"]),
+                row("1002", "CONC_A", [totalPrice: "0.00"]),
+                row("1003", "CONC_A", [totalPrice: "0.00"]),
+                row("1004", "CONC_A", [totalPrice: "0.00"]),
+                row("1005", "CONC_B", [totalPrice: "0.00"]),
+                row("", "UNEXPLAINED", [totalPrice: "1.00"]),
+                row("1006", "UNEXPLAINED", [totalPrice: "7.00"])])
+        try {
+            Map scan = RunTriageSupport.scan(doc, null, ["1005"] as Set)
+            assertEquals(["1001", "1006"], scan.unexplained*.recordKey, "a blank key is never triaged")
+            assertEquals(["MISSING_FROM_FILE_2"], scan.unexplained*.bucket.unique())
+            assertTrue(scan.unexplained.every { (it.dataHash as String).length() == 64 })
+            assertNull(scan.views, "the first pass reads keys and hashes only")
+
+            Map detail = RunTriageSupport.scan(doc, ["1006"] as Set, ["1005"] as Set)
+            assertEquals(["1006"], (detail.views as Map).keySet().toList())
+            assertEquals(["CONC_A"], (detail.lookalikes as Map).keySet().toList(), "a borrowed row is no look-alike")
+            assertEquals(RunTriageSupport.LOOKALIKES_PER_CODE, ((detail.lookalikes as Map).CONC_A as List).size())
+            assertEquals(["1005"], ((detail.borrowed as Map).CONC_B as List)*.key)
+            assertEquals(["MISSING_FROM_FILE_2"], (detail.borrowedBuckets as Map).CONC_B)
+            // The model reads the row, never what the conclude pass said about it.
+            assertFalse(JsonOutput.toJson(detail.views).contains("UNEXPLAINED"))
+        } finally {
+            doc.delete()
+        }
+    }
+
+    /** Malbon's RS_100714 (TreeFoldGateTests' fixture): the fold a triage drafts for CONC_100572 is one the gate passes. */
+    @Test
+    void theDraftedFoldIsOneTheGatePasses() {
+        List<Map> before = (List<Map>) ((Map) new JsonSlurper().parse(getClass().getResource("/agent/fold/RS_100714.before.json"))).conclusions
+        String fix = (String) ((List<Map>) ((Map) new JsonSlurper().parse(getClass().getResource("/agent/fold/RS_100714.applied.json"))).conclusions)[3].fix
+        List<Map> after = RunTriageSupport.foldTree(before, "CONC_100572",
+                [[subject: "FILE_1", field: "totalPrice", operator: "LT", values: ["0.01"]]], ["MISSING_FROM_FILE_2"], [fix], "Order total 0")
+        assertEquals(before.size() + 1, after.size())
+        Map node = after.last()
+        assertEquals([key: "40", parent: null, conclusion: "CONC_100572", bucket: "MISSING_FROM_FILE_2", question: null, fix: fix,
+                      outcome: null, engine: null, suggestedFilterJson: null, owner: null],
+                node.subMap(["key", "parent", "conclusion", "bucket", "question", "fix", "outcome", "engine", "suggestedFilterJson", "owner"]))
+        assertEquals([[subject: "FILE_1", presence: "KEPT", keyScope: "FULL", quantifier: "ALL", field: "totalPrice", operator: "LT",
+                       values: ["0.01"], checkLabel: "totalPrice LT 0.01"]], node.conditions)
+        assertEquals(before, after.take(before.size()), "every node of the tree stays as it was")
+
+        Map facts = [savedRunId: "RS_100714", code: "CONC_100572", before: before, after: after, knownFixes: [fix],
+                     backtest: [supported: true, closed: [], opened: [], recausedRecords: [], borrowsBefore: [CONC_100572: 2], borrowsAfter: [:],
+                                treeRowsAfter: [CONC_100572: 2],
+                                borrowedSides: [CONC_100572: [[FILE_1: [presence: "KEPT", record: [totalPrice: "0.00"]]]]]],
+                     borrowCount: 4, foldsTodayRun: 0, foldsTodayTenant: 0, now: 1_765_200_000_000L]
+        assertNull(TreeFoldGate.refusal(facts, new TreeFoldGate.Settings(true, 1, 5, 7)))
+
+        // The run already expected the code: the folded node expects it too. Mixed buckets: none.
+        List<Map> expecting = before.collect { it.conclusion == "CONC_100969" ? it : it } + [[key: "50", parent: null, conclusion: "CONC_100572",
+                outcome: "EXPECTED", conditions: []]]
+        Map widened = RunTriageSupport.foldTree(expecting, "CONC_100572", [[subject: "FILE_2", field: "status", operator: "IN", values: ["a", "b"]]],
+                ["MISSING_FROM_FILE_2", "RULE"], [], null).last()
+        assertEquals("60", widened.key)
+        assertEquals("EXPECTED", widened.outcome)
+        assertNull(widened.bucket)
+        assertNull(widened.fix, "no fix written for the code: blank, never a model's words")
+        assertEquals("status IN a, b", widened.conditions[0].checkLabel)
+    }
+
+    private static Map row(String key, String code, Map record) {
+        return [primaryId: key, bucket: "MISSING_FROM_FILE_2", data: JsonOutput.toJson(record), conclusion: [code: code, label: code]]
+    }
+
+    private static File document(List<Map> rows) {
+        File f = File.createTempFile("run-triage-", ".json")
+        f.setText('{\n"metadata":{},\n"summary":{},\n"differences":[\n' + rows.collect { JsonOutput.toJson(it) }.join(",\n") + "\n]\n}\n", "UTF-8")
+        return f
+    }
+}

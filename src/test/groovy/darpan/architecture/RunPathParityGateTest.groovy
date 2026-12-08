@@ -96,6 +96,9 @@ class RunPathParityGateTest {
             // DAR-UI-044: conclusions are written on the scheduled path too, or an automation's result
             // page silently shows the legacy view while the same run from the UI shows conclusions.
             "RunConclusionStep.runIfConfigured",
+            // DAR-OPS-034 (A7): the in-run triage of Unexplained rows is handed off at NOTIFY's end on both paths, so a saved
+            // run from the Run button is triaged as its automation is.
+            "RunTriageSupport.afterNotify",
     ]
 
     /**

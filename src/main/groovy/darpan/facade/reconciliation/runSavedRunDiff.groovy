@@ -965,10 +965,13 @@ try {
         // failure is contained here (step FAILED + warn) and the run still ends SUCCESS/NO_DATA.
         obsStep = obsRunId ? RunObservability.beginStep(ec, obsRunId, obsCtx, RunObservability.STAGE_NOTIFY) : null
         obsStage = RunObservability.STAGE_NOTIFY
+        // DAR-OPS-034 (A7): a run whose rules failed is not triaged (the scheduled path tells it as a run error, not at NOTIFY).
+        boolean triageAfterNotify = false
         try {
             // DAR-BE-362: a run whose rules did not fully evaluate takes the error path (card for Darpan, neutral line for
             // subscribers), never the completion message with its raw warnings.
             boolean rulesFailed = obsRuleExecutionFailed || RunObservability.STATUS_FAILED == readObsRowStatus()
+            triageAfterNotify = !rulesFailed
             AutomationRunNotifier.notifySavedRunCompleted(ec, (Map<String, Object>) runResult, rulesFailed)
             RunObservability.endStep(ec, obsStep, RunObservability.STATUS_SUCCESS, [:])
         } catch (Throwable notifyError) {
@@ -977,6 +980,9 @@ try {
             logger.warn("run#SavedRunDiff notify stage failed (best-effort, run outcome preserved): ${notifyError.message ?: notifyError}", notifyError)
         }
         obsStep = null
+        // DAR-OPS-034 (A7): NOTIFY's end, as on the scheduled path; the triage runs async and never changes the run or its notice.
+        if (triageAfterNotify) darpan.agent.RunTriageSupport.afterNotify(ec, TenantAccessSupport.currentActiveTenantUserGroupId(ec),
+                runResult.reconciliationRunResultId as String)
     }
 
     // --- Observability terminal guarantee: no path may leave a minted run row RUNNING.

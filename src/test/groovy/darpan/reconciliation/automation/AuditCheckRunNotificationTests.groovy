@@ -1,5 +1,6 @@
 package darpan.reconciliation.automation
 
+import darpan.agent.RunTriageSupport
 import darpan.config.DarpanSettings
 import darpan.facade.auth.PasswordResetSupport
 import darpan.ops.ErrorChatSupport
@@ -79,6 +80,7 @@ class AuditCheckRunNotificationTests {
         ErrorChatSupport.resetForTests()
         DarpanSettings.resetForTests()
         AutomationRunNotifier.resetForTests()
+        RunTriageSupport.resetForTests()
         ReconciliationSmokeTestSupport.cleanupMoqui(ec)
     }
 
@@ -128,6 +130,32 @@ class AuditCheckRunNotificationTests {
         assertEquals(1, sends.size(), "the run email goes")
         assertEquals(0, subscriptionCount(resultId), "subscriptions consumed by the notification")
         assertEquals(1, alerts.size(), "the warning goes to Darpan's alerts room as well: ${alerts}")
+    }
+
+    /**
+     * DAR-OPS-034 (A7): the in-run triage is handed off only once the notice has gone and the NOTIFY step is closed, on every
+     * run that notifies (an audit check's too), and the hand-off is the async seam: the notice never waits for the model.
+     */
+    @Test
+    void noticeNotDelayed() {
+        List<Map> handedOff = []
+        RunTriageSupport.dispatcher = { def e, Map params ->
+            handedOff << [params: params, deliveries: deliveries.size(), sends: sends.size(), notifyStep: notifyStepStatus(params.runResultId as String)]
+        }
+        try {
+            String plain = newRunResult()
+            subscribe(plain)
+            AutomationExecutionSupport.notifyRunCompletedWithStage(ec, plain, [:], payload(plain) + [chatSpaceId: SPACE, automationId: PLAIN_AUTO])
+            String audit = newRunResult()
+            AutomationExecutionSupport.notifyRunCompletedWithStage(ec, audit, [:], payload(audit), false)
+
+            assertEquals([[companyUserGroupId: TENANT, runResultId: plain], [companyUserGroupId: TENANT, runResultId: audit]], handedOff*.params)
+            assertEquals(1, handedOff[0].deliveries, "the chat post went before the triage was handed off")
+            assertEquals(1, handedOff[0].sends, "and the run email")
+            handedOff.each { assertEquals("AUT_STAT_SUCCESS", it.notifyStep, "NOTIFY was closed before the hand-off: ${it}") }
+        } finally {
+            RunTriageSupport.resetForTests()
+        }
     }
 
     @Test
@@ -191,6 +219,11 @@ class AuditCheckRunNotificationTests {
     private boolean notified(String resultId) {
         return asSystem { ec.entity.find("darpan.reconciliation.ReconciliationRunResult").condition("reconciliationRunResultId", resultId)
                 .useCache(false).one()?.get("notifiedDate") != null } as boolean
+    }
+
+    private String notifyStepStatus(String resultId) {
+        return asSystem { ec.entity.find("darpan.reconciliation.ReconciliationRunStep").condition("reconciliationRunResultId", resultId)
+                .condition("stageCode", "NOTIFY").useCache(false).list().find()?.get("statusEnumId") } as String
     }
 
     private String newRunResult() {

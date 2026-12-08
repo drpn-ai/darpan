@@ -1190,6 +1190,8 @@ class AutomationExecutionSupport {
             logger.warn("execute#Automation notify stage failed (best-effort, run outcome preserved): " +
                     "${notifyError.message ?: notifyError}", notifyError)
         }
+        // DAR-OPS-034 (A7): NOTIFY's end; the run's Unexplained rows go to the in-run triage, async (never in the notice's way).
+        darpan.agent.RunTriageSupport.afterNotify(ec, payload?.companyUserGroupId as String, runResultId)
     }
 
     /** The single audited dispatch seam as the verification passes call it: null parameters dropped. */

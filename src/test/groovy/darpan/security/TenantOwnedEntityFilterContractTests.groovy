@@ -123,9 +123,11 @@ class TenantOwnedEntityFilterContractTests {
             "darpan.reconciliation.AdmissionTicket": "DARPAN_SCOPE_ADMISSION_TICKET",
     ].asImmutable()
 
-    /** DAR-OPS-034 (A5): what a tenant says each conclusion code is. */
+    /** DAR-OPS-034 (A5): what a tenant says each conclusion code is; (A7) the in-run triage's rows. */
     static final Map<String, String> DAR_OPS_034_FILTERS = [
             "darpan.rule.TenantConclusionKind": "DARPAN_SCOPE_TENANT_CONCLUSION_KIND",
+            // A7: what the in-run triage made of a run's Unexplained rows.
+            "darpan.agent.RunTriage": "DARPAN_SCOPE_RUN_TRIAGE",
     ].asImmutable()
 
     /** DAR-BE-265: the download trail carries the tenant the file was read for. */
@@ -150,6 +152,8 @@ class TenantOwnedEntityFilterContractTests {
     static final Map<String, String> PENDING_NEXT_PACK = [
             "DARPAN_SCOPE_ADMISSION_TICKET": "darpan.reconciliation.AdmissionTicket",
             "DARPAN_SCOPE_TENANT_CONCLUSION_KIND": "darpan.rule.TenantConclusionKind",
+            // DAR-OPS-034 (A7): the in-run triage's rows.
+            "DARPAN_SCOPE_RUN_TRIAGE": "darpan.agent.RunTriage",
     ].asImmutable() as Map<String, String>
 
     /** Every filter row this class pins by id, with its entity. */

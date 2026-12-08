@@ -64,6 +64,23 @@ class AuditAutomationSupport {
         IncompleteResultException(String problem) { super(problem ?: "The result file could not be read whole.") }
     }
 
+    /**
+     * DAR-OPS-034 review item 4. The reconcile result's key for the run rows whose cause the conclude pass borrowed
+     * (RunConclusionSupport: in memory only, never on a row or in the step metadata).
+     */
+    static final String BORROWED_KEYS = "conclusionBorrowedKeys"
+
+    /**
+     * DAR-OPS-034 review item 4. Marks each finding whose row's cause was borrowed (conclusionBorrowed Y, an internal field no
+     * surface shows), so KnownCauseReader never lends a borrowed cause on: a cause cannot outlive its source by two checks
+     * borrowing it back and forth. Pure.
+     */
+    static void markBorrowed(List<Map> findings, Collection<String> borrowedKeys) {
+        if (!borrowedKeys) return
+        Set<String> keys = borrowedKeys instanceof Set ? (Set<String>) borrowedKeys : new HashSet<String>(borrowedKeys)
+        findings?.each { Map f -> if (keys.contains(f.recordKey as String)) f.conclusionBorrowed = "Y" }
+    }
+
     /** Every ledger call goes through here, so a test can refuse one. */
     private static final Closure<Map> DEFAULT_LEDGER = { def ec, String serviceName, Map params ->
         AutomationExecutionSupport.dispatchInternalService(ec, serviceName, params)
@@ -393,7 +410,8 @@ class AuditAutomationSupport {
                     Set<String> unjudged = unjudgedKeys(ec, automation, check, window, diff, file1Source, file2Source)
                     List<String> judged = unjudged ? examined.findAll { !unjudged.contains(it) } as List<String> : new ArrayList<String>(examined)
                     recordCheck(ec, tenantId, check, window, reads, notRunReason, diff, file1Source, file2Source,
-                            judged, now, unjudged, automationExecutionId, sideConfigIds)
+                            judged, now, unjudged, automationExecutionId, sideConfigIds,
+                            (Collection<String>) reconcileResult?.get(BORROWED_KEYS))
                 } catch (Exception e) {
                     logger.error("Audit ledger write failed for check ${check.checkId} window ${window.auditPeriod}: ${sanitizeErrorDetail(e)}")
                     ec.message.clearErrors()
@@ -460,7 +478,8 @@ class AuditAutomationSupport {
 
     private static void recordCheck(def ec, String tenantId, Map check, Map window, List<Map> reads, String notRunReason,
                                     File diff, def file1Source, def file2Source, List<String> examined, Timestamp now,
-                                    Set<String> unjudged, String automationExecutionId, Map<String, String> sideConfigIds = null) {
+                                    Set<String> unjudged, String automationExecutionId, Map<String, String> sideConfigIds = null,
+                                    Collection<String> borrowedKeys = null) {
         Map base = [companyUserGroupId: tenantId, checkId: check.checkId, reportDate: window.auditReportDate,
                     period: window.auditPeriod]
         // DAR-UI-063. Played days keep their own dates; the morning run's are the period to date (the ledger's default).
@@ -488,6 +507,7 @@ class AuditAutomationSupport {
         try {
             findings = diff != null ? findingsFrom(ec, tenantId, check, diff, file1Source, file2Source, explained, sideConfigIds,
                     unjudgedStatementIds, outsideRules, unjudged, handOffs).findAll { !unjudged.contains(it.recordKey as String) } : []
+            markBorrowed(findings, borrowedKeys)
             // A row its owner cannot examine stays this check's finding; one it may still judge is left out of this close.
             try {
                 handed = AuditHandOffSupport.handOff(ec, tenantId, check, window,

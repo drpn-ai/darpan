@@ -329,6 +329,9 @@ class RunConclusionSupport {
         // DAR-OPS-034 (A6): the step's own trail of borrowed rows; never written to the document.
         List<Map> borrows = []
         Map<String, Integer> borrowCounts = new LinkedHashMap<>()
+        // DAR-OPS-034 review item 4: every borrowed row's key, in memory only, so the audit write marks the findings whose cause
+        // was borrowed (AuditFinding.conclusionBorrowed) and a later pass never borrows it again.
+        Set<String> borrowedKeys = new LinkedHashSet<>()
         // DAR-BE-151: a scope in the brain is concluded by it first; the tree concludes what the brain leaves unexplained.
         Map brain = null
         if (args.brain instanceof Map) {
@@ -426,6 +429,9 @@ class RunConclusionSupport {
             counts.put(code, counts.get(code) + 1)
             if (conclusion.borrowedFrom) {
                 borrowCounts.put(code, (borrowCounts.get(code) ?: 0) + 1)
+                // keyed as the audit write keys a finding (AuditAutomationSupport.rowOf: primaryId, else id)
+                String borrowedKey = (row.get("primaryId") ?: row.get("id"))?.toString()
+                if (borrowedKey) borrowedKeys.add(borrowedKey)
                 if (borrows.size() < MAX_BORROW_TRAIL) {
                     borrows.add([rowKey: row.get("primaryId")?.toString(), code: code, findingId: conclusion.borrowedFrom.toString()])
                 }
@@ -470,7 +476,7 @@ class RunConclusionSupport {
             Map shownSummary = new LinkedHashMap(summary)
             applyHidden(shownSummary, sumBuckets(hiddenByBucket, expectedByBucket), "totalDifferences")
             return shownSummary + [conclusions: [enabled: true,
-                                            counts : counts.findAll { !hiddenCodes.contains(it.key) }.collect { String code, Integer count ->
+                                            counts : shownCounts(counts, hiddenCodes).collect { String code, Integer count ->
                                                 [code: code, label: labels.get(code), count: count]
                                             }] + (hidden ? [hidden: hidden.collect { String code, Integer count ->
                                                 [code: code, label: labels.get(code), count: count]
@@ -482,13 +488,13 @@ class RunConclusionSupport {
             return withoutRepeatedKeyWarning(warnings, repeatSidesCleared(sumBuckets(hiddenByBucket, expectedByBucket), repeatsShownBySide))
         })
         Map<String, Integer> uncountedByBucket = sumBuckets(hiddenByBucket, expectedByBucket)
-        return [ran: true, counts: counts.findAll { !hiddenCodes.contains(it.key) }, unknownSides: unknownSides,
+        return [ran: true, counts: shownCounts(counts, hiddenCodes), unknownSides: unknownSides,
                 hidden: hidden, hiddenByBucket: hiddenByBucket, hiddenByRule: hiddenByRule ?: null, shownByBucket: shownByBucket,
                 expectedByBucket: expectedByBucket, expectedByRule: expectedByRule ?: null,
                 uncountedByBucket: uncountedByBucket, uncountedByRule: sumBuckets(hiddenByRule, expectedByRule) ?: null,
                 repeatSidesCleared: repeatSidesCleared(uncountedByBucket, repeatsShownBySide),
                 held: held.collect { String k, String c -> [key: k, code: c] }] +
-                (borrowCounts ? [borrows: borrows, borrowCounts: borrowCounts,
+                (borrowCounts ? [borrows: borrows, borrowCounts: borrowCounts, borrowedKeys: borrowedKeys,
                                  borrowsOmitted: ((borrowCounts.values().sum(0) ?: 0) as int) - borrows.size()] : [:]) +
                 (brain ? [brain: [asked: brain.asked, reused: brain.reused, dropped: brain.dropped, answeredFromFacts: brain.answeredFromFacts,
                                  questions: brain.questions, warnings: brain.warnings]] : [:])
@@ -538,6 +544,14 @@ class RunConclusionSupport {
     private static void readRows(File diffFile, Closure visit) {
         DiffDocumentStreamSupport.DiffRowScan scan = DiffDocumentStreamSupport.forEachRow(diffFile, visit)
         if (!scan.complete) throw new IllegalStateException("Not concluded: ${scan.problem()}".toString())
+    }
+
+    /**
+     * The per-code counts a pass reports: every code but a HIDE one, which shows only when rows of it were shown (borrowed rows,
+     * never hidden: DAR-OPS-034 review item 1), so the counts add up to the rows listed. A hidden row is never counted.
+     */
+    private static Map<String, Integer> shownCounts(Map<String, Integer> counts, Set<String> hiddenCodes) {
+        return counts.findAll { !hiddenCodes.contains(it.key) || it.value > 0 }
     }
 
     /** S99-015: the sides (FILE_1 / FILE_2) with a repeated-key row hidden and none shown. */

@@ -757,10 +757,13 @@ class AuditChangeBacktestSmokeTests {
                     description: "Zero total"])
             ["O-1": "HW-1", "O-2": "HW-2"].each { String order, String hotwax ->
                 upsert(ec, "darpan.idindex.RecordIdIndex", [rowKey: "TBT_IDX_${order}".toString(), companyUserGroupId: MINE, idNorm: order,
-                        idRaw: order, systemCode: "HOTWAX", systemEnumId: "HOTWAX", connectionId: "TBT_HW", recordKind: "order",
+                        idRaw: order, systemCode: "OMS", systemEnumId: "OMS_GQL", connectionId: "TBT_HW", recordKind: "order",
                         recordKey: hotwax, fieldPath: "externalId", role: "REF", lastSeenAt: Timestamp.valueOf("2026-11-02 00:00:00")])
                 // Another check's finding (run2's), so it is not the borrowing run's own.
                 finding("F-TBT-${hotwax}".toString(), "TBT_R3", hotwax, "AUDFS_OPEN", "CONC_TBT_D", "2026-11", CHECK2)
+                // The finding names the HotWax order it is on, as the index holds it (same system, same connection).
+                upsert(ec, "darpan.audit.AuditFindingRecord", [findingId: "F-TBT-${hotwax}".toString(), recordSeqId: "01",
+                        companyUserGroupId: MINE, systemEnumId: "OMS", recordType: "order", recordId: hotwax, sourceConfigId: "TBT_HW"])
             }
         }
         DarpanSettings.resetForTests()
@@ -790,7 +793,10 @@ class AuditChangeBacktestSmokeTests {
             assertEquals(["O-1", "O-2"], other.recausedRecords)
         } finally {
             DarpanSettings.resetForTests()
-            asSystem(ec) { ec.entity.find("darpan.idindex.RecordIdIndex").condition("connectionId", "TBT_HW").deleteAll() }
+            asSystem(ec) {
+                ec.entity.find("darpan.idindex.RecordIdIndex").condition("connectionId", "TBT_HW").deleteAll()
+                ec.entity.find("darpan.audit.AuditFindingRecord").condition("sourceConfigId", "TBT_HW").deleteAll()
+            }
         }
         // Off again: the same node moves both rows out of Unexplained, and the result names no today's-findings limit.
         Map off = noAuditBacktest([FREE], false)

@@ -1214,6 +1214,8 @@ class AutomationExecutionSupport {
             reconcileResult.put("hiddenByBucket", concluded?.hiddenByBucket)
             // DAR-BE-427: the keys a carrying cause held, for the next run (HeldKeyCarry)
             reconcileResult.put("heldRows", concluded?.held ?: [])
+            // DAR-OPS-034 review item 4: the rows whose cause was borrowed, for the audit write to mark (in memory only)
+            reconcileResult.put(darpan.audit.AuditAutomationSupport.BORROWED_KEYS, concluded?.borrowedKeys)
             // conservation: the record against the rows the conclude pass kept (logged, never fails the run)
             if (concluded?.shownByBucket instanceof Map) {
                 darpan.reconciliation.core.RunCounts.ofCompareResult(reconcileResult, runResultId, "CONCLUDE")

@@ -12,21 +12,27 @@ import org.moqui.entity.EntityCondition
 
 /**
  * DAR-OPS-034 (A6). The KnownCause facts a conclude pass inserts beside its rows: for each row key, the records the ID index
- * links it to (Shopify 19066945929310 -> HotWax 166712: the records that hold the value), and the open audit findings of
- * those records that carry a cause. One batched index read and one batched findings read per pass, both the active tenant's
- * (the filter and an explicit companyUserGroupId condition name the same tenant); nothing is read from a client system.
+ * links it to (Shopify 19066945929310 -> HotWax 166712: the records that hold the value, the row's own record among them),
+ * and the open audit findings that name one of those records in the same system (AuditFindingRecord) and carry a cause.
+ * Three batched reads per pass (index, finding records, findings), all the active tenant's (the filter and an explicit
+ * companyUserGroupId condition name the same tenant); nothing is read from a client system.
  *
  * Off unless conclusions.borrow.enabled is on and the tenant is in conclusions.borrow.tenants: each tenant's catch-all
  * causes are marked GENERIC first (ConclusionCatalogSupport.setKind), or borrowing would only rename Unexplained.
  *
  * The findings of the run's own audit checks are left out: a row would otherwise borrow back the cause its own finding took
- * from it the day before, and keep it after the record it came from was fixed.
+ * from it the day before, and keep it after the record it came from was fixed. So is a finding whose own cause was borrowed
+ * (AuditFinding.conclusionBorrowed): two checks would otherwise lend one cause back and forth after its source closed.
+ *
+ * Every row the pass reads is looked up, not only those the tree leaves at ROOT: which rows those are is known only inside
+ * the session, so knowing it first would conclude every row twice. The reads are batched and bounded per value instead.
  */
 class KnownCauseReader {
 
     static final String ENABLED = "conclusions.borrow.enabled"
     static final String TENANTS = "conclusions.borrow.tenants"
     static final String FINDING = "darpan.audit.AuditFinding"
+    static final String FINDING_RECORD = "darpan.audit.AuditFindingRecord"
     static final String OPEN = "AUDFS_OPEN"
     /** Values per IN condition. */
     static final int BATCH = 500
@@ -57,49 +63,66 @@ class KnownCauseReader {
      * tenant's rows are read: a tenant that is not the active one reads nothing. compareScopeId: the run's scope, whose audit
      * checks' findings are left out.
      */
-    static Map<String, List<Map>> read(def ec, String tenantId, Collection<String> rowKeys, String compareScopeId) {
+    static Map<String, List<Map>> read(def ec, String tenantId, Collection<String> rowKeys, String compareScopeId,
+                                       int maxRowsPerValue = IdIndexSearch.MAX_ROWS_PER_VALUE) {
         if (!tenantId || !rowKeys || tenantId != TenantAccessSupport.currentActiveTenantUserGroupId(ec)) return [:]
-        // A row is its own record too; a compound key (order + line) also links through its first field, the order.
-        Map<String, Set<String>> ownKeys = rowKeys.collectEntries { String key ->
-            [(key): ([key, ConclusionKeySupport.firstField(key)].findAll { it } as Set<String>)]
+        // A row's key, and a compound key's first field (the order of an order + line key), as the index normalises them.
+        Map<String, Set<String>> valuesByRow = rowKeys.collectEntries { String key ->
+            [(key): ([key, ConclusionKeySupport.firstField(key)].findAll { it }.collect { IdNormalizer.normalize(it as String) }.findAll { it } as Set<String>)]
         } as Map<String, Set<String>>
-        Map<String, Set<String>> recordsByValue = linkedRecords(ec, tenantId,
-                ownKeys.values().flatten().collect { IdNormalizer.normalize(it) }.findAll { it } as Set<String>)
-        Map<String, Set<String>> linked = ownKeys.collectEntries { String key, Set<String> own ->
-            Set<String> keys = new LinkedHashSet<String>(own)
-            own.each { String k -> keys.addAll(recordsByValue.get(IdNormalizer.normalize(k)) ?: []) }
-            [(key): keys]
+        Map<String, List<Map>> linksByValue = indexLinks(ec, tenantId, valuesByRow.values().flatten() as Set<String>, maxRowsPerValue)
+        if (!linksByValue) return [:]
+        Map<String, List<Map>> recordsByKey = findingRecords(ec, tenantId,
+                linksByValue.values().flatten().collect { it.recordKey as String } as Set<String>)
+        Map<String, Set<String>> findingIdsByRow = valuesByRow.collectEntries { String key, Set<String> values ->
+            Set<String> ids = new LinkedHashSet<String>()
+            values.each { String v ->
+                (linksByValue.get(v) ?: []).each { Map link ->
+                    (recordsByKey.get(IdNormalizer.normalize(link.recordKey as String)) ?: []).findAll { linksTo(link, it) }
+                            .each { ids.add(it.findingId as String) }
+                }
+            }
+            [(key): ids]
         } as Map<String, Set<String>>
         Set<String> ownChecks = checksOfRun(ec, tenantId, compareScopeId)
-        List<Map> findings = openFindings(ec, tenantId, linked.values().flatten() as Set<String>).findAll { !ownChecks.contains(it.checkId) }
+        List<Map> findings = openFindings(ec, tenantId, findingIdsByRow.values().flatten() as Set<String>).findAll { !ownChecks.contains(it.checkId) }
         if (!findings) return [:]
         Map<String, String> kinds = ConclusionCatalogSupport.kindsByCode(ec, tenantId)
         Map<String, String> labels = [:]
         Closure<String> labelFor = { String code ->
             labels.computeIfAbsent(code) { (FacadeSupport.findEnum(ec, code)?.description as String) ?: code }
         }
-        return assemble(linked, findings, kinds, labelFor)
+        return assemble(findingIdsByRow, findings, kinds, labelFor)
     }
 
     /**
-     * Pure. Per row, the findings on any record it links to (recordKey compared exactly, or as the index normalises it),
-     * each finding once, newest lastSeenDate first and then the higher finding id; rank counts down from the row's total so
-     * the first is highest. A finding with no cause, or Unexplained, gives none.
+     * Pure. Whether a finding's record (AuditFindingRecord: root systemEnumId, sourceConfigId, recordId, internalId) is the
+     * index's record (systemCode, connectionId, recordKey): the same key in the same system, and the same connection when
+     * both name one. A NetSuite record whose key equals a HotWax order's is another record.
      */
-    static Map<String, List<Map>> assemble(Map<String, Set<String>> linkedByRow, List<Map> findings, Map<String, String> kinds,
+    static boolean linksTo(Map link, Map record) {
+        String key = IdNormalizer.normalize(link?.recordKey as String)
+        if (!key || link.systemCode != record?.systemEnumId) return false
+        if (link.connectionId && record.sourceConfigId && link.connectionId != record.sourceConfigId) return false
+        return IdNormalizer.normalize(record.recordId as String) == key || IdNormalizer.normalize(record.internalId as String) == key
+    }
+
+    /**
+     * Pure. Per row, its linked findings (findingIdsByRow) that are open and carry a cause, each once, newest lastSeenDate
+     * first and then the higher finding id; rank counts down from the row's total so the first is highest. A finding with no
+     * cause, or Unexplained, gives none.
+     */
+    static Map<String, List<Map>> assemble(Map<String, Collection<String>> findingIdsByRow, List<Map> findings, Map<String, String> kinds,
                                            Closure<String> labelFor) {
-        Map<String, List<Map>> byRecord = [:]
-        findings.findAll { it.conclusionEnumId && it.conclusionEnumId != ConclusionTreeSupport.UNEXPLAINED }.each { Map f ->
-            byRecord.computeIfAbsent(IdNormalizer.normalize(f.recordKey) ?: "") { [] }.add(f)
-        }
+        Map<String, Map> byId = findings.findAll { it.conclusionEnumId && it.conclusionEnumId != ConclusionTreeSupport.UNEXPLAINED }
+                .collectEntries { [(it.findingId as String): it] }
         Map<String, List<Map>> out = [:]
-        linkedByRow.each { String rowKey, Set<String> keys ->
-            Map<String, Map> mine = new LinkedHashMap<>()
-            keys.each { String k -> (byRecord.get(IdNormalizer.normalize(k) ?: "") ?: []).each { mine.putIfAbsent(it.findingId as String, it) } }
+        findingIdsByRow.each { String rowKey, Collection<String> ids ->
+            List<Map> mine = (ids ?: []).collect { byId.get(it) }.findAll { it != null }.unique { it.findingId }
             if (!mine) return
             // Newer finding first; equal times: the higher finding id (its number, then the id itself), so one set of findings
             // always gives one order and one winner (ruling 3, 2026-12-08).
-            List<Map> ordered = mine.values().sort(false) { Map a, Map b ->
+            List<Map> ordered = mine.sort(false) { Map a, Map b ->
                 int byDate = ((b.lastSeenDate as Date)?.time ?: 0L) <=> ((a.lastSeenDate as Date)?.time ?: 0L)
                 byDate != 0 ? byDate : idOrder(b.findingId as String) <=> idOrder(a.findingId as String)
             }
@@ -119,33 +142,68 @@ class KnownCauseReader {
         return digits.padLeft(20, "0") + (findingId ?: "")
     }
 
+    /** Index rows one batch of values may read before the batch is read value by value instead (a few records hold a value). */
+    static final int ROWS_PER_VALUE_IN_BATCH = 4
+
     /**
-     * Normalised value -> the record keys of every record that holds it, from the tenant's ID index. A value more than
-     * IdIndexSearch.MAX_ROWS_PER_VALUE rows share is a hub (a store id indexed by mistake) and links nothing.
+     * Normalised value -> the records that hold it ([systemCode, connectionId, recordKey]), from the tenant's ID index, bounded
+     * per value as IdIndexSearch bounds it: a value more than maxRowsPerValue rows share is a hub (a store id indexed by
+     * mistake) and links nothing. A batch reads at most ROWS_PER_VALUE_IN_BATCH rows per value; a batch that fills that
+     * (a hub among its values) is read again value by value, each at most maxRowsPerValue + 1 rows.
      */
-    private static Map<String, Set<String>> linkedRecords(def ec, String tenantId, Set<String> values) {
-        Map<String, Set<String>> out = [:]
-        Map<String, Integer> rowsPerValue = [:]
-        values.toList().collate(BATCH).each { List<String> batch ->
+    private static Map<String, List<Map>> indexLinks(def ec, String tenantId, Set<String> values, int maxRowsPerValue) {
+        Closure<List> rowsOf = { Collection<String> vs, int limit ->
             TenantScopedFinder.findTenantScoped(ec, IdIndexer.ENTITY).condition("companyUserGroupId", tenantId)
-                    .condition("idNorm", EntityCondition.IN, batch).selectFields(["idNorm", "recordKey"]).useCache(false).list()
-                    .each { row ->
-                        String v = row.idNorm as String
-                        rowsPerValue.put(v, (rowsPerValue.get(v) ?: 0) + 1)
-                        out.computeIfAbsent(v) { new LinkedHashSet<String>() }.add(row.recordKey as String)
-                    }
+                    .condition("idNorm", EntityCondition.IN, new ArrayList<String>(vs)).selectFields(["idNorm", "systemCode", "connectionId", "recordKey"])
+                    .orderBy(IdIndexSearch.DB_ORDER).limit(limit).useCache(false).list()
         }
-        return out.findAll { String v, Set<String> keys -> rowsPerValue.get(v) <= IdIndexSearch.MAX_ROWS_PER_VALUE }
+        Map<String, List<Map>> out = [:]
+        values.toList().collate(BATCH).each { List<String> batch ->
+            int batchLimit = batch.size() * ROWS_PER_VALUE_IN_BATCH
+            List rows = rowsOf(batch, batchLimit + 1)
+            Map<String, List> byValue = rows.size() <= batchLimit ? rows.groupBy { it.idNorm as String } :
+                    batch.collectEntries { String v -> [(v): rowsOf([v], maxRowsPerValue + 1)] }
+            byValue.each { String v, List held ->
+                if (!held || held.size() > maxRowsPerValue) return
+                out.put(v, held.collect { [systemCode: it.systemCode as String, connectionId: it.connectionId as String, recordKey: it.recordKey as String] })
+            }
+        }
+        return out
     }
 
-    /** The tenant's open findings on these record keys that carry a cause. */
-    private static List<Map> openFindings(def ec, String tenantId, Set<String> recordKeys) {
-        List<Map> out = []
+    /** Normalised record key -> the tenant's finding records (AuditFindingRecord) whose recordId or internalId is that key. */
+    private static Map<String, List<Map>> findingRecords(def ec, String tenantId, Set<String> recordKeys) {
+        Map<String, List<Map>> out = [:]
+        def ecf = ec.entity.conditionFactory
         recordKeys.toList().collate(BATCH).each { List<String> batch ->
+            TenantScopedFinder.findTenantScoped(ec, FINDING_RECORD).condition("companyUserGroupId", tenantId)
+                    .condition(ecf.makeCondition([ecf.makeCondition("recordId", EntityCondition.IN, batch),
+                                                  ecf.makeCondition("internalId", EntityCondition.IN, batch)], EntityCondition.OR))
+                    .selectFields(["findingId", "systemEnumId", "sourceConfigId", "recordId", "internalId"]).useCache(false).list()
+                    .each { row ->
+                        Map record = [findingId: row.findingId as String, systemEnumId: row.systemEnumId as String,
+                                      sourceConfigId: row.sourceConfigId as String, recordId: row.recordId as String, internalId: row.internalId as String]
+                        ([row.recordId, row.internalId].collect { IdNormalizer.normalize(it) }.findAll { it } as Set<String>).each { String k ->
+                            out.computeIfAbsent(k) { [] }.add(record)
+                        }
+                    }
+        }
+        return out
+    }
+
+    /**
+     * The tenant's open findings among these ids that carry a cause of their own: a finding whose cause was itself borrowed
+     * (conclusionBorrowed Y) lends nothing, so a cause never outlives its source by two checks borrowing it back and forth.
+     * Filtered here, not in SQL, where a not-equal condition would also drop the null of every finding not borrowed.
+     */
+    private static List<Map> openFindings(def ec, String tenantId, Set<String> findingIds) {
+        List<Map> out = []
+        findingIds.toList().collate(BATCH).each { List<String> batch ->
             TenantScopedFinder.findTenantScoped(ec, FINDING).condition("companyUserGroupId", tenantId).condition("stateEnumId", OPEN)
-                    .condition("recordKey", EntityCondition.IN, batch).condition("conclusionEnumId", EntityCondition.NOT_EQUAL, null)
-                    .selectFields(["findingId", "checkId", "recordKey", "conclusionEnumId", "lastSeenDate"]).useCache(false).list()
-                    .each { out.add([findingId: it.findingId, checkId: it.checkId as String, recordKey: it.recordKey,
+                    .condition("findingId", EntityCondition.IN, batch).condition("conclusionEnumId", EntityCondition.NOT_EQUAL, null)
+                    .selectFields(["findingId", "checkId", "conclusionEnumId", "lastSeenDate", "conclusionBorrowed"]).useCache(false).list()
+                    .findAll { it.conclusionBorrowed != "Y" }
+                    .each { out.add([findingId: it.findingId as String, checkId: it.checkId as String,
                                      conclusionEnumId: it.conclusionEnumId, lastSeenDate: it.lastSeenDate]) }
         }
         return out

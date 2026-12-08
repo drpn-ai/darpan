@@ -380,6 +380,17 @@ class AuditLedgerServicesSmokeTests {
         assertEquals(["Finding LINE-1", "Finding LINE-2"], [judged.headline, plain.headline])
     }
 
+    /** DAR-OPS-034 review item 4: a borrowed cause is marked on the finding, and a later sighting concluded by its tree clears it. */
+    @Test
+    void aBorrowedCauseIsMarkedAndASightingWithoutItClearsTheMark() {
+        String id = (record(CHECK, "2026-10-07", [finding("R4", "LINE-B") + [conclusionBorrowed: "Y"]]).findingIds as List)[0] as String
+        assertEquals("Y", row(id).conclusionBorrowed)
+        record(CHECK, "2026-10-08", [finding("R4", "LINE-B")])
+        assertNull(row(id).conclusionBorrowed, "each sighting says again whether its cause was borrowed")
+        record(CHECK, "2026-10-09", [finding("R4", "LINE-B") + [conclusionBorrowed: "yes"]])
+        assertNull(row(id).conclusionBorrowed, "only Y marks it")
+    }
+
     // -----------------------------------------------------------------------------------------
 
     private static Map finding(String statementCode, String recordKey) {

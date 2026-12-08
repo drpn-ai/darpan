@@ -22,7 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue
 /**
  * DAR-OPS-034 (A6). KnownCauseReader's two batched reads, as the active tenant: the ID index links a run row's key to the
  * records that hold it (Shopify 19066945929310 -> HotWax 166712), and the open audit findings on those records become
- * KnownCause facts. Another tenant's index rows and findings, and a closed finding, are never read. Synthetic rows.
+ * KnownCause facts. Another tenant's index rows and findings, a closed finding, a finding on the same key in another system
+ * or connection, a finding whose own cause was borrowed, and a hub value's records are never read. Synthetic rows.
  */
 @SharedMoqui
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -33,6 +34,9 @@ class KnownCauseReaderSmokeTests {
     private static final String ROW = "19066945929310"
     private static final String INDEX = "darpan.idindex.RecordIdIndex"
     private static final String FINDING = "darpan.audit.AuditFinding"
+    private static final String FINDING_RECORD = "darpan.audit.AuditFindingRecord"
+    /** A value seven records share (a store id indexed by mistake). */
+    private static final String HUB = "TKCRHUB"
     /** The run being concluded: its own audit check's finding on 166712 is never borrowed back. */
     private static final String SCOPE = "TKCR_SCOPE"
     private ExecutionContext ec
@@ -42,6 +46,7 @@ class KnownCauseReaderSmokeTests {
         Path backendRoot = ReconciliationSmokeTestSupport.resolveBackendRoot()
         ec = ReconciliationSmokeTestSupport.initMoqui(backendRoot, "known-cause-reader")
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/AuditSeedData.xml")
+        ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/DarpanSystemSourceSeedData.xml")   // OMS, NETSUITE
         ReconciliationSmokeTestSupport.seedCompanyScope(ec)   // signs in a KREWE editor, KREWE active
         asSystem(ec) {
             upsert(ec, "moqui.security.UserGroup", [userGroupId: OTHER, description: "Other tenant"])
@@ -66,8 +71,9 @@ class KnownCauseReaderSmokeTests {
                     label: "Shopify orders reach NetSuite", savedRunId: "TKCR_RS"])
             // Mine: the Shopify order, and the HotWax order that holds its id. Theirs: a record of theirs holding the same id.
             indexRow("K1", MINE, "SHOPIFY", ROW)
-            indexRow("K2", MINE, "HOTWAX", "166712")
-            indexRow("K3", OTHER, "HOTWAX", "777")
+            indexRow("K2", MINE, "OMS", "166712")
+            indexRow("K3", OTHER, "OMS", "777")
+            (1..7).each { indexRow("H${it}".toString(), MINE, "OMS", "H${it}".toString(), HUB) }
             finding("F-TKCR1", MINE, "166712", "AUDFS_OPEN", "CONC_TKCR_ZERO", "2026-12-08")
             finding("F-TKCR2", MINE, "166712", "AUDFS_OPEN", "CONC_TKCR_GENERIC", "2026-12-01", "2026-11")
             finding("F-TKCR3", MINE, "166712", "AUDFS_FIXED", "CONC_TKCR_CLOSED", "2026-12-08", "2026-10")
@@ -76,13 +82,38 @@ class KnownCauseReaderSmokeTests {
             finding("F-TKCR5", MINE, "777", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-08")
             // Mine, newest, but found by the run's own check.
             finding("F-TKCR6", MINE, "166712", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-09", "2026-12", "${MINE}_TKCR_OWN".toString())
+            // Newer still, each on a record with the key 166712 that is not the HotWax order the index holds: a NetSuite
+            // record, and a HotWax record read through another connection. And one whose own cause was borrowed.
+            finding("F-TKCR7", MINE, "TKCR-7", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-10", "2026-12", null, "NETSUITE")
+            finding("F-TKCR8", MINE, "TKCR-8", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-10", "2026-12", null, "OMS", "TKCR_OTHER_CONN")
+            finding("F-TKCR9", MINE, "TKCR-9", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-10", "2026-12", null, "OMS", null, "Y")
+            // On H1, one of the hub value's seven records.
+            finding("F-TKCR10", MINE, "H1", "AUDFS_OPEN", "CONC_TKCR_ZERO", "2026-12-08")
         }
         actAs(MINE)
     }
 
     @AfterAll
     void cleanup() {
-        ReconciliationSmokeTestSupport.cleanupMoqui(ec)
+        // Shared Moqui: everything this class seeded goes, children first.
+        try {
+            asSystem(ec) {
+                List<String> findingIds = (1..10).collect { "F-TKCR${it}".toString() }
+                ec.entity.find(FINDING_RECORD).condition("findingId", org.moqui.entity.EntityCondition.IN, findingIds).deleteAll()
+                ec.entity.find(FINDING).condition("findingId", org.moqui.entity.EntityCondition.IN, findingIds).deleteAll()
+                ec.entity.find(INDEX).condition("rowKey", org.moqui.entity.EntityCondition.LIKE, "TKCR_%").deleteAll()
+                ec.entity.find("darpan.audit.AuditCheck").condition("checkId", org.moqui.entity.EntityCondition.LIKE, "%_TKCR_%").deleteAll()
+                ec.entity.find("darpan.audit.AuditStatement").condition("statementId", org.moqui.entity.EntityCondition.LIKE, "%_TKCR_R1").deleteAll()
+                ec.entity.find("darpan.audit.Audit").condition("auditId", org.moqui.entity.EntityCondition.IN, ["${MINE}_TKCR".toString(), "${OTHER}_TKCR".toString()]).deleteAll()
+                ec.entity.find("darpan.rule.RuleSetCompareScope").condition("compareScopeId", SCOPE).deleteAll()
+                ec.entity.find("darpan.rule.RuleSet").condition("ruleSetId", "TKCR_RS").deleteAll()
+                ec.entity.find(ConclusionCatalogSupport.KIND_ENTITY).condition("enumId", "CONC_TKCR_GENERIC").deleteAll()
+                ec.entity.find("moqui.basic.Enumeration").condition("enumId", org.moqui.entity.EntityCondition.LIKE, "CONC_TKCR_%").deleteAll()
+                ec.entity.find("moqui.security.UserGroup").condition("userGroupId", OTHER).deleteAll()
+            }
+        } finally {
+            ReconciliationSmokeTestSupport.cleanupMoqui(ec)
+        }
     }
 
     @Test
@@ -118,23 +149,56 @@ class KnownCauseReaderSmokeTests {
     }
 
     @Test
+    void sameKeyOtherSystemNotLinked() {
+        Set<String> read = KnownCauseReader.read(ec, MINE, [ROW], SCOPE).values().flatten()*.findingId as Set<String>
+        assertFalse(read.contains("F-TKCR7"), "a NetSuite record whose key equals the HotWax order's")
+        assertFalse(read.contains("F-TKCR8"), "a HotWax record read through another connection")
+        assertTrue(read.contains("F-TKCR1"))
+    }
+
+    @Test
+    void borrowedFindingIsNotBorrowedAgain() {
+        assertFalse((KnownCauseReader.read(ec, MINE, [ROW], SCOPE).values().flatten()*.findingId).contains("F-TKCR9"),
+                "its cause was itself borrowed: lending it on would let it outlive its source")
+    }
+
+    @Test
+    void hubValueIsNotLinked() {
+        // Seven records hold the hub value: above a bound of six it links nothing, read value by value past the batch's bound.
+        assertEquals([:], KnownCauseReader.read(ec, MINE, [HUB], null, 6))
+        assertEquals(["F-TKCR10"], KnownCauseReader.read(ec, MINE, [HUB], null).get(HUB)*.findingId, "under the default bound it links")
+        // Beside an ordinary value in the same batch: the ordinary value still links, the hub does not.
+        Map<String, List<Map>> both = KnownCauseReader.read(ec, MINE, [ROW, HUB], SCOPE, 6)
+        assertEquals([ROW] as Set, both.keySet())
+        // The ROW value's two records: at a bound of one it is a hub too.
+        assertEquals([:], KnownCauseReader.read(ec, MINE, [ROW], SCOPE, 1))
+    }
+
+    @Test
     void borrowIsOffUntilTheTenantIsListed() {
         assertEquals([:], KnownCauseReader.forRun(ec, MINE, [ROW], SCOPE), "conclusions.borrow.enabled defaults to false")
     }
 
-    private void indexRow(String rowKey, String tenant, String system, String recordKey) {
-        upsert(ec, INDEX, [rowKey: "TKCR_${rowKey}".toString(), companyUserGroupId: tenant, idNorm: ROW, idRaw: ROW, systemCode: system,
+    private void indexRow(String rowKey, String tenant, String system, String recordKey, String value = ROW) {
+        upsert(ec, INDEX, [rowKey: "TKCR_${rowKey}".toString(), companyUserGroupId: tenant, idNorm: value, idRaw: value, systemCode: system,
                 systemEnumId: system, connectionId: "TKCR_${system}".toString(), recordKind: "order", recordKey: recordKey,
                 fieldPath: system == "SHOPIFY" ? "id" : "externalId", role: system == "SHOPIFY" ? "OWN" : "REF",
                 lastSeenAt: Timestamp.valueOf("2026-12-08 00:00:00")])
     }
 
+    /**
+     * A finding and its one record: by default the HotWax (OMS) order recordKey names, read through TKCR_OMS (the index's
+     * connection). TKCR-n keys name the order 166712 in recordSystem through sourceConfigId.
+     */
     private void finding(String id, String tenant, String recordKey, String state, String conclusion, String lastSeen,
-                         String period = "2026-12", String checkId = null) {
+                         String period = "2026-12", String checkId = null, String recordSystem = "OMS", String sourceConfigId = "TKCR_OMS",
+                         String borrowed = null) {
         upsert(ec, FINDING, [findingId: id, companyUserGroupId: tenant, statementId: "${tenant}_TKCR_R1".toString(),
                 checkId: checkId ?: "${tenant}_TKCR_CHK".toString(), recordKey: recordKey, period: period, stateEnumId: state,
                 headline: "Order ${recordKey} is not in NetSuite".toString(), firstFoundDate: Date.valueOf("2026-12-01"),
-                lastSeenDate: Date.valueOf(lastSeen), timesSeen: 1L, conclusionEnumId: conclusion])
+                lastSeenDate: Date.valueOf(lastSeen), timesSeen: 1L, conclusionEnumId: conclusion, conclusionBorrowed: borrowed])
+        upsert(ec, FINDING_RECORD, [findingId: id, recordSeqId: "01", companyUserGroupId: tenant, systemEnumId: recordSystem,
+                recordType: "order", recordId: recordKey.startsWith("TKCR-") ? "166712" : recordKey, sourceConfigId: sourceConfigId])
     }
 
     private void actAs(String tenant) {

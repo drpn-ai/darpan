@@ -123,9 +123,9 @@ class ConclusionBorrowTests {
         List<Map> findings = [[findingId: "F-9", recordKey: "166712", conclusionEnumId: "CONC_NINE", lastSeenDate: day],
                               [findingId: "F-10", recordKey: "166712", conclusionEnumId: "CONC_TEN", lastSeenDate: day],
                               [findingId: "F-8", recordKey: "166712", conclusionEnumId: "CONC_OLD", lastSeenDate: java.sql.Date.valueOf("2026-12-01")]]
-        Map<String, Set<String>> linked = [(ROW): ([ROW, "166712"] as Set<String>)]
         // The read order never matters: every order of the same findings gives the same ranks.
         [findings, findings.reverse(), [findings[2], findings[0], findings[1]]].each { List<Map> given ->
+            Map<String, Collection<String>> linked = [(ROW): given*.findingId.reverse()]
             List<Map> known = KnownCauseReader.assemble(linked, given, [:], { String code -> code }).get(ROW)
             assertEquals(["F-10", "F-9", "F-8"], known*.findingId)
             assertEquals([3, 2, 1], known*.rank)
@@ -203,6 +203,51 @@ class ConclusionBorrowTests {
         }])
         assertEquals(["CONC_100572"], rowsOf(doc)*.conclusion*.code, "the row stays listed")
         assertTrue(!result.hidden, result.hidden.toString())
+        // Per-code counts add up to the rows shown: the HIDE code's borrowed row counts under it.
+        assertEquals([CONC_100572: 1, UNEXPLAINED: 0], result.counts)
+        Map summaryCounts = (Map) ((Map) parse(doc).summary).conclusions
+        assertEquals([code: "CONC_100572", label: ZERO_LABEL, count: 1], summaryCounts.counts.find { it.code == "CONC_100572" })
+        assertEquals(1, summaryCounts.counts*.count.sum(), "the counts add up to the one row listed")
+    }
+
+    /** Review item 1: a row the HIDE rule does take is still left out of the counts; one borrowed under its code is not. */
+    @Test
+    void hiddenRowOfAHideCodeIsNotCountedBesideABorrowedOne() {
+        List<Map> hiding = [[sequenceNum: 10, conclusionEnumId: "CONC_100572", label: ZERO_LABEL, appliesToBucket: "MISSING_FROM_FILE_2",
+                             outcome: RunConclusionSupport.OUTCOME_HIDE,
+                             conditions: [c(subject: "FILE_1", fieldExpression: "financialStatus", operator: "IN", conditionValues: ["VOIDED"])]]]
+        File doc = writeDocument([row(ROW, [id: ROW, totalPrice: "0.00", financialStatus: "PAID"]),
+                                  row("19066945929311", [id: "19066945929311", totalPrice: "5.00", financialStatus: "VOIDED"])])
+        Map result = RunConclusionSupport.concludeRun(args(doc, hiding) + [knownCauses: { Collection<String> keys ->
+            [(ROW): [known("CONC_100572", "F-220008")]]
+        }])
+        assertEquals([ROW], rowsOf(doc)*.primaryId, "the VOIDED row is hidden, the borrowed row listed")
+        assertEquals([CONC_100572: 1, UNEXPLAINED: 0], result.counts)
+        assertEquals([CONC_100572: 1], result.hidden)
+    }
+
+    /** Review item 4: the borrowed rows' keys go back in memory only (the audit write marks their findings), never on a row. */
+    @Test
+    void borrowedKeysGoBackInMemoryOnly() {
+        File doc = writeDocument([row(ROW, [id: ROW, totalPrice: "0.00", financialStatus: "PAID"]),
+                                  row("19066945929311", [id: "19066945929311", totalPrice: "5.00", financialStatus: "PAID"])])
+        Map result = RunConclusionSupport.concludeRun(args(doc, TREE) + [knownCauses: { Collection<String> keys ->
+            [(ROW): [known("CONC_100572", "F-220008")]]
+        }])
+        assertEquals([ROW] as Set, result.borrowedKeys as Set)
+        assertFalse(RunConclusionStep.stepMetrics(result, []).containsKey("borrowedKeys"))
+        assertFalse(doc.getText("UTF-8").contains("borrowedKeys"))
+    }
+
+    @Test
+    void auditFindingsOfBorrowedRowsAreMarked() {
+        List<Map> findings = [[recordKey: ROW, statementCode: "R1"], [recordKey: "19066945929311", statementCode: "R1"],
+                              [recordKey: ROW, statementCode: "R2"]]
+        darpan.audit.AuditAutomationSupport.markBorrowed(findings, [ROW] as Set)
+        assertEquals(["Y", null, "Y"], findings*.conclusionBorrowed)
+        List<Map> none = [[recordKey: ROW]]
+        darpan.audit.AuditAutomationSupport.markBorrowed(none, null)
+        assertFalse(none[0].containsKey("conclusionBorrowed"))
     }
 
     /** A borrowed EXPECTED cause counts as explained but stays listed. */

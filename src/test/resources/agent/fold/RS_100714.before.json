@@ -1,0 +1,111 @@
+{
+  "savedRunId": "RS_100714",
+  "conclusions": [
+    {
+      "key": "10",
+      "parent": null,
+      "conclusion": "PAY_EXPIRED",
+      "label": "Payment failed, never paid",
+      "bucket": "MISSING_FROM_FILE_2",
+      "question": null,
+      "fix": null,
+      "outcome": "HIDE",
+      "engine": null,
+      "suggestedFilterJson": null,
+      "owner": null,
+      "conditions": [
+        {
+          "subject": "FILE_1",
+          "presence": "KEPT",
+          "keyScope": "FULL",
+          "quantifier": "ALL",
+          "field": "displayFinancialStatus",
+          "operator": "IN",
+          "values": [
+            "EXPIRED",
+            "VOIDED"
+          ],
+          "checkLabel": "No payment taken"
+        }
+      ]
+    },
+    {
+      "key": "20",
+      "parent": null,
+      "conclusion": "CONC_100969",
+      "label": "Leap paid, no transaction",
+      "bucket": "MISSING_FROM_FILE_2",
+      "question": null,
+      "fix": "Leap order {recordKey} is marked paid with no payment: add the payment, then sync it to NetSuite.",
+      "outcome": null,
+      "engine": null,
+      "suggestedFilterJson": null,
+      "owner": null,
+      "conditions": [
+        {
+          "subject": "FILE_1",
+          "presence": "KEPT",
+          "keyScope": "FULL",
+          "quantifier": "ALL",
+          "field": "sourceName",
+          "operator": "IN",
+          "values": [
+            "6d8dd531-7763-4646-8971-9b124d559e62"
+          ],
+          "checkLabel": "Leap POS order"
+        },
+        {
+          "subject": "FILE_1",
+          "presence": "KEPT",
+          "keyScope": "FULL",
+          "quantifier": "ALL",
+          "field": "displayFinancialStatus",
+          "operator": "IN",
+          "values": [
+            "PAID"
+          ],
+          "checkLabel": "Marked paid"
+        },
+        {
+          "subject": "FILE_1",
+          "presence": "KEPT",
+          "keyScope": "FULL",
+          "quantifier": "ALL",
+          "field": "hasPaymentTransaction",
+          "operator": "IN",
+          "values": [
+            "N"
+          ],
+          "checkLabel": "No payment transaction"
+        }
+      ]
+    },
+    {
+      "key": "30",
+      "parent": null,
+      "conclusion": "CONC_101020",
+      "label": "Exchange order, same Shopify id",
+      "bucket": "DUPLICATE_IN_FILE_2",
+      "question": null,
+      "fix": null,
+      "outcome": "HIDE",
+      "engine": null,
+      "suggestedFilterJson": null,
+      "owner": null,
+      "conditions": [
+        {
+          "subject": "FILE_1",
+          "presence": "KEPT",
+          "keyScope": "FULL",
+          "quantifier": "ALL",
+          "field": "returnStatus",
+          "operator": "NOT_IN",
+          "values": [
+            "NO_RETURN"
+          ],
+          "checkLabel": "Returned in Shopify"
+        }
+      ]
+    }
+  ]
+}

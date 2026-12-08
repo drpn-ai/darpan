@@ -1,5 +1,6 @@
 package darpan.facade.reconciliation
 
+import darpan.agent.pipeline.TreeFold
 import darpan.facade.common.FacadeSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
@@ -33,6 +34,8 @@ class RunConclusionStep {
         String compareScopeId = normalize(args?.get("compareScopeId"))
         File diffFile = (File) args?.get("diffFile")
         if (!compareScopeId || diffFile == null || !diffFile.isFile()) return [ran: false]
+        // DAR-OPS-034 (A8): a fold applied before this instant is one this pass's tree holds.
+        long concludeStartedAt = System.currentTimeMillis()
 
         List ruleRows
         try {
@@ -140,6 +143,9 @@ class RunConclusionStep {
             int concluded = ((Map) (result.counts ?: [:])).values().sum(0) as int
             RunObservability.endStep(ec, step, RunObservability.STATUS_SUCCESS,
                     [recordCount: concluded, metricsJson: JsonOutput.toJson(stepMetrics(result, lookupWarnings))])
+            // DAR-OPS-034 (A8): the next run holds each fold to its cap (reverting one over it); a replay (its own fetcher)
+            // checks nothing. Never throws.
+            if (runResultId && args.get("lookupFetcher") == null) TreeFold.checkAfterConclude(ec, runResultId, result, concludeStartedAt)
             return result + (lookupWarnings ? [warning: lookupWarnings.join("; ")] : [:])
         } catch (Throwable t) {
             if (ec?.message?.hasError()) ec.message.clearErrors()

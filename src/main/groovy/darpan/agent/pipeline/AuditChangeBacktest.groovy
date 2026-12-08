@@ -41,7 +41,9 @@ import static darpan.common.ValueSupport.normalize
  * OPENED_NOT_COMPUTED (some newly unmatched records may open findings that cannot be decided from landed data; reason says
  * so too, and closed still holds), WIDENING_NOT_COMPUTED (the change also loosens: what it would let back in is not read),
  * TODAYS_FINDINGS (CONCLUSION_ROWS where the tenant borrows causes, DAR-OPS-034 A6: a row the tree leaves Unexplained takes the
- * cause of a linked record's open finding as it stands today, in both passes).</p>
+ * cause of a linked record's open finding as it stands today, in both passes). CONCLUSION_ROWS also counts, per code, the rows
+ * each pass borrowed (borrowsBefore, borrowsAfter) and the rows the candidate's own nodes concluded (treeRowsAfter), which the
+ * fold's gate reads (DAR-OPS-034 A8, TreeFoldGate).</p>
  *
  * <p>Basis and period: the basis is, per automation of the run, its latest succeeded execution whose files are still on
  * disk. A basis may close only open findings whose period (in its audit's period kind) contains the basis window, first to
@@ -283,6 +285,10 @@ class AuditChangeBacktest {
         // D11: each tree's own targeted buckets decide which Unexplained rows a link that takes any type owns.
         Set<String> savedTargets = AuditSettingsSupport.targetedBucketsFrom(saved)
         Set<String> candidateTargets = AuditSettingsSupport.targetedBucketsFrom(candidate)
+        // DAR-OPS-034 (A8): per code, the rows each pass borrowed and the rows the candidate's own nodes concluded (TreeFoldGate).
+        Map<String, Integer> borrowsBefore = new TreeMap<String, Integer>()
+        Map<String, Integer> borrowsAfter = new TreeMap<String, Integer>()
+        Map<String, Integer> treeRowsAfter = new TreeMap<String, Integer>()
         for (Map basis : bases) {
             // OC168: the conclude pass reads whatever rows the document holds; a cut-off or unreadable one is no answer.
             DiffDocumentStreamSupport.DiffRowScan scan = DiffDocumentStreamSupport.forEachRow(fileOf(basis, ExtractReplaySupport.RESULT)) { Map row -> }
@@ -295,6 +301,7 @@ class AuditChangeBacktest {
             List<Boolean> savedExpected = []
             boolean unexplained = unexplainedExpected(scope)
             RunConclusionSupport.concludeEach(args + [rules: saved]) { Map row, Map conclusion ->
+                if (conclusion.borrowedFrom) tally(borrowsBefore, conclusion.code as String)
                 savedCodes << (conclusion.code as String)
                 savedExpected << expectedOf(saved, conclusion, unexplained)
             }
@@ -303,6 +310,7 @@ class AuditChangeBacktest {
                 boolean beforeExpected = savedExpected[i]
                 String before = savedCodes[i++]
                 String after = conclusion.code as String
+                tally(conclusion.borrowedFrom ? borrowsAfter : treeRowsAfter, after)
                 boolean afterExpected = expectedOf(candidate, conclusion, unexplained)
                 String recordKey = (row.primaryId ?: row.id) as String
                 if (!recordKey) return
@@ -327,7 +335,11 @@ class AuditChangeBacktest {
         List<String> recausedRecords = changedByBasis.values().flatten().collect { it as String }.unique().sort()
         List<String> limits = [LATEST_WINDOW_ONLY] + (KnownCauseReader.enabledFor(tenantId) ? [TODAYS_FINDINGS] : [])
         return result(true, null, basisId(bases), closedIds as List<String>, opened, open.size() - closedIds.size(), limits, recaused,
-                recausedRecords)
+                recausedRecords) + [borrowsBefore: borrowsBefore, borrowsAfter: borrowsAfter, treeRowsAfter: treeRowsAfter]
+    }
+
+    private static void tally(Map<String, Integer> counts, String code) {
+        if (code) counts.put(code, (counts.get(code) ?: 0) + 1)
     }
 
     /**

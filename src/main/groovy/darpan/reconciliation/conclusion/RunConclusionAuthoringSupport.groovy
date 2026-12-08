@@ -93,6 +93,19 @@ class RunConclusionAuthoringSupport {
      */
     static Map<String, Object> save(def ec, String savedRunId, List submitted, List lookups = null, String unexplainedOutcome = null) {
         if (!TenantAccessSupport.requireActiveTenantWriteAccess(ec, "Your active tenant only has view access for runs.")) return null
+        return saveTree(ec, savedRunId, submitted, lookups, unexplainedOutcome)
+    }
+
+    /**
+     * DAR-OPS-034 (A8). The tree written by the server itself, with no person: darpan.agent.pipeline.TreeFold's fold (held to
+     * TreeFoldGate's invariant) and its next-run revert. The active tenant's run only, as every save; in-JVM callers only, never
+     * the body of a remote service. Lookups and the run's Unexplained outcome are kept.
+     */
+    static Map<String, Object> saveAsServer(def ec, String savedRunId, List submitted) {
+        return saveTree(ec, savedRunId, submitted, null, null)
+    }
+
+    private static Map<String, Object> saveTree(def ec, String savedRunId, List submitted, List lookups, String unexplainedOutcome) {
         def scope = scopeFor(ec, savedRunId)
         if (scope == null) return null
         String lookupsJson = lookups == null ? null : lookupsJsonOf(ec, lookups)

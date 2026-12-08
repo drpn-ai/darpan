@@ -786,11 +786,17 @@ class AuditChangeBacktestSmokeTests {
             assertEquals(true, same.supported, same.toString())
             assertEquals([], same.recausedRecords, "the node concludes what the borrow already did")
             assertEquals([AuditChangeBacktest.LATEST_WINDOW_ONLY, AuditChangeBacktest.TODAYS_FINDINGS], same.limits)
+            // DAR-OPS-034 (A8): the saved pass borrowed both; the candidate's node concludes them, so none borrows now.
+            assertEquals([CONC_TBT_D: 2], same.borrowsBefore)
+            assertEquals([:], same.borrowsAfter)
+            assertEquals(2, same.treeRowsAfter.CONC_TBT_D, same.treeRowsAfter.toString())
 
             // (c) A node with another code moves both.
             Map other = noAuditBacktest([[conclusionCode: "CONC_TBT_E", conditions: FREE.conditions]], false)
             assertEquals(true, other.supported, other.toString())
             assertEquals(["O-1", "O-2"], other.recausedRecords)
+            assertEquals([CONC_TBT_D: 2], other.borrowsBefore)
+            assertEquals([:], other.borrowsAfter)
         } finally {
             DarpanSettings.resetForTests()
             asSystem(ec) {
@@ -802,6 +808,7 @@ class AuditChangeBacktestSmokeTests {
         Map off = noAuditBacktest([FREE], false)
         assertEquals(["O-1", "O-2"], off.recausedRecords)
         assertEquals([AuditChangeBacktest.LATEST_WINDOW_ONLY], off.limits)
+        assertEquals([:], off.borrowsBefore)
     }
 
     @Test

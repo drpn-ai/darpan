@@ -374,8 +374,9 @@ class AuditChangePlanner {
         } catch (IllegalArgumentException e) {
             applied = null
         }
-        Map was = applied == null ? null : AuditChangeLevers.leverOf(kind, applied, after)
-        Map now = AuditChangeLevers.leverOf(kind, current, after)
+        // DAR-OPS-034 (A8): a whole tree is compared without the keys the tree state does not read (TreeFold's fold).
+        Map was = applied == null ? null : AuditChangeLevers.comparableLever(kind, AuditChangeLevers.leverOf(kind, applied, after))
+        Map now = AuditChangeLevers.comparableLever(kind, AuditChangeLevers.leverOf(kind, current, after))
         if (was != null && JsonOutput.toJson(TenantConfigVersionSupport.canonical(was)) == JsonOutput.toJson(TenantConfigVersionSupport.canonical(now))) return null
         return "${REVERT_STALE_PREFIX}${leverName(kind)} changed after proposal ${row.proposalId} was applied; revert the newer change first.".toString()
     }
@@ -421,11 +422,12 @@ class AuditChangePlanner {
 
     /**
      * AGENT for a conversation's proposal (its evidence is the agent's own, so its origin key is not believed); otherwise LOOP
-     * when the server wrote origin LOOP (createForPerson, a loop's revert), else PERSON.
+     * when the server wrote origin LOOP (createForPerson, a loop's revert), FOLD when it wrote origin FOLD (TreeFold, DAR-OPS-034
+     * A8: a fold and its next-run revert), else PERSON.
      */
     private static String originOf(def row, Map evidence) {
         if (row.conversationId != null) return "AGENT"
-        return evidence?.origin == "LOOP" ? "LOOP" : "PERSON"
+        return evidence?.origin in ["LOOP", TreeFold.ORIGIN] ? evidence.origin as String : "PERSON"
     }
 
     /**
@@ -570,9 +572,12 @@ class AuditChangePlanner {
                 unchanged: 0, limits: []]
     }
 
-    /** R29: FIX_TEXT and CONCLUSION_ROWS are refused while the run's tree holds a row the tree save cannot keep. */
+    /**
+     * R29: FIX_TEXT and CONCLUSION_ROWS are refused while the run's tree holds a row the tree save cannot keep. A whole tree
+     * (DAR-OPS-034 A8: a fold and its revert) names every node's outcome and engine, so the save keeps them and it is not refused.
+     */
     private static boolean unsafeTree(def ec, def row) {
-        return (row.kind in ["FIX_TEXT", "CONCLUSION_ROWS"]) &&
+        return (row.kind in ["FIX_TEXT", "CONCLUSION_ROWS"]) && !AuditChangeLevers.isWholeTree(row.kind as String, parse(row.afterJson)) &&
                 AuditChangeLevers.treeHasUnsavableRows(ec, parse(row.targetJson).savedRunId as String)
     }
 

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/service-definition-3.xsd">
+
+    <!-- DAR-OPS-034 (A8). The fold: a cause a run borrowed more than 3 times moves into its conclusion tree with no yes,
+         only when no row's answer changes (darpan.agent.pipeline.TreeFold, TreeFoldGate). Internal only: the in-run triage
+         calls it after a run, where no one may be signed in. Never remote and in no CLI allowlist; a person reverts a fold
+         like any change (revert#AuditChange). -->
+
+    <service verb="apply" noun="TreeFold" authenticate="anonymous-all" allow-remote="false" transaction-timeout="900">
+        <description>Applies the run's whole candidate tree (get#RunConclusions nodes) when the fold of code passes the gate:
+            folds on (darpan.fold.enabled), the run borrowed code more than 3 times over its stored conclude steps, today's
+            caps not used, no refusal of the code on the run in retryAfterDays, and on the run's last result the backtest
+            changes no row's cause, closes and opens no finding, and leaves no row borrowing the code; only nodes of the code
+            change, none at or ahead of a HIDE node, no HIDE added, and a folded node takes the outcome the borrow gave.
+            status APPLIED (recorded as an AuditChangeProposal, origin FOLD, with the next run's cap), REFUSED (recorded; not
+            tried again for retryAfterDays) or HELD (nothing recorded). An error when folds are off or the tenant, run or
+            code is not the active tenant's.</description>
+        <in-parameters>
+            <parameter name="companyUserGroupId" required="true"><description>The run's tenant; it must be the active tenant.</description></parameter>
+            <parameter name="savedRunId" required="true"/>
+            <parameter name="code" required="true"><description>The borrowed conclusion code the tree now concludes.</description></parameter>
+            <parameter name="conclusions" type="List" required="true"><description>The whole tree after the fold.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="status"/>
+            <parameter name="refusal"/>
+            <parameter name="why"/>
+            <parameter name="proposalId"/>
+            <parameter name="prediction" type="Map"><description>{folded, cap}: the next run's rows of the code are held to cap.</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="out" from="darpan.facade.common.TenantAccessSupport.withSystemTenant(companyUserGroupId) {
+                    darpan.agent.pipeline.TreeFold.apply(ec, companyUserGroupId, savedRunId, code, conclusions) }"/>
+            <if condition="out == null || ec.message.hasError()"><return error="true"/></if>
+            <set field="status" from="out.status"/>
+            <set field="refusal" from="out.refusal"/>
+            <set field="why" from="out.why"/>
+            <set field="proposalId" from="out.proposalId"/>
+            <set field="prediction" from="out.prediction"/>
+        </actions>
+    </service>
+</services>

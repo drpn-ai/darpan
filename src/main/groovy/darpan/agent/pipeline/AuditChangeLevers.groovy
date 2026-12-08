@@ -52,6 +52,11 @@ class AuditChangeLevers {
     // DAR-BE-196: a link no longer lists causes (AuditStatementCheck.conclusionCodes is removed, S99-323); a cause is expected on its run.
     static final List<String> NARROWING_KEYS = ["diffTypes", "ruleIds"].asImmutable()
     static final List<String> NODE_KEYS = ["key", "parent", "conclusion", "bucket", "question", "fix", "conditions"].asImmutable()
+    /**
+     * DAR-OPS-034 (A8): a whole-tree CONCLUSION_ROWS change (after = {tree: [node]}, TreeFold's fold and its revert) names
+     * these on every node too, so the save keeps each node's own and never reads them from a rule the reorder moved.
+     */
+    static final List<String> TREE_EXTRA_KEYS = ["outcome", "engine", "suggestedFilterJson", "owner"].asImmutable()
     static final List<String> CONDITION_KEYS = ["subject", "presence", "keyScope", "quantifier", "field", "operator", "values",
             "checkLabel"].asImmutable()
     private static final Pattern EDGE_PUNCT = Pattern.compile("^[.,:;!?()\"']+|[.,:;!?()\"']+\$")
@@ -346,6 +351,12 @@ class AuditChangeLevers {
      * (EXISTING_FILTER_OPERATOR), and values all already excluded are refused (NO_CHANGE). An exclusion is never removed.
      */
     static Map merge(String kind, Map current, Map after) {
+        // DAR-OPS-034 (A8): a whole tree (TreeFold) is the tree after the change; TreeFoldGate, not R18, holds it.
+        if (isWholeTree(kind, after)) {
+            Map whole = copy(current)
+            whole.conclusions = copy(after.tree)
+            return whole
+        }
         AgentProvenance.validateShape(kind, after)
         Map state = copy(current)
         Map target = (Map) state.target
@@ -508,6 +519,7 @@ class AuditChangeLevers {
                 return [statement: edited == null ? null : pick(edited, ["id", "text", "active", "priority", "hints"])]
             case "REASON_PRIORITY": return [priority: ((Map) state.reason).priority]
             default:
+                if (isWholeTree(kind, after)) return [tree: wholeTree((List<Map>) state.conclusions)]
                 List<Map> nodes = (List<Map>) state.conclusions
                 List<String> codes = ((List<Map>) (after.rows ?: [])).collect { (it.conclusionCode ?: it.code) as String }
                 return [rows: codes.collect { String code ->
@@ -587,6 +599,7 @@ class AuditChangeLevers {
                 ((Map) state.reason).priority = lever.priority
                 break
             default:
+                if (isWholeTree(kind, lever)) { state.conclusions = copy(lever.tree); break }
                 List<Map> nodes = (List<Map>) state.conclusions
                 ((List<Map>) lever.rows).each { Map row ->
                     Map existing = nodeOf(nodes, row.code as String)
@@ -688,7 +701,7 @@ class AuditChangeLevers {
                 break
             default:
                 // Lookups are left out, which the save reads as "keep them".
-                List nodes = ((List<Map>) state.conclusions).collect { Map n -> pick(n, NODE_KEYS) + [conditions: conditionsOf(n.conditions)] }
+                List nodes = wholeTree((List<Map>) state.conclusions)
                 ec.service.sync().name("facade.RunConclusionFacadeServices.save#RunConclusions").parameters([savedRunId: state.savedRunId,
                         conclusions: nodes]).call()
         }
@@ -846,6 +859,27 @@ class AuditChangeLevers {
     private static String slugOf(Object text) {
         String label = (normalize(text) ?: "").toLowerCase(Locale.ROOT)
         return label.replaceAll("[^a-z0-9]+", "-").replaceAll("^-+", "").take(60).replaceAll("-+\$", "")
+    }
+
+    /** DAR-OPS-034 (A8): a CONCLUSION_ROWS change or lever that carries the whole tree ({tree: [node]}) rather than rows. */
+    static boolean isWholeTree(String kind, Map change) {
+        return kind == "CONCLUSION_ROWS" && change?.tree instanceof List
+    }
+
+    /** The nodes as the save takes them: the node keys, and the extra keys only where a node names them (a whole tree). */
+    private static List<Map> wholeTree(List<Map> nodes) {
+        return nodes.collect { Map n ->
+            pick(n, NODE_KEYS) + [conditions: conditionsOf(n.conditions)] + n.subMap(TREE_EXTRA_KEYS.findAll { n.containsKey(it) })
+        }
+    }
+
+    /**
+     * A lever as R55 compares it: a whole tree without the extra keys, which the tree state (current) does not read; any other
+     * lever as it is.
+     */
+    static Map comparableLever(String kind, Map lever) {
+        if (!isWholeTree(kind, lever)) return lever
+        return [tree: ((List<Map>) lever.tree).collect { Map n -> pick(n, NODE_KEYS) + [conditions: conditionsOf(n.conditions)] }]
     }
 
     private static Map pick(Map m, List<String> keys) {

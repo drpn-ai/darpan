@@ -756,17 +756,44 @@ class AuditChangeApplySmokeTests {
         assertEquals("Re-sync the memo", node(tree(), "CONC_TAC_A").fix)
     }
 
+    /**
+     * Final review B (Aditi's ruling 2026-12-08): a loop never undoes a person's edit without a yes. A change a person applied
+     * (here one a loop proposed) is reverted by a loop key only in name: its apply is refused whatever the cap, and the
+     * change stays.
+     */
     @Test
-    void "a loop's undo of a change a person applied is held to the policy"() {
-        loopSettings(enabled: "true", tenants: MINE, dailyCap: "0")
+    void loopCannotRevertAPersonsChange() {
+        loopSettings(enabled: "true", tenants: MINE, dailyCap: "5")
         Map p = loopFixText(true)
         CliAuthSupport.sharedMap(ec).remove(CliAuthSupport.LOOP_CLI_SESSION_CONTEXT_KEY)
         String hash = (call("get#AuditChangeProposal", [proposalId: p.proposalId]).proposal as Map).planHash
         assertEquals("APPLIED", call("apply#AuditChange", [proposalId: p.proposalId, planHash: hash]).status, "the person applies it")
         loopOn()
         Map undo = call("revert#AuditChange", [proposalId: p.proposalId])
+        assertFalse(undo.hadError as boolean, undo.errorText as String)
         Map out = loopApply(undo.newProposalId as String)
-        assertTrue((out.errorText as String).contains("LOOP_POLICY: today's 0 loop changes"), out.errorText as String)
+        assertTrue((out.errorText as String).contains("LOOP_POLICY: a loop never undoes a person's change"), out.errorText as String)
+        assertEquals("APPLIED", proposal(p.proposalId).status)
+        assertEquals("PLANNED", proposal(undo.newProposalId).status)
+        assertEquals("Re-import the memo for {tranId}", node(tree(), "CONC_TAC_A").fix)
+        // The same revert applied by the person goes through.
+        CliAuthSupport.sharedMap(ec).remove(CliAuthSupport.LOOP_CLI_SESSION_CONTEXT_KEY)
+        String undoHash = (call("get#AuditChangeProposal", [proposalId: undo.newProposalId]).proposal as Map).planHash
+        assertEquals("APPLIED", call("apply#AuditChange", [proposalId: undo.newProposalId, planHash: undoHash]).status)
+    }
+
+    /** Final review item 11: change show names the change's open revert, so a retry finds it exactly; none once applied. */
+    @Test
+    void showNamesTheOpenRevert() {
+        Map p = propose("FIX_TEXT", [savedRunId: runId, conclusionCode: "CONC_TAC_A"], [fixActionTemplate: "Re-import the memo for {tranId}"])
+        applied(p)
+        assertNull((call("get#AuditChangeProposal", [proposalId: p.proposalId]).proposal as Map).openRevertProposalId, "no revert yet")
+        Map r = call("revert#AuditChange", [proposalId: p.proposalId])
+        assertFalse(r.hadError as boolean, r.errorText as String)
+        assertEquals(r.newProposalId, (call("get#AuditChangeProposal", [proposalId: p.proposalId]).proposal as Map).openRevertProposalId)
+        Map revertPlan = call("plan#AuditChange", [proposalId: r.newProposalId])
+        assertFalse(call("apply#AuditChange", [proposalId: r.newProposalId, planHash: revertPlan.planHash]).hadError as boolean)
+        assertNull((call("get#AuditChangeProposal", [proposalId: p.proposalId]).proposal as Map).openRevertProposalId, "applied: not open")
     }
 
     @Test
@@ -794,7 +821,7 @@ class AuditChangeApplySmokeTests {
         loopOn()
         Map undo = call("revert#AuditChange", [proposalId: p.proposalId])
         Map out = loopApply(undo.newProposalId as String)
-        assertTrue((out.errorText as String).contains("LOOP_POLICY: today's 0 loop changes"), "not a loop's own change: ${out.errorText}")
+        assertTrue((out.errorText as String).contains("LOOP_POLICY: a loop never undoes a person's change"), "not a loop's own change: ${out.errorText}")
     }
 
     // ------------------------------------------------------------------ revert and tenants

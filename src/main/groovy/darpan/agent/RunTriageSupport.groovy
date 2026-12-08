@@ -307,17 +307,25 @@ class RunTriageSupport {
      * (the unique (tenant, run, key, hash) index makes a second insert fail, and the row is the other triage's), a TRIED row
      * or an abandoned claim is taken under a row lock. Each claim commits on its own on this thread; no lock is held after.
      * Answers the rows claimed. A failure that is not a lost insert gives back the claims made so far (as never tried) and is
-     * rethrown, so no row waits out an abandoned claim for it.
+     * rethrown, so no row waits out an abandoned claim for it. A give-back that fails too is logged and never replaces that
+     * failure (final review item 8). claimer and releaser are claimOne and release unless a test names others.
      */
-    static List<Map> claim(def ec, String tenantId, Map run, List<Map> rows, int max) {
+    static List<Map> claim(def ec, String tenantId, Map run, List<Map> rows, int max,
+                           Closure<Boolean> claimer = { Map r -> claimOne(ec, tenantId, run, r) },
+                           Closure releaser = { List<Map> got -> release(ec, tenantId, run.savedRunId as String, got, false) }) {
         List<Map> out = []
         try {
             for (Map r : (rows ?: [])) {
                 if (out.size() >= max) break
-                if (claimOne(ec, tenantId, run, r)) out << r
+                if (claimer.call(r)) out << r
             }
         } catch (Exception e) {
-            release(ec, tenantId, run.savedRunId as String, out, false)
+            try {
+                releaser.call(out)
+            } catch (Throwable failed) {
+                logger.warn("Run triage claims of {} were not given back after {}: {}", run?.savedRunId, e.class.simpleName,
+                        failed.class.simpleName)
+            }
             throw e
         }
         return out

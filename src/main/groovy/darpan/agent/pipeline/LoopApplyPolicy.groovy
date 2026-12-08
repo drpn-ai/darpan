@@ -39,11 +39,14 @@ class LoopApplyPolicy {
 
     /**
      * Null when the loop may apply this proposal now; otherwise why not, starting "LOOP_POLICY:".
-     * p: kind, tenantId, provenanceStatus, addedCodes (cause codes the change adds to the tree), isRevert (undo of a LOOP change).
+     * p: kind, tenantId, provenanceStatus, addedCodes (cause codes the change adds to the tree), isRevert (undo of an automatic
+     * change: a loop's or a fold), revertsPerson (a revert of a change a person applied).
      */
     static String refusal(Map p, Map backtest, int appliedToday, Set<String> establishedCodes, Settings s) {
         if (!s.enabled) return no("loops may not apply changes on this instance")
         if (!s.tenants.contains(p.tenantId as String)) return no("this tenant is not enabled for loop changes")
+        // Final review B: a loop never undoes a person's edit without a yes; Aditi reverts it in the app.
+        if (p.revertsPerson) return no("a loop never undoes a person's change; revert it in the app")
         // The undo must always work: a revert of a LOOP change skips the kind, size and daily-cap rules.
         if (p.isRevert) return null
         String kind = p.kind as String

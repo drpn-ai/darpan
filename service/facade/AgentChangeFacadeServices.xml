@@ -79,7 +79,9 @@
     <service verb="get" noun="AuditChangeProposal" allow-remote="true" authenticate="true" authz-action="view">
         <description>DAR-CLI-008: one of the active tenant's audit change proposals as a person reviews it (editors and admins,
             who are the only roles that reach proposals in the app): before and after,
-            the backtest against the last run, unconfirmed values, and the planHash apply#AuditChange needs.</description>
+            the backtest against the last run, unconfirmed values, and the planHash apply#AuditChange needs. DAR-OPS-034 (final
+            review item 11): openRevertProposalId names the open revert of this proposal, if any (revert#AuditChange keeps one
+            at a time), so a retry finds it exactly.</description>
         <in-parameters><parameter name="proposalId" required="true"/></in-parameters>
         <out-parameters><parameter name="proposal" type="Map"/></out-parameters>
         <actions>
@@ -91,6 +93,13 @@
             </entity-find>
             <if condition="!tenantId || !rows"><return error="true" message="Proposal ${proposalId} was not found."/></if>
             <set field="proposal" from="darpan.agent.pipeline.AuditChangePlanner.view(rows[0])"/>
+            <entity-find entity-name="darpan.agent.AuditChangeProposal" list="openReverts" limit="1">
+                <econdition field-name="companyUserGroupId" from="tenantId"/>
+                <econdition field-name="revertOfProposalId" from="proposalId"/>
+                <econdition field-name="status" operator="in" from="darpan.agent.pipeline.AuditChangePlanner.OPEN"/>
+                <order-by field-name="-lastUpdatedStamp"/>
+            </entity-find>
+            <if condition="openReverts"><set field="proposal.openRevertProposalId" from="openReverts[0].proposalId"/></if>
         </actions>
     </service>
 

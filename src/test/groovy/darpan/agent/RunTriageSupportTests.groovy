@@ -51,6 +51,20 @@ class RunTriageSupportTests {
         RunTriageSupport.afterNotify(ec, "MINE", "RR_1")
     }
 
+    /** Final review item 8: a give-back that fails after a failed claim is logged; the claim's own error is the one thrown. */
+    @Test
+    void claimFailureKeepsTheOriginalError() {
+        List<Map> given = []
+        int n = 0
+        Closure<Boolean> claimer = { Map r -> if (++n == 2) throw new IllegalStateException("the claim failed"); true }
+        Closure releaser = { List<Map> got -> given.addAll(got); throw new AssertionError("the give-back failed too") }
+        IllegalStateException e = assertThrows(IllegalStateException) {
+            RunTriageSupport.claim(null, "T1", [savedRunId: "RS_1"], [[recordKey: "A"], [recordKey: "B"]], 5, claimer, releaser)
+        }
+        assertEquals("the claim failed", e.message)
+        assertEquals([[recordKey: "A"]], given, "the claim made so far was offered back")
+    }
+
     @Test
     void theDataHashIsTheComparedValuesOnly() {
         Map row = [primaryId: "1001", bucket: "MISSING_FROM_FILE_2", data: '{"totalPrice":"0.00","name":"#1001"}', ids: [file1: [id: "1"]]]
@@ -114,7 +128,7 @@ class RunTriageSupportTests {
         Map facts = [savedRunId: "RS_100714", code: "CONC_100572", before: before, after: after, knownFixes: [fix],
                      backtest: [supported: true, closed: [], opened: [], recausedRecords: [], borrowsBefore: [CONC_100572: 2], borrowsAfter: [:],
                                 treeRowsAfter: [CONC_100572: 2],
-                                borrowedSides: [CONC_100572: [[FILE_1: [presence: "KEPT", record: [totalPrice: "0.00"]]]]]],
+                                borrowedSides: [CONC_100572: [[FILE_1: [presence: "KEPT", record: [totalPrice: "0.00"]], asOf: 1_765_200_000_000L]]]],
                      borrowCount: 4, foldsTodayRun: 0, foldsTodayTenant: 0, now: 1_765_200_000_000L]
         assertNull(TreeFoldGate.refusal(facts, new TreeFoldGate.Settings(true, 1, 5, 7)))
 

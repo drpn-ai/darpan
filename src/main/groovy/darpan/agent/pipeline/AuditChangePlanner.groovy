@@ -304,8 +304,8 @@ class AuditChangePlanner {
         row.setAll([status: "APPLIED", statusMessage: null, approvedByUserId: approver, approvedDate: ec.user.nowTimestamp,
                     beforeVersionId: before.version?.id, appliedVersionId: after.version?.id])
         if (confirmed) row.set("provenanceStatus", "CONFIRMED")
-        // DAR-OPS-034: a loop's apply is stamped on the row; the daily cap counts these stamps, and only a loop's undo of its
-        // own (non-undo) change is exempt from the policy.
+        // DAR-OPS-034: a loop's apply is stamped on the row; the daily cap counts these stamps (and folds), and only a loop's
+        // undo of an automatic (non-undo) change, a loop's or a fold, is exempt from the policy.
         // Written on every apply, so a value a proposer put in its own evidence never stands.
         Map stamped = row.evidenceJson ? parse(row.evidenceJson) : [:]
         row.set("evidenceJson", JsonOutput.toJson(stamped + [appliedByLoop: loopApply != null, loopUndo: loopApply?.undo == true]))
@@ -450,18 +450,23 @@ class AuditChangePlanner {
 
     /**
      * [refusal: why a LOOP session may not apply this planned row now (LoopApplyPolicy) or null, undo: whether it is a loop's
-     * undo of its own change]. Locks the tenant's row first, so two loop applies in one tenant are counted one after the other.
+     * undo of an automatic change]. Locks the tenant's row first, so two loop applies in one tenant are counted one after the
+     * other.
+     *
+     * <p>Final review B (Aditi's ruling 2026-12-08): an automatic change is one a loop applied or a fold (origin FOLD, the
+     * server's own); its undo is exempt, unless it is itself an undo (a redo is a change like any other). A revert of anything
+     * else is a person's change, and a loop never undoes a person's edit without a yes: refused (revertsPerson).</p>
      */
     private static Map loopCheck(def ec, def row, String tenantId) {
         ec.entity.find("moqui.security.UserGroup").condition("userGroupId", tenantId).forUpdate(true).useCache(false).one()
         def original = row.revertOfProposalId == null ? null
                 : TenantScopedFinder.findOneOwnedByTenant(ec, ENTITY, "proposalId", row.revertOfProposalId, tenantId, WHY)
-        // Exempt: the undo of a change a loop applied that was not itself an undo; a redo is a change like any other.
-        boolean undo = original != null && original.revertOfProposalId == null && loopStamp(original).appliedByLoop == true
+        boolean automatic = original != null && automatic(original)
+        boolean undo = automatic && original.revertOfProposalId == null
         Map after = parse(row.afterJson)
         Map p = [kind: row.kind, tenantId: tenantId, provenanceStatus: row.provenanceStatus,
                  addedCodes: row.kind == "CONCLUSION_ROWS" ? ((after.rows ?: []) as List<Map>).collect { it.conclusionCode as String }.findAll { it } : [],
-                 isRevert: undo]
+                 isRevert: undo, revertsPerson: row.revertOfProposalId != null && !automatic]
         Map backtest = row.backtestJson ? parse(row.backtestJson) : null
         String refusal = LoopApplyPolicy.refusal(p, backtest, loopAppliedToday(ec, tenantId), establishedCodes(ec, tenantId), LoopApplyPolicy.current())
         return [refusal: refusal, undo: undo]
@@ -469,13 +474,25 @@ class AuditChangePlanner {
 
     private static Map loopStamp(def row) { return row.evidenceJson ? parse(row.evidenceJson) : [:] }
 
-    /** Changes loops applied in this tenant since the start of the UTC day (by any loop user), counting any undone since. */
+    /** A change no person applied: a loop's (stamped by apply) or a fold's (origin FOLD, written by the server, never an agent's). */
+    private static boolean automatic(def row) {
+        Map stamp = loopStamp(row)
+        return stamp.appliedByLoop == true || originOf(row, stamp) == TreeFold.ORIGIN
+    }
+
+    /**
+     * Automatic tree changes in this tenant since the start of the UTC day, counting any undone since: the changes loops
+     * applied (by any loop user) and the folds applied (final review minor 1, caps combine: one daily budget per tenant).
+     * Undos are not counted: a loop's undo (loopUndo) and a fold's next-run revert (a FOLD row that reverts another).
+     */
     private static int loopAppliedToday(def ec, String tenantId) {
         long now = System.currentTimeMillis()
         Timestamp dayStart = new Timestamp(now - Math.floorMod(now, 86_400_000L))
         return ec.entity.find(ENTITY).condition("companyUserGroupId", tenantId).condition("status", "in", ["APPLIED", "REVERTED"])
                 .condition("approvedDate", ">=", dayStart).useCache(false).list()
-                .count { Map stamp = loopStamp(it); stamp.appliedByLoop == true && stamp.loopUndo != true } as int
+                .count { Map stamp = loopStamp(it)
+                    (stamp.appliedByLoop == true && stamp.loopUndo != true) ||
+                            (originOf(it, stamp) == TreeFold.ORIGIN && it.revertOfProposalId == null) } as int
     }
 
     /** The cause codes this tenant's run trees already use: a loop maps findings onto these, never onto a new cause. */

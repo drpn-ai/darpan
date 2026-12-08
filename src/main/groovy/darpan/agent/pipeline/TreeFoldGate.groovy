@@ -58,6 +58,8 @@ class TreeFoldGate {
         final boolean held
         Refusal(String code, String why, boolean held) { this.code = code; this.why = why; this.held = held }
         @Override String toString() { return "FOLD_REFUSED ${code}: ${why}".toString() }
+        /** What a tenant may read of it (the refused fold's statusMessage): the code alone; the words stay in evidenceJson. */
+        String stored() { return "fold refused: ${code}".toString() }
     }
 
     /**
@@ -74,7 +76,9 @@ class TreeFoldGate {
     static Refusal held(Map facts, Settings s) {
         if (!s.enabled) return wait("OFF", "folds are off on this instance")
         int borrows = (facts.borrowCount ?: 0) as int
-        if (borrows <= BORROWS_BEFORE_FOLD) return wait("BORROWS", "the run borrowed ${facts.code} ${borrows} times, not more than ${BORROWS_BEFORE_FOLD}")
+        if (borrows <= BORROWS_BEFORE_FOLD) {
+            return wait("NOT_PAST_THREE", "${borrows} row(s) took ${facts.code} from a linked record's known cause, not more than ${BORROWS_BEFORE_FOLD}")
+        }
         Long last = facts.lastRefusedAt as Long
         long now = (facts.now ?: System.currentTimeMillis()) as long
         if (last != null && now - last < s.retryAfterDays * DAY_MILLIS) {
@@ -133,7 +137,7 @@ class TreeFoldGate {
         // The rows keep the answer the borrow gave them: expected only when the run already expected the code.
         String borrowed = before.any { it.conclusion == code && outcomeOf(it) == EXPECTED } ? EXPECTED : null
         if (folded.any { outcomeOf(it) != borrowed }) {
-            return no("OUTCOME_NOT_THE_BORROWS", "a node of ${code} takes ${borrowed ?: 'no'} outcome, as the borrow did")
+            return no("OUTCOME_CHANGES", "a node of ${code} takes ${borrowed ?: 'no'} outcome, as the linked record's cause gave it")
         }
         Refusal words = wordsOf(folded, beforeByKey, before, code, (Collection) facts.knownFixes)
         if (words != null) return words
@@ -142,9 +146,9 @@ class TreeFoldGate {
         if (backtest.supported != true) return no("BACKTEST_UNSUPPORTED", "the last result cannot check it (${backtest.reason ?: 'no backtest'})")
         if (backtest.recausedRecords) return no("RECAUSED", "${((List) backtest.recausedRecords).size()} row(s) would take another cause")
         if (backtest.closed || backtest.opened) return no("FINDINGS_MOVE", "a finding would close or open")
-        if (countOf(backtest.borrowsBefore, code) <= 0) return no("NOT_ON_LAST_RESULT", "the last result borrows no ${code}, so the fold is not checked on it")
+        if (countOf(backtest.borrowsBefore, code) <= 0) return no("NOT_ON_LAST_RESULT", "no row of the last result took ${code} from a linked record, so the fold is not checked on it")
         int still = countOf(backtest.borrowsAfter, code)
-        if (still > 0) return no("STILL_BORROWS", "${still} row(s) would still borrow ${code}")
+        if (still > 0) return no("ROWS_LEFT_UNFOLDED", "${still} row(s) would still take ${code} from a linked record")
         Refusal unused = unusedValue(folded, beforeByKey, code, (List<Map>) ((Map) (backtest.borrowedSides ?: [:])).get(code))
         if (unused != null) return unused
         // The next run is held to nextRunCap(folded); past the ceiling the same rows would revert the fold the day after.
@@ -213,8 +217,10 @@ class TreeFoldGate {
                 for (String value : values) {
                     Map one = [presence: shaped.presence, keyScope: shaped.keyScope, quantifier: shaped.quantifier,
                                fieldExpression: shaped.field, operator: operator, conditionValues: [value]]
-                    if (!(borrowed ?: []).any { Map sides -> ConclusionConditionSupport.check(one, (Map) sides?.get(side), sides?.get("asOf") as Long).passed == true }) {
-                        return no("UNUSED_VALUE", "'${value}' holds for no row that borrowed ${code} on the last result")
+                    // Final review item 7: a row with no asOf vouches for nothing (never read as now), so UNUSED_VALUE fails closed.
+                    if (!(borrowed ?: []).any { Map sides -> sides?.get("asOf") instanceof Number &&
+                            ConclusionConditionSupport.check(one, (Map) sides.get(side), ((Number) sides.get("asOf")).longValue()).passed == true }) {
+                        return no("UNUSED_VALUE", "'${value}' holds for no row that took ${code} from a linked record on the last result")
                     }
                 }
             }

@@ -46,8 +46,8 @@ class TreeFoldGateTests {
                     backtest: [supported: true, reason: null, closed: [], opened: [], recausedRecords: [],
                                borrowsBefore: [(CODE): 2], borrowsAfter: [:], treeRowsAfter: [(CODE): 2, CONC_100969: 3],
                                // the two $0 Shopify orders that borrowed CONC_100572, as the tree read them
-                               borrowedSides: [(CODE): [[FILE_1: [presence: "KEPT", record: [totalPrice: "0.00", sourceName: "web"]]],
-                                                        [FILE_1: [presence: "KEPT", record: [totalPrice: "0.00", sourceName: "pos"]]]]]],
+                               borrowedSides: [(CODE): [[FILE_1: [presence: "KEPT", record: [totalPrice: "0.00", sourceName: "web"]], asOf: NOW],
+                                                        [FILE_1: [presence: "KEPT", record: [totalPrice: "0.00", sourceName: "pos"]], asOf: NOW]]]],
                     borrowCount: 4, foldsTodayRun: 0, foldsTodayTenant: 0, lastRefusedAt: null, now: NOW]
         return base + overrides
     }
@@ -87,7 +87,7 @@ class TreeFoldGateTests {
     @Test
     void foldLeavingABorrowRefused() {
         TreeFoldGate.Refusal r = TreeFoldGate.refusal(facts(backtest: backtestWith(borrowsAfter: [(CODE): 1])), ON)
-        assertEquals("STILL_BORROWS", r?.code, r?.toString())
+        assertEquals("ROWS_LEFT_UNFOLDED", r?.code, r?.toString())
         // The last result must show the borrow at all, or the fold is not checked on it.
         assertEquals("NOT_ON_LAST_RESULT", TreeFoldGate.refusal(facts(backtest: backtestWith(borrowsBefore: [:])), ON)?.code)
         // An unsupported backtest checks nothing.
@@ -102,7 +102,7 @@ class TreeFoldGateTests {
         assertEquals("HIDE_ADDED", r?.code, r?.toString())
         // A folded node takes the outcome the borrow gave: none here, since no CONC_100572 node was EXPECTED.
         after[3].outcome = "EXPECTED"
-        assertEquals("OUTCOME_NOT_THE_BORROWS", TreeFoldGate.refusal(facts(after: after), ON)?.code)
+        assertEquals("OUTCOME_CHANGES", TreeFoldGate.refusal(facts(after: after), ON)?.code)
     }
 
     @Test
@@ -220,8 +220,8 @@ class TreeFoldGateTests {
      */
     @Test
     void foldWithAnUnusedValueRefused() {
-        List<Map> borrowed = [[FILE_1: [presence: "KEPT", record: [sourceName: "web", totalPrice: "0.00"]]],
-                              [FILE_1: [presence: "KEPT", record: [sourceName: "pos", totalPrice: "0.00"]]]]
+        List<Map> borrowed = [[FILE_1: [presence: "KEPT", record: [sourceName: "web", totalPrice: "0.00"]], asOf: NOW],
+                              [FILE_1: [presence: "KEPT", record: [sourceName: "pos", totalPrice: "0.00"]], asOf: NOW]]
         Map backtest = backtestWith(borrowedSides: [(CODE): borrowed])
         List<Map> after = copy(folded())
         Map source = [subject: "FILE_1", presence: "KEPT", keyScope: "FULL", quantifier: "ALL", field: "sourceName", operator: "IN",
@@ -244,7 +244,7 @@ class TreeFoldGateTests {
         assertEquals("UNUSED_VALUE", refused(negated, [backtest: backtest])?.code)
         // Fix round 3, item 1: the value is read as the condition reads it. A KEPT condition's value is needed only when a
         // borrowed row's KEPT record carries it; here NetSuite's Closed record was set aside (EXCLUDED).
-        List<Map> excludedOnly = [[FILE_1: [presence: "KEPT", record: [totalPrice: "0.00"]], FILE_2: [presence: "EXCLUDED", record: [status: "Closed"]]]]
+        List<Map> excludedOnly = [[FILE_1: [presence: "KEPT", record: [totalPrice: "0.00"]], FILE_2: [presence: "EXCLUDED", record: [status: "Closed"]], asOf: NOW]]
         Map backtest2 = backtestWith(borrowedSides: [(CODE): excludedOnly])
         Map keptClosed = [subject: "FILE_2", presence: "KEPT", keyScope: "FULL", quantifier: "ALL", field: "status", operator: "IN", values: ["Closed"]]
         List<Map> onFile2 = copy(folded())
@@ -281,6 +281,36 @@ class TreeFoldGateTests {
                 "with no borrowed evidence even LT 0.01 is not shown to be needed")
     }
 
+    /**
+     * Final review item 7: a borrowed row with no asOf (the instant it was concluded) vouches for no value: never read as now,
+     * so UNUSED_VALUE fails closed. With its asOf the same fold applies.
+     */
+    @Test
+    void borrowedRowWithoutAsOfVouchesForNothing() {
+        List<Map> noAsOf = [[FILE_1: [presence: "KEPT", record: [totalPrice: "0.00", sourceName: "web"]]]]
+        TreeFoldGate.Refusal r = TreeFoldGate.refusal(facts(backtest: backtestWith(borrowedSides: [(CODE): noAsOf])), ON)
+        assertEquals("UNUSED_VALUE", r?.code, r?.toString())
+        assertFalse(r.held)
+        assertNull(TreeFoldGate.refusal(facts(backtest: backtestWith(borrowedSides: [(CODE): [noAsOf[0] + [asOf: NOW]]])), ON))
+    }
+
+    /** Final review A: what a refusal says names no borrow (Aditi 2026-12-08); a refused fold stores its code alone. */
+    @Test
+    void refusalWordsNameNoBorrow() {
+        List<TreeFoldGate.Refusal> all = [TreeFoldGate.refusal(facts(borrowCount: 3), ON),
+                TreeFoldGate.refusal(facts(backtest: backtestWith(borrowsAfter: [(CODE): 1])), ON),
+                TreeFoldGate.refusal(facts(backtest: backtestWith(borrowsBefore: [:])), ON),
+                TreeFoldGate.refusal(facts(backtest: backtestWith(borrowedSides: [:])), ON)]
+        List<Map> expected = copy(folded())
+        expected[3].outcome = "EXPECTED"
+        all << TreeFoldGate.refusal(facts(after: expected), ON)
+        all.each { TreeFoldGate.Refusal r ->
+            assertNotNull(r)
+            assertFalse(((r.code + " " + r.why + " " + r.stored()) =~ /(?i)borrow/).find(), r.toString())
+            assertEquals("fold refused: ${r.code}".toString(), r.stored())
+        }
+    }
+
     /** A node of the code after the last HIDE node, narrower than node 40: free orders from the web only. */
     private static Map narrower(Map extra = [:]) {
         return [key: "40", parent: null, conclusion: CODE, bucket: "MISSING_FROM_FILE_2", fix: "Send it to NetSuite.", outcome: null,
@@ -294,7 +324,7 @@ class TreeFoldGateTests {
     @Test
     void threeBorrowsNotEnough() {
         TreeFoldGate.Refusal r = TreeFoldGate.refusal(facts(borrowCount: 3), ON)
-        assertEquals("BORROWS", r?.code, r?.toString())
+        assertEquals("NOT_PAST_THREE", r?.code, r?.toString())
         assertTrue(r.held, "waiting for a fourth borrow is not a refusal to remember")
         assertNull(TreeFoldGate.refusal(facts(borrowCount: 4), ON))
         // Off refuses everything.

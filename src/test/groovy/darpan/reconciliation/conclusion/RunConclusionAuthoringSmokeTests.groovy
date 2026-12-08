@@ -450,9 +450,14 @@ class RunConclusionAuthoringSmokeTests {
     void setKindTwiceUpdatesTheRow() {
         assertFalse(facade("set#ConclusionKind", [enumId: "CONC_TCON_DEEP", causeKind: "GENERIC"]).hadError as boolean)
         assertFalse(facade("set#ConclusionKind", [enumId: "CONC_TCON_DEEP", causeKind: "HANDOFF"]).hadError as boolean)
-        assertEquals(1L, kindRows("CONC_TCON_DEEP"))
-        assertEquals([CONC_TCON_DEEP: "HANDOFF"], ConclusionCatalogSupport.kindsByCode(ec, MINE))
+        // Final review item 6: only this tenant's mark of this code is read, whatever other tests of the class left marked.
+        Closure<Long> mine = { -> ec.entity.find("darpan.rule.TenantConclusionKind").condition("companyUserGroupId", MINE)
+                .condition("enumId", "CONC_TCON_DEEP").disableAuthz().useCache(false).count() }
+        assertEquals(1L, mine())
+        assertEquals("HANDOFF", ConclusionCatalogSupport.kindsByCode(ec, MINE).get("CONC_TCON_DEEP"))
         assertFalse(facade("set#ConclusionKind", [enumId: "CONC_TCON_DEEP", causeKind: "CAUSE"]).hadError as boolean)
+        assertFalse(ConclusionCatalogSupport.kindsByCode(ec, MINE).containsKey("CONC_TCON_DEEP"))
+        assertEquals(0L, mine())
     }
 
     @Test

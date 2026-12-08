@@ -45,6 +45,14 @@ class LoopApplyPolicyTests {
 
     @Test void "refuses a tenant not enabled"() { refused(refusal(proposal(tenantId: "T2"))) }
 
+    /** Final review B: the undo of a person's change is refused whatever else holds; the undo of an automatic one is not. */
+    @Test void "refuses the revert of a person's change, even under every cap"() {
+        String r = refusal(proposal(revertsPerson: true))
+        refused(r)
+        assertTrue(r.contains("never undoes a person's change"), r)
+        assertNull(refusal(proposal(isRevert: true), backtest(), 99), "an automatic change's undo skips the cap")
+    }
+
     @Test void "refuses a kind not listed"() { refused(refusal(proposal(kind: "EXPECTED_CAUSES"))) }
 
     @Test void "refuses blocked provenance"() { refused(refusal(proposal(provenanceStatus: "BLOCKED"))) }

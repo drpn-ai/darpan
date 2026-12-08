@@ -1,6 +1,7 @@
 package darpan.agent.pipeline
 
 import darpan.config.DarpanSettings
+import darpan.facade.auth.CliAuthSupport
 import darpan.facade.reconciliation.RunConclusionStep
 import darpan.facade.common.TenantAccessSupport
 import darpan.ops.ErrorChatSupport
@@ -46,7 +47,8 @@ class TreeFoldSmokeTests {
     private static final String FOLDED = "CONC_TF_Z"
     private static final String WEBHOOK = "https://chat.example.invalid/tf"
     private static final List<String> KEYS = [TreeFoldGate.ENABLED, TreeFoldGate.MAX_PER_RUN_PER_DAY, TreeFoldGate.MAX_PER_TENANT_PER_DAY,
-                                              TreeFoldGate.RETRY_AFTER_DAYS, ErrorChatSupport.WEBHOOK_SETTING]
+                                              TreeFoldGate.RETRY_AFTER_DAYS, ErrorChatSupport.WEBHOOK_SETTING, LoopApplyPolicy.ENABLED,
+                                              LoopApplyPolicy.TENANTS, LoopApplyPolicy.DAILY_CAP]
     private static final Timestamp FROM = Timestamp.valueOf("2026-04-21 00:00:00")
     private static final long DAY = 86_400_000L
 
@@ -102,6 +104,7 @@ class TreeFoldSmokeTests {
 
     @AfterEach
     void restore() {
+        CliAuthSupport.sharedMap(ec)?.remove(CliAuthSupport.LOOP_CLI_SESSION_CONTEXT_KEY)
         AuditChangePlanner.resetForTests()
         ErrorChatSupport.resetForTests()
         asSystem(ec) { ec.entity.find(DarpanSettings.ENTITY).condition("settingKey", "in", KEYS).deleteAll() }
@@ -222,7 +225,7 @@ class TreeFoldSmokeTests {
         Map out = fold(candidate())
         assertFalse(out.hadError as boolean, out.errorText as String)
         assertEquals("HELD", out.status)
-        assertEquals("BORROWS", out.refusal)
+        assertEquals("NOT_PAST_THREE", out.refusal)
         assertEquals(0, backtestCalls.size(), "no backtest while it waits")
         assertEquals(0L, proposalCount())
     }
@@ -289,6 +292,107 @@ class TreeFoldSmokeTests {
         assertEquals("HELD", out.status)
         assertEquals("RUN_CAP", out.refusal)
         assertEquals(3, tree().size())
+    }
+
+    /**
+     * Final review A (Aditi 2026-12-08: "the user does not care that it is borrowed"): what a tenant reads of a fold, applied
+     * or refused, names no borrow. The count stays in evidenceJson.
+     */
+    @Test
+    void foldReasonHasNoBorrowWording() {
+        Map applied = fold(candidate())
+        assertEquals("APPLIED", applied.status, applied.toString())
+        def row = proposal(applied.proposalId)
+        assertEquals("Fold of ${FOLDED} into run ${runId}'s tree (2 rows)".toString(), row.reasonText)
+        assertEquals(4, parse(row.evidenceJson).borrowCount, "the count is kept where no tenant reads it")
+
+        asSystem(ec) { ec.entity.find(PROPOSAL).deleteAll() }
+        stubBacktest([recausedRecords: ["M-1"]])
+        settings((TreeFoldGate.MAX_PER_RUN_PER_DAY): "5", (TreeFoldGate.MAX_PER_TENANT_PER_DAY): "5")
+        Map refused = fold(tree() + [[key: "9", conclusion: FOLDED, bucket: "FINDING",
+                                      conditions: [[field: "total", operator: "LT", values: ["1"], checkLabel: "total LT 1"]]]])
+        assertEquals("REFUSED", refused.status, refused.toString())
+        def no = proposal(refused.proposalId)
+        assertEquals("fold refused: RECAUSED", no.statusMessage)
+        assertEquals("RECAUSED", parse(no.evidenceJson).refusal)
+
+        [row, no].each { def r ->
+            Map shown = AuditChangePlanner.view(r)
+            [r.reasonText, r.statusMessage, shown.reasonText, shown.statusMessage].each { Object text ->
+                assertFalse(((text ?: "") as String).toLowerCase().contains("borrow"), "a tenant reads: ${text}")
+            }
+        }
+        asSystem(ec) { ec.entity.find(VERSION).condition("companyUserGroupId", MINE).useCache(false).list() }.each { v ->
+            assertFalse(((v.reasonText ?: "") as String).toLowerCase().contains("borrow"), v.reasonText as String)
+        }
+    }
+
+    /** Final review minor 4: list#AuditChangeProposals' FOLD filter (EVIDENCE_LIKE) needs origin as evidenceJson's first key. */
+    @Test
+    void foldEvidenceStartsWithOrigin() {
+        Map out = fold(candidate())
+        assertEquals("APPLIED", out.status, out.toString())
+        long after = System.currentTimeMillis() + 1000L
+        runResult("TF_NEXT")
+        TreeFold.checkAfterConclude(ec, "TF_NEXT", [counts: [(FOLDED): 9, (KEPT): 4], borrowCounts: [(FOLDED): 1]], after)
+        assertEquals("REVERTED", proposal(out.proposalId).status, "rewritten by the next-run check")
+        // A refused fold, on the tenant's other run (this run's code was just reverted, so it waits there).
+        asSystem(ec) {
+            upsert(ec, RESULT, [reconciliationRunResultId: "TF_OTHER_RR", savedRunId: otherRunId, savedRunType: "ruleset", companyUserGroupId: MINE])
+            upsert(ec, STEP, [reconciliationRunStepId: "TF_OTHER_ST", reconciliationRunResultId: "TF_OTHER_RR", companyUserGroupId: MINE,
+                    stageCode: "CONCLUDE", statusEnumId: "AUT_STAT_SUCCESS", metricsJson: JsonOutput.toJson([borrowCounts: [(FOLDED): 4]])])
+        }
+        stubBacktest([recausedRecords: ["M-1"]])
+        Map refused = ec.service.sync().name(TreeFold.SERVICE).parameters([companyUserGroupId: MINE, savedRunId: otherRunId, code: FOLDED,
+                conclusions: tree(otherRunId) + [[key: "new", conclusion: FOLDED, bucket: "FINDING", conditions: [[subject: "FILE_1",
+                        presence: "KEPT", field: "total", operator: "LT", values: ["0.01"], checkLabel: "total LT 0.01"]]]]]).call() ?: [:]
+        assertFalse(ec.message.hasError(), ec.message.errorsString)
+        ec.message.clearAll()
+        assertEquals("REFUSED", refused.status, refused.toString())
+        List rows = asSystem(ec) { ec.entity.find(PROPOSAL).condition("companyUserGroupId", MINE).useCache(false).list() }
+        assertEquals(3, rows.size(), "the fold, its next-run revert and a refused fold")
+        rows.each { r -> assertTrue((r.evidenceJson as String).startsWith('{"origin":"FOLD"'), r.evidenceJson as String) }
+        assertEquals(rows*.proposalId.sort(), call("list#AuditChangeProposals", [origin: "FOLD"]).proposals*.proposalId.sort())
+    }
+
+    /** Final review B: a fold is an automatic change, so the loop may undo it with no yes, outside its daily cap. */
+    @Test
+    void loopRevertsAFold() {
+        List<Map> before = tree()
+        Map out = fold(candidate())
+        assertEquals("APPLIED", out.status, out.toString())
+        settings((LoopApplyPolicy.ENABLED): "true", (LoopApplyPolicy.TENANTS): MINE, (LoopApplyPolicy.DAILY_CAP): "0")
+        loopOn()
+        Map revert = call("revert#AuditChange", [proposalId: out.proposalId])
+        assertFalse(revert.hadError as boolean, revert.errorText as String)
+        assertEquals("LOOP", AuditChangePlanner.view(proposal(revert.newProposalId)).origin)
+        Map applied = call("apply#AuditChange", [proposalId: revert.newProposalId, planHash: revert.planHash])
+        assertFalse(applied.hadError as boolean, applied.errorText as String)
+        assertEquals("APPLIED", applied.status)
+        assertEquals("REVERTED", proposal(out.proposalId).status)
+        assertEquals(strip(before), strip(tree()))
+        Map stamp = parse(proposal(revert.newProposalId).evidenceJson)
+        assertEquals([appliedByLoop: true, loopUndo: true], stamp.subMap(["appliedByLoop", "loopUndo"]))
+    }
+
+    /** Final review minor 1 (caps combine): a fold uses the tenant's one daily budget of automatic tree changes. */
+    @Test
+    void foldsCountTowardTheLoopDailyCap() {
+        assertEquals("APPLIED", fold(candidate()).status)
+        settings((LoopApplyPolicy.ENABLED): "true", (LoopApplyPolicy.TENANTS): MINE, (LoopApplyPolicy.DAILY_CAP): "1")
+        loopOn()
+        // On the other run: this run's tree holds a HIDE row, which R29 refuses any FIX_TEXT on. The cap is the tenant's.
+        Map p = call("propose#AuditChange", [kind: "FIX_TEXT", target: [savedRunId: otherRunId, conclusionCode: FOLDED],
+                after: [fixActionTemplate: "Close the memo today"], personWords: "loop: close the memo today", reasonText: "test"])
+        assertFalse(p.hadError as boolean, p.errorText as String)
+        assertEquals("PLANNED", p.status, p.statusMessage as String)
+        String hash = AuditChangePlanner.view(proposal(p.proposalId)).planHash as String
+        Map refused = call("apply#AuditChange", [proposalId: p.proposalId, planHash: hash])
+        assertTrue((refused.errorText as String)?.contains("LOOP_POLICY: today's 1 loop changes"), refused.errorText as String)
+        settings((LoopApplyPolicy.DAILY_CAP): "2")
+        Map applied = call("apply#AuditChange", [proposalId: p.proposalId, planHash: hash])
+        assertFalse(applied.hadError as boolean, "the fold is one change, not more: ${applied.errorText}")
+        assertEquals("APPLIED", applied.status)
     }
 
     // ------------------------------------------------------------------ the next run
@@ -493,6 +597,9 @@ class TreeFoldSmokeTests {
 
     // ------------------------------------------------------------------ helpers
 
+    /** The LOOP session as isLoopCliSession reads it (its shared-map memo); restore removes it. */
+    private void loopOn() { CliAuthSupport.sharedMap(ec).put(CliAuthSupport.LOOP_CLI_SESSION_CONTEXT_KEY, true) }
+
     /** As the scheduler runs a job: no one signed in, anonymous; the test's session is put back after. */
     private void asScheduler(Closure work) {
         ec.user.logoutUser()
@@ -524,7 +631,7 @@ class TreeFoldSmokeTests {
             return [supported: true, reason: null, basisExecutionId: "TF_EXEC", closed: [], opened: [], unchanged: 0,
                     limits: ["LATEST_WINDOW_ONLY", "TODAYS_FINDINGS"], recaused: [], recausedRecords: [],
                     borrowsBefore: [(FOLDED): 2], borrowsAfter: [:], treeRowsAfter: [(FOLDED): 2, (KEPT): 4],
-                    borrowedSides: [(FOLDED): [[FILE_1: [presence: "KEPT", record: [tranId: "M-1", status: "Closed", total: "0"]]]]]] + changes
+                    borrowedSides: [(FOLDED): [[FILE_1: [presence: "KEPT", record: [tranId: "M-1", status: "Closed", total: "0"]], asOf: System.currentTimeMillis()]]]] + changes
         }
     }
 

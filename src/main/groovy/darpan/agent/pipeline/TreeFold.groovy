@@ -88,7 +88,7 @@ class TreeFold {
         facts.putAll([before: before, after: after, backtest: backtest, knownFixes: knownFixes(ec, tenant, cause)])
         TreeFoldGate.Refusal broken = TreeFoldGate.broken(facts)
         if (broken != null) {
-            def row = record(ec, tenant, savedRunId, cause, before, after, backtest, REJECTED, broken.toString(),
+            def row = record(ec, tenant, savedRunId, cause, before, after, backtest, REJECTED, broken.stored(),
                     [borrowCount: facts.borrowCount, refusal: broken.code, refusedAt: facts.now])
             return out(REFUSED, broken, row.proposalId as String)
         }
@@ -380,7 +380,10 @@ class TreeFold {
         }
     }
 
-    /** The change record: an AuditChangeProposal of kind CONCLUSION_ROWS, the whole tree after it, origin FOLD. */
+    /**
+     * The change record: an AuditChangeProposal of kind CONCLUSION_ROWS, the whole tree after it, origin FOLD. evidenceJson
+     * starts with its origin (EVIDENCE_LIKE reads it so; TreeFoldSmokeTests.foldEvidenceStartsWithOrigin pins it).
+     */
     private static def record(def ec, String tenantId, String savedRunId, String code, List<Map> before, List<Map> after, Map backtest,
                               String status, String statusMessage, Map evidence) {
         Map target = [savedRunId: savedRunId]
@@ -390,7 +393,9 @@ class TreeFold {
                     beforeJson: JsonOutput.toJson([kind: KIND, target: target, savedRunId: savedRunId, conclusions: before]),
                     afterJson: JsonOutput.toJson([tree: after]),
                     backtestJson: JsonOutput.toJson(backtest?.findAll { it.key != "borrowedSides" }),
-                    reasonText: "Fold of ${code} into run ${savedRunId}'s tree: the run borrowed it ${evidence.borrowCount} times.".toString(),
+                    // Final review A (Aditi 2026-12-08, "the user does not care that it is borrowed"): the reason a tenant reads
+                    // names the code, the run and the rows; the borrow count stays in evidenceJson.
+                    reasonText: "Fold of ${code} into run ${savedRunId}'s tree (${TreeFoldGate.folded(backtest, code)} rows)".toString(),
                     status: status, statusMessage: statusMessage?.take(1023), proposedForUserId: ec.user.userId,
                     evidenceJson: JsonOutput.toJson([origin: ORIGIN, code: code] + evidence)])
         row.create()

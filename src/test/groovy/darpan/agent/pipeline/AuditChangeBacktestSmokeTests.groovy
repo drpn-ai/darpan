@@ -49,6 +49,7 @@ class AuditChangeBacktestSmokeTests {
     private String scopeId
     private String run2Id
     private String scope2Id
+    private String run3Id
 
     /** The records the basis execution read, after the run's own filter (memoOrigin HOTWAX). */
     private static final List<Map> RECORDS = [
@@ -155,6 +156,8 @@ class AuditChangeBacktestSmokeTests {
                          conditions: [[field: "memoOrigin", operator: "NOT_BLANK", checkLabel: "Has an origin"]]]]]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
 
+        setupNoAuditRun()
+
         asSystem(ec) {
             // The basis: succeeded, its extract and result still on disk.
             execution("TBT_EXEC1", "AUT_STAT_SUCCESS", "2026-11-02 06:10:00", true)
@@ -229,7 +232,7 @@ class AuditChangeBacktestSmokeTests {
         assertTrue("WIDENING_NOT_COMPUTED" in wider.limits, "an include that lists more lets records back in: ${wider}")
 
         Map other = AuditChangeBacktest.run(ec, "TBT_OTHER_TENANT", "EXCLUSION_FILTER", target, merged)
-        assertEquals([supported: false, reason: "TENANT_MISMATCH", basisExecutionId: null, closed: [], opened: [], unchanged: 0, limits: [], recaused: []], other,
+        assertEquals([supported: false, reason: "TENANT_MISMATCH", basisExecutionId: null, closed: [], opened: [], unchanged: 0, limits: [], recaused: [], recausedRecords: []], other,
                 "only the session's active tenant is ever read")
     }
 
@@ -339,6 +342,7 @@ class AuditChangeBacktestSmokeTests {
     @Test
     void "an unsupported backtest recauses nothing"() {
         assertEquals([], AuditChangeBacktest.unsupported("BRAIN_SCOPE").recaused)
+        assertEquals([], AuditChangeBacktest.unsupported("BRAIN_SCOPE").recausedRecords)
     }
 
     @Test
@@ -346,7 +350,7 @@ class AuditChangeBacktestSmokeTests {
         Map target = [savedRunId: runId, conclusionCode: "CONC_TBT_A"]
         Map merged = AuditChangeLevers.merge("FIX_TEXT", AuditChangeLevers.current(ec, "FIX_TEXT", target), [fixActionTemplate: "Re-import the memo"])
         Map out = AuditChangeBacktest.run(ec, MINE, "FIX_TEXT", target, merged)
-        assertEquals([supported: true, reason: "DISPLAY_ONLY", basisExecutionId: null, closed: [], opened: [], unchanged: 0, limits: [], recaused: []], out)
+        assertEquals([supported: true, reason: "DISPLAY_ONLY", basisExecutionId: null, closed: [], opened: [], unchanged: 0, limits: [], recaused: [], recausedRecords: []], out)
     }
 
     @Test
@@ -621,6 +625,96 @@ class AuditChangeBacktestSmokeTests {
                 execution.set("windowStartDate", startBefore); execution.set("windowEndDate", endBefore); execution.update()
             }
         }
+    }
+
+
+    // ------------------------------------------------------------------ DAR-OPS-034 A1b: a run in no audit
+
+    private static final List<Map> ORDERS = [[tranId: "O-1", status: "Held", totalPrice: 0.00], [tranId: "O-2", status: "Held", totalPrice: 0.00],
+                                             [tranId: "O-3", status: "Held", totalPrice: 121.90], [tranId: "O-4", status: "Held", totalPrice: 174.28]].asImmutable()
+
+    /** A run with a tree (10 hides Voided, 20 Open, 30 Closed), no audit check, and 4 rows no node takes: all Unexplained. */
+    private void setupNoAuditRun() {
+        asSystem(ec) {
+            ["CONC_TBT_C": "Order closed", "CONC_TBT_D": "Free order"].each { String id, String label ->
+                upsert(ec, "moqui.basic.Enumeration", [enumId: id, enumTypeId: "DarpanConclusion", enumCode: id, description: label])
+            }
+        }
+        Map run = ec.service.sync().name("facade.ReconciliationFacadeServices.create#RuleSetRun").parameters([
+                runName: "Orders in no audit", scopeMode: "EVALUATE",
+                file1SystemEnumId: "NETSUITE_SUITEQL", file1SourceTypeEnumId: "AUT_SRC_API", file1SourceConfigId: "TBT_Q",
+                file1SourceConfigType: "NETSUITE_SUITEQL", file1PrimaryIdExpression: '$.records[*].tranId', rules: []]).call()
+        assertFalse(ec.message.hasError(), ec.message.errorsString)
+        run3Id = run.savedRun.savedRunId as String
+        String scope3Id = run.savedRun.compareScopeId as String
+        ec.service.sync().name("facade.RunConclusionFacadeServices.save#RunConclusions").parameters([savedRunId: run3Id, conclusions: [
+                [key: "1", conclusion: "CONC_TBT_B", bucket: "FINDING", outcome: "HIDE",
+                 conditions: [[field: "status", operator: "IN", values: ["Voided"], checkLabel: "Is voided"]]],
+                [key: "2", conclusion: "CONC_TBT_A", bucket: "FINDING", conditions: [[field: "status", operator: "IN", values: ["Open"], checkLabel: "Is open"]]],
+                [key: "3", conclusion: "CONC_TBT_C", bucket: "FINDING", conditions: [[field: "status", operator: "IN", values: ["Closed"], checkLabel: "Is closed"]]]]]).call()
+        assertFalse(ec.message.hasError(), ec.message.errorsString)
+        asSystem(ec) {
+            upsert(ec, "darpan.reconciliation.ReconciliationAutomation", [automationId: "TBT_AUTO3", automationName: "orders in no audit",
+                    companyUserGroupId: MINE, inputModeEnumId: "AUT_IN_API_RANGE", savedRunId: run3Id, savedRunType: "ruleset",
+                    ruleSetId: run3Id, compareScopeId: scope3Id, isActive: "N", relativeWindowTypeEnumId: "AUT_WIN_PREV_DAY",
+                    windowTimeZone: "UTC", scheduleExpr: "0 0 6 * * ?"])
+            upsert(ec, "darpan.reconciliation.ReconciliationAutomationSource", [automationId: "TBT_AUTO3", fileSide: "FILE_1",
+                    companyUserGroupId: MINE, sourceTypeEnumId: "AUT_SRC_API", systemEnumId: "NETSUITE_SUITEQL",
+                    safeMetadataJson: '{"parameters":{"nsSuiteQlSourceQueryId":"TBT_Q"}}'])
+            String dir = "${RUNS}/TBT_EXEC31/20261102-060000000"
+            upsert(ec, EXECUTION, [automationExecutionId: "TBT_EXEC31", automationId: "TBT_AUTO3", companyUserGroupId: MINE,
+                    statusEnumId: "AUT_STAT_SUCCESS", completedDate: Timestamp.valueOf("2026-11-02 06:10:00"),
+                    createdDate: Timestamp.valueOf("2026-11-02 06:10:00"), windowStartDate: Timestamp.valueOf("2026-11-01 00:00:00"),
+                    windowEndDate: Timestamp.valueOf("2026-11-02 00:00:00"), file1Name: "orders.json", file1DataManagerPath: "${dir}/orders.json".toString(),
+                    file1RecordCount: ORDERS.size() as Long, resultFileName: "TBT_EXEC31-result.json", resultDataManagerPath: "${dir}/TBT_EXEC31-result.json".toString()])
+            DataManagerSupport.resolveDataManagerFile(ec, "${dir}/orders.json", true).text = JsonOutput.toJson([metadata: [recordCount: ORDERS.size()], records: ORDERS])
+            List<String> rows = ORDERS.collect { Map r ->
+                JsonOutput.toJson([diffType: "FINDING", primaryId: r.tranId, data: r, conclusion: [code: "UNEXPLAINED"]])
+            }
+            DataManagerSupport.resolveDataManagerFile(ec, "${dir}/TBT_EXEC31-result.json", true).text =
+                    '{\n"metadata":{"file1Label":"NetSuite"},\n"summary":{"totalDifferences":4},\n"differences":[\n' + rows.join(",\n") + "]\n}\n"
+        }
+    }
+
+    private Map noAuditBacktest(List<Map> rows) {
+        Map target = [savedRunId: run3Id]
+        return AuditChangeBacktest.run(ec, MINE, "CONCLUSION_ROWS", target, AuditChangeLevers.merge("CONCLUSION_ROWS",
+                AuditChangeLevers.current(ec, "CONCLUSION_ROWS", target), [rows: rows]))
+    }
+
+    private static final Map FREE = [conclusionCode: "CONC_TBT_D", conditions: [[fieldExpression: "totalPrice", operator: "LT", checkValue: "0.01"]]]
+
+    @Test
+    void "a run in no audit reports the records whose cause changes"() {
+        Map before = snapshot()
+        Map out = noAuditBacktest([FREE])
+        assertEquals(true, out.supported, out.toString())
+        assertEquals("TBT_EXEC31", out.basisExecutionId)
+        assertEquals(["O-1", "O-2"], out.recausedRecords, "the two zero-price orders leave Unexplained for the new node at 40; the paid ones stay")
+        assertEquals([], out.closed)
+        assertEquals([], out.opened)
+        assertEquals([], out.recaused)
+        assertEquals(before, snapshot())
+    }
+
+    @Test
+    void "a node ahead of a hide node stays unsupported"() {
+        Map target = [savedRunId: run3Id]
+        Map state = (Map) AuditChangeLevers.copy(AuditChangeLevers.current(ec, "CONCLUSION_ROWS", target))
+        Map merged = AuditChangeLevers.merge("CONCLUSION_ROWS", state, [rows: [FREE]])
+        List<Map> nodes = (List<Map>) merged.conclusions
+        nodes.add(0, nodes.remove(nodes.size() - 1))
+        Map out = AuditChangeBacktest.run(ec, MINE, "CONCLUSION_ROWS", target, merged)
+        assertEquals(false, out.supported, out.toString())
+        assertEquals("HIDDEN_ROWS", out.reason)
+        assertEquals([], out.recausedRecords)
+    }
+
+    @Test
+    void "an edited hide node stays unsupported"() {
+        Map out = noAuditBacktest([[conclusionCode: "CONC_TBT_B", conditions: [[fieldExpression: "status", operator: "IN", checkValue: "Voided,Held"]]]])
+        assertEquals(false, out.supported, out.toString())
+        assertEquals("HIDDEN_ROWS", out.reason)
     }
 
     // ------------------------------------------------------------------ fixtures

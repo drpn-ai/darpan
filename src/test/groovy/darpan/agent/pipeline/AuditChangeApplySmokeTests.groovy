@@ -924,7 +924,7 @@ class AuditChangeApplySmokeTests {
         assertEquals("DRAFT", p.status)
         assertEquals("An editor must plan and approve this change.", p.statusMessage)
         assertEquals("PASS", p.provenanceStatus)
-        assertEquals([supported: true, reason: "DISPLAY_ONLY", basisExecutionId: null, closed: [], opened: [], unchanged: 0, limits: [], recaused: []], p.backtest)
+        assertEquals([supported: true, reason: "DISPLAY_ONLY", basisExecutionId: null, closed: [], opened: [], unchanged: 0, limits: [], recaused: [], recausedRecords: []], p.backtest)
         assertNull(proposal(p.proposalId).planHash)
         Map viewerPlan = call("plan#AuditChange", [proposalId: p.proposalId])
         assertTrue(viewerPlan.hadError as boolean, "a viewer cannot plan")

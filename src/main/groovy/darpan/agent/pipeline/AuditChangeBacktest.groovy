@@ -257,11 +257,11 @@ class AuditChangeBacktest {
         if (RunConclusionStep.brainKind(scope.conclusionBrain)) return unsupported("BRAIN_SCOPE")
         if (normalize(scope.conclusionLookupsJson) && normalize(scope.conclusionLookupsJson) != "[]") return unsupported("NEEDS_LIVE_LOOKUP")
         List<Map> saved = RunConclusionStep.scopeRules(ec, compareScopeId)
-        // A hidden row left the result document, so its new conclusion cannot be seen (and R29 refuses the change).
-        if (saved.any { it.outcome == RunConclusionSupport.OUTCOME_HIDE }) return unsupported("HIDDEN_ROWS")
         boolean evaluate = "EVALUATE".equalsIgnoreCase(scope.scopeMode as String)
         List<Map> candidate = candidateRules(ec, compareScopeId, (List<Map>) (merged.conclusions ?: []), evaluate)
         if (candidate == null) return unsupported("INVALID_TREE")
+        // A hidden row left the result document, so its new conclusion cannot be seen (and R29 refuses the change).
+        if (hiddenRowsMayMove(saved, candidate)) return unsupported("HIDDEN_ROWS")
 
         List<String> sides = evaluate ? [ExtractReplaySupport.SIDE_1] : [ExtractReplaySupport.SIDE_1, ExtractReplaySupport.SIDE_2]
         List<Map> bases = bases(ec, tenantId, savedRunId, sides + [ExtractReplaySupport.RESULT])
@@ -315,7 +315,26 @@ class AuditChangeBacktest {
         Set<String> closedIds = closedBy(open, periodKinds, bases, changedByBasis, candidateReported)
         List<String> opened = recordKeysOf(candidateReported - savedReported - openInBasisPeriods(open, periodKinds, bases))
         List<String> recaused = recausedBy(open, periodKinds, bases, changedByBasis, closedIds) as List<String>
-        return result(true, null, basisId(bases), closedIds as List<String>, opened, open.size() - closedIds.size(), [LATEST_WINDOW_ONLY], recaused)
+        // DAR-OPS-034: a run in no audit has no findings, so the records whose cause changes are the count.
+        List<String> recausedRecords = changedByBasis.values().flatten().collect { it as String }.unique().sort()
+        return result(true, null, basisId(bases), closedIds as List<String>, opened, open.size() - closedIds.size(), [LATEST_WINDOW_ONLY], recaused,
+                recausedRecords)
+    }
+
+    /**
+     * True when the candidate could move a row the saved tree hides: siblings win by sequence (ConclusionRuleLogicGenerator), so
+     * only nodes after the last HIDE node are free to change. Everything up to and including it must stay as saved, and the
+     * candidate may add no HIDE node after it.
+     */
+    private static boolean hiddenRowsMayMove(List<Map> saved, List<Map> candidate) {
+        int lastHide = (saved.findAll { it.outcome == RunConclusionSupport.OUTCOME_HIDE }.collect { it.sequenceNum as int } + [0]).max()
+        Closure<List<Map>> upToHide = { List<Map> tree ->
+            tree.findAll { (it.sequenceNum as int) <= lastHide }.collect { Map n ->
+                n.subMap(["sequenceNum", "parentSequenceNum", "conclusionEnumId", "outcome", "appliesToBucket", "conditions"])
+            }
+        }
+        return upToHide(saved) != upToHide(candidate) ||
+                candidate.any { it.outcome == RunConclusionSupport.OUTCOME_HIDE && (it.sequenceNum as int) > lastHide }
     }
 
     /**
@@ -561,8 +580,9 @@ class AuditChangeBacktest {
     }
 
     private static Map result(boolean supported, String reason, String basisExecutionId, List<String> closed, List<String> opened,
-                              int unchanged, List<String> limits, List<String> recaused = []) {
+                              int unchanged, List<String> limits, List<String> recaused = [],
+                              List<String> recausedRecords = []) {
         return [supported: supported, reason: reason, basisExecutionId: basisExecutionId, closed: closed, opened: opened,
-                unchanged: unchanged, limits: limits, recaused: recaused]
+                unchanged: unchanged, limits: limits, recaused: recaused, recausedRecords: recausedRecords]
     }
 }

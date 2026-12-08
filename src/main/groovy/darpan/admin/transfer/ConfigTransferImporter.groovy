@@ -108,6 +108,7 @@ class ConfigTransferImporter {
         }
         records(ctx, "queries").each { Map q -> writeTree(ctx, spec(NETSUITE_SUITEQL), q, "") }
         records(ctx, "conclusionCodes").each { Map c -> if (ctx.actions[c.ref] == CREATE) createConclusion(ctx, c) }
+        records(ctx, "conclusionCodes").each { Map c -> writeConclusionKind(ctx, c) }
         records(ctx, "runs").findAll { ctx.actions[it.ref] != "UNCHANGED" }.collectMany { sources(it) }.each { Map source ->
             // A shared remote this instance has not needed yet is made from the run's connector row, as
             // ensureVirtualApiOrdersRemote does for the canonical OMS and Shopify ones; one it has is left as it is.
@@ -1322,6 +1323,27 @@ class ConfigTransferImporter {
         ec.entity.makeValue("darpan.rule.TenantConclusion").setAll([enumId: enumId, companyUserGroupId: ctx.tenantId,
                 createdByUserId: ctx.userId, createdDate: ctx.now]).create()
         ctx.idMap[c.ref] = enumId
+    }
+
+    /**
+     * DAR-OPS-034: the bundle's mark on a code (GENERIC or HANDOFF) becomes the target tenant's; CAUSE, the default, leaves
+     * no row (and clears one). A bundle without the mark, or one this build does not know, changes nothing.
+     */
+    private static void writeConclusionKind(Map ctx, Map c) {
+        String kind = text(c.causeKind)
+        String enumId = ctx.idMap[c.ref]
+        if (c.missing || enumId == null || !(kind in ["CAUSE", "GENERIC", "HANDOFF"])) return
+        def ec = ctx.ec
+        def row = finder(ec, "darpan.rule.TenantConclusionKind").condition("companyUserGroupId", ctx.tenantId)
+                .condition("enumId", enumId).useCache(false).one()
+        if (kind == "CAUSE") {
+            if (row != null) row.delete()
+        } else if (row == null) {
+            ec.entity.makeValue("darpan.rule.TenantConclusionKind").setAll([companyUserGroupId: ctx.tenantId, enumId: enumId, causeKind: kind]).create()
+        } else if (row.causeKind != kind) {
+            row.set("causeKind", kind)
+            row.update()
+        }
     }
 
     /** A new statement's id extends its audit's with the kept code, as add#AuditStatement does. */

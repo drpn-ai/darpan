@@ -291,6 +291,7 @@ facade.ReconciliationFacadeServices.unsubscribe#RunNotification
 facade.RunConclusionFacadeServices.create#RunConclusionCode
 facade.RunConclusionFacadeServices.get#RunConclusions
 facade.RunConclusionFacadeServices.save#RunConclusions
+facade.RunConclusionFacadeServices.set#ConclusionKind
 facade.SearchFacadeServices.search#NavigationTargets
 facade.SettingsFacadeServices.create#GraphqlApiKey
 facade.SettingsFacadeServices.delete#NsAuthConfig

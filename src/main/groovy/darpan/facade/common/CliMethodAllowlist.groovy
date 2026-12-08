@@ -110,6 +110,7 @@ class CliMethodAllowlist {
             "facade.RunConclusionFacadeServices.create#RunConclusionCode",
             "facade.RunConclusionFacadeServices.get#RunConclusions",
             "facade.RunConclusionFacadeServices.save#RunConclusions",
+            "facade.RunConclusionFacadeServices.set#ConclusionKind", // DAR-OPS-034: cause, generic or hand-off; tenant write access
 
             "facade.SearchFacadeServices.search#NavigationTargets",
 

@@ -32,6 +32,10 @@
             run-before="true" get-entire-entity="true">
         <actions><script>darpan.config.TenantConfigChangeTracker.note(ec, 'darpan.rule.TenantConclusion', entityValue, eecaOperation)</script></actions>
     </eeca>
+    <eeca id="TenantConfigChange_TenantConclusionKind" entity="darpan.rule.TenantConclusionKind" on-create="true" on-update="true" on-delete="true"
+            run-before="true" get-entire-entity="true">
+        <actions><script>darpan.config.TenantConfigChangeTracker.note(ec, 'darpan.rule.TenantConclusionKind', entityValue, eecaOperation)</script></actions>
+    </eeca>
     <eeca id="TenantConfigChange_RuleSet" entity="darpan.rule.RuleSet" on-create="true" on-update="true" on-delete="true"
             run-before="true" get-entire-entity="true">
         <actions><script>darpan.config.TenantConfigChangeTracker.note(ec, 'darpan.rule.RuleSet', entityValue, eecaOperation)</script></actions>

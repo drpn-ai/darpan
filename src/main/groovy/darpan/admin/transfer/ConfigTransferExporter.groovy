@@ -558,7 +558,10 @@ class ConfigTransferExporter {
         }
         def owner = finder(ec, "darpan.rule.TenantConclusion").condition("enumId", enumId).useCache(false).list().find()
         boolean own = owner != null && owner.companyUserGroupId == tenantId
-        Map rec = [ref: TransferSpecs.ref(CONC, enumId), kind: CONC, label: e.description ?: enumId, tenantOwned: own]
+        // DAR-OPS-034: what this tenant says the code is (no row: CAUSE), own code or shared.
+        String causeKind = finder(ec, "darpan.rule.TenantConclusionKind").condition("companyUserGroupId", tenantId)
+                .condition("enumId", enumId).useCache(false).one()?.causeKind ?: "CAUSE"
+        Map rec = [ref: TransferSpecs.ref(CONC, enumId), kind: CONC, label: e.description ?: enumId, tenantOwned: own, causeKind: causeKind]
         // A shared code is looked up by its id first on the target; a tenant's own code only by its label.
         if (!own) rec.enumId = enumId
         return rec

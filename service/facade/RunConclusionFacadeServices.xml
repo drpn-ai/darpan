@@ -70,4 +70,25 @@
             <set field="errors" from="[]"/>
         </actions>
     </service>
+
+    <service verb="set" noun="ConclusionKind" allow-remote="true" authenticate="true">
+        <description>DAR-OPS-034. Marks a conclusion code of the active tenant's catalog (shared or its own) as CAUSE, GENERIC
+            (a catch-all such as "Not in NetSuite") or HANDOFF (it names another rule's finding). A run never borrows the
+            cause of a GENERIC or HANDOFF code. CAUSE, the default, removes the mark. Needs tenant write access.</description>
+        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
+        <in-parameters>
+            <parameter name="enumId" required="true"/>
+            <parameter name="causeKind" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="code" type="Map"/>
+        </out-parameters>
+        <actions>
+            <set field="code" from="darpan.reconciliation.conclusion.ConclusionCatalogSupport.setKind(ec, enumId, causeKind)"/>
+            <if condition="ec.message.hasError()"><return error="true"/></if>
+            <set field="ok" from="true"/>
+            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
+            <set field="errors" from="[]"/>
+        </actions>
+    </service>
 </services>

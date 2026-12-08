@@ -1,5 +1,6 @@
 package darpan.reconciliation.conclusion
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -404,6 +405,127 @@ class RunConclusionAuthoringSmokeTests {
                 .disableAuthz().useCache(false).list()
         assertEquals([["CONC_TCON_THEIRS", "Theirs.", "Their headline"]],
                 theirs.collect { [it.conclusionEnumId, it.passesWhenTemplate, it.headlineTemplate] }, "their rule is untouched")
+    }
+
+    // DAR-OPS-034 (A5): what a tenant says a code is. No row is a CAUSE; GENERIC and HANDOFF are the tenant's own mark, on
+    // a shared code too, and never reach another tenant.
+    @Test
+    @Order(13)
+    void causeKindDefaultsToCause() {
+        List catalog = (List) ((Map) facade("get#RunConclusions", [savedRunId: "TCON_RS"]).conclusions).catalog
+        assertTrue(catalog.size() > 0)
+        assertEquals([ConclusionCatalogSupport.CAUSE] as Set, catalog.collect { it.kind } as Set, "no row: every code is a cause")
+        assertEquals([:], ConclusionCatalogSupport.kindsByCode(ec, MINE))
+    }
+
+    @Test
+    @Order(14)
+    void setKindMarksSharedAndOwnCodes() {
+        String own = (String) (facade("create#RunConclusionCode", [label: "Kind own code"]).conclusionCode as Map).id
+        Map shared = facade("set#ConclusionKind", [enumId: "CONC_TCON_PENDING", causeKind: "GENERIC"])
+        assertFalse(shared.hadError as boolean, shared.errorText as String)
+        assertEquals([id: "CONC_TCON_PENDING", label: "Pending receipt", own: false, kind: "GENERIC"], shared.code)
+        Map mine = facade("set#ConclusionKind", [enumId: own, causeKind: "handoff"])
+        assertFalse(mine.hadError as boolean, mine.errorText as String)
+        assertEquals([id: own, label: "Kind own code", own: true, kind: "HANDOFF"], mine.code)
+        assertEquals([CONC_TCON_PENDING: "GENERIC", (own): "HANDOFF"], ConclusionCatalogSupport.kindsByCode(ec, MINE))
+        List catalog = (List) ((Map) facade("get#RunConclusions", [savedRunId: "TCON_RS"]).conclusions).catalog
+        assertEquals("GENERIC", catalog.find { it.id == "CONC_TCON_PENDING" }.kind)
+        assertEquals("HANDOFF", catalog.find { it.id == own }.kind)
+        assertEquals("CAUSE", catalog.find { it.id == "CONC_TCON_OPEN" }.kind)
+
+        assertFalse(facade("set#ConclusionKind", [enumId: "CONC_TCON_PENDING", causeKind: "HANDOFF"]).hadError as boolean)
+        assertEquals("HANDOFF", ConclusionCatalogSupport.kindsByCode(ec, MINE).CONC_TCON_PENDING, "re-marking updates the row")
+        Map back = facade("set#ConclusionKind", [enumId: "CONC_TCON_PENDING", causeKind: "CAUSE"])
+        assertFalse(back.hadError as boolean, back.errorText as String)
+        assertEquals("CAUSE", (back.code as Map).kind)
+        assertEquals([(own): "HANDOFF"], ConclusionCatalogSupport.kindsByCode(ec, MINE), "CAUSE removes the row")
+        assertFalse(facade("set#ConclusionKind", [enumId: "CONC_TCON_PENDING", causeKind: "CAUSE"]).hadError as boolean, "nothing to remove is fine")
+        assertFalse(facade("set#ConclusionKind", [enumId: own, causeKind: "CAUSE"]).hadError as boolean)
+        assertEquals([:], ConclusionCatalogSupport.kindsByCode(ec, MINE))
+    }
+
+    @Test
+    @Order(15)
+    void setKindRefusesAnotherTenantsCode() {
+        Map out = facade("set#ConclusionKind", [enumId: "CONC_TCON_THEIRS", causeKind: "GENERIC"])
+        assertTrue(out.hadError as boolean)
+        assertTrue((out.errorText as String).contains("was not found"), out.errorText as String)
+        assertEquals(0L, kindRows("CONC_TCON_THEIRS"))
+        assertTrue(facade("set#ConclusionKind", [enumId: "TCON_NOT_A_CONCLUSION", causeKind: "GENERIC"]).hadError as boolean)
+        assertTrue(facade("set#ConclusionKind", [enumId: "TCON_NO_SUCH_CODE", causeKind: "GENERIC"]).hadError as boolean)
+    }
+
+    @Test
+    @Order(16)
+    void setKindRefusesUnknownKind() {
+        ["COMPLETE", "", null].each { String kind ->
+            Map out = facade("set#ConclusionKind", [enumId: "CONC_TCON_OPEN", causeKind: kind])
+            assertTrue(out.hadError as boolean, "kind '${kind}'")
+        }
+        assertEquals(0L, kindRows("CONC_TCON_OPEN"))
+        Map bad = facade("set#ConclusionKind", [enumId: "CONC_TCON_OPEN", causeKind: "COMPLETE"])
+        assertTrue((bad.errorText as String).contains("CAUSE, GENERIC or HANDOFF"), bad.errorText as String)
+    }
+
+    @Test
+    @Order(17)
+    void viewOnlyTenantCannotSetKind() {
+        setPermission(TenantAccessSupport.DARPAN_COMPANY_VIEW_ONLY_GROUP_ID)
+        try {
+            Map out = facade("set#ConclusionKind", [enumId: "CONC_TCON_OPEN", causeKind: "GENERIC"])
+            assertTrue(out.hadError as boolean)
+            assertTrue((out.errorText as String).contains("only has view access"), out.errorText as String)
+            assertEquals(0L, kindRows("CONC_TCON_OPEN"))
+        } finally {
+            setPermission(TenantAccessSupport.DARPAN_COMPANY_EDITOR_GROUP_ID)
+        }
+        assertFalse(facade("set#ConclusionKind", [enumId: "CONC_TCON_OPEN", causeKind: "CAUSE"]).hadError as boolean, "an editor again")
+    }
+
+    @Test
+    @Order(18)
+    void kindsByCodeReadsOnlyTheTenantsRows() {
+        insert("darpan.rule.TenantConclusionKind", [companyUserGroupId: OTHER, enumId: "CONC_TCON_OPEN", causeKind: "HANDOFF"])
+        insert("darpan.rule.TenantConclusionKind", [companyUserGroupId: OTHER, enumId: "CONC_TCON_DEEP", causeKind: "GENERIC"])
+        try {
+            assertEquals([:], ConclusionCatalogSupport.kindsByCode(ec, MINE), "another tenant's marks are not mine")
+            assertEquals("CAUSE", ((List) ((Map) facade("get#RunConclusions", [savedRunId: "TCON_RS"]).conclusions).catalog)
+                    .find { it.id == "CONC_TCON_OPEN" }.kind)
+            assertFalse(facade("set#ConclusionKind", [enumId: "CONC_TCON_OPEN", causeKind: "GENERIC"]).hadError as boolean)
+            assertEquals([CONC_TCON_OPEN: "GENERIC"], ConclusionCatalogSupport.kindsByCode(ec, MINE))
+            assertEquals("HANDOFF", ec.entity.find("darpan.rule.TenantConclusionKind").condition("companyUserGroupId", OTHER)
+                    .condition("enumId", "CONC_TCON_OPEN").disableAuthz().useCache(false).one().causeKind, "the other tenant's row is untouched")
+            assertEquals([:], ConclusionCatalogSupport.kindsByCode(ec, null))
+        } finally {
+            boolean was = ec.artifactExecution.disableAuthz()
+            try {
+                ec.entity.find("darpan.rule.TenantConclusionKind").condition("enumId", "in", ["CONC_TCON_OPEN", "CONC_TCON_DEEP"]).disableAuthz().deleteAll()
+            } finally {
+                if (!was) ec.artifactExecution.enableAuthz()
+            }
+        }
+    }
+
+    private long kindRows(String enumId) {
+        return ec.entity.find("darpan.rule.TenantConclusionKind").condition("enumId", enumId).disableAuthz().useCache(false).count()
+    }
+
+    /** Makes the signed-in editor the active tenant's member of just this permission group. */
+    private void setPermission(String permissionGroupId) {
+        boolean was = ec.artifactExecution.disableAuthz()
+        try {
+            String entity = TenantAccessSupport.TENANT_USER_PERMISSION_GROUP_MEMBER_ENTITY_NAME
+            ec.entity.find(entity).condition("tenantUserGroupId", MINE).condition("userId", "TEST_CUSTOMER_USER").disableAuthz().deleteAll()
+            if (ec.entity.find("moqui.security.UserGroup").condition("userGroupId", permissionGroupId).disableAuthz().one() == null) {
+                insert("moqui.security.UserGroup", [userGroupId: permissionGroupId, description: permissionGroupId,
+                        groupTypeEnumId: TenantAccessSupport.DARPAN_PERMISSION_GROUP_TYPE_ENUM_ID])
+            }
+            insert(entity, [tenantUserGroupId: MINE, userId: "TEST_CUSTOMER_USER", permissionUserGroupId: permissionGroupId,
+                    fromDate: java.sql.Timestamp.valueOf("2026-04-21 00:00:00")])
+        } finally {
+            if (!was) ec.artifactExecution.enableAuthz()
+        }
     }
 
     private def row(String entity, String id) {

@@ -429,6 +429,25 @@
         <index name="TENCONC_TENANT"><index-field name="companyUserGroupId"/></index>
     </entity>
 
+    <entity entity-name="TenantConclusionKind" package="darpan.rule" use="configuration">
+        <description>DAR-OPS-034 (A5). What a tenant says a conclusion code is: CAUSE (the default, no row), GENERIC (a
+            catch-all such as "Not in NetSuite") or HANDOFF (it names another rule's finding). A run never borrows the
+            cause of a GENERIC or HANDOFF code. Its own row, not a column of TenantConclusion: a tenant marks a shared
+            code too, and a shared code has no TenantConclusion row.</description>
+        <field name="companyUserGroupId" type="id" is-pk="true"/>
+        <field name="enumId" type="id" is-pk="true"/>
+        <field name="causeKind" type="text-short" not-null="true">
+            <description>GENERIC or HANDOFF; CAUSE is the absence of a row.</description>
+        </field>
+        <relationship type="one" related="moqui.security.UserGroup" short-alias="companyUserGroup" fk-name="TENCKIND_COMPANY_GRP">
+            <key-map field-name="companyUserGroupId" related="userGroupId"/>
+        </relationship>
+        <relationship type="one" related="moqui.basic.Enumeration" fk-name="TENCKIND_ENUM">
+            <key-map field-name="enumId"/>
+        </relationship>
+        <index name="TENCKIND_ENUM_IDX"><index-field name="enumId"/></index>
+    </entity>
+
     <entity entity-name="RuleSetConclusionCondition" package="darpan.rule" use="configuration">
         <description>DAR-UI-044. One condition of a conclusion rule; all of a rule's conditions must hold.</description>
         <field name="compareScopeId" type="id" is-pk="true" not-null="true"/>

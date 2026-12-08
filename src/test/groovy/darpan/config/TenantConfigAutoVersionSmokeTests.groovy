@@ -302,6 +302,7 @@ class TenantConfigAutoVersionSmokeTests {
         TransferSpecs.KINDS.findAll { !it.notInVersion }.each { walk(it) }
         held.remove("moqui.basic.Enumeration")      // a conclusion code is the tenant's through TenantConclusion
         held.add("darpan.rule.TenantConclusion")
+        held.add("darpan.rule.TenantConclusionKind")   // DAR-OPS-034: what the tenant says each code is
         // DAR-BE-318 plan 2: the judge's tenant config is watched from the day it exists; TransferSpecs carries it later.
         held.addAll(["darpan.judge.DecisionOutcome", "darpan.judge.CheckDecision", "darpan.judge.CheckParameterSet",
                 "darpan.judge.CheckParameter", "darpan.judge.CheckAsk"])

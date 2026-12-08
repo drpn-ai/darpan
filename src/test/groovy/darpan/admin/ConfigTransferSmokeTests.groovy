@@ -59,7 +59,7 @@ class ConfigTransferSmokeTests {
             "darpan.rule.RuleSetConclusionCondition", "darpan.rule.RuleSetConclusionRule",
             "darpan.rule.RuleSetCompareSourceFilter", "darpan.rule.RuleSetCompareSourceKeyField",
             "darpan.rule.RuleSetCompareSource", "darpan.rule.RuleSetCompareScope", "darpan.rule.Rule", "darpan.rule.RuleSet",
-            "darpan.rule.TenantConclusion",
+            "darpan.rule.TenantConclusionKind", "darpan.rule.TenantConclusion",
             "darpan.reconciliation.NsSuiteQlSourceQuery",
             "darpan.reconciliation.NsAuthConfig", "darpan.shopify.ShopifyAuthConfig", "darpan.hotwax.HotWaxOmsRestSourceConfig",
     ]
@@ -417,6 +417,39 @@ class ConfigTransferSmokeTests {
                 .disableAuthz().useCache(false).one().ruleSetId
         assertEquals(["Status Sync"], ec.entity.find("darpan.rule.Rule").condition("ruleSetId", targetRunId).disableAuthz()
                 .useCache(false).list()*.ruleName.findAll { it })
+    }
+
+    // DAR-OPS-034 (A5): the kind a tenant gave a code travels with the code and lands on the target tenant, own code or shared.
+    @Test
+    void conclusionKindRoundTripsAndCauseLeavesNoRow() {
+        Map sent = exportSource()
+        assertEquals(["CAUSE", "GENERIC"], (sent.conclusionCodes as List<Map>)*.causeKind, "the shared code carries the tenant's mark")
+        assertNoErrors(applyPlan(DST, sent, [(AUTH_REF): "CREATE"]))
+        Closure<Map> kinds = { ->
+            ec.entity.find("darpan.rule.TenantConclusionKind").condition("companyUserGroupId", DST).disableAuthz().useCache(false).list()
+                    .collectEntries { [(it.enumId as String): it.causeKind as String] }
+        }
+        assertEquals([CONC_XFER_SEED: "GENERIC"], kinds(), "GENERIC lands on the shared code; the own code, a CAUSE, leaves no row")
+        Map back = callAs(SUPER_USERNAME, "${SERVICES}.export#ConfigBundle", [tenantUserGroupId: DST, auditCodes: ["month-close"],
+                sourceInstanceLabel: "local"]).result.bundle as Map
+        assertEquals(["CAUSE", "GENERIC"], (back.conclusionCodes as List<Map>)*.causeKind)
+
+        // The source flips: the own code becomes a hand-off, the shared one a plain cause again.
+        try {
+            create("darpan.rule.TenantConclusionKind", [companyUserGroupId: SRC, enumId: "CONC_XFER_OWN", causeKind: "HANDOFF"])
+            ec.entity.find("darpan.rule.TenantConclusionKind").condition("companyUserGroupId", SRC).condition("enumId", "CONC_XFER_SEED")
+                    .disableAuthz().deleteAll()
+            Map flipped = exportSource()
+            assertEquals(["HANDOFF", "CAUSE"], (flipped.conclusionCodes as List<Map>)*.causeKind)
+            assertNoErrors(applyPlan(DST, flipped, [(AUTH_REF): "CREATE"]))
+            String ownTarget = ec.entity.find("darpan.rule.TenantConclusionKind").condition("companyUserGroupId", DST).disableAuthz().useCache(false)
+                    .list().find { it.causeKind == "HANDOFF" }?.enumId
+            assertNotNull(ownTarget, "the hand-off lands on the target's own code: ${kinds()}")
+            assertEquals([(ownTarget): "HANDOFF"], kinds(), "CAUSE removed the shared code's row")
+        } finally {   // the source tenant is shared by every test here: put it back as seeded
+            ec.entity.find("darpan.rule.TenantConclusionKind").condition("companyUserGroupId", SRC).disableAuthz().deleteAll()
+            create("darpan.rule.TenantConclusionKind", [companyUserGroupId: SRC, enumId: "CONC_XFER_SEED", causeKind: "GENERIC"])
+        }
     }
 
     @Test
@@ -2016,6 +2049,8 @@ class ConfigTransferSmokeTests {
         create("darpan.rule.TenantConclusion", [enumId: "CONC_XFER_OWN", companyUserGroupId: SRC])
         create("moqui.basic.Enumeration", [enumId: "CONC_XFER_SEED", enumTypeId: "DarpanConclusion", enumCode: "CONC_XFER_SEED",
                 description: "Seed reason"])
+        // DAR-OPS-034: the source tenant calls its shared code a catch-all and its own code a hand-off.
+        create("darpan.rule.TenantConclusionKind", [companyUserGroupId: SRC, enumId: "CONC_XFER_SEED", causeKind: "GENERIC"])
 
         create("darpan.rule.RuleSet", [ruleSetId: "XFER_RS", ruleSetName: "Returns vs memos", description: "OMS returns vs memos",
                 version: "1.0", companyUserGroupId: SRC, isActive: "Y", isArchived: "N"])
@@ -2265,7 +2300,7 @@ class ConfigTransferSmokeTests {
                 .disableAuthz().deleteAll()
         TRANSFER_ENTITIES.each { String entityName ->
             def find = ec.entity.find(entityName).disableAuthz()
-            if (entityName.startsWith("darpan.rule.") && entityName != "darpan.rule.RuleSet" && entityName != "darpan.rule.TenantConclusion") {
+            if (entityName.startsWith("darpan.rule.") && entityName != "darpan.rule.RuleSet" && !entityName.startsWith("darpan.rule.TenantConclusion")) {
                 String key = entityName == "darpan.rule.Rule" || entityName == "darpan.rule.RuleSetCompareScope" ? "ruleSetId" : "compareScopeId"
                 List<String> ids = key == "ruleSetId" ? ruleSetIds : scopeIds
                 if (ids) find.condition(key, "in", ids).deleteAll()

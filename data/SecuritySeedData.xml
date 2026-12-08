@@ -446,6 +446,11 @@
             entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
             entityName="darpan.rule.TenantConclusion"
             filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
+    <!-- DAR-OPS-034 (A5) — what a tenant says each conclusion code is (cause, generic, hand-off). -->
+    <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_TENANT_CONCLUSION_KIND"
+            entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
+            entityName="darpan.rule.TenantConclusionKind"
+            filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
     <!-- DAR-BE-160 — a tenant's config versions. The services also name the tenant explicitly (the filter is skipped
          when authz is disabled). -->
     <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_TENANT_CONFIG_VERSION"

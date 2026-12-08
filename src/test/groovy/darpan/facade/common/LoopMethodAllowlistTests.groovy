@@ -10,6 +10,7 @@ class LoopMethodAllowlistTests {
     /** Config and run writes a loop must never reach, whatever the loop user's role allows. */
     private static final List<String> NEVER = [
             "facade.RunConclusionFacadeServices.save#RunConclusions",
+            "facade.RunConclusionFacadeServices.set#ConclusionKind",
             "facade.ReconciliationFacadeServices.sync#Automation",
             "facade.TenantConfigFacadeServices.restore#TenantConfigVersion",
             "facade.AuditFacadeServices.run#Audit",

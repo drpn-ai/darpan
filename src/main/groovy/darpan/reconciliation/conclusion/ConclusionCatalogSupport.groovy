@@ -16,14 +16,63 @@ class ConclusionCatalogSupport {
     static final String OWNER = "darpan.rule.TenantConclusion"
     static final int MAX_LABEL = 100
 
+    /** DAR-OPS-034 (A5): what a tenant says a code is. CAUSE is the default and has no row; the other two do. */
+    static final String KIND_ENTITY = "darpan.rule.TenantConclusionKind"
+    static final String CAUSE = "CAUSE"
+    static final String GENERIC = "GENERIC"
+    static final String HANDOFF = "HANDOFF"
+    static final Set<String> KINDS = [CAUSE, GENERIC, HANDOFF] as Set<String>
+
     /** The active tenant's catalog: shared codes plus its own, by label. */
     static List<Map<String, Object>> catalog(def ec) {
         Map<String, String> ownerById = owners(ec)
         String tenantId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
+        Map<String, String> kinds = kindsByCode(ec, tenantId)
         return ec.entity.find("moqui.basic.Enumeration").condition("enumTypeId", ENUM_TYPE).orderBy("description")
                 .useCache(false).list()
                 .findAll { visibleTo(ownerById, it.enumId as String, tenantId) }
-                .collect { [id: it.enumId, label: it.description ?: it.enumId, own: ownerById.containsKey(it.enumId as String)] as Map<String, Object> }
+                .collect { [id: it.enumId, label: it.description ?: it.enumId, own: ownerById.containsKey(it.enumId as String),
+                            kind: kinds.get(it.enumId as String) ?: CAUSE] as Map<String, Object> }
+    }
+
+    /**
+     * The tenant's marked codes, GENERIC or HANDOFF by enumId; a code with no entry is a CAUSE. Reads only that tenant's
+     * rows: the active-company filter applies and the tenant is named too (the filter is skipped when authz is disabled).
+     */
+    static Map<String, String> kindsByCode(def ec, String tenantId) {
+        if (!tenantId) return [:]
+        return ec.entity.find(KIND_ENTITY).condition("companyUserGroupId", tenantId).useCache(false).list()
+                .collectEntries { [(it.enumId as String): it.causeKind as String] } as Map<String, String>
+    }
+
+    /**
+     * Marks a code the active tenant may name as CAUSE, GENERIC or HANDOFF. CAUSE removes the row. Marking a shared code
+     * changes only this tenant's reading of it. Answers {id, label, own, kind}.
+     */
+    static Map<String, Object> setKind(def ec, String enumId, Object kindValue) {
+        if (!TenantAccessSupport.requireActiveTenantWriteAccess(ec, "Your active tenant only has view access for runs.")) return null
+        String tenantId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
+        String kind = normalize(kindValue)?.toUpperCase()
+        if (!KINDS.contains(kind)) { ec.message.addError("A conclusion's kind is CAUSE, GENERIC or HANDOFF."); return null }
+        def code = visibleConclusion(ec, enumId)
+        if (code == null) { ec.message.addError("Conclusion '${normalize(enumId) ?: ''}' was not found."); return null }
+        String id = code.enumId as String
+        def row = ec.entity.find(KIND_ENTITY).condition("companyUserGroupId", tenantId).condition("enumId", id).useCache(false).one()
+        if (kind == CAUSE) {
+            if (row != null) row.delete()
+        } else if (row == null) {
+            ec.entity.makeValue(KIND_ENTITY).setAll([companyUserGroupId: tenantId, enumId: id, causeKind: kind]).create()
+        } else if (row.causeKind != kind) {
+            row.set("causeKind", kind)
+            row.update()
+        }
+        return [id: id, label: code.description ?: id, own: isOwn(ec, id, tenantId), kind: kind] as Map<String, Object>
+    }
+
+    private static boolean isOwn(def ec, String enumId, String tenantId) {
+        def owner = TenantScopedFinder.findGlobalUnscoped(ec, OWNER, "conclusion ownership: is this code the tenant's own")
+                .condition("enumId", enumId).useCache(false).one()
+        return owner != null && owner.companyUserGroupId == tenantId
     }
 
     /** The code's Enumeration when the active tenant may name it; null otherwise (missing, not a conclusion, or another tenant's). */
@@ -51,7 +100,7 @@ class ConclusionCatalogSupport {
                 description: label]).create()
         ec.entity.makeValue(OWNER).setAll([enumId: enumId, companyUserGroupId: tenantId,
                 createdByUserId: TenantAccessSupport.currentUserId(ec), createdDate: now]).create()
-        return [id: enumId, label: label, own: true] as Map<String, Object>
+        return [id: enumId, label: label, own: true, kind: CAUSE] as Map<String, Object>
     }
 
     private static Map<String, String> owners(def ec) {

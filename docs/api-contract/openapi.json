@@ -903,6 +903,9 @@
                                         "$ref": "#/components/schemas/SaveRunConclusionsRequest"
                                     },
                                     {
+                                        "$ref": "#/components/schemas/SetConclusionKindRequest"
+                                    },
+                                    {
                                         "$ref": "#/components/schemas/SearchNavigationTargetsRequest"
                                     },
                                     {
@@ -1394,6 +1397,7 @@
                                         "facade.RunConclusionFacadeServices.create#RunConclusionCode": "#/components/schemas/CreateRunConclusionCodeRequest",
                                         "facade.RunConclusionFacadeServices.get#RunConclusions": "#/components/schemas/GetRunConclusionsRequest",
                                         "facade.RunConclusionFacadeServices.save#RunConclusions": "#/components/schemas/SaveRunConclusionsRequest",
+                                        "facade.RunConclusionFacadeServices.set#ConclusionKind": "#/components/schemas/SetConclusionKindRequest",
                                         "facade.SearchFacadeServices.search#NavigationTargets": "#/components/schemas/SearchNavigationTargetsRequest",
                                         "facade.SettingsFacadeServices.create#GraphqlApiKey": "#/components/schemas/CreateGraphqlApiKeyRequest",
                                         "facade.SettingsFacadeServices.delete#NsAuthConfig": "#/components/schemas/DeleteNsAuthConfigRequest",
@@ -2353,6 +2357,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/SaveRunConclusionsResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/SetConclusionKindResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/SearchNavigationTargetsResponse"
@@ -38131,6 +38138,106 @@
                     "result"
                 ]
             },
+            "SetConclusionKindParams": {
+                "type": "object",
+                "properties": {
+                    "enumId": {
+                        "type": "string"
+                    },
+                    "causeKind": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "enumId",
+                    "causeKind"
+                ],
+                "description": "DAR-OPS-034. Marks a conclusion code of the active tenant's catalog (shared or its own) as CAUSE, GENERIC\n            (a catch-all such as \"Not in NetSuite\") or HANDOFF (it names another rule's finding). A run never borrows the\n            cause of a GENERIC or HANDOFF code. CAUSE, the default, removes the mark. Needs tenant write access."
+            },
+            "SetConclusionKindResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "code": {
+                        "type": "object",
+                        "additionalProperties": true
+                    }
+                }
+            },
+            "SetConclusionKindRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.RunConclusionFacadeServices.set#ConclusionKind",
+                "x-darpan-method": "facade.RunConclusionFacadeServices.set#ConclusionKind",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.RunConclusionFacadeServices.set#ConclusionKind"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/SetConclusionKindParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "SetConclusionKindResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.RunConclusionFacadeServices.set#ConclusionKind. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/SetConclusionKindResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
             "SearchNavigationTargetsParams": {
                 "type": "object",
                 "properties": {
@@ -46073,6 +46180,7 @@
         "facade.RunConclusionFacadeServices.create#RunConclusionCode": "CreateRunConclusionCode",
         "facade.RunConclusionFacadeServices.get#RunConclusions": "GetRunConclusions",
         "facade.RunConclusionFacadeServices.save#RunConclusions": "SaveRunConclusions",
+        "facade.RunConclusionFacadeServices.set#ConclusionKind": "SetConclusionKind",
         "facade.SearchFacadeServices.search#NavigationTargets": "SearchNavigationTargets",
         "facade.SettingsFacadeServices.create#GraphqlApiKey": "CreateGraphqlApiKey",
         "facade.SettingsFacadeServices.delete#NsAuthConfig": "DeleteNsAuthConfig",

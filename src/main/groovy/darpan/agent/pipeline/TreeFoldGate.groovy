@@ -190,11 +190,13 @@ class TreeFoldGate {
     }
 
     /**
-     * Fix round 2, item 2: a value in a list the fold writes is text the tenant reads (in the label and the tree), so each must
-     * be needed: an IN or STARTS_WITH_ANY value matches at least one row that borrowed the code on the last result (the
-     * backtest's borrowedSides, its evidence as the tree read it). A NOT_IN or NOT_STARTS_WITH_ANY value can match no such row
-     * (it would leave the row borrowing), so a fold writes none. A condition a person wrote, kept as it was on the same node, is
-     * not the fold's.
+     * Fix rounds 2 and 3: a value the fold writes is text the tenant reads (in the label and the tree), so each must be needed.
+     * For every operator that carries values, the condition with that one value, read exactly as the tree reads it (its own
+     * side, presence, key scope and quantifier, through ConclusionConditionSupport.check), holds for at least one row that
+     * borrowed the code on the last result (the backtest's borrowedSides, that row's evidence as the tree read it): an IN
+     * value names a borrowed record, an LT threshold lets one under it. A NOT_IN or NOT_STARTS_WITH_ANY value can hold for no
+     * such row by its nature (it would leave the row borrowing), so a fold writes none. A condition a person wrote, kept as
+     * it was on the same node, is not the fold's. WITHIN_HOURS reads from the instant the row was concluded (its asOf).
      */
     private static Refusal unusedValue(List<Map> folded, Map<String, Map> beforeByKey, String code, List<Map> borrowed) {
         for (Map n : folded) {
@@ -203,15 +205,16 @@ class TreeFoldGate {
             for (Map c : ((n.conditions ?: []) as List<Map>)) {
                 String operator = text(c.operator)?.toUpperCase()
                 List<String> values = ((c.values ?: []) as List).collect { text(it) }.findAll { it }
-                if (!values || !(operator in LIST_OPERATORS || operator in NEGATED_LIST_OPERATORS)) continue
+                if (!values || !operator) continue
                 if (kept.contains(conditionShape(c))) continue
                 if (operator in NEGATED_LIST_OPERATORS) return no("UNUSED_VALUE", "a fold writes no ${operator} values")
-                String side = (text(c.subject) ?: "FILE_1").toUpperCase()
+                Map shaped = (Map) ((List) shape([conditions: [c]], false).conditions)[0]
+                String side = shaped.subject as String
                 for (String value : values) {
-                    Map one = [presence: "ANY", keyScope: (text(c.keyScope) ?: "FULL").toUpperCase(), quantifier: "ANY",
-                               fieldExpression: text(c.field), operator: operator, conditionValues: [value]]
-                    if (!(borrowed ?: []).any { Map sides -> ConclusionConditionSupport.check(one, (Map) sides?.get(side)).passed == true }) {
-                        return no("UNUSED_VALUE", "'${value}' matches no row that borrowed ${code} on the last result")
+                    Map one = [presence: shaped.presence, keyScope: shaped.keyScope, quantifier: shaped.quantifier,
+                               fieldExpression: shaped.field, operator: operator, conditionValues: [value]]
+                    if (!(borrowed ?: []).any { Map sides -> ConclusionConditionSupport.check(one, (Map) sides?.get(side), sides?.get("asOf") as Long).passed == true }) {
+                        return no("UNUSED_VALUE", "'${value}' holds for no row that borrowed ${code} on the last result")
                     }
                 }
             }
@@ -219,7 +222,6 @@ class TreeFoldGate {
         return null
     }
 
-    private static final Set<String> LIST_OPERATORS = ["IN", "STARTS_WITH_ANY"] as Set<String>
     private static final Set<String> NEGATED_LIST_OPERATORS = ["NOT_IN", "NOT_STARTS_WITH_ANY"] as Set<String>
 
     /**

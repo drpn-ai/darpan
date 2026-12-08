@@ -752,23 +752,7 @@ class AuditChangeBacktestSmokeTests {
     @Test
     void backtestSeesBorrows() {
         noAuditRun(false)
-        asSystem(ec) {
-            upsert(ec, "moqui.basic.Enumeration", [enumId: "CONC_TBT_E", enumTypeId: "DarpanConclusion", enumCode: "CONC_TBT_E",
-                    description: "Zero total"])
-            ["O-1": "HW-1", "O-2": "HW-2"].each { String order, String hotwax ->
-                upsert(ec, "darpan.idindex.RecordIdIndex", [rowKey: "TBT_IDX_${order}".toString(), companyUserGroupId: MINE, idNorm: order,
-                        idRaw: order, systemCode: "OMS", systemEnumId: "OMS_GQL", connectionId: "TBT_HW", recordKind: "order",
-                        recordKey: hotwax, fieldPath: "externalId", role: "REF", lastSeenAt: Timestamp.valueOf("2026-11-02 00:00:00")])
-                // Another check's finding (run2's), so it is not the borrowing run's own.
-                finding("F-TBT-${hotwax}".toString(), "TBT_R3", hotwax, "AUDFS_OPEN", "CONC_TBT_D", "2026-11", CHECK2)
-                // The finding names the HotWax order it is on, as the index holds it (same system, same connection).
-                upsert(ec, "darpan.audit.AuditFindingRecord", [findingId: "F-TBT-${hotwax}".toString(), recordSeqId: "01",
-                        companyUserGroupId: MINE, systemEnumId: "OMS", recordType: "order", recordId: hotwax, sourceConfigId: "TBT_HW"])
-            }
-        }
-        DarpanSettings.resetForTests()
-        DarpanSettings.rowLoader = { -> [(KnownCauseReader.ENABLED): [settingValue: "true"], (KnownCauseReader.TENANTS): [settingValue: MINE]] as Map<String, Map> }
-        try {
+        borrowing {
             // (a) The saved tree leaves O-1 and O-2 at ROOT; its pass concludes them with the linked records' cause.
             String scope3Id = asSystem(ec) {
                 ec.entity.find("darpan.rule.RuleSetCompareScope").condition("ruleSetId", run3Id).useCache(false).list().find().compareScopeId as String
@@ -803,6 +787,60 @@ class AuditChangeBacktestSmokeTests {
             assertEquals(["O-1", "O-2"], other.recausedRecords)
             assertEquals([CONC_TBT_D: 2], other.borrowsBefore)
             assertEquals([:], other.borrowsAfter)
+        }
+        // Off again: the same node moves both rows out of Unexplained, and the result names no today's-findings limit.
+        Map off = noAuditBacktest([FREE], false)
+        assertEquals(["O-1", "O-2"], off.recausedRecords)
+        assertEquals([AuditChangeBacktest.LATEST_WINDOW_ONLY], off.limits)
+        assertEquals([:], off.borrowsBefore)
+    }
+
+    /**
+     * DAR-OPS-034 (A8, fix round 3 item 3): the fold's own backtest call (TreeFold.backtestOf, through the real
+     * AuditChangePlanner.backtest) passes borrowedSides through to the result the gate reads. A node of CONC_TBT_D taking the
+     * zero-price orders the run borrowed it for applies; without that evidence its LT 0.01 is shown to be needed by no row.
+     */
+    @Test
+    void foldThroughPlannerSeesBorrowedRows() {
+        noAuditRun(false)
+        AuditChangePlanner.resetForTests()
+        borrowing {
+            Map target = [savedRunId: run3Id]
+            List<Map> before = (List<Map>) RunConclusionAuthoringSupport.get(ec, run3Id).conclusions
+            assertFalse(ec.message.hasError(), ec.message.errorsString)
+            List<Map> after = before + [[key: "new", parent: null, conclusion: "CONC_TBT_D", bucket: "FINDING",
+                    conditions: [[subject: "FILE_1", presence: "KEPT", keyScope: "FULL", quantifier: "ALL", field: "totalPrice",
+                                  operator: "LT", values: ["0.01"], checkLabel: "totalPrice LT 0.01"]]]]
+            Map backtest = TreeFold.backtestOf(ec, MINE, target, before, after)
+            assertEquals(true, backtest.supported, backtest.toString())
+            assertEquals(["O-1", "O-2"], ((List<Map>) backtest.borrowedSides.CONC_TBT_D).collect { it.FILE_1.record.tranId }.sort())
+            Map facts = [savedRunId: run3Id, code: "CONC_TBT_D", before: before, after: after, knownFixes: [], backtest: backtest]
+            TreeFoldGate.Refusal r = TreeFoldGate.broken(facts)
+            assertNull(r, r?.toString())
+            assertEquals("UNUSED_VALUE", TreeFoldGate.broken(facts + [backtest: backtest.findAll { it.key != "borrowedSides" }])?.code)
+        }
+    }
+
+    /** Borrowing on for MINE, with O-1 and O-2 linked to HotWax orders whose open findings (another check's) carry CONC_TBT_D. */
+    private void borrowing(Closure work) {
+        asSystem(ec) {
+            upsert(ec, "moqui.basic.Enumeration", [enumId: "CONC_TBT_E", enumTypeId: "DarpanConclusion", enumCode: "CONC_TBT_E",
+                    description: "Zero total"])
+            ["O-1": "HW-1", "O-2": "HW-2"].each { String order, String hotwax ->
+                upsert(ec, "darpan.idindex.RecordIdIndex", [rowKey: "TBT_IDX_${order}".toString(), companyUserGroupId: MINE, idNorm: order,
+                        idRaw: order, systemCode: "OMS", systemEnumId: "OMS_GQL", connectionId: "TBT_HW", recordKind: "order",
+                        recordKey: hotwax, fieldPath: "externalId", role: "REF", lastSeenAt: Timestamp.valueOf("2026-11-02 00:00:00")])
+                // Another check's finding (run2's), so it is not the borrowing run's own.
+                finding("F-TBT-${hotwax}".toString(), "TBT_R3", hotwax, "AUDFS_OPEN", "CONC_TBT_D", "2026-11", CHECK2)
+                // The finding names the HotWax order it is on, as the index holds it (same system, same connection).
+                upsert(ec, "darpan.audit.AuditFindingRecord", [findingId: "F-TBT-${hotwax}".toString(), recordSeqId: "01",
+                        companyUserGroupId: MINE, systemEnumId: "OMS", recordType: "order", recordId: hotwax, sourceConfigId: "TBT_HW"])
+            }
+        }
+        DarpanSettings.resetForTests()
+        DarpanSettings.rowLoader = { -> [(KnownCauseReader.ENABLED): [settingValue: "true"], (KnownCauseReader.TENANTS): [settingValue: MINE]] as Map<String, Map> }
+        try {
+            work.call()
         } finally {
             DarpanSettings.resetForTests()
             asSystem(ec) {
@@ -810,11 +848,6 @@ class AuditChangeBacktestSmokeTests {
                 ec.entity.find("darpan.audit.AuditFindingRecord").condition("sourceConfigId", "TBT_HW").deleteAll()
             }
         }
-        // Off again: the same node moves both rows out of Unexplained, and the result names no today's-findings limit.
-        Map off = noAuditBacktest([FREE], false)
-        assertEquals(["O-1", "O-2"], off.recausedRecords)
-        assertEquals([AuditChangeBacktest.LATEST_WINDOW_ONLY], off.limits)
-        assertEquals([:], off.borrowsBefore)
     }
 
     /**

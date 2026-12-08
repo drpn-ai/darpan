@@ -491,7 +491,8 @@ class TreeFoldSmokeTests {
             backtestCalls << [kind: kind, target: target, merged: merged]
             return [supported: true, reason: null, basisExecutionId: "TF_EXEC", closed: [], opened: [], unchanged: 0,
                     limits: ["LATEST_WINDOW_ONLY", "TODAYS_FINDINGS"], recaused: [], recausedRecords: [],
-                    borrowsBefore: [(FOLDED): 2], borrowsAfter: [:], treeRowsAfter: [(FOLDED): 2, (KEPT): 4]] + changes
+                    borrowsBefore: [(FOLDED): 2], borrowsAfter: [:], treeRowsAfter: [(FOLDED): 2, (KEPT): 4],
+                    borrowedSides: [(FOLDED): [[FILE_1: [presence: "KEPT", record: [tranId: "M-1", status: "Closed", total: "0"]]]]]] + changes
         }
     }
 

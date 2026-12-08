@@ -44,7 +44,10 @@ class TreeFoldGateTests {
     private static Map facts(Map overrides = [:]) {
         Map base = [savedRunId: RUN, code: CODE, before: fixture("before"), after: folded(), knownFixes: [FIX_40],
                     backtest: [supported: true, reason: null, closed: [], opened: [], recausedRecords: [],
-                               borrowsBefore: [(CODE): 2], borrowsAfter: [:], treeRowsAfter: [(CODE): 2, CONC_100969: 3]],
+                               borrowsBefore: [(CODE): 2], borrowsAfter: [:], treeRowsAfter: [(CODE): 2, CONC_100969: 3],
+                               // the two $0 Shopify orders that borrowed CONC_100572, as the tree read them
+                               borrowedSides: [(CODE): [[FILE_1: [presence: "KEPT", record: [totalPrice: "0.00", sourceName: "web"]]],
+                                                        [FILE_1: [presence: "KEPT", record: [totalPrice: "0.00", sourceName: "pos"]]]]]],
                     borrowCount: 4, foldsTodayRun: 0, foldsTodayTenant: 0, lastRefusedAt: null, now: NOW]
         return base + overrides
     }
@@ -239,8 +242,43 @@ class TreeFoldGateTests {
         Map notMarketplace = source + [operator: "NOT_IN", values: ["marketplace"]]
         negated[3].conditions = negated[3].conditions + [notMarketplace + [checkLabel: TreeFoldGate.checkLabelOf(notMarketplace)]]
         assertEquals("UNUSED_VALUE", refused(negated, [backtest: backtest])?.code)
-        // A number is no word list: node 40's own LT 0.01 needs no borrowed evidence.
+        // Fix round 3, item 1: the value is read as the condition reads it. A KEPT condition's value is needed only when a
+        // borrowed row's KEPT record carries it; here NetSuite's Closed record was set aside (EXCLUDED).
+        List<Map> excludedOnly = [[FILE_1: [presence: "KEPT", record: [totalPrice: "0.00"]], FILE_2: [presence: "EXCLUDED", record: [status: "Closed"]]]]
+        Map backtest2 = backtestWith(borrowedSides: [(CODE): excludedOnly])
+        Map keptClosed = [subject: "FILE_2", presence: "KEPT", keyScope: "FULL", quantifier: "ALL", field: "status", operator: "IN", values: ["Closed"]]
+        List<Map> onFile2 = copy(folded())
+        onFile2[3].conditions = onFile2[3].conditions + [keptClosed + [checkLabel: TreeFoldGate.checkLabelOf(keptClosed)]]
+        assertEquals("UNUSED_VALUE", refused(onFile2, [backtest: backtest2])?.code, "it matches only an EXCLUDED record")
+        Map excludedClosed = keptClosed + [presence: "EXCLUDED"]
+        onFile2[3].conditions[1] = excludedClosed + [checkLabel: TreeFoldGate.checkLabelOf(excludedClosed)]
+        assertNull(refused(onFile2, [backtest: backtest2]), "read as EXCLUDED, the same value is needed")
+    }
+
+    /**
+     * Fix round 3, item 2: every operator that carries values is probed, not only lists: a single IN value (the tree's
+     * equals) and a threshold each hold for a borrowed row, or the fold is refused.
+     */
+    @Test
+    void foldWithAnUnusedEqValueRefused() {
+        Map marketplace = [subject: "FILE_1", presence: "KEPT", keyScope: "FULL", quantifier: "ALL", field: "sourceName", operator: "IN",
+                           values: ["marketplace"]]
+        List<Map> after = copy(folded())
+        after[3].conditions = after[3].conditions + [marketplace + [checkLabel: TreeFoldGate.checkLabelOf(marketplace)]]
+        TreeFoldGate.Refusal r = refused(after)
+        assertEquals("UNUSED_VALUE", r?.code, r?.toString())
+        assertTrue(r.why.contains("marketplace"), r.why)
+        after[3].conditions[1] = marketplace + [values: ["web"], checkLabel: "sourceName IN web"]
+        assertNull(refused(after), "web is a borrowed order's source")
+
+        // RS_100714's own threshold: LT 0.01 lets the $0 orders under it; LT 0 lets none, so the 0 is a value no row needed.
         assertNull(TreeFoldGate.refusal(facts(), ON))
+        List<Map> lower = copy(folded())
+        lower[3].conditions[0].values = ["0"]
+        lower[3].conditions[0].checkLabel = TreeFoldGate.checkLabelOf(lower[3].conditions[0] as Map)
+        assertEquals("UNUSED_VALUE", refused(lower)?.code)
+        assertEquals("UNUSED_VALUE", TreeFoldGate.refusal(facts(backtest: backtestWith(borrowedSides: [:])), ON)?.code,
+                "with no borrowed evidence even LT 0.01 is not shown to be needed")
     }
 
     /** A node of the code after the last HIDE node, narrower than node 40: free orders from the web only. */

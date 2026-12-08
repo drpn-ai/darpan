@@ -313,7 +313,8 @@ class AuditChangeBacktest {
                     tally(borrowsBefore, conclusion.code as String)
                     if (wantSides) {
                         List<Map> kept = borrowedSides.computeIfAbsent(conclusion.code as String) { [] }
-                        if (kept.size() < MAX_BORROWED_SIDES) kept << (Map) conclusion.sides
+                        // asOf: the instant this pass concluded at, which a WITHIN_HOURS condition reads from.
+                        if (kept.size() < MAX_BORROWED_SIDES) kept << (((Map) conclusion.sides ?: [:]) + [asOf: (basis.ranAt as Timestamp).time])
                     }
                 }
                 savedCodes << (conclusion.code as String)

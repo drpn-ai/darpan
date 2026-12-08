@@ -359,8 +359,11 @@ class TreeFold {
         return [beforeVersionId: ((Map) v1.version)?.id, appliedVersionId: ((Map) v2.version)?.id, written: written]
     }
 
-    /** The candidate tree's backtest as a planned CONCLUSION_ROWS change (AuditChangePlanner.backtest); never throws. */
-    private static Map backtestOf(def ec, String tenantId, Map target, List<Map> before, List<Map> after) {
+    /**
+     * The candidate tree's backtest as a planned CONCLUSION_ROWS change (AuditChangePlanner.backtest), with the borrowed rows'
+     * evidence (borrowedSides) the gate's UNUSED_VALUE check reads; never throws.
+     */
+    static Map backtestOf(def ec, String tenantId, Map target, List<Map> before, List<Map> after) {
         List<String> prior = ec.message.hasError() ? new ArrayList<String>(ec.message.errors) : []
         ec.message.clearErrors()
         Map current = [kind: KIND, target: target, savedRunId: target.savedRunId, conclusions: before]

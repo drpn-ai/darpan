@@ -1087,6 +1087,12 @@
                                     },
                                     {
                                         "$ref": "#/components/schemas/SaveTenantQueryScheduleRequest"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/GetMyPreferenceRequest"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/StoreMyPreferenceRequest"
                                     }
                                 ],
                                 "discriminator": {
@@ -1446,7 +1452,9 @@
                                         "facade.TenantScriptFacadeServices.run#TenantQuerySchedule": "#/components/schemas/RunTenantQueryScheduleRequest",
                                         "facade.TenantScriptFacadeServices.save#TenantQuery": "#/components/schemas/SaveTenantQueryRequest",
                                         "facade.TenantScriptFacadeServices.save#TenantQueryPins": "#/components/schemas/SaveTenantQueryPinsRequest",
-                                        "facade.TenantScriptFacadeServices.save#TenantQuerySchedule": "#/components/schemas/SaveTenantQueryScheduleRequest"
+                                        "facade.TenantScriptFacadeServices.save#TenantQuerySchedule": "#/components/schemas/SaveTenantQueryScheduleRequest",
+                                        "facade.UserPreferenceFacadeServices.get#MyPreference": "#/components/schemas/GetMyPreferenceRequest",
+                                        "facade.UserPreferenceFacadeServices.store#MyPreference": "#/components/schemas/StoreMyPreferenceRequest"
                                     }
                                 }
                             }
@@ -2527,6 +2535,12 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/SaveTenantQueryScheduleResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/GetMyPreferenceResponse"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/StoreMyPreferenceResponse"
                                         }
                                     ]
                                 }
@@ -4433,7 +4447,7 @@
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "description": "MASCOT_GLOSSARY, MASCOT_ACTION or MASCOT_HINT."
+                        "description": "MASCOT_GLOSSARY, MASCOT_ACTION, MASCOT_HINT or MASCOT_GREETING."
                     },
                     "words": {
                         "type": "string",
@@ -45454,6 +45468,200 @@
                     "jsonrpc",
                     "result"
                 ]
+            },
+            "GetMyPreferenceParams": {
+                "type": "object",
+                "properties": {
+                    "preferenceKey": {
+                        "type": "string",
+                        "description": "darpan.seen. followed by 1-60 letters or digits."
+                    }
+                },
+                "required": [
+                    "preferenceKey"
+                ],
+                "description": "The signed-in user's value for one darpan.seen.* key, or null when it was never stored."
+            },
+            "GetMyPreferenceResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "preferenceValue": {
+                        "type": "string"
+                    }
+                }
+            },
+            "GetMyPreferenceRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.UserPreferenceFacadeServices.get#MyPreference",
+                "x-darpan-method": "facade.UserPreferenceFacadeServices.get#MyPreference",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.UserPreferenceFacadeServices.get#MyPreference"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/GetMyPreferenceParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "GetMyPreferenceResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.UserPreferenceFacadeServices.get#MyPreference. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/GetMyPreferenceResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
+            },
+            "StoreMyPreferenceParams": {
+                "type": "object",
+                "properties": {
+                    "preferenceKey": {
+                        "type": "string",
+                        "description": "darpan.seen. followed by 1-60 letters or digits."
+                    },
+                    "preferenceValue": {
+                        "type": "string",
+                        "description": "At most 255 characters (the app stores the ISO time it was shown)."
+                    }
+                },
+                "required": [
+                    "preferenceKey",
+                    "preferenceValue"
+                ],
+                "description": "Stores the signed-in user's value for one darpan.seen.* key, replacing any earlier value."
+            },
+            "StoreMyPreferenceResult": {
+                "type": "object",
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "StoreMyPreferenceRequest": {
+                "type": "object",
+                "description": "JSON-RPC request envelope for facade.UserPreferenceFacadeServices.store#MyPreference",
+                "x-darpan-method": "facade.UserPreferenceFacadeServices.store#MyPreference",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "method": {
+                        "type": "string",
+                        "const": "facade.UserPreferenceFacadeServices.store#MyPreference"
+                    },
+                    "params": {
+                        "$ref": "#/components/schemas/StoreMyPreferenceParams"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "id",
+                    "method"
+                ]
+            },
+            "StoreMyPreferenceResponse": {
+                "type": "object",
+                "description": "JSON-RPC success envelope for facade.UserPreferenceFacadeServices.store#MyPreference. Check result.ok / result.errors for business failures.",
+                "properties": {
+                    "jsonrpc": {
+                        "type": "string",
+                        "const": "2.0"
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "number"
+                            }
+                        ]
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/StoreMyPreferenceResult"
+                    }
+                },
+                "required": [
+                    "jsonrpc",
+                    "result"
+                ]
             }
         }
     },
@@ -45812,6 +46020,8 @@
         "facade.TenantScriptFacadeServices.run#TenantQuerySchedule": "RunTenantQuerySchedule",
         "facade.TenantScriptFacadeServices.save#TenantQuery": "SaveTenantQuery",
         "facade.TenantScriptFacadeServices.save#TenantQueryPins": "SaveTenantQueryPins",
-        "facade.TenantScriptFacadeServices.save#TenantQuerySchedule": "SaveTenantQuerySchedule"
+        "facade.TenantScriptFacadeServices.save#TenantQuerySchedule": "SaveTenantQuerySchedule",
+        "facade.UserPreferenceFacadeServices.get#MyPreference": "GetMyPreference",
+        "facade.UserPreferenceFacadeServices.store#MyPreference": "StoreMyPreference"
     }
 }

@@ -28,6 +28,9 @@ class CliMethodAllowlist {
 
             // DAR-BE-313: the mascot's edited and admin-made entries; global product copy, writes nothing, no credential.
             "facade.AppContentFacadeServices.get#AppContent",
+            // DAR-UI-182: the caller's own darpan.seen.* flags (the New Year welcome); the user's own, no tenant, no credential.
+            "facade.UserPreferenceFacadeServices.get#MyPreference",
+            "facade.UserPreferenceFacadeServices.store#MyPreference",
 
             "facade.AuditFacadeServices.get#AuditCheckExtracts",
             "facade.AuditFacadeServices.get#AuditCheckOptions",

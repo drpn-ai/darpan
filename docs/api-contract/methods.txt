@@ -353,3 +353,5 @@ facade.TenantScriptFacadeServices.run#TenantQuerySchedule
 facade.TenantScriptFacadeServices.save#TenantQuery
 facade.TenantScriptFacadeServices.save#TenantQueryPins
 facade.TenantScriptFacadeServices.save#TenantQuerySchedule
+facade.UserPreferenceFacadeServices.get#MyPreference
+facade.UserPreferenceFacadeServices.store#MyPreference

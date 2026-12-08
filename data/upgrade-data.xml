@@ -1,40 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-Candidate release-scoped upgrade data for Darpan 3.7.1.
-Generated from backend compare range: v3.7.0..HEAD
+Candidate release-scoped upgrade data for Darpan 3.7.2.
+Generated from backend compare range: v3.7.1..HEAD
 Records must also live in generic source data files under runtime/component/darpan/data/.
 Review each record before loading into an environment.
 -->
 <entity-facade-xml type="darpan-seed">
-    <!-- Added records from data/EmailCopySeedData.xml -->
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="body" defaultText="You (hopefully) just approved a command-line sign-in to your Darpan account. Here's what Darpan saw:"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="greeting" defaultText="Hi ${firstName},"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="guides" defaultText="See and end your CLI sign-ins|getting-started/set-up-darpan-cli#see-and-end-your-sign-ins&#10;Approve a CLI sign-in|guides/two-factor#approve-a-cli-sign-in"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="label.computer" defaultText="Computer name"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="label.ip" defaultText="IP address"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="label.time" defaultText="Time"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="label.tool" defaultText="Tool"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="next" defaultText="${smile} If you just ran ${cliName} login, you're set: the terminal has its key."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="note" defaultText="Didn't approve it? Change your password in Darpan now (that ends this CLI's key and every other sign-in) and tell your Darpan administrator. The computer name is whatever the CLI said, so go by the time and address."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_CLI_SIGN_IN" blockId="smile" defaultText="The command line called, and you picked up."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="body" defaultText="Someone (hopefully you) just signed in to your Darpan account from a device Darpan hasn't met yet. Here's what it saw:"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="greeting" defaultText="Hi ${firstName},"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="guides" defaultText="Signing in with two-factor|guides/two-factor#sign-in&#10;Lockouts and session length|troubleshooting/login-and-session#lockouts-and-session-length"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="label.device" defaultText="Browser"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="label.ip" defaultText="IP address"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="label.method" defaultText="Signed in with"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="label.time" defaultText="Time"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="next" defaultText="${smile} If it was you, there's nothing to do, and Darpan will treat that one like a regular from now on."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="note" defaultText="Not you? Change your password in Darpan now, which signs you out on every device, and tell your Darpan administrator."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" blockId="smile" defaultText="Airport lounge, new laptop, or a browser fresh out of the box?"/>
-    <!-- Added records from data/QuerySeedData.xml -->
-    <jexl.script.ScriptSource sourceName="auditReport" serviceName="query.QueryHostServices.read#AuditReportSource" description="An audit's latest morning: its run, its statements and checks, or its findings with their history (DAR-BE-458)"/>
-    <moqui.security.ArtifactGroupMember artifactGroupId="JEXL_SCRIPT_SCHEDULE" artifactName="query.QueryHostServices.deliver#QueryWebhook" nameIsPattern="N" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"/>
-    <moqui.security.ArtifactGroupMember artifactGroupId="JEXL_SOURCES" artifactName="query.QueryHostServices.read#AuditReportSource" nameIsPattern="N" artifactTypeEnumId="AT_SERVICE" inheritAuthz="N"/>
-    <!-- Added records from data/SourceSystemConnectorSeedDataFields.xml -->
-    <darpan.reconciliation.SourceSystemConnectorField systemEnumId="OMS_GQL" fieldPath="$.records[*].completedLineIds" label="Shipped line IDs" fieldType="string" sequenceNum="14" description="DAR-BE-457: comma-joined Shopify line ids (items' externalId) HotWax has finished shipping: at least one item ITEM_COMPLETED and every other ITEM_COMPLETED or ITEM_CANCELLED, so a split line still shipping is not claimed. Derived from the items read by order id when a rule reads it. Compared against Shopify closedLineIds (closedLineIds contains all completedLineIds)."/>
-    <darpan.reconciliation.SourceSystemConnectorField systemEnumId="SHOPIFY" fieldPath="$.records[*].closedLineIds" label="Fulfilled line IDs" fieldType="String" sequenceNum="13" description="DAR-BE-457: comma-joined ids of the order's lines with nothing left to fulfil (unfulfilledQuantity 0) or that Shopify never fulfils (requiresShipping false). Needs the extract option withLineItems; without it, or when a line's open quantity is unknown, it is null and claims nothing. Each HotWax completedLineIds id must be among them (closedLineIds contains all completedLineIds)."/>
-    <!-- Added records from data/TwoFactorSeedData.xml -->
-    <moqui.basic.email.EmailTemplate emailTemplateId="DARPAN_CLI_SIGN_IN" description="Darpan CLI sign-in approved notice" emailServerId="SYSTEM" webappName="webroot" sendPartial="Y" subject="A CLI sign-in to your Darpan account was approved" fromAddress="${System.getenv('DARPAN_MAIL_FROM') ?: 'support@drpn.ai'}" fromName="Darpan" bodyScreenLocation="component://darpan/screen/email/CliSignIn.xml"/>
-    <moqui.basic.email.EmailTemplate emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" description="Darpan new-device sign-in notice" emailServerId="SYSTEM" webappName="webroot" sendPartial="Y" subject="New sign-in to your Darpan account" fromAddress="${System.getenv('DARPAN_MAIL_FROM') ?: 'support@drpn.ai'}" fromName="Darpan" bodyScreenLocation="component://darpan/screen/email/NewDeviceSignIn.xml"/>
+    <!-- No added or modified candidate records were detected between the compared refs. -->
 </entity-facade-xml>

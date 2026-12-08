@@ -3,21 +3,21 @@
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/service-definition-3.xsd">
 
     <!-- DAR-UI-182: the signed-in user's own "seen" flags, so a one-time moment (the New Year welcome) is shown once per
-         person on any device. Only keys under darpan.seen. are reachable: the active tenant and every other preference stay
-         out of reach. The user is always the caller (ec.user.userId); no service takes a userId. No tenant: a flag is
+         person on any device. Only darpan.seen.newYear<year> is reachable (a new moment adds its own key here, so a caller
+         cannot mint rows without end): the active tenant and every other preference stay out of reach. The user is always the caller (ec.user.userId); no service takes a userId. No tenant: a flag is
          about the person, not a company. -->
     <service verb="get" noun="MyPreference" authz-action="view" allow-remote="true" authenticate="true">
         <description>The signed-in user's value for one darpan.seen.* key, or null when it was never stored.</description>
         <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
-            <parameter name="preferenceKey" required="true"><description>darpan.seen. followed by 1-60 letters or digits.</description></parameter>
+            <parameter name="preferenceKey" required="true"><description>darpan.seen.newYear followed by the four-digit year, the one moment that remembers a person.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="preferenceValue"/>
         </out-parameters>
         <actions>
-            <if condition="!(preferenceKey ==~ /^darpan\.seen\.[A-Za-z0-9]{1,60}$/)">
-                <return error="true" message="Only a darpan.seen. key of 1-60 letters or digits can be read."/>
+            <if condition="!(preferenceKey ==~ /^darpan\.seen\.newYear[0-9]{4}$/)">
+                <return error="true" message="Only a darpan.seen.newYear&lt;year&gt; key can be read."/>
             </if>
             <entity-find-one entity-name="moqui.security.UserPreference" value-field="preference" cache="false">
                 <field-map field-name="userId" from="ec.user.userId"/>
@@ -34,12 +34,12 @@
         <description>Stores the signed-in user's value for one darpan.seen.* key, replacing any earlier value.</description>
         <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
-            <parameter name="preferenceKey" required="true"><description>darpan.seen. followed by 1-60 letters or digits.</description></parameter>
+            <parameter name="preferenceKey" required="true"><description>darpan.seen.newYear followed by the four-digit year, the one moment that remembers a person.</description></parameter>
             <parameter name="preferenceValue" required="true"><description>At most 255 characters (the app stores the ISO time it was shown).</description></parameter>
         </in-parameters>
         <actions>
-            <if condition="!(preferenceKey ==~ /^darpan\.seen\.[A-Za-z0-9]{1,60}$/)">
-                <return error="true" message="Only a darpan.seen. key of 1-60 letters or digits can be stored."/>
+            <if condition="!(preferenceKey ==~ /^darpan\.seen\.newYear[0-9]{4}$/)">
+                <return error="true" message="Only a darpan.seen.newYear&lt;year&gt; key can be stored."/>
             </if>
             <if condition="preferenceValue.length() &gt; 255">
                 <return error="true" message="A preference value is at most 255 characters."/>

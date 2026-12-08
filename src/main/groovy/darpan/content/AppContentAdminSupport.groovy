@@ -85,6 +85,8 @@ class AppContentAdminSupport {
         if (kind == AppContentRules.HINT) {
             return hintWhereShown(ec, str(eff.routeName), str(eff.conditionKind), str(eff.anchorTestId), sequenceOf(eff.sequence), str(eff.contentKey))
         }
+        // DAR-UI-182: a greeting answers no labels; it shows on its occasion, as its seed row says
+        if (kind == AppContentRules.GREETING) return str(eff.whereShown)
         return labelsWhereShown(kind, AppContentRules.normalizedAliases(eff.aliases), str(eff.matchPattern))
     }
 

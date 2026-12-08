@@ -111,7 +111,9 @@ class UserPreferenceFacadeServicesTests {
 
     @Test
     void aKeyOutsideDarpanSeenIsRefused() {
-        ["darpan.activeTenant", "darpan.seen.", "darpan.seen.a.b", "darpan.seen." + "x" * 61, "", "DARPAN.SEEN.x"].each { String key ->
+        ["darpan.activeTenant", "darpan.seen.", "darpan.seen.a.b", "darpan.seen." + "x" * 61, "", "DARPAN.SEEN.x",
+          // DAR-UI-182 review: only the keys a moment uses, so a caller cannot mint rows without end
+          "darpan.seen.anything", "darpan.seen.newYear27", "darpan.seen.newYear20270", "darpan.seen.newyear2027"].each { String key ->
             Map put = callAs("upref.a", "store#MyPreference", [preferenceKey: key, preferenceValue: "x"])
             assertTrue(put.denied != null || put.hasError as boolean, "store of '${key}' must be refused")
             Map read = callAs("upref.a", "get#MyPreference", [preferenceKey: key])

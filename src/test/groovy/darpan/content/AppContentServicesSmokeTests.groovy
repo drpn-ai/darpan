@@ -380,6 +380,15 @@ class AppContentServicesSmokeTests {
         assertEquals([], audit())
     }
 
+    // DAR-UI-182 review: a greeting answers no labels; its preview names where it shows, as the seed row says
+    @Test
+    void aGreetingEditPreviewsWhereItShows() {
+        loadSeed()
+        Map out = admOk("update#AppContentEntry", [kind: "MASCOT_GREETING", key: "new-year", body: "Welcome to {year}.", dryRun: true])
+        assertEquals([], out.problems)
+        assertEquals("Tara's bubble on the new-year occasion ({year} is the year)", out.whereShown)
+    }
+
     @Test
     void aNewGlossaryTermAndActionAreServed() {
         loadSeed()

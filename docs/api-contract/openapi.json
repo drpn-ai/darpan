@@ -45474,7 +45474,7 @@
                 "properties": {
                     "preferenceKey": {
                         "type": "string",
-                        "description": "darpan.seen. followed by 1-60 letters or digits."
+                        "description": "darpan.seen.newYear followed by the four-digit year, the one moment that remembers a person."
                     }
                 },
                 "required": [
@@ -45570,7 +45570,7 @@
                 "properties": {
                     "preferenceKey": {
                         "type": "string",
-                        "description": "darpan.seen. followed by 1-60 letters or digits."
+                        "description": "darpan.seen.newYear followed by the four-digit year, the one moment that remembers a person."
                     },
                     "preferenceValue": {
                         "type": "string",

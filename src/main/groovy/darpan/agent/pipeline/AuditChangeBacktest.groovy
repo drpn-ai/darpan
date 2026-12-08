@@ -324,7 +324,7 @@ class AuditChangeBacktest {
     /**
      * True when the candidate could move a row the saved tree hides: siblings win by sequence (ConclusionRuleLogicGenerator), so
      * only nodes after the last HIDE node are free to change. Everything up to and including it must stay as saved, and the
-     * candidate may add no HIDE node after it.
+     * candidate may add no HIDE node after it, nor a node under one (outcome is blank-normalized in both trees by buildRules).
      */
     private static boolean hiddenRowsMayMove(List<Map> saved, List<Map> candidate) {
         int lastHide = (saved.findAll { it.outcome == RunConclusionSupport.OUTCOME_HIDE }.collect { it.sequenceNum as int } + [0]).max()
@@ -333,8 +333,20 @@ class AuditChangeBacktest {
                 n.subMap(["sequenceNum", "parentSequenceNum", "conclusionEnumId", "outcome", "appliesToBucket", "conditions"])
             }
         }
+        // A child fires on a fact its parent holds, so a new node anywhere under a HIDE node can re-conclude a hidden row.
+        Map<Integer, Map> bySeq = candidate.collectEntries { [(it.sequenceNum as int): it] }
+        Closure<Boolean> underHide = { Map n ->
+            Integer parent = n.parentSequenceNum as Integer
+            while (parent != null) {
+                Map p = bySeq[parent]
+                if (p == null) return false
+                if (p.outcome == RunConclusionSupport.OUTCOME_HIDE) return true
+                parent = p.parentSequenceNum as Integer
+            }
+            return false
+        }
         return upToHide(saved) != upToHide(candidate) ||
-                candidate.any { it.outcome == RunConclusionSupport.OUTCOME_HIDE && (it.sequenceNum as int) > lastHide }
+                candidate.any { (it.sequenceNum as int) > lastHide && (it.outcome == RunConclusionSupport.OUTCOME_HIDE || underHide(it)) }
     }
 
     /**

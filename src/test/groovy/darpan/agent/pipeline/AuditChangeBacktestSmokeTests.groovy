@@ -156,8 +156,6 @@ class AuditChangeBacktestSmokeTests {
                          conditions: [[field: "memoOrigin", operator: "NOT_BLANK", checkLabel: "Has an origin"]]]]]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
 
-        setupNoAuditRun()
-
         asSystem(ec) {
             // The basis: succeeded, its extract and result still on disk.
             execution("TBT_EXEC1", "AUT_STAT_SUCCESS", "2026-11-02 06:10:00", true)
@@ -627,13 +625,23 @@ class AuditChangeBacktestSmokeTests {
         }
     }
 
-
     // ------------------------------------------------------------------ DAR-OPS-034 A1b: a run in no audit
 
     private static final List<Map> ORDERS = [[tranId: "O-1", status: "Held", totalPrice: 0.00], [tranId: "O-2", status: "Held", totalPrice: 0.00],
                                              [tranId: "O-3", status: "Held", totalPrice: 121.90], [tranId: "O-4", status: "Held", totalPrice: 174.28]].asImmutable()
 
     /** A run with a tree (10 hides Voided, 20 Open, 30 Closed), no audit check, and 4 rows no node takes: all Unexplained. */
+    private void noAuditRun(boolean withHide = true) {
+        if (run3Id == null) setupNoAuditRun()
+        List<Map> nodes = [
+                [key: "1", conclusion: "CONC_TBT_B", bucket: "FINDING", outcome: withHide ? "HIDE" : null,
+                 conditions: [[field: "status", operator: "IN", values: ["Voided"], checkLabel: "Is voided"]]],
+                [key: "2", conclusion: "CONC_TBT_A", bucket: "FINDING", conditions: [[field: "status", operator: "IN", values: ["Open"], checkLabel: "Is open"]]],
+                [key: "3", conclusion: "CONC_TBT_C", bucket: "FINDING", conditions: [[field: "status", operator: "IN", values: ["Closed"], checkLabel: "Is closed"]]]]
+        ec.service.sync().name("facade.RunConclusionFacadeServices.save#RunConclusions").parameters([savedRunId: run3Id, conclusions: nodes]).call()
+        assertFalse(ec.message.hasError(), ec.message.errorsString)
+    }
+
     private void setupNoAuditRun() {
         asSystem(ec) {
             ["CONC_TBT_C": "Order closed", "CONC_TBT_D": "Free order"].each { String id, String label ->
@@ -647,12 +655,6 @@ class AuditChangeBacktestSmokeTests {
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         run3Id = run.savedRun.savedRunId as String
         String scope3Id = run.savedRun.compareScopeId as String
-        ec.service.sync().name("facade.RunConclusionFacadeServices.save#RunConclusions").parameters([savedRunId: run3Id, conclusions: [
-                [key: "1", conclusion: "CONC_TBT_B", bucket: "FINDING", outcome: "HIDE",
-                 conditions: [[field: "status", operator: "IN", values: ["Voided"], checkLabel: "Is voided"]]],
-                [key: "2", conclusion: "CONC_TBT_A", bucket: "FINDING", conditions: [[field: "status", operator: "IN", values: ["Open"], checkLabel: "Is open"]]],
-                [key: "3", conclusion: "CONC_TBT_C", bucket: "FINDING", conditions: [[field: "status", operator: "IN", values: ["Closed"], checkLabel: "Is closed"]]]]]).call()
-        assertFalse(ec.message.hasError(), ec.message.errorsString)
         asSystem(ec) {
             upsert(ec, "darpan.reconciliation.ReconciliationAutomation", [automationId: "TBT_AUTO3", automationName: "orders in no audit",
                     companyUserGroupId: MINE, inputModeEnumId: "AUT_IN_API_RANGE", savedRunId: run3Id, savedRunType: "ruleset",
@@ -676,7 +678,8 @@ class AuditChangeBacktestSmokeTests {
         }
     }
 
-    private Map noAuditBacktest(List<Map> rows) {
+    private Map noAuditBacktest(List<Map> rows, boolean withHide = true) {
+        noAuditRun(withHide)
         Map target = [savedRunId: run3Id]
         return AuditChangeBacktest.run(ec, MINE, "CONCLUSION_ROWS", target, AuditChangeLevers.merge("CONCLUSION_ROWS",
                 AuditChangeLevers.current(ec, "CONCLUSION_ROWS", target), [rows: rows]))
@@ -699,6 +702,7 @@ class AuditChangeBacktestSmokeTests {
 
     @Test
     void "a node ahead of a hide node stays unsupported"() {
+        noAuditRun()
         Map target = [savedRunId: run3Id]
         Map state = (Map) AuditChangeLevers.copy(AuditChangeLevers.current(ec, "CONCLUSION_ROWS", target))
         Map merged = AuditChangeLevers.merge("CONCLUSION_ROWS", state, [rows: [FREE]])
@@ -708,6 +712,33 @@ class AuditChangeBacktestSmokeTests {
         assertEquals(false, out.supported, out.toString())
         assertEquals("HIDDEN_ROWS", out.reason)
         assertEquals([], out.recausedRecords)
+    }
+
+    @Test
+    void "childUnderHideNodeStaysUnsupported"() {
+        Map out = noAuditBacktest([FREE + [parentConclusionCode: "CONC_TBT_B"]])
+        assertEquals(false, out.supported, out.toString())
+        assertEquals("HIDDEN_ROWS", out.reason, "a child fires on a fact its hidden parent holds, on rows the backtest cannot see")
+    }
+
+    @Test
+    void "addedHideNodeAfterLastHideStaysUnsupported"() {
+        Map out = noAuditBacktest([FREE])
+        assertEquals(true, out.supported, out.toString())
+        // The same new node, now hiding what it concludes.
+        Map target = [savedRunId: run3Id]
+        Map merged = AuditChangeLevers.merge("CONCLUSION_ROWS", AuditChangeLevers.current(ec, "CONCLUSION_ROWS", target), [rows: [FREE]])
+        ((List<Map>) merged.conclusions).last().outcome = "HIDE"
+        Map hidden = AuditChangeBacktest.run(ec, MINE, "CONCLUSION_ROWS", target, merged)
+        assertEquals(false, hidden.supported, hidden.toString())
+        assertEquals("HIDDEN_ROWS", hidden.reason)
+    }
+
+    @Test
+    void "treeWithNoHideNodeIsSupported"() {
+        Map out = noAuditBacktest([FREE], false)
+        assertEquals(true, out.supported, out.toString())
+        assertEquals(["O-1", "O-2"], out.recausedRecords)
     }
 
     @Test

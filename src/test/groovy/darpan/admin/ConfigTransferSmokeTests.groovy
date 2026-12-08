@@ -261,7 +261,9 @@ class ConfigTransferSmokeTests {
                 lines*.kind, "one line per record, in creation order")
         assertEquals("NEEDS_CREDENTIALS", lines.find { it.ref == AUTH_REF }.action)
         // This test database is one instance, so the shared seed code already exists here and resolves by its id.
-        assertEquals("UNCHANGED", lines.find { it.ref == "CONC:CONC_XFER_SEED" }.action)
+        // DAR-OPS-034: the source tenant marks it GENERIC and the empty target has no mark, so the plan says so.
+        assertEquals("UPDATE", lines.find { it.ref == "CONC:CONC_XFER_SEED" }.action)
+        assertEquals([[field: "kind", from: "CAUSE", to: "GENERIC"]], lines.find { it.ref == "CONC:CONC_XFER_SEED" }.changes)
         assertEquals("CONC_XFER_SEED", lines.find { it.ref == "CONC:CONC_XFER_SEED" }.targetId)
         lines.findAll { !(it.ref in [AUTH_REF, "CONC:CONC_XFER_SEED"]) }.each {
             assertEquals("CREATE", it.action, "${it.ref}")
@@ -450,6 +452,41 @@ class ConfigTransferSmokeTests {
             ec.entity.find("darpan.rule.TenantConclusionKind").condition("companyUserGroupId", SRC).disableAuthz().deleteAll()
             create("darpan.rule.TenantConclusionKind", [companyUserGroupId: SRC, enumId: "CONC_XFER_SEED", causeKind: "GENERIC"])
         }
+    }
+
+    // DAR-OPS-034 (A5 fix): a code the target already has, whose kind the import changes, is an UPDATE line naming the change.
+    @Test
+    void kindChangeOnExistingCodeIsPlannedAsUpdate() {
+        Map bundle = exportSource()   // the source's shared code is GENERIC, its own code a CAUSE
+        Map created = applyPlan(DST, bundle, [(AUTH_REF): "CREATE"])
+        assertNoErrors(created)
+        String authId = created.result.idMap[AUTH_REF]
+        Map first = importInto(DST, bundle, [(AUTH_REF): authId])
+        Closure<Map> seedLine = { Map out -> ((out.result.plan as Map).lines as List<Map>).find { it.ref == "CONC:CONC_XFER_SEED" } }
+        assertEquals("UNCHANGED", seedLine(first).action, "same kind: nothing to change")
+
+        // The source calls the shared code a plain cause; the target still has it GENERIC.
+        List<Map> codes = bundle.conclusionCodes as List<Map>
+        codes.find { it.ref == "CONC:CONC_XFER_SEED" }.causeKind = "CAUSE"
+        Map plan = importInto(DST, bundle, [(AUTH_REF): authId])
+        assertEquals("UPDATE", seedLine(plan).action)
+        assertEquals([[field: "kind", from: "GENERIC", to: "CAUSE"]], seedLine(plan).changes)
+
+        Map applied = importInto(DST, bundle, [(AUTH_REF): authId], true, plan.result.planHash as String)
+        assertNoErrors(applied)
+        assertEquals(0L, ec.entity.find("darpan.rule.TenantConclusionKind").condition("companyUserGroupId", DST).disableAuthz().useCache(false).count(),
+                "CAUSE cleared the row")
+        Map again = importInto(DST, bundle, [(AUTH_REF): authId])
+        assertEquals("UNCHANGED", seedLine(again).action, "re-preview after apply: nothing to change")
+        assertEquals([], ((again.result.plan as Map).lines as List<Map>).findAll { it.kind == "CONC" && it.action != "UNCHANGED" })
+
+        // HANDOFF replacing nothing, then GENERIC replacing HANDOFF.
+        codes.find { it.ref == "CONC:CONC_XFER_SEED" }.causeKind = "HANDOFF"
+        assertEquals([[field: "kind", from: "CAUSE", to: "HANDOFF"]], seedLine(importInto(DST, bundle, [(AUTH_REF): authId])).changes)
+        assertNoErrors(importInto(DST, bundle, [(AUTH_REF): authId], true,
+                importInto(DST, bundle, [(AUTH_REF): authId]).result.planHash as String))
+        codes.find { it.ref == "CONC:CONC_XFER_SEED" }.causeKind = "GENERIC"
+        assertEquals([[field: "kind", from: "HANDOFF", to: "GENERIC"]], seedLine(importInto(DST, bundle, [(AUTH_REF): authId])).changes)
     }
 
     @Test

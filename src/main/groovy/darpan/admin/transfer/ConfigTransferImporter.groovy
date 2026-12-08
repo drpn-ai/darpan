@@ -867,6 +867,16 @@ class ConfigTransferImporter {
         if (target != null) {
             ctx.resolved[c.ref] = target
             ctx.actions[c.ref] = "UNCHANGED"
+            // DAR-OPS-034: the kind the import will write is a change to the existing code, planned as one.
+            String want = text(c.causeKind)
+            if (want in ["CAUSE", "GENERIC", "HANDOFF"]) {
+                String have = finder(ec, "darpan.rule.TenantConclusionKind").condition("companyUserGroupId", ctx.tenantId)
+                        .condition("enumId", target).useCache(false).one()?.causeKind ?: "CAUSE"
+                if (have != want) {
+                    ctx.actions[c.ref] = "UPDATE"
+                    ctx.changes[c.ref] = [[field: "kind", from: have, to: want]]
+                }
+            }
             return
         }
         ctx.actions[c.ref] = CREATE

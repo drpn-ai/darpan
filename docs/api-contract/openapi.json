@@ -13131,7 +13131,7 @@
                     },
                     "origin": {
                         "type": "string",
-                        "description": "PERSON (made through the CLI, a self-starting loop's included: its proposals show origin LOOP) or AGENT (the in-app agent)."
+                        "description": "PERSON (made through the CLI, a self-starting loop's included: its proposals show origin LOOP), AGENT (the in-app agent) or FOLD (a run's automatic tree change and its next-run revert)."
                     }
                 },
                 "description": "DAR-CLI-008: the active tenant's audit change proposals, newest first, at most 100, without before/after.\n            Editors and admins only, as in the app."

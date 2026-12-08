@@ -853,6 +853,28 @@ class RunConclusionSupportTests {
         assertEquals(2, d.summary.totalDifferences)
     }
 
+    /**
+     * DAR-OPS-034 (A8, fix round 1 item 3): the rows a fold's prediction counts are the rows the run shows. concludeEach with
+     * markHidden names the rows the pass would hide (a HIDE code, and a partner row that goes with its hidden repeats, D7), and
+     * the backtest's tally (AuditChangeBacktest.tallyTreeRow) leaves them out, so on the same document it counts what
+     * concludeRun's counts show.
+     */
+    @Test
+    void treeRowsLeaveOutWhatTheRunHides() {
+        List rules = SPLIT_RMA_HIDE + [[conclusionEnumId: "CONC_PARTNER", label: "Partner", appliesToBucket: "DUPLICATE_IN_FILE_1_PAIRED",
+                conditions: [cond(subject: "FILE_1", presence: "KEPT", fieldExpression: "omsOrderId", operator: "IN", conditionValues: ["K", "J"],
+                                  checkLabel: "Partner")]]]
+        File doc = writeDiffDocument(repeatedOnFile2("K", "split") + repeatedOnFile2("J", "other"), [totalDifferences: 6], [REPEATS_WARNING])
+        Map<String, Integer> predicted = new TreeMap<String, Integer>()
+        Map<String, Integer> unmarked = new TreeMap<String, Integer>()
+        RunConclusionSupport.concludeEach(args(doc, rules) + [markHidden: true]) { Map row, Map c -> darpan.agent.pipeline.AuditChangeBacktest.tallyTreeRow(predicted, c) }
+        RunConclusionSupport.concludeEach(args(doc, rules)) { Map row, Map c -> darpan.agent.pipeline.AuditChangeBacktest.tallyTreeRow(unmarked, c) }
+        Map out = RunConclusionSupport.concludeRun(args(doc, rules))
+        assertEquals([CONC_PARTNER: 1, UNEXPLAINED: 2], predicted, "K's partner goes with K's hidden repeats; J's stays")
+        assertEquals(new TreeMap(((Map<String, Integer>) out.counts).findAll { it.value > 0 }), predicted)
+        assertEquals([CONC_PARTNER: 2, CONC_SPLIT_RMA: 2, UNEXPLAINED: 2], unmarked, "unmarked, the pass counts the rows the run hides")
+    }
+
     // A DUPLICATE_IN_FILE_2_PAIRED row is FILE_2's record: a rule reading FILE_2's field on it holds (read as FILE_1's, FILE_2
     // would be looked up instead and the rule could not hold).
     @Test

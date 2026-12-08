@@ -10,9 +10,16 @@ import darpan.config.DarpanSettings
  * code's borrow count on the run, today's folds and the last refusal. Spec: docs/superpowers/specs/2026-12-07-agent-loops-design.md,
  * section 6a, "Folding borrows into the tree, automatically".
  *
- * <p>Two kinds of refusal. A held one (off, not past 3 borrows, refused lately, a daily cap) waits and is not recorded. A broken
- * one fails the invariant on the run's last result; TreeFold records it, and the same code on the same run is not tried again
- * for retryAfterDays.</p>
+ * <p>Two kinds of refusal. A held one (off, not past 3 borrows, refused or reverted lately, a daily cap) waits and is not
+ * recorded. A broken one fails the invariant on the run's last result; TreeFold records it, and the same code on the same run
+ * is not tried again for retryAfterDays.</p>
+ *
+ * <p>A folded node (one of the code, added or changed) writes no words and nothing that runs (fix round 1, Aditi's rule that no
+ * borrow or fold wording reaches a tenant): it sets its conditions, cause, bucket and outcome; any engine, suggested filter,
+ * owner or question is refused unless the node already had it. Its fix is copied verbatim (from a node of the code in the
+ * tree, or a fix the tenant wrote for the code on any run), or blank; each condition's label is its own field, operator and
+ * values (checkLabelOf), or copied from the same condition in the tree. Refused rather than stripped: the tree the backtest
+ * checked is the tree that is saved, and a draft carrying words is a draft to look at, not to clean up.</p>
  */
 class TreeFoldGate {
     static final String ENABLED = 'darpan.fold.enabled'
@@ -53,9 +60,10 @@ class TreeFoldGate {
     }
 
     /**
-     * Null when the fold may apply now; otherwise why not. facts: savedRunId, code, kind and targetSavedRunId (what the change
-     * targets), backtest (AuditChangeBacktest CONCLUSION_ROWS of the candidate), before and after (trees), borrowCount,
-     * foldsTodayRun, foldsTodayTenant, lastRefusedAt (epoch millis of this code's last recorded refusal on the run, or null), now.
+     * Null when the fold may apply now; otherwise why not. facts: savedRunId, code, backtest (AuditChangeBacktest
+     * CONCLUSION_ROWS of the candidate), before and after (trees), knownFixes (the fixes the tenant wrote for the code),
+     * borrowCount, foldsTodayRun, foldsTodayTenant, lastRefusedAt (epoch millis of this code's last refusal or revert on the
+     * run, or null), now.
      */
     static Refusal refusal(Map facts, Settings s) {
         return held(facts, s) ?: broken(facts)
@@ -79,9 +87,6 @@ class TreeFoldGate {
     /** The invariant on the run's last result: null when the fold moves the code from borrowing into the tree and nothing else. */
     static Refusal broken(Map facts) {
         String code = facts.code as String
-        if (facts.kind != "CONCLUSION_ROWS" || facts.targetSavedRunId != facts.savedRunId) {
-            return no("NOT_THIS_RUN", "a fold changes only this run's conclusion rows")
-        }
         List<Map> before = (List<Map>) (facts.before ?: [])
         List<Map> after = (List<Map>) (facts.after ?: [])
 
@@ -129,6 +134,8 @@ class TreeFoldGate {
         if (folded.any { outcomeOf(it) != borrowed }) {
             return no("OUTCOME_NOT_THE_BORROWS", "a node of ${code} takes ${borrowed ?: 'no'} outcome, as the borrow did")
         }
+        Refusal words = wordsOf(folded, beforeByKey, before, code, (Collection) facts.knownFixes)
+        if (words != null) return words
 
         Map backtest = (Map) (facts.backtest ?: [:])
         if (backtest.supported != true) return no("BACKTEST_UNSUPPORTED", "the last result cannot check it (${backtest.reason ?: 'no backtest'})")
@@ -137,7 +144,57 @@ class TreeFoldGate {
         if (countOf(backtest.borrowsBefore, code) <= 0) return no("NOT_ON_LAST_RESULT", "the last result borrows no ${code}, so the fold is not checked on it")
         int still = countOf(backtest.borrowsAfter, code)
         if (still > 0) return no("STILL_BORROWS", "${still} row(s) would still borrow ${code}")
+        // The next run is held to nextRunCap(folded); past the ceiling the same rows would revert the fold the day after.
+        int rows = TreeFoldGate.folded(backtest, code)   // qualified: the local list "folded" would be called instead
+        if (overCap(rows, rows)) {
+            return no("WOULD_REVERT", "the last result has ${rows} rows of ${code}, over the next run's cap of ${nextRunCap(rows)}")
+        }
         return null
+    }
+
+    /** The checks on what a folded node says: nothing that runs or reads as words, a copied fix, labels of their own shape. */
+    private static Refusal wordsOf(List<Map> folded, Map<String, Map> beforeByKey, List<Map> before, String code, Collection knownFixes) {
+        Set<String> fixes = (before.findAll { it.conclusion == code }.collect { text(it.fix) } +
+                ((knownFixes ?: []) as List).collect { text(it) }).findAll { it } as Set<String>
+        Map<Map, Set<String>> labels = [:]
+        before.each { Map n ->
+            ((n.conditions ?: []) as List<Map>).each { Map c ->
+                String label = text(c.checkLabel)
+                if (label) labels.computeIfAbsent(conditionShape(c)) { new HashSet<String>() }.add(label)
+            }
+        }
+        for (Map n : folded) {
+            Map was = beforeByKey[keyOf(n)]
+            if (was?.conclusion != code) was = null
+            for (String field : ["engine", "suggestedFilterJson", "owner", "question"]) {
+                String value = text(n.get(field))
+                if (value && value != text(was?.get(field))) {
+                    return no("NOT_ONLY_CONDITIONS", "a folded node sets its conditions, cause, bucket and outcome, not ${field}")
+                }
+            }
+            String fix = text(n.fix)
+            if (fix && !fixes.contains(fix)) {
+                return no("FIX_NOT_COPIED", "a folded node's fix is copied from a node of ${code} or a fix written for it, or blank")
+            }
+            for (Map c : ((n.conditions ?: []) as List<Map>)) {
+                String label = text(c.checkLabel)
+                if (label && label != checkLabelOf(c) && !(labels[conditionShape(c)]?.contains(label))) {
+                    return no("CHECK_LABEL_NOT_COPIED", "a folded condition is labelled '${checkLabelOf(c)}' or as the same condition in the tree")
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * The label a fold gives a condition it writes: its field, operator and values ("totalPrice LT 0.01"), or for a presence
+     * check its side and presence ("FILE_2 MISSING"). Words of the condition's own, never the model's.
+     */
+    static String checkLabelOf(Map c) {
+        String field = text(c?.field)
+        if (!field) return "${(text(c?.subject) ?: 'FILE_1').toUpperCase()} ${(text(c?.presence) ?: 'ANY').toUpperCase()}".toString()
+        List<String> values = ((c.values ?: []) as List).collect { text(it) }.findAll { it }
+        return ([field, text(c.operator)?.toUpperCase()].findAll { it }.join(" ") + (values ? " " + values.join(", ") : "")).toString()
     }
 
     /** What the next run is held to: the rows the candidate tree concludes with the code on the last result. */
@@ -181,6 +238,12 @@ class TreeFoldGate {
         }]
         if (withPlace) out += [key: keyOf(n), parent: text(n.parent)]
         return out
+    }
+
+    /** A condition as shape() compares it, without its label. */
+    private static Map conditionShape(Map c) {
+        Map one = (Map) ((List) shape([conditions: [c]], false).conditions)[0]
+        return one.findAll { it.key != "checkLabel" }
     }
 
     private static boolean underHide(Map n, Map<String, Map> byKey) {

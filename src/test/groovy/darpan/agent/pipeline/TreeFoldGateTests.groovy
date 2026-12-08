@@ -27,14 +27,30 @@ class TreeFoldGateTests {
         return (List<Map>) ((Map) new JsonSlurper().parse(TreeFoldGateTests.getResource("/agent/fold/RS_100714.${name}.json"))).conclusions
     }
 
+    /** The fix Malbon wrote for CONC_100572 (node 40), which the tenant's catalog of written fixes holds. */
+    private static final String FIX_40 = (String) fixture("applied")[3].fix
+
+    /**
+     * RS_100714 with node 40 as a fold drafts it: the hand-saved node, its condition labelled by its own field, operator and
+     * value (a fold writes no words of its own).
+     */
+    private static List<Map> folded() {
+        List<Map> tree = copy(fixture("applied"))
+        tree[3].conditions.each { Map c -> c.checkLabel = TreeFoldGate.checkLabelOf(c) }
+        return tree
+    }
+
     /** RS_100714 before and with node 40, 4 borrows of CONC_100572, the backtest saying nothing moves. */
     private static Map facts(Map overrides = [:]) {
-        Map base = [savedRunId: RUN, code: CODE, kind: "CONCLUSION_ROWS", targetSavedRunId: RUN,
-                    before: fixture("before"), after: fixture("applied"),
+        Map base = [savedRunId: RUN, code: CODE, before: fixture("before"), after: folded(), knownFixes: [FIX_40],
                     backtest: [supported: true, reason: null, closed: [], opened: [], recausedRecords: [],
                                borrowsBefore: [(CODE): 2], borrowsAfter: [:], treeRowsAfter: [(CODE): 2, CONC_100969: 3]],
                     borrowCount: 4, foldsTodayRun: 0, foldsTodayTenant: 0, lastRefusedAt: null, now: NOW]
         return base + overrides
+    }
+
+    private static TreeFoldGate.Refusal refused(List<Map> after, Map more = [:]) {
+        return TreeFoldGate.refusal(facts([after: after] + more), ON)
     }
 
     private static Map backtestWith(Map changes) { return (Map) facts().backtest + changes }
@@ -53,7 +69,7 @@ class TreeFoldGateTests {
     void reorderThatRecausesARowRefused() {
         // A tree with no HIDE node, so the reorder is free; the backtest says one row would take another cause.
         List<Map> before = copy(fixture("before")).findAll { it.outcome != "HIDE" }
-        List<Map> after = copy(fixture("applied")).findAll { it.outcome != "HIDE" }
+        List<Map> after = copy(folded()).findAll { it.outcome != "HIDE" }
         after = [after[1], after[0]]
         TreeFoldGate.Refusal r = TreeFoldGate.refusal(facts(before: before, after: after,
                 backtest: backtestWith(recausedRecords: ["19066945929310"])), ON)
@@ -77,7 +93,7 @@ class TreeFoldGateTests {
 
     @Test
     void foldAddingHideRefused() {
-        List<Map> after = copy(fixture("applied"))
+        List<Map> after = copy(folded())
         after[3].outcome = "HIDE"
         TreeFoldGate.Refusal r = TreeFoldGate.refusal(facts(after: after), ON)
         assertEquals("HIDE_ADDED", r?.code, r?.toString())
@@ -89,16 +105,16 @@ class TreeFoldGateTests {
     @Test
     void foldAheadOfHideRefused() {
         // Node 40 placed before the HIDE node 30 moves node 30.
-        List<Map> after = copy(fixture("applied"))
+        List<Map> after = copy(folded())
         after = [after[0], after[1], after[3], after[2]]
         TreeFoldGate.Refusal r = TreeFoldGate.refusal(facts(after: after), ON)
         assertEquals("AT_OR_AHEAD_OF_HIDE", r?.code, r?.toString())
         // Editing a node ahead of the last HIDE node is refused the same way.
-        List<Map> edited = copy(fixture("applied"))
+        List<Map> edited = copy(folded())
         edited[1].fix = "Something else"
         assertEquals("AT_OR_AHEAD_OF_HIDE", TreeFoldGate.refusal(facts(after: edited), ON)?.code)
         // A node under a HIDE node is refused.
-        List<Map> under = copy(fixture("applied"))
+        List<Map> under = copy(folded())
         under[3].parent = "30"
         under[3].bucket = null
         assertEquals("UNDER_HIDE", TreeFoldGate.refusal(facts(after: under), ON)?.code)
@@ -108,15 +124,101 @@ class TreeFoldGateTests {
     void otherCausesStayAsTheyAre() {
         // Only nodes of the folded code may be added or changed; another code's node is kept as it is, and none is removed.
         List<Map> before = copy(fixture("before")).findAll { it.outcome != "HIDE" }
-        List<Map> after = copy(fixture("applied")).findAll { it.outcome != "HIDE" }
+        List<Map> after = copy(folded()).findAll { it.outcome != "HIDE" }
         after[0].conditions = []
         assertEquals("OTHER_NODE_CHANGED", TreeFoldGate.refusal(facts(before: before, after: after), ON)?.code)
         assertEquals("OTHER_NODE_CHANGED", TreeFoldGate.refusal(facts(before: before, after: [after[1]]), ON)?.code)
         // No node of the code changes: nothing is folded.
         assertEquals("NOTHING_FOLDED", TreeFoldGate.refusal(facts(after: fixture("before")), ON)?.code)
-        // Only this run's conclusion rows.
-        assertEquals("NOT_THIS_RUN", TreeFoldGate.refusal(facts(targetSavedRunId: "RS_1"), ON)?.code)
-        assertEquals("NOT_THIS_RUN", TreeFoldGate.refusal(facts(kind: "FIX_TEXT"), ON)?.code)
+    }
+
+    /** Fix round 1, item 1: a fold the next run would revert on the same rows is refused, not applied and reverted daily. */
+    @Test
+    void foldThatWouldHitTheCapRefused() {
+        // 60 rows of the code on the last result alone: the next run's cap is min(50, 120) = 50, so the same rows revert it.
+        TreeFoldGate.Refusal r = TreeFoldGate.refusal(facts(backtest: backtestWith(treeRowsAfter: [(CODE): 60])), ON)
+        assertEquals("WOULD_REVERT", r?.code, r?.toString())
+        assertFalse(r.held, "recorded, and the code is not tried on the run again for retryAfterDays")
+        assertNull(TreeFoldGate.refusal(facts(backtest: backtestWith(treeRowsAfter: [(CODE): 50])), ON), "50 is within its own cap")
+    }
+
+    /** Fix round 1, item 2: a folded node sets its conditions, cause, bucket and outcome, and nothing that runs or reads as words. */
+    @Test
+    void foldedNodeWithEngineRefused() {
+        List<Map> after = copy(folded())
+        after[3].engine = "BRAIN"
+        TreeFoldGate.Refusal r = refused(after)
+        assertEquals("NOT_ONLY_CONDITIONS", r?.code, r?.toString())
+        assertFalse(r.held)
+        after[3].engine = null
+        after[3].owner = "CHK_ORDERS"
+        assertEquals("NOT_ONLY_CONDITIONS", refused(after)?.code, "an owner hands rows to another check")
+        after[3].owner = null
+        after[3].question = "Was the order free?"
+        assertEquals("NOT_ONLY_CONDITIONS", refused(after)?.code, "a question is words the fold would write")
+    }
+
+    @Test
+    void foldedNodeWithFilterRefused() {
+        List<Map> after = copy(folded())
+        after[3].suggestedFilterJson = '{"fileSide":"FILE_1","fieldExpression":"totalPrice","operator":"LT","values":["0.01"]}'
+        assertEquals("NOT_ONLY_CONDITIONS", refused(after)?.code)
+        // A node of the code a person already gave a question and filter keeps them when the fold widens it: the fold set neither.
+        List<Map> before = copy(fixture("before")) + [narrower(question: "Was the order free?", suggestedFilterJson: '{"fileSide":"FILE_1"}')]
+        List<Map> widened = copy(before)
+        widened[3].conditions = [widened[3].conditions[0]]
+        assertNull(refused(widened, [before: before]))
+        widened[3].question = "Another question"
+        assertEquals("NOT_ONLY_CONDITIONS", refused(widened, [before: before])?.code)
+    }
+
+    @Test
+    void foldedNodeWithModelFixRefused() {
+        List<Map> after = copy(folded())
+        after[3].fix = "Ask the store why order {recordKey} was free, then send it to NetSuite."
+        TreeFoldGate.Refusal r = refused(after)
+        assertEquals("FIX_NOT_COPIED", r?.code, r?.toString())
+        assertFalse(r.held)
+        // The person's fix itself, when the tenant has written it nowhere: not copied from anything, so refused too.
+        assertEquals("FIX_NOT_COPIED", refused(copy(folded()), [knownFixes: []])?.code)
+        // A condition's label is words too: its own field, operator and value, or copied from the same condition in the tree.
+        List<Map> labelled = copy(folded())
+        labelled[3].conditions[0].checkLabel = "Order total is 0"
+        assertEquals("CHECK_LABEL_NOT_COPIED", refused(labelled)?.code)
+        assertEquals("totalPrice LT 0.01", TreeFoldGate.checkLabelOf(folded()[3].conditions[0] as Map))
+        assertEquals("FILE_2 MISSING", TreeFoldGate.checkLabelOf([subject: "FILE_2", presence: "MISSING"]))
+    }
+
+    @Test
+    void foldedNodeCopiesExistingFix() {
+        // No fix at all applies.
+        List<Map> blank = copy(folded())
+        blank[3].fix = null
+        assertNull(refused(blank, [knownFixes: []]))
+        // The fix the tenant wrote for the code (its catalog of written fixes) applies, as in facts().
+        assertNull(TreeFoldGate.refusal(facts(), ON))
+        // A node of the code already in the tree: widening it keeps its fix, and its labels come from the same conditions.
+        List<Map> before = copy(fixture("before")) + [narrower()]
+        List<Map> widened = copy(before)
+        widened[3].conditions = [widened[3].conditions[0]]
+        assertNull(refused(widened, [before: before, knownFixes: []]))
+        // A second node of the code copies that fix verbatim.
+        List<Map> added = copy(before) + [[key: "new", parent: null, conclusion: CODE, bucket: "MISSING_FROM_FILE_2", fix: "Send it to NetSuite.",
+                                           conditions: [[subject: "FILE_1", presence: "KEPT", field: "totalPrice", operator: "LT", values: ["0.01"],
+                                                         checkLabel: "Order total is 0"]]]]
+        assertNull(refused(added, [before: before, knownFixes: []]))
+        added[4].fix = "Send it to NetSuite!"
+        assertEquals("FIX_NOT_COPIED", refused(added, [before: before, knownFixes: []])?.code, "verbatim, or refused")
+    }
+
+    /** A node of the code after the last HIDE node, narrower than node 40: free orders from the web only. */
+    private static Map narrower(Map extra = [:]) {
+        return [key: "40", parent: null, conclusion: CODE, bucket: "MISSING_FROM_FILE_2", fix: "Send it to NetSuite.", outcome: null,
+                engine: null, suggestedFilterJson: null, owner: null, question: null,
+                conditions: [[subject: "FILE_1", presence: "KEPT", keyScope: "FULL", quantifier: "ALL", field: "totalPrice", operator: "LT",
+                              values: ["0.01"], checkLabel: "Order total is 0"],
+                             [subject: "FILE_1", presence: "KEPT", keyScope: "FULL", quantifier: "ALL", field: "sourceName", operator: "IN",
+                              values: ["web"], checkLabel: "Web order"]]] + extra
     }
 
     @Test

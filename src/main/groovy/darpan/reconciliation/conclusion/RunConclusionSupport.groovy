@@ -180,6 +180,8 @@ class RunConclusionSupport {
      * DAR-BE-159. The conclusion each row of a result document reaches under these rules, read-only: the same evidence and
      * the same compiled tree the conclude pass uses, but the document is not rewritten, no lookup is asked and no brain is
      * consulted, so no system is read live. visit(row, conclusion [code, label, nodeId, ...]) per row, in order.
+     * args.markHidden (DAR-OPS-034 A8): a row concludeRun would hide (a HIDE code, or a partner row with its hidden repeats,
+     * Aditi D7) is visited with conclusion.hiddenAs, the code it is hidden under; a borrowed row never is (A6 ruling 4).
      */
     static void concludeEach(Map args, Closure visit) {
         List<Map> rules = (List<Map>) (args.rules ?: [])
@@ -190,11 +192,26 @@ class RunConclusionSupport {
             Closure<Map> finding = (Closure<Map>) prepared.finding
             // DAR-OPS-034 (A6): the same KnownCause facts the run's own pass inserts, so a backtest counts borrows as a run would.
             Map<String, List<Map>> known = engine ? knownCausesOf(args, prepared) : [:]
-            readRows((File) args.diffFile) { Map row ->
+            Closure<Map> conclude = { Map row ->
                 Map f = finding(row)
                 String key = row.get("primaryId")?.toString()
-                visit.call(row, engine ? engine.conclude([f + [rowKey: key]], asOf, known.get(key) ?: [])[0] :
-                        ConclusionTreeSupport.result(ConclusionTreeSupport.newFact((String) f.bucket, (Map) f.sides, asOf)))
+                return [f: f, conclusion: engine ? engine.conclude([f + [rowKey: key]], asOf, known.get(key) ?: [])[0] :
+                        ConclusionTreeSupport.result(ConclusionTreeSupport.newFact((String) f.bucket, (Map) f.sides, asOf))]
+            }
+            Set<String> hiddenCodes = args.markHidden == true ? (rules.findAll { it.get("outcome")?.toString() == OUTCOME_HIDE }
+                    .collect { it.get("conclusionEnumId")?.toString() }.findAll { it } as Set<String>) : ([] as Set<String>)
+            Map<String, Map<String, String>> hiddenRepeats = hiddenCodes ?
+                    hiddenRepeatedKeys((File) args.diffFile, finding, conclude, hiddenCodes) : [:]
+            readRows((File) args.diffFile) { Map row ->
+                Map one = conclude(row)
+                Map conclusion = (Map) one.conclusion
+                if (hiddenCodes && !conclusion.borrowedFrom) {
+                    String code = conclusion.code?.toString()
+                    String hiddenAs = hiddenCodes.contains(code) ? code :
+                            pairedHiddenBy((String) ((Map) one.f).bucket, row.get("primaryId")?.toString(), hiddenRepeats)
+                    if (hiddenAs) conclusion = conclusion + [hiddenAs: hiddenAs]
+                }
+                visit.call(row, conclusion)
             }
         } finally {
             engine?.close()

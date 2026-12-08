@@ -144,8 +144,8 @@ class RunConclusionStep {
             RunObservability.endStep(ec, step, RunObservability.STATUS_SUCCESS,
                     [recordCount: concluded, metricsJson: JsonOutput.toJson(stepMetrics(result, lookupWarnings))])
             // DAR-OPS-034 (A8): the next run holds each fold to its cap (reverting one over it); a replay (its own fetcher)
-            // checks nothing. Never throws.
-            if (runResultId && args.get("lookupFetcher") == null) TreeFold.checkAfterConclude(ec, runResultId, result, concludeStartedAt)
+            // checks nothing. The run's tenant is the scope's owner, as the KnownCause read names it. Never throws.
+            if (runResultId && args.get("lookupFetcher") == null) TreeFold.checkAfterConclude(ec, runResultId, result, concludeStartedAt, tenantId)
             return result + (lookupWarnings ? [warning: lookupWarnings.join("; ")] : [:])
         } catch (Throwable t) {
             if (ec?.message?.hasError()) ec.message.clearErrors()

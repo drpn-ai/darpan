@@ -99,7 +99,7 @@
             Editors and admins only, as in the app.</description>
         <in-parameters>
             <parameter name="status"><description>A status (DRAFT, PLANNED, APPLIED, REJECTED, REVERTED, STALE, INVALID), or OPEN for DRAFT, PLANNED, STALE and INVALID.</description></parameter>
-            <parameter name="origin"><description>PERSON (made through the CLI, a self-starting loop's included: its proposals show origin LOOP) or AGENT (the in-app agent).</description></parameter>
+            <parameter name="origin"><description>PERSON (made through the CLI, a self-starting loop's included: its proposals show origin LOOP), AGENT (the in-app agent) or FOLD (a run's automatic tree change and its next-run revert).</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="proposals" type="List"/></out-parameters>
         <actions>
@@ -110,13 +110,16 @@
             <set field="originValue" from="origin?.trim()?.toUpperCase()"/>
             <if condition="statusValue &amp;&amp; !(statusValue in ['OPEN', 'DRAFT', 'PLANNED', 'APPLIED', 'REJECTED', 'REVERTED', 'STALE', 'INVALID'])">
                 <return error="true" message="Status ${status} is not one of OPEN, DRAFT, PLANNED, APPLIED, REJECTED, REVERTED, STALE or INVALID."/></if>
-            <if condition="originValue &amp;&amp; !(originValue in ['PERSON', 'AGENT'])"><return error="true" message="Origin ${origin} is PERSON or AGENT."/></if>
+            <if condition="originValue &amp;&amp; !(originValue in ['PERSON', 'AGENT', 'FOLD'])"><return error="true" message="Origin ${origin} is PERSON, AGENT or FOLD."/></if>
             <set field="statuses" from="statusValue == 'OPEN' ? darpan.agent.pipeline.AuditChangePlanner.OPEN : (statusValue ? [statusValue] : null)"/>
             <entity-find entity-name="darpan.agent.AuditChangeProposal" list="rows" limit="100">
                 <econdition field-name="companyUserGroupId" from="tenantId"/>
                 <econdition field-name="status" operator="in" from="statuses" ignore="statuses == null"/>
-                <econdition field-name="conversationId" operator="is-null" ignore="originValue != 'PERSON'"/>
+                <econdition field-name="conversationId" operator="is-null" ignore="!(originValue in ['PERSON', 'FOLD'])"/>
                 <econdition field-name="conversationId" operator="is-not-null" ignore="originValue != 'AGENT'"/>
+                <!-- DAR-OPS-034 (A8): a fold's rows (and its next-run revert) start their evidence with origin FOLD. -->
+                <econdition field-name="evidenceJson" operator="like" from="darpan.agent.pipeline.TreeFold.EVIDENCE_LIKE" ignore="originValue != 'FOLD'"/>
+                <econdition field-name="evidenceJson" operator="not-like" from="darpan.agent.pipeline.TreeFold.EVIDENCE_LIKE" or-null="true" ignore="originValue != 'PERSON'"/>
                 <order-by field-name="-lastUpdatedStamp"/>
             </entity-find>
             <set field="proposals" from="rows.collect { darpan.agent.pipeline.AuditChangePlanner.view(it, false) }"/>

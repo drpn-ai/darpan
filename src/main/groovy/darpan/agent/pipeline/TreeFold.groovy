@@ -2,6 +2,7 @@ package darpan.agent.pipeline
 
 import darpan.common.DarpanEntityConstants
 import darpan.common.ThrowableSupport
+import darpan.common.TransactionDetachSupport
 import darpan.config.TenantConfigVersionSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
@@ -38,6 +39,10 @@ class TreeFold {
     static final String APPLIED = "APPLIED"
     static final String REFUSED = "REFUSED"
     static final String HELD = "HELD"
+    static final String REVERTED = "REVERTED"
+    static final String REJECTED = "REJECTED"
+    /** How a fold's change record (and its next-run revert) starts its evidence, for list#AuditChangeProposals' origin FOLD. */
+    static final String EVIDENCE_LIKE = '{"origin":"FOLD"%'
     private static final String ENTITY = AuditChangePlanner.ENTITY
     private static final String STEP = "darpan.reconciliation.ReconciliationRunStep"
     private static final String CONCLUDE = "CONCLUDE"
@@ -72,7 +77,7 @@ class TreeFold {
         Map live = RunConclusionAuthoringSupport.get(ec, savedRunId)
         if (live == null || ec.message.hasError()) return null
         Map target = [savedRunId: savedRunId]
-        Map facts = [savedRunId: savedRunId, code: cause, kind: KIND, targetSavedRunId: savedRunId, now: System.currentTimeMillis()]
+        Map facts = [savedRunId: savedRunId, code: cause, now: System.currentTimeMillis()]
         facts.putAll(counts(ec, tenant, savedRunId, cause, settings))
         TreeFoldGate.Refusal held = TreeFoldGate.held(facts, settings)
         if (held != null) return out(HELD, held, null)
@@ -80,16 +85,16 @@ class TreeFold {
         List<Map> before = (List<Map>) live.conclusions
         List<Map> after = (List<Map>) AuditChangeLevers.copy(conclusions)
         Map backtest = backtestOf(ec, tenant, target, before, after)
-        facts.putAll([before: before, after: after, backtest: backtest])
+        facts.putAll([before: before, after: after, backtest: backtest, knownFixes: knownFixes(ec, tenant, cause)])
         TreeFoldGate.Refusal broken = TreeFoldGate.broken(facts)
         if (broken != null) {
-            def row = record(ec, tenant, savedRunId, cause, before, after, backtest, "REJECTED", broken.toString(),
+            def row = record(ec, tenant, savedRunId, cause, before, after, backtest, REJECTED, broken.toString(),
                     [borrowCount: facts.borrowCount, refusal: broken.code, refusedAt: facts.now])
             return out(REFUSED, broken, row.proposalId as String)
         }
 
         // Under the tenant lock: today's folds and the last refusal again, and the tree still the one the backtest read.
-        ec.entity.find("moqui.security.UserGroup").condition("userGroupId", tenant).forUpdate(true).useCache(false).one()
+        lockTenant(ec, tenant)
         facts.putAll(counts(ec, tenant, savedRunId, cause, settings))
         held = TreeFoldGate.held(facts, settings)
         if (held != null) return out(HELD, held, null)
@@ -114,19 +119,43 @@ class TreeFold {
 
     /**
      * The facts the gate reads from storage: the code's borrows summed over the run's stored conclude steps (borrowCounts is
-     * exact past the capped trail), today's applied folds (UTC day; reverted ones count) for the run and the tenant, and when a
-     * fold of the code on the run was last refused.
+     * exact past the capped trail); today's folds (UTC day) for the run and the tenant, a fold counting on the day it was
+     * applied and on the day it was reverted; and when a fold of the code on the run was last refused or reverted (fix round 1:
+     * a fold the next run reverted is not folded in again for retryAfterDays, from its revert).
      */
     static Map counts(def ec, String tenantId, String savedRunId, String code, TreeFoldGate.Settings settings) {
         long now = System.currentTimeMillis()
-        Timestamp dayStart = new Timestamp(now - Math.floorMod(now, DAY_MILLIS))
-        List<Map> today = foldRows(ec, tenantId, ["APPLIED", "REVERTED"]) { it.condition("approvedDate", ">=", dayStart) }
-        Timestamp since = new Timestamp(now - (settings.retryAfterDays + 1L) * DAY_MILLIS)
-        List<Map> refused = foldRows(ec, tenantId, ["REJECTED"]) { it.condition("lastUpdatedStamp", ">=", since) }
-                .findAll { it.savedRunId == savedRunId && it.evidence.code == code && it.evidence.refusedAt != null }
+        long dayStart = now - Math.floorMod(now, DAY_MILLIS)
+        // Every write to a fold row moves its lastUpdatedStamp (applied, checked, reverted, refused), so this reads them all.
+        Timestamp since = new Timestamp(Math.min(dayStart, now - (settings.retryAfterDays + 1L) * DAY_MILLIS))
+        List<Map> rows = foldRows(ec, tenantId, [APPLIED, REVERTED, REJECTED]) { it.condition("lastUpdatedStamp", ">=", since) }
+        List<Map> today = rows.findAll { Map f ->
+            f.row.status != REJECTED && (((f.row.approvedDate as Timestamp)?.time ?: 0L) >= dayStart || (revertedAt(f) ?: 0L) >= dayStart)
+        }
+        List<Long> refused = rows.findAll { it.savedRunId == savedRunId && it.evidence.code == code }.collect { Map f ->
+            f.row.status == REJECTED ? (f.evidence.refusedAt as Long) : revertedAt(f)
+        }.findAll { it != null }
         return [borrowCount: borrowCount(ec, tenantId, savedRunId, code),
                 foldsTodayRun: today.count { it.savedRunId == savedRunId } as int, foldsTodayTenant: today.size(),
-                lastRefusedAt: refused ? refused.collect { it.evidence.refusedAt as long }.max() : null]
+                lastRefusedAt: refused ? refused.max() : null]
+    }
+
+    /** When a fold went REVERTED: its next-run check's time, else (a person's revert) when its row last changed; null if not. */
+    private static Long revertedAt(Map f) {
+        if (f.row.status != REVERTED) return null
+        Map next = f.evidence.nextRun instanceof Map ? (Map) f.evidence.nextRun : null
+        if (next?.reverted == true && next.at != null) return next.at as Long
+        return (f.row.lastUpdatedStamp as Timestamp)?.time
+    }
+
+    /**
+     * The fixes the tenant wrote for the code, on any of its runs' trees (a folded node may copy one verbatim). The tenant is
+     * named on the read.
+     */
+    static List<String> knownFixes(def ec, String tenantId, String code) {
+        return ec.entity.find(RunConclusionAuthoringSupport.RULE).condition("companyUserGroupId", tenantId).condition("conclusionEnumId", code)
+                .selectField("fixActionTemplate").useCache(false).list()*.fixActionTemplate
+                .collect { normalize(it) }.findAll { it }.unique() as List<String>
     }
 
     /** The code's borrows over every stored CONCLUDE step of the run's results (their metricsJson borrowCounts). */
@@ -152,34 +181,83 @@ class TreeFold {
      * After a run's CONCLUDE (RunConclusionStep): each applied fold of the run not checked yet, applied before this conclude
      * started, is held to its prediction. Rows the tree concluded with the code (shown minus borrowed) over the cap revert it at
      * once and tell the alerts room in one line; within it, the check is noted and the fold stays. Never throws.
+     *
+     * <p>The tenant is the active one. A scheduled run signs in no one, and the automation runner publishes the run's tenant
+     * around the whole run (AutomationExecutionSupport.executeAutomation: TenantAccessSupport.withSystemTenant), so the step
+     * and this check read it as the active tenant. runTenantId is the tenant the step read the run's scope as (its owner):
+     * with no active tenant the check runs as it, never silently not at all; an active tenant that is not it checks nothing.</p>
      */
-    static void checkAfterConclude(def ec, String runResultId, Map result, long concludeStartedAt) {
+    static void checkAfterConclude(def ec, String runResultId, Map result, long concludeStartedAt, String runTenantId = null) {
         try {
-            String tenantId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
-            if (!tenantId || !runResultId || result == null) return
-            def runResult = TenantScopedFinder.findOneOwnedByTenant(ec, DarpanEntityConstants.RECONCILIATION_RUN_RESULT,
-                    "reconciliationRunResultId", runResultId, tenantId, WHY)
-            String savedRunId = normalize(runResult?.savedRunId)
-            if (!savedRunId) return
-            Timestamp started = new Timestamp(concludeStartedAt)
-            List<String> due = foldRows(ec, tenantId, [APPLIED]) { it.condition("approvedDate", "<", started) }
-                    .findAll { it.savedRunId == savedRunId && it.evidence.nextRun == null && it.row.revertOfProposalId == null }
-                    .collect { it.row.proposalId as String }
-            List<String> alerts = []
-            due.each { String proposalId ->
-                ec.transaction.runRequireNew(CHECK_TIMEOUT_SECONDS, "Fold check: nothing is kept") {
-                    String alert = checkOne(ec, tenantId, proposalId, runResultId, result)
-                    if (alert) alerts << alert
-                }
+            if (!runResultId || result == null) return
+            String active = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
+            String runTenant = normalize(runTenantId)
+            if (active && runTenant && active != runTenant) {
+                logger.warn("Fold check after conclude of {} skipped: the run is {}'s, not the active tenant's", runResultId, runTenant)
+                return
             }
-            alerts.each { ErrorChatSupport.postAlertText(ec, it) }
+            String tenantId = active ?: runTenant
+            if (!tenantId) { logger.warn("Fold check after conclude of {} skipped: no tenant", runResultId); return }
+            if (active) checkRun(ec, tenantId, runResultId, result, concludeStartedAt)
+            else TenantAccessSupport.withSystemTenant(tenantId) { -> checkRun(ec, tenantId, runResultId, result, concludeStartedAt) }
         } catch (Throwable t) {
             logger.warn("Fold check after conclude of {} failed: {}", runResultId, ThrowableSupport.rootMessage(t) ?: t.class.simpleName)
         }
     }
 
-    /** One fold against this run's counts; the alert line when it was over its cap, else null. */
+    private static void checkRun(def ec, String tenantId, String runResultId, Map result, long concludeStartedAt) {
+        def runResult = TenantScopedFinder.findOneOwnedByTenant(ec, DarpanEntityConstants.RECONCILIATION_RUN_RESULT,
+                "reconciliationRunResultId", runResultId, tenantId, WHY)
+        String savedRunId = normalize(runResult?.savedRunId)
+        if (!savedRunId) return
+        Timestamp started = new Timestamp(concludeStartedAt)
+        List<String> due = foldRows(ec, tenantId, [APPLIED]) { it.condition("approvedDate", "<", started) }
+                .findAll { it.savedRunId == savedRunId && it.evidence.nextRun == null }
+                .collect { it.row.proposalId as String }
+        List<String> alerts = []
+        due.each { String proposalId ->
+            String alert = checkOne(ec, tenantId, proposalId, runResultId, result)
+            if (alert) alerts << alert
+        }
+        alerts.each { ErrorChatSupport.postAlertText(ec, it) }
+    }
+
+    /**
+     * One fold against this run's counts, in its own transaction under the tenant lock (as apply takes it): over the cap, the
+     * tree goes back, the revert is recorded, and the fold row goes REVERTED with its check, all in that one transaction, so
+     * none is kept without the others. When the revert fails it all rolls back, and a second transaction notes the check on the
+     * fold (still APPLIED) with why. The alert line when it was over its cap, else null.
+     */
     private static String checkOne(def ec, String tenantId, String proposalId, String runResultId, Map result) {
+        try {
+            return (String) ownTransaction(ec, "Fold check: nothing is kept") { ->
+                checkLocked(ec, tenantId, proposalId, runResultId, result, null)
+            }
+        } catch (Throwable t) {
+            String failed = ThrowableSupport.rootMessage(t) ?: t.class.simpleName
+            ec.message.clearErrors()
+            return (String) ownTransaction(ec, "Fold check note: nothing is kept") { ->
+                checkLocked(ec, tenantId, proposalId, runResultId, result, failed)
+            }
+        } finally {
+            ec.message.clearErrors()
+        }
+    }
+
+    /**
+     * The work in a transaction of its own, on this thread: the caller's is suspended and resumed after. Not Moqui's
+     * runRequireNew, which runs its closure on another thread, where the tenant a scheduled run publishes
+     * (TenantAccessSupport.withSystemTenant, a ThreadLocal) is not set and every tenant read finds nothing.
+     */
+    private static Object ownTransaction(def ec, String rollbackMessage, Closure work) {
+        return TransactionDetachSupport.runDetachedFromCallerTransaction(ec) { ->
+            ec.transaction.runUseOrBegin(CHECK_TIMEOUT_SECONDS, rollbackMessage, work)
+        }
+    }
+
+    /** checkOne's transaction; revertFailed: why an earlier attempt's revert rolled back (the check is noted, nothing reverted). */
+    private static String checkLocked(def ec, String tenantId, String proposalId, String runResultId, Map result, String revertFailed) {
+        lockTenant(ec, tenantId)
         // list(), not one(): one() drops a tenant condition beside the full PK.
         def row = ec.entity.find(ENTITY).condition("companyUserGroupId", tenantId).condition("proposalId", proposalId)
                 .forUpdate(true).useCache(false).list().find()
@@ -190,65 +268,62 @@ class TreeFold {
         int cap = TreeFoldGate.nextRunCap(folded)
         int rows = countOf(result.counts, code) - countOf(result.borrowCounts, code)
         Map check = [runResultId: runResultId, rows: rows, cap: cap, at: System.currentTimeMillis(), reverted: false]
-        String savedRunId = parse(row.targetJson).savedRunId as String
-        String alert = null
-        if (TreeFoldGate.overCap(folded, rows)) {
-            String failed = revertNow(ec, tenantId, row, evidence + [nextRun: check + [reverted: true]])
-            String counts = "${rows} rows of ${code} on run ${savedRunId} (${tenantId}), result ${runResultId}; cap ${cap}, folded ${folded}"
-            if (failed == null) {
-                check.reverted = true
-                row.set("status", "REVERTED")
-                alert = "Fold ${proposalId} reverted: ${counts}.".toString()
-            } else {
-                check.notReverted = failed
-                alert = "Fold ${proposalId} is over its cap and NOT reverted (${failed}): ${counts}. Revert it: darpan change revert ${proposalId}".toString()
-            }
+        if (!TreeFoldGate.overCap(folded, rows)) {
+            row.set("evidenceJson", JsonOutput.toJson(evidence + [nextRun: check]))
+            row.update()
+            return null
         }
+        String savedRunId = parse(row.targetJson).savedRunId as String
+        String counts = "${rows} rows of ${code} on run ${savedRunId} (${tenantId}), result ${runResultId}; cap ${cap}, folded ${folded}"
+        String failed = revertFailed ?: revertBlocked(ec, row)
+        if (failed == null) {
+            check.reverted = true
+            revertNow(ec, tenantId, row, code, check)   // throws when the save refuses: this whole transaction rolls back
+            row.setAll([status: REVERTED, evidenceJson: JsonOutput.toJson(evidence + [nextRun: check])])
+            row.update()
+            return "Fold ${proposalId} reverted: ${counts}.".toString()
+        }
+        check.notReverted = failed
         row.set("evidenceJson", JsonOutput.toJson(evidence + [nextRun: check]))
         row.update()
-        return alert
+        return "Fold ${proposalId} is over its cap and NOT reverted (${failed}): ${counts}. Revert it: darpan change revert ${proposalId}".toString()
+    }
+
+    /** Why the fold may not be put back by the server (R55, as a person's revert checks it), or null. Writes nothing. */
+    private static String revertBlocked(def ec, def fold) {
+        List<Map> live = (List<Map>) RunConclusionAuthoringSupport.get(ec, parse(fold.targetJson).savedRunId as String)?.conclusions
+        ec.message.clearErrors()
+        if (live == null) return "the run was not found"
+        // A later change to the tree would be undone too, so it is left to a person.
+        if (shapes(live) != shapes((List<Map>) parse(fold.afterJson).tree)) return "the run's tree changed after the fold"
+        return null
     }
 
     /**
-     * Puts the run's tree back as it was before the fold, in its own transaction: a config version before and after, and an
-     * APPLIED revert (origin FOLD) of the fold, as a person's revert leaves it. Null when done; otherwise why not (the tree
-     * changed after the fold, or the save refused), with nothing written.
+     * Puts the run's tree back as it was before the fold, in the caller's transaction: a config version before and after, and
+     * an APPLIED revert (origin FOLD) of the fold, as a person's revert leaves it. Throws when the save refuses.
      */
-    private static String revertNow(def ec, String tenantId, def fold, Map revertEvidence) {
+    private static void revertNow(def ec, String tenantId, def fold, String code, Map check) {
         Map target = parse(fold.targetJson)
         String savedRunId = target.savedRunId as String
         Map before = parse(fold.beforeJson)
         Map after = parse(fold.afterJson)
         List<Map> live = (List<Map>) RunConclusionAuthoringSupport.get(ec, savedRunId)?.conclusions
-        ec.message.clearErrors()
-        if (live == null) return "the run was not found"
-        // R55, as a person's revert checks it: a later change to the tree would be undone too, so it is left to a person.
-        if (shapes(live) != shapes((List<Map>) after.tree)) return "the run's tree changed after the fold"
         Map lever = AuditChangeLevers.leverOf(KIND, before, after)
-        String failed = null
-        try {
-            ec.transaction.runRequireNew(CHECK_TIMEOUT_SECONDS, "Fold revert: nothing is kept") {
-                Map versions = saveTree(ec, tenantId, savedRunId, (List<Map>) lever.tree) { List<Map> written ->
-                    shapes(written) == shapes((List<Map>) before.conclusions) ? null : "the tree read back is not the one before the fold"
-                }
-                if (versions == null) throw new IllegalStateException(ec.message.errorsString?.trim() ?: "the save refused it")
-                def revert = ec.entity.makeValue(ENTITY)
-                revert.setAll([proposalId: TenantScopedFinder.mintId(ec, ENTITY, "proposalId"), companyUserGroupId: tenantId, kind: KIND,
-                               targetJson: fold.targetJson, beforeJson: JsonOutput.toJson([kind: KIND, target: target, savedRunId: savedRunId,
-                                                                                            conclusions: live]),
-                               afterJson: JsonOutput.toJson(lever), reasonText: "Revert of proposal ${fold.proposalId}".toString(),
-                               provenanceStatus: "PASS", blockedIds: "[]", status: APPLIED, proposedForUserId: ec.user.userId,
-                               approvedByUserId: ec.user.userId, approvedDate: ec.user.nowTimestamp, revertOfProposalId: fold.proposalId,
-                               beforeVersionId: versions.beforeVersionId, appliedVersionId: versions.appliedVersionId,
-                               evidenceJson: JsonOutput.toJson([origin: ORIGIN, code: revertEvidence.code, nextRun: revertEvidence.nextRun])])
-                revert.create()
-            }
-        } catch (Throwable t) {
-            failed = ThrowableSupport.rootMessage(t) ?: t.class.simpleName
-        } finally {
-            ec.message.clearErrors()
+        Map versions = saveTree(ec, tenantId, savedRunId, (List<Map>) lever.tree) { List<Map> written ->
+            shapes(written) == shapes((List<Map>) before.conclusions) ? null : "the tree read back is not the one before the fold"
         }
-        return failed
+        if (versions == null) throw new IllegalStateException(ec.message.errorsString?.trim() ?: "the save refused it")
+        def revert = ec.entity.makeValue(ENTITY)
+        revert.setAll([proposalId: TenantScopedFinder.mintId(ec, ENTITY, "proposalId"), companyUserGroupId: tenantId, kind: KIND,
+                       targetJson: fold.targetJson, beforeJson: JsonOutput.toJson([kind: KIND, target: target, savedRunId: savedRunId,
+                                                                                    conclusions: live]),
+                       afterJson: JsonOutput.toJson(lever), reasonText: "Revert of proposal ${fold.proposalId}".toString(),
+                       provenanceStatus: "PASS", blockedIds: "[]", status: APPLIED, proposedForUserId: ec.user.userId,
+                       approvedByUserId: ec.user.userId, approvedDate: ec.user.nowTimestamp, revertOfProposalId: fold.proposalId,
+                       beforeVersionId: versions.beforeVersionId, appliedVersionId: versions.appliedVersionId,
+                       evidenceJson: JsonOutput.toJson([origin: ORIGIN, code: code, nextRun: check])])
+        revert.create()
     }
 
     // ---------------------------------------------------------------- shared
@@ -310,6 +385,11 @@ class TreeFold {
         return find.useCache(false).list().collect { row ->
             [row: row, evidence: parse(row.evidenceJson), savedRunId: parse(row.targetJson).savedRunId]
         }.findAll { it.evidence.origin == ORIGIN && it.row.revertOfProposalId == null }
+    }
+
+    /** The tenant's row, locked: folds and their checks in one tenant are counted and written one after the other. */
+    private static void lockTenant(def ec, String tenantId) {
+        ec.entity.find("moqui.security.UserGroup").condition("userGroupId", tenantId).forUpdate(true).useCache(false).one()
     }
 
     /** Everything up to the last HIDE node of before, as written. */

@@ -47,9 +47,12 @@ class TreeFoldSmokeTests {
     private static final List<String> KEYS = [TreeFoldGate.ENABLED, TreeFoldGate.MAX_PER_RUN_PER_DAY, TreeFoldGate.MAX_PER_TENANT_PER_DAY,
                                               TreeFoldGate.RETRY_AFTER_DAYS, ErrorChatSupport.WEBHOOK_SETTING]
     private static final Timestamp FROM = Timestamp.valueOf("2026-04-21 00:00:00")
+    private static final long DAY = 86_400_000L
 
     private ExecutionContext ec
     private String runId
+    /** Another run of the tenant, with its own tree: no fold of runId's may touch it. */
+    private String otherRunId
     private List<Map> backtestCalls = []
     private List<String> alerts = []
 
@@ -81,6 +84,12 @@ class TreeFoldSmokeTests {
                 file1SourceConfigType: "NETSUITE_SUITEQL", file1PrimaryIdExpression: '$.records[*].tranId', rules: []]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         runId = run.savedRun.savedRunId as String
+        Map other = ec.service.sync().name("facade.ReconciliationFacadeServices.create#RuleSetRun").parameters([
+                runName: "Other memos", scopeMode: "EVALUATE",
+                file1SystemEnumId: "NETSUITE_SUITEQL", file1SourceTypeEnumId: "AUT_SRC_API", file1SourceConfigId: "TF_Q",
+                file1SourceConfigType: "NETSUITE_SUITEQL", file1PrimaryIdExpression: '$.records[*].tranId', rules: []]).call()
+        assertFalse(ec.message.hasError(), ec.message.errorsString)
+        otherRunId = other.savedRun.savedRunId as String
     }
 
     @AfterAll
@@ -116,6 +125,10 @@ class TreeFoldSmokeTests {
                          conditions: [[field: "status", operator: "IN", values: ["Open"], checkLabel: "Open"]]]]]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         assertNotNull(saved)
+        ec.service.sync().name("facade.RunConclusionFacadeServices.save#RunConclusions").parameters([savedRunId: otherRunId,
+                conclusions: [[key: "1", conclusion: FOLDED, bucket: "FINDING", fix: "Close the memo",
+                               conditions: [[field: "status", operator: "IN", values: ["Open"], checkLabel: "Open"]]]]]).call()
+        assertFalse(ec.message.hasError(), ec.message.errorsString)
         borrowSteps([2, 2])
         settings((TreeFoldGate.ENABLED): "true", (ErrorChatSupport.WEBHOOK_SETTING): WEBHOOK)
         backtestCalls.clear()
@@ -150,6 +163,9 @@ class TreeFoldSmokeTests {
         assertNotNull(row.beforeVersionId)
         assertNotNull(row.appliedVersionId)
         assertEquals("FOLD", AuditChangePlanner.view(row).origin)
+        // Fix round 1, item 7: listed under FOLD, not under PERSON.
+        assertEquals([out.proposalId], call("list#AuditChangeProposals", [origin: "FOLD"]).proposals*.proposalId)
+        assertFalse((call("list#AuditChangeProposals", [origin: "PERSON"]).proposals*.proposalId).contains(out.proposalId))
 
         // A person reverts it through the same path as any change, on a tree with a HIDE node.
         Map revert = call("revert#AuditChange", [proposalId: out.proposalId])
@@ -235,7 +251,7 @@ class TreeFoldSmokeTests {
     void secondFoldSameDayRefused() {
         assertEquals("APPLIED", fold(candidate()).status)
         List<Map> more = tree() + [[key: "9", conclusion: FOLDED, bucket: "FINDING",
-                                     conditions: [[field: "total", operator: "LT", values: ["1"], checkLabel: "Small"]]]]
+                                     conditions: [[field: "total", operator: "LT", values: ["1"], checkLabel: "total LT 1"]]]]
         Map out = fold(more)
         assertEquals("HELD", out.status)
         assertEquals("RUN_CAP", out.refusal)
@@ -289,12 +305,105 @@ class TreeFoldSmokeTests {
         assertEquals([], alerts)
     }
 
+    /** Fix round 1, item 5: the fold saves this run's tree and no other's, whatever the other holds. */
+    @Test
+    void foldWritesOnlyThisRunsTree() {
+        List<Map> other = tree(otherRunId)
+        assertEquals([FOLDED], other*.conclusion, "the other run already concludes the code")
+        Map out = fold(candidate())
+        assertEquals("APPLIED", out.status, out.toString())
+        assertEquals([HIDDEN, KEPT, FOLDED], tree()*.conclusion)
+        assertEquals(strip(other), strip(tree(otherRunId)), "the other run's tree is as it was")
+        assertEquals([savedRunId: runId], parse(proposal(out.proposalId).targetJson))
+    }
+
+    /**
+     * Fix round 1, item 1 (b): a fold the next run reverted counts as a refusal, from when it was reverted, so the code is
+     * not folded into the run again for retryAfterDays; and it counts in the run's daily cap on the day it was reverted.
+     */
+    @Test
+    void revertedFoldNotReappliedForSevenDays() {
+        Map out = fold(candidate())
+        assertEquals("APPLIED", out.status)
+        // Applied two days ago, reverted by today's run.
+        asSystem(ec) {
+            def row = ec.entity.find(PROPOSAL).condition("proposalId", out.proposalId).useCache(false).one()
+            row.set("approvedDate", new Timestamp(System.currentTimeMillis() - 2 * DAY))
+            row.update()
+        }
+        runResult("TF_NEXT")
+        TreeFold.checkAfterConclude(ec, "TF_NEXT", [counts: [(FOLDED): 30]], System.currentTimeMillis() + 1000L)
+        def reverted = proposal(out.proposalId)
+        assertEquals("REVERTED", reverted.status)
+        long revertedAt = parse(reverted.evidenceJson).nextRun.at as long
+
+        Map counts = TreeFold.counts(ec, MINE, runId, FOLDED, TreeFoldGate.current())
+        assertEquals(revertedAt, counts.lastRefusedAt, "refused as of its revert")
+        assertEquals(1, counts.foldsTodayRun, "today's by its revert, though applied two days ago")
+        backtestCalls.clear()
+        Map again = fold(candidate())
+        assertEquals("HELD", again.status, again.toString())
+        assertEquals("REFUSED_LATELY", again.refusal)
+        assertEquals(0, backtestCalls.size(), "a held fold runs no backtest")
+        assertEquals(2L, proposalCount(), "the fold and its revert; nothing more recorded")
+        assertEquals(2, tree().size())
+        // Another code on the run is not held by it.
+        assertNull(TreeFold.counts(ec, MINE, runId, KEPT, TreeFoldGate.current()).lastRefusedAt)
+    }
+
+    /**
+     * Fix round 1, item 6: the next-run check on a scheduled run. The scheduler signs in no one (anonymous) and publishes the
+     * automation's tenant around the run (AutomationExecutionSupport.executeAutomation: TenantAccessSupport.withSystemTenant),
+     * so the CONCLUDE step, and the check after it, read that tenant. With none published, the check takes the run's own tenant
+     * (the scope's owner the step read) rather than passing silently.
+     */
+    @Test
+    void nextRunCheckRunsOnScheduledRun() {
+        List<Map> before = tree()
+        Map out = fold(candidate())
+        assertEquals("APPLIED", out.status)
+        runResult("TF_SCHED")
+        asScheduler {
+            assertEquals(MINE, TenantAccessSupport.withSystemTenant(MINE) { TenantAccessSupport.currentActiveTenantUserGroupId(ec) })
+            TenantAccessSupport.withSystemTenant(MINE) {
+                TreeFold.checkAfterConclude(ec, "TF_SCHED", [counts: [(FOLDED): 30]], System.currentTimeMillis() + 1000L, MINE)
+            }
+        }
+        assertEquals("REVERTED", proposal(out.proposalId).status)
+        assertEquals(strip(before), strip(tree()))
+        assertEquals(1, alerts.size(), alerts.toString())
+
+        // No tenant published: the run's own.
+        asSystem(ec) { ec.entity.find(PROPOSAL).deleteAll() }
+        Map again = fold(candidate())
+        assertEquals("APPLIED", again.status, again.toString())
+        runResult("TF_SCHED2")
+        asScheduler {
+            assertNull(TenantAccessSupport.currentActiveTenantUserGroupId(ec), "no one signed in and no tenant published")
+            TreeFold.checkAfterConclude(ec, "TF_SCHED2", [counts: [(FOLDED): 30]], System.currentTimeMillis() + 1000L, MINE)
+        }
+        assertEquals("REVERTED", proposal(again.proposalId).status)
+        assertEquals(strip(before), strip(tree()))
+        assertEquals(2, alerts.size(), alerts.toString())
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /** As the scheduler runs a job: no one signed in, anonymous; the test's session is put back after. */
+    private void asScheduler(Closure work) {
+        ec.user.logoutUser()
+        ec.user.loginAnonymousIfNoUser()
+        try {
+            work.call()
+        } finally {
+            actAs()
+        }
+    }
 
     /** The live tree plus a node of FOLDED. */
     private List<Map> candidate() {
         return tree() + [[key: "new", conclusion: FOLDED, bucket: "FINDING",
-                          conditions: [[subject: "FILE_1", presence: "KEPT", field: "total", operator: "LT", values: ["0.01"], checkLabel: "Total is 0"]]]]
+                          conditions: [[subject: "FILE_1", presence: "KEPT", field: "total", operator: "LT", values: ["0.01"], checkLabel: "total LT 0.01"]]]]
     }
 
     private Map fold(List<Map> conclusions) {
@@ -344,8 +453,8 @@ class TreeFoldSmokeTests {
         return result
     }
 
-    private List<Map> tree() {
-        Map out = ec.service.sync().name("facade.RunConclusionFacadeServices.get#RunConclusions").parameters([savedRunId: runId]).call()
+    private List<Map> tree(String savedRunId = runId) {
+        Map out = ec.service.sync().name("facade.RunConclusionFacadeServices.get#RunConclusions").parameters([savedRunId: savedRunId]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         ec.message.clearAll()
         return (List<Map>) out.conclusions.conclusions

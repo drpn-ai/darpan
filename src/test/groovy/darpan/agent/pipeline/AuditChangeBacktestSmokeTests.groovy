@@ -811,6 +811,64 @@ class AuditChangeBacktestSmokeTests {
         assertEquals([:], off.borrowsBefore)
     }
 
+    /**
+     * DAR-OPS-034 (A8, fix round 1 item 3): a fold's prediction (treeRowsAfter) counts as the next run's check does: one run's
+     * rows, not every automation's summed. Run 3 gains a second automation whose latest window is the same four orders; the
+     * prediction is still the 2 zero-price orders, which is what concludeRun's counts (minus borrowed) show for one result.
+     */
+    @Test
+    void predictionAndNextRunCountMatchOnSameData() {
+        noAuditRun(false)
+        String scope3Id = asSystem(ec) {
+            ec.entity.find("darpan.rule.RuleSetCompareScope").condition("ruleSetId", run3Id).useCache(false).list().find().compareScopeId as String
+        }
+        String dir = "${RUNS}/TBT_EXEC32/20261102-060000000"
+        asSystem(ec) {
+            upsert(ec, "darpan.reconciliation.ReconciliationAutomation", [automationId: "TBT_AUTO3B", automationName: "orders in no audit, again",
+                    companyUserGroupId: MINE, inputModeEnumId: "AUT_IN_API_RANGE", savedRunId: run3Id, savedRunType: "ruleset",
+                    ruleSetId: run3Id, compareScopeId: scope3Id, isActive: "N", relativeWindowTypeEnumId: "AUT_WIN_PREV_DAY",
+                    windowTimeZone: "UTC", scheduleExpr: "0 0 7 * * ?"])
+            upsert(ec, "darpan.reconciliation.ReconciliationAutomationSource", [automationId: "TBT_AUTO3B", fileSide: "FILE_1",
+                    companyUserGroupId: MINE, sourceTypeEnumId: "AUT_SRC_API", systemEnumId: "NETSUITE_SUITEQL",
+                    safeMetadataJson: '{"parameters":{"nsSuiteQlSourceQueryId":"TBT_Q"}}'])
+            upsert(ec, EXECUTION, [automationExecutionId: "TBT_EXEC32", automationId: "TBT_AUTO3B", companyUserGroupId: MINE,
+                    statusEnumId: "AUT_STAT_SUCCESS", completedDate: Timestamp.valueOf("2026-11-02 07:10:00"),
+                    createdDate: Timestamp.valueOf("2026-11-02 07:10:00"), windowStartDate: Timestamp.valueOf("2026-11-01 00:00:00"),
+                    windowEndDate: Timestamp.valueOf("2026-11-02 00:00:00"), file1Name: "orders.json", file1DataManagerPath: "${dir}/orders.json".toString(),
+                    file1RecordCount: 4L, resultFileName: "TBT_EXEC32-result.json", resultDataManagerPath: "${dir}/TBT_EXEC32-result.json".toString()])
+            DataManagerSupport.resolveDataManagerFile(ec, "${dir}/orders.json", true).text = landed("TBT_EXEC31", "orders.json").text
+            DataManagerSupport.resolveDataManagerFile(ec, "${dir}/TBT_EXEC32-result.json", true).text = landed("TBT_EXEC31", "TBT_EXEC31-result.json").text
+        }
+        try {
+            Map out = noAuditBacktest([FREE], false)
+            assertEquals(true, out.supported, out.toString())
+            assertEquals(["TBT_EXEC31", "TBT_EXEC32"], (out.basisExecutionId as String).split(",").toList().sort(), "both automations are bases")
+            int predicted = out.treeRowsAfter.CONC_TBT_D as int
+
+            // The next run: the candidate saved, one result concluded as a run concludes it.
+            Map target = [savedRunId: run3Id]
+            Map merged = AuditChangeLevers.merge("CONCLUSION_ROWS", AuditChangeLevers.current(ec, "CONCLUSION_ROWS", target), [rows: [FREE]])
+            ec.service.sync().name("facade.RunConclusionFacadeServices.save#RunConclusions").parameters([savedRunId: run3Id,
+                    conclusions: merged.conclusions]).call()
+            assertFalse(ec.message.hasError(), ec.message.errorsString)
+            File copy = File.createTempFile("tbt-next-run", ".json")
+            copy.text = landed("TBT_EXEC31", "TBT_EXEC31-result.json").text
+            Map next = RunConclusionSupport.concludeRun([diffFile: copy, file1Label: "NetSuite", singleSided: true,
+                    rules: RunConclusionStep.scopeRules(ec, scope3Id), knownCauses: null,
+                    file1: [extractFile: landed("TBT_EXEC31", "orders.json"), keyFields: ["tranId"], evidence: [:]]])
+            copy.delete()
+            int nextRunRows = ((next.counts?.CONC_TBT_D ?: 0) as int) - ((next.borrowCounts?.CONC_TBT_D ?: 0) as int)
+            assertEquals(2, nextRunRows)
+            assertEquals(nextRunRows, predicted, "one run's rows, not the two automations' summed (4)")
+        } finally {
+            asSystem(ec) {
+                ec.entity.find(EXECUTION).condition("automationExecutionId", "TBT_EXEC32").deleteAll()
+                ec.entity.find("darpan.reconciliation.ReconciliationAutomationSource").condition("automationId", "TBT_AUTO3B").deleteAll()
+                ec.entity.find("darpan.reconciliation.ReconciliationAutomation").condition("automationId", "TBT_AUTO3B").deleteAll()
+            }
+        }
+    }
+
     @Test
     void "an edited hide node stays unsupported"() {
         Map out = noAuditBacktest([[conclusionCode: "CONC_TBT_B", conditions: [[fieldExpression: "status", operator: "IN", checkValue: "Voided,Held"]]]])

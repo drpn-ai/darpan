@@ -42,8 +42,9 @@ import static darpan.common.ValueSupport.normalize
  * so too, and closed still holds), WIDENING_NOT_COMPUTED (the change also loosens: what it would let back in is not read),
  * TODAYS_FINDINGS (CONCLUSION_ROWS where the tenant borrows causes, DAR-OPS-034 A6: a row the tree leaves Unexplained takes the
  * cause of a linked record's open finding as it stands today, in both passes). CONCLUSION_ROWS also counts, per code, the rows
- * each pass borrowed (borrowsBefore, borrowsAfter) and the rows the candidate's own nodes concluded (treeRowsAfter), which the
- * fold's gate reads (DAR-OPS-034 A8, TreeFoldGate).</p>
+ * each pass borrowed over every basis (borrowsBefore, borrowsAfter) and the rows the candidate's own nodes conclude and the
+ * run would show (treeRowsAfter: one basis's, the largest; hidden rows left out as concludeRun leaves them), which the fold's
+ * gate and its next-run cap read (DAR-OPS-034 A8, TreeFoldGate).</p>
  *
  * <p>Basis and period: the basis is, per automation of the run, its latest succeeded execution whose files are still on
  * disk. A basis may close only open findings whose period (in its audit's period kind) contains the basis window, first to
@@ -288,8 +289,11 @@ class AuditChangeBacktest {
         // DAR-OPS-034 (A8): per code, the rows each pass borrowed and the rows the candidate's own nodes concluded (TreeFoldGate).
         Map<String, Integer> borrowsBefore = new TreeMap<String, Integer>()
         Map<String, Integer> borrowsAfter = new TreeMap<String, Integer>()
+        // Fix round 1, item 3: as the next run's check counts (one result's shown rows minus its borrowed ones), per basis, and
+        // the largest of them, so whichever automation of the run runs next is held to a cap its own last result fits.
         Map<String, Integer> treeRowsAfter = new TreeMap<String, Integer>()
         for (Map basis : bases) {
+            Map<String, Integer> treeRows = new TreeMap<String, Integer>()
             // OC168: the conclude pass reads whatever rows the document holds; a cut-off or unreadable one is no answer.
             DiffDocumentStreamSupport.DiffRowScan scan = DiffDocumentStreamSupport.forEachRow(fileOf(basis, ExtractReplaySupport.RESULT)) { Map row -> }
             if (!scan.complete) return unsupported("RESULT_INCOMPLETE") + [detail: scan.problem()]
@@ -306,11 +310,12 @@ class AuditChangeBacktest {
                 savedExpected << expectedOf(saved, conclusion, unexplained)
             }
             int i = 0
-            RunConclusionSupport.concludeEach(args + [rules: candidate]) { Map row, Map conclusion ->
+            RunConclusionSupport.concludeEach(args + [rules: candidate, markHidden: true]) { Map row, Map conclusion ->
                 boolean beforeExpected = savedExpected[i]
                 String before = savedCodes[i++]
                 String after = conclusion.code as String
-                tally(conclusion.borrowedFrom ? borrowsAfter : treeRowsAfter, after)
+                if (conclusion.borrowedFrom) tally(borrowsAfter, after)
+                tallyTreeRow(treeRows, conclusion)
                 boolean afterExpected = expectedOf(candidate, conclusion, unexplained)
                 String recordKey = (row.primaryId ?: row.id) as String
                 if (!recordKey) return
@@ -325,6 +330,7 @@ class AuditChangeBacktest {
             }
             // OC168: the two passes are paired row by row, so each must have read the rows the scan counted.
             if (savedCodes.size() != scan.rows || i != scan.rows) return unsupported("RESULT_CHANGED")
+            treeRows.each { String code, Integer n -> treeRowsAfter.put(code, Math.max(n, treeRowsAfter.get(code) ?: 0)) }
         }
         List open = openFindings(ec, tenantId, checkIds, null)
         Map<String, String> periodKinds = periodKindsOf(ec, tenantId, open)
@@ -340,6 +346,15 @@ class AuditChangeBacktest {
 
     private static void tally(Map<String, Integer> counts, String code) {
         if (code) counts.put(code, (counts.get(code) ?: 0) + 1)
+    }
+
+    /**
+     * A row the tree concludes and the run shows, as concludeRun counts it less its borrowed rows: not borrowed, and not one
+     * the pass hides (a HIDE code, or a partner row hidden with its repeats: concludeEach's markHidden names it hiddenAs).
+     */
+    static void tallyTreeRow(Map<String, Integer> counts, Map conclusion) {
+        if (conclusion?.borrowedFrom || conclusion?.hiddenAs) return
+        tally(counts, conclusion?.code as String)
     }
 
     /**

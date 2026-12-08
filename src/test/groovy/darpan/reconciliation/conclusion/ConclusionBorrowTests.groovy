@@ -313,6 +313,34 @@ class ConclusionBorrowTests {
         return file
     }
 
+    // A link takes one origin only: on one system and key, each distinct sourceConfigId is an origin, and "no connection" is one.
+    static Map shopifyRecord(String findingId, String connection) {
+        return [findingId: findingId, systemEnumId: "SHOPIFY", recordId: "#1001", sourceConfigId: connection]
+    }
+
+    @Test
+    void unnamedBesideNamedIsNotLinked() {
+        Map link = [systemCode: "SHOPIFY", connectionId: null, recordKey: "#1001"]
+        assertEquals([], KnownCauseReader.linkedRecords(link, [shopifyRecord("F-U", null), shopifyRecord("F-A", "SHOP_A")]),
+                "the unnamed record could be another store's #1001: two origins, no link")
+    }
+
+    @Test
+    void allUnnamedLinksWhenLinkHasNoConnection() {
+        Map link = [systemCode: "SHOPIFY", connectionId: null, recordKey: "#1001"]
+        assertEquals(["F-U1", "F-U2"], KnownCauseReader.linkedRecords(link, [shopifyRecord("F-U1", null), shopifyRecord("F-U2", null)])*.findingId)
+        assertEquals(["F-A1", "F-A2"], KnownCauseReader.linkedRecords(link, [shopifyRecord("F-A1", "SHOP_A"), shopifyRecord("F-A2", "SHOP_A")])*.findingId,
+                "all named the same: one origin")
+    }
+
+    @Test
+    void namedLinkSkipsUnnamedRecord() {
+        Map link = [systemCode: "SHOPIFY", connectionId: "SHOP_A", recordKey: "#1001"]
+        assertEquals([], KnownCauseReader.linkedRecords(link, [shopifyRecord("F-U", null)]), "alone on the key, still not store A's")
+        assertEquals(["F-A"], KnownCauseReader.linkedRecords(link, [shopifyRecord("F-U", null), shopifyRecord("F-A", "SHOP_A"),
+                                                                     shopifyRecord("F-B", "SHOP_B")])*.findingId)
+    }
+
     private Map args(File doc, List rules) {
         File empty1 = new File(tempDir, "shopify-${System.nanoTime()}.json")
         empty1.text = JsonOutput.toJson([records: [], metadata: [:]])

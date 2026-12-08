@@ -96,11 +96,11 @@ class KnownCauseReaderSmokeTests {
             // On H1, one of the hub value's seven records.
             finding("F-TKCR10", MINE, "H1", "AUDFS_OPEN", "CONC_TKCR_ZERO", "2026-12-08")
             // The row OWN's own records, with no index row: its Shopify order, a NetSuite record of that key, and the run's own
-            // check's finding on the Shopify order (newest).
+            // check's finding on the Shopify order (newest, read through the same store: the key keeps one origin).
             finding("F-TKCR11", MINE, "TKCR-11", "AUDFS_OPEN", "CONC_TKCR_ZERO", "2026-12-08", "2026-12", null, "SHOPIFY", "TKCR_SHOP_CONN", null, OWN)
             finding("F-TKCR12", MINE, "TKCR-12", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-07", "2026-12", null, "NETSUITE", null, null, OWN)
             finding("F-TKCR13", MINE, "TKCR-13", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-09", "2026-12", "${MINE}_TKCR_OWN".toString(),
-                    "SHOPIFY", null, null, OWN)
+                    "SHOPIFY", "TKCR_SHOP_CONN", null, OWN)
             // OWN_INDEXED: its own Shopify order is also an index row, read through the index's connection.
             indexRow("K4", MINE, "SHOPIFY", OWN_INDEXED, OWN_INDEXED)
             finding("F-TKCR14", MINE, "TKCR-14", "AUDFS_OPEN", "CONC_TKCR_ZERO", "2026-12-08", "2026-12", null, "SHOPIFY", "TKCR_SHOPIFY", null, OWN_INDEXED)
@@ -221,12 +221,12 @@ class KnownCauseReaderSmokeTests {
         assertEquals([], idsOf("#1001", null), "connection unknown, two stores hold #1001: no link, the row stays Unexplained")
         assertEquals(["F-TKCR17"], idsOf("#1002", null), "connection unknown, one store holds #1002: it links")
         assertEquals([], idsOf("#1002", [FILE_1: "TKCR_SHOP_A"]), "store A's row never takes store B's #1002")
-        // The pure rule: a record that names no connection beside another connection's record of the key is not linked.
+        // The pure rule: a link naming store A never takes a record that names no connection, even alone on the key.
         Map link = [systemCode: "SHOPIFY", connectionId: "TKCR_SHOP_A", recordKey: "#1001"]
         List<Map> records = [[findingId: "F-X", systemEnumId: "SHOPIFY", recordId: "#1001", sourceConfigId: null],
                              [findingId: "F-Y", systemEnumId: "SHOPIFY", recordId: "#1001", sourceConfigId: "TKCR_SHOP_B"]]
         assertEquals([], KnownCauseReader.linkedRecords(link, records))
-        assertEquals(["F-X"], KnownCauseReader.linkedRecords(link, records.take(1))*.findingId, "alone, it is the key's only record")
+        assertEquals([], KnownCauseReader.linkedRecords(link, records.take(1)), "alone, it could still be another store's #1001")
     }
 
     @Test

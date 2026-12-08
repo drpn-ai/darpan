@@ -19,6 +19,7 @@ import darpan.facade.reconciliation.RunResultDocument
 import darpan.facade.reconciliation.RunVerificationSupport
 import darpan.reconciliation.core.ReconciliationServices
 import darpan.reconciliation.core.RuleSetCompareScopeAdapter
+import darpan.reconciliation.conclusion.KnownCauseReader
 import darpan.reconciliation.notification.TenantNotificationSupport
 import darpan.reconciliation.source.KeepStepSupport
 import groovy.json.JsonSlurper
@@ -948,12 +949,14 @@ class AutomationExecutionSupport {
                     AutomationVerifyStep.verifyExchangePairsIfEnabled(ec, automation, file1Source, file2Source, file1Result, file2Result,
                             reconcileResult, mintedRunResultId, stepCtx, window, executionParams)
                 }
+                // DAR-OPS-034: the connection each side read through, for the borrow read's own-record links. An audited run
+                // already holds them; otherwise they are read only when the tenant borrows.
+                Map<String, String> connectionBySide = auditSideConfigIds ?:
+                        (KnownCauseReader.enabledFor(normalize(readField(automation, "companyUserGroupId"))) ?
+                                sideConfigIds(ec, file1Source, file2Source, sourceExtractorConfigDefaults) : null)
                 // DAR-UI-044: the same conclude seam the interactive path calls.
                 concludeIfConfigured(ec, automation, file1Source, file2Source, file1Result, file2Result,
-                        reconcileResult, mintedRunResultId, stepCtx,
-                        // DAR-OPS-034: the connection each side read through, for the borrow read's own-record links
-                        auditSideConfigIds ?: (darpan.reconciliation.conclusion.KnownCauseReader.enabledFor(normalize(readField(automation, "companyUserGroupId"))) ?
-                                sideConfigIds(ec, file1Source, file2Source, sourceExtractorConfigDefaults) : null))
+                        reconcileResult, mintedRunResultId, stepCtx, connectionBySide)
                 String resultDataManagerPath = DataManagerSupport.relativeStamp(ec,
                         reconcileResult.resultDataManagerPath ?: reconcileResult.diffLocation ?: reconcileResult.diffFileName)
                 openStep = RunObservability.beginStep(ec, mintedRunResultId, stepCtx, RunObservability.STAGE_WRITE_OUTPUT)

@@ -116,9 +116,10 @@ class KnownCauseReader {
      * Pure. The tenant's finding records (AuditFindingRecord: root systemEnumId, sourceConfigId, recordId, internalId) that are
      * the link's record (systemCode, connectionId, recordKey). A link may leave a row Unexplained, never name another record:
      * - the same key in the same system: a NetSuite record whose key equals a HotWax order's is another record;
-     * - a link that names its connection takes that connection's records, and a record that names none only while no other
-     *   connection's record holds the key (#1001 in two Shopify stores is two orders);
-     * - a link with no connection (an upload, a replay) takes the records only while they name at most one connection.
+     * - each distinct sourceConfigId on the key is one origin, and "no connection" is one more (a record from before
+     *   DAR-BE-284, or one named inside another system's record, could be any store's: #1001 in two stores is two orders);
+     * - a link that names its connection takes that connection's records only, never a record that names none;
+     * - a link with no connection (an upload, a replay) takes the records only when the key has one origin.
      */
     static List<Map> linkedRecords(Map link, List<Map> candidates) {
         String key = IdNormalizer.normalize(link?.recordKey as String)
@@ -127,10 +128,10 @@ class KnownCauseReader {
             r.systemEnumId == link.systemCode &&
                     (IdNormalizer.normalize(r.recordId as String) == key || IdNormalizer.normalize(r.internalId as String) == key)
         }
-        Set<String> connections = same.collect { it.sourceConfigId as String }.findAll { it } as Set<String>
-        String connection = link.connectionId as String
-        if (connection) return same.findAll { it.sourceConfigId == connection || (!it.sourceConfigId && connections.every { it == connection }) }
-        return connections.size() <= 1 ? same : []
+        String connection = (link.connectionId as String) ?: null
+        if (connection) return same.findAll { it.sourceConfigId == connection }
+        Set<String> origins = same.collect { (it.sourceConfigId as String) ?: null } as Set<String>
+        return origins.size() == 1 ? same : []
     }
 
     /**

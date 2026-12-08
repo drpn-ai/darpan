@@ -238,4 +238,41 @@ class AppContentRulesTests {
         }
         return best
     }
+
+    // DAR-UI-182: Tara's greetings ("Happy {year}!"), words only, edited like a hint's text.
+    private static final Map GREETING_ROW = [contentKind: "MASCOT_GREETING", contentKey: "new-year", source: "SEED",
+                                             defaultTitle: "", defaultBody: "Happy {year}!"]
+
+    @Test
+    void greetingKindIsAccepted() {
+        assertTrue(AppContentRules.KINDS.contains("MASCOT_GREETING"))
+        assertEquals([], words("MASCOT_GREETING", "SEED", null, "Happy {year}!", "", "Happy {year}!"))
+        assertEquals([], AppContentRules.problems(null, GREETING_ROW, [body: "Happy new year, {year}!"]))
+        assertTrue(AppContentRules.servable(GREETING_ROW + [body: "Welcome to {year}!"]))
+    }
+
+    @Test
+    void greetingRefusesAliasesPatternRouteOrTitle() {
+        assertTrue(AppContentRules.problems(null, GREETING_ROW, [aliases: ["happy"]]).any { it.contains("a greeting takes no aliases or pattern") })
+        assertTrue(AppContentRules.problems(null, GREETING_ROW, [matchPattern: "happy*"]).any { it.contains("a greeting takes no aliases or pattern") })
+        assertTrue(AppContentRules.problems(null, GREETING_ROW, [routeName: "hub"]).any { it.contains("routeName cannot change") })
+        assertTrue(AppContentRules.problems(null, GREETING_ROW, [title: "Hello"]).any { it.contains("a greeting has no title") })
+    }
+
+    @Test
+    void greetingBodyOver160IsRefused() {
+        assertTrue(words("MASCOT_GREETING", "SEED", null, "{year} " + "x" * 160, "", "Happy {year}!").any { it.contains("over 160") })
+    }
+
+    @Test
+    void greetingRefusesAnyPlaceholderButYear() {
+        assertTrue(words("MASCOT_GREETING", "SEED", null, "Hi {name}", "", "Happy {year}!").any { it.contains("{token} slots") })
+        assertTrue(words("MASCOT_GREETING", "SEED", null, "Happy new year!", "", "Happy {year}!").any { it.contains("{token} slots") })
+    }
+
+    @Test
+    void greetingsComeFromAReleaseNotAnAdminCreate() {
+        assertTrue(AppContentRules.problems(null, null, [contentKind: "MASCOT_GREETING", contentKey: "admin:hello", source: "ADMIN", body: "Hello!"])
+                .any { it.contains("greetings come from a release") })
+    }
 }

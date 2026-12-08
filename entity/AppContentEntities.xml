@@ -7,7 +7,7 @@
          filter. Sized to the generated seed's longest values (contentKey 64, defaultBody 187, whereShown 123 bytes). -->
 
     <entity entity-name="AppContentEntry" package="darpan.content" use="configuration" cache="never">
-        <description>One mascot entry. contentKind is MASCOT_GLOSSARY, MASCOT_ACTION or MASCOT_HINT. A SEED row is generated
+        <description>One mascot entry. contentKind is MASCOT_GLOSSARY, MASCOT_ACTION, MASCOT_HINT or MASCOT_GREETING (DAR-UI-182, words only). A SEED row is generated
             from the app's bundled registries: a release (the seed load) sets only the default*, matchLabels, matchRegex, whereShown and
             hint-binding columns, so it never overwrites an admin edit (title, body, aliases, hidden); resetting an entry
             clears the edit columns. An ADMIN row (key `admin:slug`) is created in the admin app and is never written by a

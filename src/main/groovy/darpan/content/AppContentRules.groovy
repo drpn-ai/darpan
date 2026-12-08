@@ -16,7 +16,9 @@ class AppContentRules {
     static final String GLOSSARY = "MASCOT_GLOSSARY"
     static final String ACTION = "MASCOT_ACTION"
     static final String HINT = "MASCOT_HINT"
-    static final Set<String> KINDS = [GLOSSARY, ACTION, HINT] as Set<String>
+    /** DAR-UI-182: something Tara says on an occasion ("Happy {year}!"). Words like a hint's: no title, no matching, no route. */
+    static final String GREETING = "MASCOT_GREETING"
+    static final Set<String> KINDS = [GLOSSARY, ACTION, HINT, GREETING] as Set<String>
     static final String SEED = "SEED"
     static final String ADMIN = "ADMIN"
     static final String ALWAYS = "ALWAYS"
@@ -161,13 +163,14 @@ class AppContentRules {
      */
     static List<String> wordProblems(String kind, String source, String title, String body, String defaultTitle, String defaultBody) {
         List<String> out = []
-        boolean hint = kind == HINT
+        boolean hint = kind == HINT || kind == GREETING
+        String noun = kind == GREETING ? "a greeting" : "a hint"
         if (!hint) {
             if (title == null || title.isEmpty()) out << "title is required"
             else out.addAll(lineProblems("title", title))
             if (title != null && title.length() > MAX_TITLE) out << "title is over ${MAX_TITLE} characters".toString()
         } else if (title != null && !title.isEmpty()) {
-            out << "a hint has no title"
+            out << "${noun} has no title".toString()
         }
         if (body == null || body.isEmpty()) out << (hint ? "text is required" : "body is required")
         else out.addAll(lineProblems(hint ? "text" : "body", body))
@@ -279,9 +282,11 @@ class AppContentRules {
         if (source != SEED && source != ADMIN) { out << "source must be SEED or ADMIN"; return out }
         if (key.isEmpty()) { out << "key is required"; return out }
         boolean hint = kind == HINT
+        boolean greeting = kind == GREETING
 
         if (create) {
             if (source == SEED) { out << "SEED entries come from a release, not from an edit" }
+            else if (greeting) { out << "greetings come from a release; edit the words of one instead" }
             else if (!ADMIN_KEY.matcher(key).matches() || key.length() > MAX_KEY) out << "an admin key is admin: and a kebab slug of at most ${MAX_KEY} characters".toString()
         } else {
             // A SEED row may change only title, body, aliases and hidden. Its identity, binding and pattern are fixed.
@@ -307,8 +312,8 @@ class AppContentRules {
         def aliases = eff(row, proposed, "aliases")
         String pattern = str(eff(row, proposed, "matchPattern"))
         List<String> aliasList = normalizedAliases(aliases)
-        if (hint) {
-            if (!aliasList.isEmpty() || !pattern.isEmpty()) out << "a hint takes no aliases or pattern"
+        if (hint || greeting) {
+            if (!aliasList.isEmpty() || !pattern.isEmpty()) out << "${greeting ? 'a greeting' : 'a hint'} takes no aliases or pattern".toString()
         } else {
             if (proposed.containsKey("aliases")) out.addAll(aliasProblems(aliases))
             if (proposed.containsKey("matchPattern") && !pattern.isEmpty()) {

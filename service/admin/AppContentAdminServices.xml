@@ -33,7 +33,7 @@
             names the SEED entry that now answers an ADMIN entry's label after a release. edited is an admin entry or a seed entry
             with an edit.</description>
         <in-parameters>
-            <parameter name="kind"><description>MASCOT_GLOSSARY, MASCOT_ACTION or MASCOT_HINT.</description></parameter>
+            <parameter name="kind"><description>MASCOT_GLOSSARY, MASCOT_ACTION, MASCOT_HINT or MASCOT_GREETING.</description></parameter>
             <parameter name="words"><description>Case-insensitive text found in the key, words, aliases or pattern.</description></parameter>
             <parameter name="source"><description>SEED or ADMIN.</description></parameter>
             <parameter name="editedOnly" type="Boolean"/>

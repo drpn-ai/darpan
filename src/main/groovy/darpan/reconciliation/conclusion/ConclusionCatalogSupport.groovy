@@ -57,14 +57,12 @@ class ConclusionCatalogSupport {
         def code = visibleConclusion(ec, enumId)
         if (code == null) { ec.message.addError("Conclusion '${normalize(enumId) ?: ''}' was not found."); return null }
         String id = code.enumId as String
-        def row = ec.entity.find(KIND_ENTITY).condition("companyUserGroupId", tenantId).condition("enumId", id).useCache(false).one()
         if (kind == CAUSE) {
+            def row = ec.entity.find(KIND_ENTITY).condition("companyUserGroupId", tenantId).condition("enumId", id).useCache(false).one()
             if (row != null) row.delete()
-        } else if (row == null) {
-            ec.entity.makeValue(KIND_ENTITY).setAll([companyUserGroupId: tenantId, enumId: id, causeKind: kind]).create()
-        } else if (row.causeKind != kind) {
-            row.set("causeKind", kind)
-            row.update()
+        } else {
+            // One write keyed by the full PK: two marks at once never collide on create.
+            ec.entity.makeValue(KIND_ENTITY).setAll([companyUserGroupId: tenantId, enumId: id, causeKind: kind]).createOrUpdate()
         }
         return [id: id, label: code.description ?: id, own: isOwn(ec, id, tenantId), kind: kind] as Map<String, Object>
     }

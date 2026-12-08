@@ -446,6 +446,16 @@ class RunConclusionAuthoringSmokeTests {
     }
 
     @Test
+    @Order(19)
+    void setKindTwiceUpdatesTheRow() {
+        assertFalse(facade("set#ConclusionKind", [enumId: "CONC_TCON_DEEP", causeKind: "GENERIC"]).hadError as boolean)
+        assertFalse(facade("set#ConclusionKind", [enumId: "CONC_TCON_DEEP", causeKind: "HANDOFF"]).hadError as boolean)
+        assertEquals(1L, kindRows("CONC_TCON_DEEP"))
+        assertEquals([CONC_TCON_DEEP: "HANDOFF"], ConclusionCatalogSupport.kindsByCode(ec, MINE))
+        assertFalse(facade("set#ConclusionKind", [enumId: "CONC_TCON_DEEP", causeKind: "CAUSE"]).hadError as boolean)
+    }
+
+    @Test
     @Order(15)
     void setKindRefusesAnotherTenantsCode() {
         Map out = facade("set#ConclusionKind", [enumId: "CONC_TCON_THEIRS", causeKind: "GENERIC"])

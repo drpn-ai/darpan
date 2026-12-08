@@ -130,7 +130,9 @@ class RunConclusionStep {
                     file2      : singleSided ? null : sideSpec(ec, compareScopeId, "FILE_2", args.get("file2Source"), (Map) args.get("file2Result")),
                     // DAR-OPS-034 (A6): the open audit findings of the records each row links to, as KnownCause facts (a replay
                     // reads today's findings); none while conclusions.borrow.enabled is off for the tenant.
-                    knownCauses: { Collection<String> rowKeys -> KnownCauseReader.forRun(ec, tenantId, rowKeys, compareScopeId) },
+                    knownCauses: { Collection<String> rowKeys, Map<String, Set<String>> presentSides ->
+                        KnownCauseReader.forRun(ec, tenantId, rowKeys, compareScopeId, presentSides)
+                    },
             ])
             int concluded = ((Map) (result.counts ?: [:])).values().sum(0) as int
             RunObservability.endStep(ec, step, RunObservability.STATUS_SUCCESS,

@@ -54,8 +54,9 @@ class RunConclusionSupport {
     static final int MAX_BORROW_TRAIL = 25
 
     /**
-     * DAR-OPS-034 (A6). The KnownCause facts of a pass's rows, by row key: args.knownCauses (Collection<String> rowKeys ->
-     * rowKey -> [KnownCause]) when the caller hands one (RunConclusionStep; null: none), else KnownCauseReader's read as the
+     * DAR-OPS-034 (A6). The KnownCause facts of a pass's rows, by row key: args.knownCauses (Collection<String> rowKeys[,
+     * Map<String, Set<String>> presentSides: rowKey -> the sides its own record is on] -> rowKey -> [KnownCause]) when the
+     * caller hands one (RunConclusionStep; null: none), else KnownCauseReader's read as the
      * thread's active tenant for the scope the rows name (the change backtest, so it counts borrows as a run would, with no
      * change of its own). The reader inserts nothing while conclusions.borrow.enabled is off for the tenant.
      */
@@ -64,9 +65,11 @@ class RunConclusionSupport {
         if (!rowKeys) return [:]
         if (args.containsKey("knownCauses")) {
             Closure read = (Closure) args.knownCauses
-            return read == null ? [:] : ((Map<String, List<Map>>) read.call(rowKeys) ?: [:])
+            Map presentSides = (Map) prepared.presentSides ?: [:]
+            return read == null ? [:] : ((Map<String, List<Map>>) (read.maximumNumberOfParameters >= 2 ?
+                    read.call(rowKeys, presentSides) : read.call(rowKeys)) ?: [:])
         }
-        return KnownCauseReader.forActiveTenant(rowKeys, (String) prepared.compareScopeId)
+        return KnownCauseReader.forActiveTenant(rowKeys, (String) prepared.compareScopeId, (Map<String, Set<String>>) prepared.presentSides)
     }
     /**
      * DAR-OPS-029 S03a (lens E3): the one instant a conclude pass measures WITHIN_HOURS back from: args.asOf (a Timestamp,
@@ -225,12 +228,16 @@ class RunConclusionSupport {
         // DAR-OPS-034 (A6): the rows' own keys, which the KnownCause read links to records with open findings, and the scope
         // the rows name (whose own audit findings it leaves out)
         Set<String> rowKeys = new LinkedHashSet<>()
+        // and the sides each row's own record is on, so the read also links a row to its own record (no index row needed)
+        Map<String, Set<String>> presentSides = [:]
         String compareScopeId = null
         readRows(diffFile) { Map row ->
             String key = row.get("primaryId")?.toString()
             compareScopeId = compareScopeId ?: row.get("compareScopeId")?.toString()
             if (key) {
                 rowKeys.add(key)
+                presentSides.computeIfAbsent(key) { new LinkedHashSet<String>() }
+                        .addAll(singleSided ? ["FILE_1"] : sidesPresent(bucketOf(row, file1Label, file2Label)))
                 neededKeys.add(key)
                 neededFirstFields.add(ConclusionKeySupport.firstField(key))
             }
@@ -274,7 +281,7 @@ class RunConclusionSupport {
             return [bucket: bucket, sides: sides]
         }
         return [sideSpecs: sideSpecs, otherSideKeyFields: otherSideKeyFields, index: index, unknownSides: unknownSides,
-                finding: finding, rowKeys: rowKeys, compareScopeId: compareScopeId]
+                finding: finding, rowKeys: rowKeys, presentSides: presentSides, compareScopeId: compareScopeId]
     }
 
     private static Map concludeWith(ConclusionTreeEngine engine, List<Map> rules, Map args) {
@@ -620,6 +627,13 @@ class RunConclusionSupport {
      * The bucket a two-sided run's diff row concludes in (a single-sided run's rows are all FINDING). DAR-BE-353: audit
      * settings map a statement link's diffTypes through it, so a statement lists only the causes its rows can reach.
      */
+    /** DAR-OPS-034: the sides a two-sided row's records are on: one for a missing or repeated key, both for a field difference. */
+    static List<String> sidesPresent(String bucket) {
+        if (bucket == "MISSING_FROM_FILE_1" || bucket?.startsWith("DUPLICATE_IN_FILE_2")) return ["FILE_2"]
+        if (bucket == "MISSING_FROM_FILE_2" || bucket?.startsWith("DUPLICATE_IN_FILE_1")) return ["FILE_1"]
+        return ["FILE_1", "FILE_2"]
+    }
+
     static String bucketOf(Map row, String file1Label, String file2Label) {
         // DAR-BE-063: duplicate-key rows are their own bucket, named for the side that repeats the key.
         String type = DiffDetailClassifier.resolveDiffType(row)?.toUpperCase()

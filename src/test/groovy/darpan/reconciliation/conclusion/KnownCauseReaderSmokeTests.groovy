@@ -1,6 +1,7 @@
 package darpan.reconciliation.conclusion
 
 import darpan.facade.common.TenantAccessSupport
+import darpan.idindex.IdIndexSearch
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import darpan.reconciliation.support.SharedMoqui
 import org.junit.jupiter.api.AfterAll
@@ -35,6 +36,8 @@ class KnownCauseReaderSmokeTests {
     private static final String INDEX = "darpan.idindex.RecordIdIndex"
     private static final String FINDING = "darpan.audit.AuditFinding"
     private static final String FINDING_RECORD = "darpan.audit.AuditFindingRecord"
+    /** A Shopify order no index row holds; and one an index row holds as well (its own record linked twice). */
+    private static final String OWN = "5550001", OWN_INDEXED = "5550002"
     /** A value seven records share (a store id indexed by mistake). */
     private static final String HUB = "TKCRHUB"
     /** The run being concluded: its own audit check's finding on 166712 is never borrowed back. */
@@ -67,6 +70,9 @@ class KnownCauseReaderSmokeTests {
             }
             upsert(ec, "darpan.rule.RuleSet", [ruleSetId: "TKCR_RS", companyUserGroupId: MINE])
             upsert(ec, "darpan.rule.RuleSetCompareScope", [compareScopeId: SCOPE, ruleSetId: "TKCR_RS", companyUserGroupId: MINE])
+            // The scope reads Shopify on FILE_1 and NetSuite (an endpoint, root NETSUITE) on FILE_2.
+            upsert(ec, "darpan.rule.RuleSetCompareSource", [compareScopeId: SCOPE, fileSide: "FILE_1", systemEnumId: "SHOPIFY"])
+            upsert(ec, "darpan.rule.RuleSetCompareSource", [compareScopeId: SCOPE, fileSide: "FILE_2", systemEnumId: "NETSUITE_SUITEQL"])
             upsert(ec, "darpan.audit.AuditCheck", [checkId: "${MINE}_TKCR_OWN".toString(), companyUserGroupId: MINE, checkCode: "tkcr-own",
                     label: "Shopify orders reach NetSuite", savedRunId: "TKCR_RS"])
             // Mine: the Shopify order, and the HotWax order that holds its id. Theirs: a record of theirs holding the same id.
@@ -89,6 +95,15 @@ class KnownCauseReaderSmokeTests {
             finding("F-TKCR9", MINE, "TKCR-9", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-10", "2026-12", null, "OMS", null, "Y")
             // On H1, one of the hub value's seven records.
             finding("F-TKCR10", MINE, "H1", "AUDFS_OPEN", "CONC_TKCR_ZERO", "2026-12-08")
+            // The row OWN's own records, with no index row: its Shopify order, a NetSuite record of that key, and the run's own
+            // check's finding on the Shopify order (newest).
+            finding("F-TKCR11", MINE, "TKCR-11", "AUDFS_OPEN", "CONC_TKCR_ZERO", "2026-12-08", "2026-12", null, "SHOPIFY", "TKCR_SHOP_CONN", null, OWN)
+            finding("F-TKCR12", MINE, "TKCR-12", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-07", "2026-12", null, "NETSUITE", null, null, OWN)
+            finding("F-TKCR13", MINE, "TKCR-13", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-09", "2026-12", "${MINE}_TKCR_OWN".toString(),
+                    "SHOPIFY", null, null, OWN)
+            // OWN_INDEXED: its own Shopify order is also an index row, read through the index's connection.
+            indexRow("K4", MINE, "SHOPIFY", OWN_INDEXED, OWN_INDEXED)
+            finding("F-TKCR14", MINE, "TKCR-14", "AUDFS_OPEN", "CONC_TKCR_ZERO", "2026-12-08", "2026-12", null, "SHOPIFY", "TKCR_SHOPIFY", null, OWN_INDEXED)
         }
         actAs(MINE)
     }
@@ -98,13 +113,14 @@ class KnownCauseReaderSmokeTests {
         // Shared Moqui: everything this class seeded goes, children first.
         try {
             asSystem(ec) {
-                List<String> findingIds = (1..10).collect { "F-TKCR${it}".toString() }
+                List<String> findingIds = (1..14).collect { "F-TKCR${it}".toString() }
                 ec.entity.find(FINDING_RECORD).condition("findingId", org.moqui.entity.EntityCondition.IN, findingIds).deleteAll()
                 ec.entity.find(FINDING).condition("findingId", org.moqui.entity.EntityCondition.IN, findingIds).deleteAll()
                 ec.entity.find(INDEX).condition("rowKey", org.moqui.entity.EntityCondition.LIKE, "TKCR_%").deleteAll()
                 ec.entity.find("darpan.audit.AuditCheck").condition("checkId", org.moqui.entity.EntityCondition.LIKE, "%_TKCR_%").deleteAll()
                 ec.entity.find("darpan.audit.AuditStatement").condition("statementId", org.moqui.entity.EntityCondition.LIKE, "%_TKCR_R1").deleteAll()
                 ec.entity.find("darpan.audit.Audit").condition("auditId", org.moqui.entity.EntityCondition.IN, ["${MINE}_TKCR".toString(), "${OTHER}_TKCR".toString()]).deleteAll()
+                ec.entity.find("darpan.rule.RuleSetCompareSource").condition("compareScopeId", SCOPE).deleteAll()
                 ec.entity.find("darpan.rule.RuleSetCompareScope").condition("compareScopeId", SCOPE).deleteAll()
                 ec.entity.find("darpan.rule.RuleSet").condition("ruleSetId", "TKCR_RS").deleteAll()
                 ec.entity.find(ConclusionCatalogSupport.KIND_ENTITY).condition("enumId", "CONC_TKCR_GENERIC").deleteAll()
@@ -175,6 +191,22 @@ class KnownCauseReaderSmokeTests {
     }
 
     @Test
+    void ownRecordFindingLinksWithoutIndexRow() {
+        Closure<List<String>> idsOn = { List<String> sides ->
+            (KnownCauseReader.read(ec, MINE, [OWN], SCOPE, IdIndexSearch.MAX_ROWS_PER_VALUE, [(OWN): sides]).get(OWN) ?: [])*.findingId
+        }
+        assertEquals(["F-TKCR11"], idsOn(["FILE_1"]), "missing in NetSuite: its Shopify order's finding (any connection)")
+        assertEquals(["F-TKCR12"], idsOn(["FILE_2"]), "missing in Shopify: the NetSuite record's, through NETSUITE_SUITEQL's root")
+        assertEquals(["F-TKCR11", "F-TKCR12"], idsOn(["FILE_1", "FILE_2"]), "a field difference: both, newest first")
+        assertEquals([:], KnownCauseReader.read(ec, MINE, [OWN], SCOPE), "with no present side given, only the index links")
+        assertEquals([:], KnownCauseReader.read(ec, MINE, [OWN], null, IdIndexSearch.MAX_ROWS_PER_VALUE, [(OWN): ["FILE_1"]]),
+                "no scope: no side's system is known, so no own record")
+        // Linked through the index and as its own record: one fact.
+        assertEquals(["F-TKCR14"], KnownCauseReader.read(ec, MINE, [OWN_INDEXED], SCOPE, IdIndexSearch.MAX_ROWS_PER_VALUE,
+                [(OWN_INDEXED): ["FILE_1"]]).get(OWN_INDEXED)*.findingId)
+    }
+
+    @Test
     void borrowIsOffUntilTheTenantIsListed() {
         assertEquals([:], KnownCauseReader.forRun(ec, MINE, [ROW], SCOPE), "conclusions.borrow.enabled defaults to false")
     }
@@ -192,13 +224,13 @@ class KnownCauseReaderSmokeTests {
      */
     private void finding(String id, String tenant, String recordKey, String state, String conclusion, String lastSeen,
                          String period = "2026-12", String checkId = null, String recordSystem = "OMS", String sourceConfigId = "TKCR_OMS",
-                         String borrowed = null) {
+                         String borrowed = null, String recordId = null) {
         upsert(ec, FINDING, [findingId: id, companyUserGroupId: tenant, statementId: "${tenant}_TKCR_R1".toString(),
                 checkId: checkId ?: "${tenant}_TKCR_CHK".toString(), recordKey: recordKey, period: period, stateEnumId: state,
                 headline: "Order ${recordKey} is not in NetSuite".toString(), firstFoundDate: Date.valueOf("2026-12-01"),
                 lastSeenDate: Date.valueOf(lastSeen), timesSeen: 1L, conclusionEnumId: conclusion, conclusionBorrowed: borrowed])
         upsert(ec, FINDING_RECORD, [findingId: id, recordSeqId: "01", companyUserGroupId: tenant, systemEnumId: recordSystem,
-                recordType: "order", recordId: recordKey.startsWith("TKCR-") ? "166712" : recordKey, sourceConfigId: sourceConfigId])
+                recordType: "order", recordId: recordId ?: (recordKey.startsWith("TKCR-") ? "166712" : recordKey), sourceConfigId: sourceConfigId])
     }
 
     private void actAs(String tenant) {

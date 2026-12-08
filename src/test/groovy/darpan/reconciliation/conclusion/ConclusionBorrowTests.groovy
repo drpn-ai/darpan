@@ -239,6 +239,22 @@ class ConclusionBorrowTests {
         assertFalse(doc.getText("UTF-8").contains("borrowedKeys"))
     }
 
+    /** Fix round 2: the read learns each row's present side, so it can link the row's own record without an index row. */
+    @Test
+    void presentSidesReachTheRead() {
+        Map seen = [:]
+        File doc = writeDocument([row(ROW, [id: ROW, totalPrice: "0.00", financialStatus: "PAID"])])
+        RunConclusionSupport.concludeRun(args(doc, TREE) + [knownCauses: { Collection<String> keys, Map<String, Set<String>> sides ->
+            seen.putAll(sides)
+            [:]
+        }])
+        assertEquals([(ROW): ["FILE_1"] as Set], seen, "missing in NetSuite: the row's record is Shopify's (FILE_1)")
+        assertEquals(["FILE_2"], RunConclusionSupport.sidesPresent("MISSING_FROM_FILE_1"))
+        assertEquals(["FILE_2"], RunConclusionSupport.sidesPresent("DUPLICATE_IN_FILE_2_PAIRED"))
+        assertEquals(["FILE_1"], RunConclusionSupport.sidesPresent("DUPLICATE_IN_FILE_1"))
+        assertEquals(["FILE_1", "FILE_2"], RunConclusionSupport.sidesPresent("RULE"), "a field difference is on both")
+    }
+
     @Test
     void auditFindingsOfBorrowedRowsAreMarked() {
         List<Map> findings = [[recordKey: ROW, statementCode: "R1"], [recordKey: "19066945929311", statementCode: "R1"],

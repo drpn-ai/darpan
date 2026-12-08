@@ -45,16 +45,18 @@ class KnownCauseReader {
     }
 
     /** The run's own pass (RunConclusionStep): its ec, its tenant and the compare scope it concludes. */
-    static Map<String, List<Map>> forRun(def ec, String tenantId, Collection<String> rowKeys, String compareScopeId) {
+    static Map<String, List<Map>> forRun(def ec, String tenantId, Collection<String> rowKeys, String compareScopeId,
+                                         Map<String, ? extends Collection<String>> presentSides = null) {
         if (!rowKeys || !enabledFor(tenantId)) return [:]
-        return read(ec, tenantId, rowKeys, compareScopeId)
+        return read(ec, tenantId, rowKeys, compareScopeId, IdIndexSearch.MAX_ROWS_PER_VALUE, presentSides)
     }
 
     /** RunConclusionSupport.concludeEach's default (the change backtest): the thread's ec and its active tenant. */
-    static Map<String, List<Map>> forActiveTenant(Collection<String> rowKeys, String compareScopeId) {
+    static Map<String, List<Map>> forActiveTenant(Collection<String> rowKeys, String compareScopeId,
+                                                  Map<String, ? extends Collection<String>> presentSides = null) {
         if (!rowKeys) return [:]
         return ThreadExecutionContexts.withThreadExecutionContext { def ec ->
-            ec == null ? [:] : forRun(ec, TenantAccessSupport.currentActiveTenantUserGroupId(ec), rowKeys, compareScopeId)
+            ec == null ? [:] : forRun(ec, TenantAccessSupport.currentActiveTenantUserGroupId(ec), rowKeys, compareScopeId, presentSides)
         } as Map<String, List<Map>>
     }
 
@@ -64,23 +66,34 @@ class KnownCauseReader {
      * checks' findings are left out.
      */
     static Map<String, List<Map>> read(def ec, String tenantId, Collection<String> rowKeys, String compareScopeId,
-                                       int maxRowsPerValue = IdIndexSearch.MAX_ROWS_PER_VALUE) {
+                                       int maxRowsPerValue = IdIndexSearch.MAX_ROWS_PER_VALUE,
+                                       Map<String, ? extends Collection<String>> presentSides = null) {
         if (!tenantId || !rowKeys || tenantId != TenantAccessSupport.currentActiveTenantUserGroupId(ec)) return [:]
         // A row's key, and a compound key's first field (the order of an order + line key), as the index normalises them.
         Map<String, Set<String>> valuesByRow = rowKeys.collectEntries { String key ->
             [(key): ([key, ConclusionKeySupport.firstField(key)].findAll { it }.collect { IdNormalizer.normalize(it as String) }.findAll { it } as Set<String>)]
         } as Map<String, Set<String>>
         Map<String, List<Map>> linksByValue = indexLinks(ec, tenantId, valuesByRow.values().flatten() as Set<String>, maxRowsPerValue)
-        if (!linksByValue) return [:]
-        Map<String, List<Map>> recordsByKey = findingRecords(ec, tenantId,
-                linksByValue.values().flatten().collect { it.recordKey as String } as Set<String>)
-        Map<String, Set<String>> findingIdsByRow = valuesByRow.collectEntries { String key, Set<String> values ->
-            Set<String> ids = new LinkedHashSet<String>()
-            values.each { String v ->
-                (linksByValue.get(v) ?: []).each { Map link ->
-                    (recordsByKey.get(IdNormalizer.normalize(link.recordKey as String)) ?: []).findAll { linksTo(link, it) }
-                            .each { ids.add(it.findingId as String) }
+        // The row's own record on each side it is on (the scope's system for that side, its key): linked with no index row.
+        Map<String, String> systemBySide = presentSides ? sideSystems(ec, tenantId, compareScopeId) : [:]
+        Map<String, Set<Map>> linksByRow = rowKeys.collectEntries { String key ->
+            Set<Map> links = new LinkedHashSet<Map>()
+            valuesByRow.get(key).each { String v -> links.addAll(linksByValue.get(v) ?: []) }
+            (presentSides?.get(key) ?: []).collect { systemBySide.get(it) }.findAll { it }.each { String system ->
+                [key, ConclusionKeySupport.firstField(key)].findAll { it }.each { String k ->
+                    links.add([systemCode: system, connectionId: null, recordKey: k])
                 }
+            }
+            [(key): links]
+        } as Map<String, Set<Map>>
+        if (!linksByRow.values().any { it }) return [:]
+        Map<String, List<Map>> recordsByKey = findingRecords(ec, tenantId,
+                linksByRow.values().flatten().collect { it.recordKey as String } as Set<String>)
+        Map<String, Set<String>> findingIdsByRow = linksByRow.collectEntries { String key, Set<Map> links ->
+            Set<String> ids = new LinkedHashSet<String>()
+            links.each { Map link ->
+                (recordsByKey.get(IdNormalizer.normalize(link.recordKey as String)) ?: []).findAll { linksTo(link, it) }
+                        .each { ids.add(it.findingId as String) }
             }
             [(key): ids]
         } as Map<String, Set<String>>
@@ -207,6 +220,27 @@ class KnownCauseReader {
                                      conclusionEnumId: it.conclusionEnumId, lastSeenDate: it.lastSeenDate]) }
         }
         return out
+    }
+
+    /**
+     * FILE_1 / FILE_2 -> the ROOT system (OMS, SHOPIFY, NETSUITE) the scope reads on that side: its RuleSetCompareSource's
+     * system, through parentEnumId when it is an endpoint (OMS_GQL -> OMS), as AuditFindingRecord stores it.
+     */
+    private static Map<String, String> sideSystems(def ec, String tenantId, String compareScopeId) {
+        if (!compareScopeId) return [:]
+        // The source rows carry no tenant: they are read under their scope, which must be the active tenant's (read() checked
+        // that tenantId is the active tenant), and the scope row is checked against tenantId as well.
+        def scope = TenantScopedFinder.findTenantScoped(ec, "darpan.rule.RuleSetCompareScope").condition("companyUserGroupId", tenantId)
+                .condition("compareScopeId", compareScopeId).useCache(false).list().find()
+        if (scope == null) return [:]
+        def sources = TenantScopedFinder.findTenantScopedChildren(ec, "darpan.rule.RuleSetCompareSource", "darpan.rule.RuleSetCompareScope",
+                "compareScopeId", compareScopeId, "compareScopeId")
+        if (sources == null) return [:]
+        return sources.selectFields(["fileSide", "systemEnumId"]).useCache(false).list()
+                .collectEntries { row ->
+                    def system = FacadeSupport.findEnum(ec, row.systemEnumId as String)
+                    [(row.fileSide as String): ((system?.parentEnumId ?: row.systemEnumId) as String)]
+                } as Map<String, String>
     }
 
     /** The audit checks that read this scope's run: by its saved run, or by an automation of it. */

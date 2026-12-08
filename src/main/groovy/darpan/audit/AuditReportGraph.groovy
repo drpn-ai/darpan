@@ -2,8 +2,11 @@ package darpan.audit
 
 import org.moqui.entity.EntityCondition
 import darpan.facade.common.TenantScopedFinder
+import darpan.reconciliation.automation.AutomationPeakGate
+import darpan.reconciliation.automation.AutomationWindows
 
 import java.sql.Date
+import java.sql.Timestamp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -97,6 +100,16 @@ class AuditReportGraph {
         Closure<Boolean> started = { LocalDate day -> !period?.trim() || AuditPeriods.periodWindow(ec, audit, period.trim(), day) != null }
         LocalDate shown = defaultMorning(now, zone, (audit.scheduleTime as String)?.trim() ?: AuditSchedule.DEFAULT_TIME,
                 scheduleZone, audit.scheduleActive == "Y", ranToday, started)
+        // DAR-BE-460: a peak period can hold a due fire past its time (a sync pair's lag allowance), and the held run still
+        // files under its own fire's day, so the scheduled morning stays empty while the hold lasts. gorjana, "Sale Dec 1-23":
+        // the 7 Dec fire started on 8 Dec and filed under 6 Dec, while the page and the auditReport source showed 7 Dec,
+        // where no check had run. Only an empty morning moves, and only to the morning a held run files under.
+        if (audit.scheduleActive == "Y" && !auditRanOn(ec, tenantId, auditId, shown)) {
+            Map<String, Object> tick = AutomationPeakGate.newPeakTick(Timestamp.from(at))
+            LocalDate held = heldMorning(AuditSettingsSupport.automationsOfAudit(ec, tenantId, audit), at,
+                    { Map automation -> AutomationPeakGate.peakNextRun(ec, tick, automation).effectiveNextStart as Timestamp })
+            if (held != null && held.isBefore(shown)) shown = held
+        }
         // DAR-BE-442: a play reports the day it is played, so a month re-run played today files under today while the
         // scheduled default is yesterday. The period opens on its latest report (never one after today) instead.
         LocalDate latest = period?.trim() ? latestReportOf(ec, tenantId, auditId, period.trim(), today) : null
@@ -111,6 +124,26 @@ class AuditReportGraph {
                 .condition("period", period).condition("reportDate", EntityCondition.LESS_THAN_EQUAL_TO, Date.valueOf(today))
                 .selectField("reportDate").orderBy("-reportDate").limit(1).list().find()?.getMap()
         return (row?.reportDate as Date)?.toLocalDate()
+    }
+
+    /**
+     * DAR-BE-460 (pure). The morning a peak-held audit's runs file under: of the active automations whose due fire is held
+     * (due by now, starting after now), the latest report day of the last fire each one started; null when none is held.
+     * startOf: when the scheduler starts an automation's next fire (AutomationPeakGate.peakNextRun, as the automation page).
+     */
+    static LocalDate heldMorning(List<Map> automations, Instant now, Closure<Timestamp> startOf) {
+        LocalDate latest = null
+        for (Map automation : automations ?: []) {
+            if (automation.isActive != "Y") continue
+            Timestamp fire = automation.nextScheduledFireTime as Timestamp
+            Timestamp last = automation.lastScheduledFireTime as Timestamp
+            if (fire == null || last == null || fire.toInstant().isAfter(now)) continue
+            Timestamp start = startOf.call(automation)
+            if (start == null || !start.toInstant().isAfter(now)) continue
+            LocalDate day = AuditPeriods.reportDayOfFire(last.toInstant().atZone(AutomationWindows.automationZone(null, automation)).toLocalDate())
+            if (latest == null || day.isAfter(latest)) latest = day
+        }
+        return latest
     }
 
     /**

@@ -1,6 +1,8 @@
 package darpan.audit
 
+import darpan.peak.AllowanceSpec
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationPeakGate
 import darpan.reconciliation.automation.AutomationRunRecords
 import darpan.reconciliation.automation.AutomationWindows
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
@@ -93,6 +95,7 @@ class AuditMorningsSmokeTests {
     @AfterAll
     void cleanup() {
         AutomationExecutionSupport.resetExecutionHooks()
+        AutomationPeakGate.resetForTests()
         ReconciliationSmokeTestSupport.cleanupMoqui(ec)
     }
 
@@ -655,6 +658,48 @@ class AuditMorningsSmokeTests {
             ec.entity.find("darpan.audit.AuditCheckRun").condition("checkRunId", EntityCondition.IN,
                     ["BE442_SEP_OCT05", "BE442_AUG_OCT06", "BE442_SEP_OCT09"]).disableAuthz().deleteAll()
             audit.setAll(saved); audit.update()
+        }
+    }
+
+    /**
+     * DAR-BE-460. A peak period's hold (here a sync pair's lag allowance) starts a due fire late, and the held run files
+     * under its own fire's day, so a blank date shows the morning the held run files under, not the empty scheduled one.
+     * Through the real peak gate (the automation page's peakNextRun), with only the allowance loader swapped.
+     */
+    @Test
+    void aBlankDateShowsTheMorningAPeakHeldRunFilesUnder() {
+        def audit = find("darpan.audit.Audit", [auditId: "MORNINGS_MONTH_CLOSE"])
+        Map savedAudit = [scheduleActive: audit.scheduleActive, scheduleTime: audit.scheduleTime, scheduleTimeZone: audit.scheduleTimeZone]
+        def automation = find("darpan.reconciliation.ReconciliationAutomation", [automationId: AUTOMATION])
+        Map savedAutomation = [isActive: automation.isActive, nextScheduledFireTime: automation.nextScheduledFireTime,
+                               lastScheduledFireTime: automation.lastScheduledFireTime]
+        Closure laAt = { int day, int hour, int minute ->
+            Timestamp.from(java.time.ZonedDateTime.of(2026, 10, day, hour, minute, 0, 0, LA).toInstant()) }
+        Closure fileRun = { String id, String day ->
+            upsert("darpan.audit.AuditCheckRun", [checkRunId: id], [checkRunId: id, companyUserGroupId: TENANT, checkId: CHECK,
+                    reportDate: Date.valueOf(day), period: "2026-10", windowFromDate: Date.valueOf("2026-10-01"),
+                    windowThruDate: Date.valueOf(day), statusEnumId: "AUDCS_RAN", runStamp: at(day)])
+        }
+        audit.setAll([scheduleActive: "Y", scheduleTime: "01:45", scheduleTimeZone: "America/Los_Angeles"]); audit.update()
+        // The 4 Oct fire started (late); the 5 Oct fire is due at 01:45 and the allowance holds it to 6 Oct 02:00.
+        automation.setAll([isActive: "Y", nextScheduledFireTime: laAt(5, 1, 45), lastScheduledFireTime: laAt(4, 1, 45)]); automation.update()
+        java.time.Instant noon = java.time.ZonedDateTime.of(2026, 10, 5, 12, 0, 0, 0, LA).toInstant()
+        try {
+            fileRun("BE460_OCT03", "2026-10-03")
+            assertEquals(Date.valueOf("2026-10-04"), AuditReportGraph.latestMorning(ec, TENANT, "MORNINGS_MONTH_CLOSE", null, noon),
+                    "no hold: the scheduled morning shows even while empty (a missed morning stays visible)")
+            AutomationPeakGate.setPeakAllowancesLoader({ def e, String tenantId -> [(AUTOMATION): new AllowanceSpec(26 * 60, [:])] })
+            assertEquals(Date.valueOf("2026-10-03"), AuditReportGraph.latestMorning(ec, TENANT, "MORNINGS_MONTH_CLOSE", null, noon),
+                    "held: the 4 Oct fire filed under 3 Oct, and 4 Oct has no run")
+            fileRun("BE460_OCT04", "2026-10-04")
+            assertEquals(Date.valueOf("2026-10-04"), AuditReportGraph.latestMorning(ec, TENANT, "MORNINGS_MONTH_CLOSE", null, noon),
+                    "a scheduled morning with a run never moves")
+        } finally {
+            AutomationPeakGate.resetForTests()
+            ec.entity.find("darpan.audit.AuditCheckRun").condition("checkRunId", EntityCondition.IN,
+                    ["BE460_OCT03", "BE460_OCT04"]).disableAuthz().deleteAll()
+            automation.setAll(savedAutomation); automation.update()
+            audit.setAll(savedAudit); audit.update()
         }
     }
 

@@ -177,6 +177,96 @@ class VerificationSkipReasonTests {
         assertEquals(1, warnings.size(), "exactly one warning, got: ${warnings}")
         assertTrue(((String) warnings.first()).contains("verifyMissingDiffs"))
     }
+    // ---- one side blocked, the other checked ---------------------------------------------------
+
+    /** A connector registry the lookup resolution reads: rows are plain maps. */
+    static class ConnectorEc {
+        Map entity
+        FakeMessage message = new FakeMessage()
+        ConnectorEc(List<Map> rows) {
+            entity = [find: { String n -> new ConnectorFind(rows) }]
+        }
+    }
+    static class ConnectorFind {
+        List<Map> rows; Map cond = [:]
+        ConnectorFind(List<Map> r) { rows = r }
+        ConnectorFind condition(String k, Object v) { cond[k] = v; this }
+        ConnectorFind useCache(boolean b) { this }
+        Map one() { rows.find { r -> cond.every { c -> r[c.key] == c.value } } }
+        List list() { rows }
+    }
+
+    private static List<Map> connectorRows() {
+        return [[systemEnumId: "SYS_A", lookupServiceName: "facade.demoFacadeServices.lookup#Orders", configParameterName: "sourceConfigId"],
+                [systemEnumId: "SYS_B", lookupServiceName: "facade.demoFacadeServices.lookup#Orders", configParameterName: "sourceConfigId"]]
+    }
+
+    private static Map twoSidedResult() {
+        return [differenceCount: 2L, missingInFile1Count: 1L, missingInFile2Count: 1L] as Map
+    }
+
+    private static Map prepareWithSides(Map file1Source, Map file2Source) {
+        File diffFile = File.createTempFile("verify-skip", ".jsonl")
+        diffFile.text = '{"id":"1"}\n'
+        try {
+            return RunVerificationSupport.prepareMissingDiffPass([
+                    ec: new ConnectorEc(connectorRows()), enabled: true, serviceResult: twoSidedResult(), diffFile: diffFile,
+                    dispatcher: { String n, Map p -> [:] }, file1Source: file1Source, file2Source: file2Source,
+                    file1Label: "Alpha", file2Label: "Beta"])
+        } finally {
+            diffFile.delete()
+        }
+    }
+
+    @Test
+    void aBlockedSideIsNamedWhenTheOtherSideCanBeChecked() {
+        // Alpha has no config id (blocked); Beta has one (checked).
+        Map outcome = prepareWithSides([systemEnumId: "SYS_A"], [systemEnumId: "SYS_B", sourceConfigId: "CFG_B"])
+
+        assertTrue(outcome.applies as boolean)
+        List blocked = outcome.blockedSides as List
+        assertEquals(1, blocked.size(), "${blocked}")
+        assertTrue(((String) blocked.first()).startsWith("Alpha: "), "${blocked}")
+        assertTrue(((String) blocked.first()).contains("sourceConfigId"), "${blocked}")
+    }
+
+    @Test
+    void theBlockedSideTravelsWithTheRunAsAProcessingWarning() {
+        File diffFile = File.createTempFile("verify-skip", ".jsonl")
+        diffFile.text = '{"id":"1"}\n'
+        try {
+            Map serviceResult = twoSidedResult()
+            RunVerificationSupport.runMissingDiffPass([
+                    ec: new ConnectorEc(connectorRows()), stepCtx: [:], enabled: true, serviceResult: serviceResult,
+                    diffFile: diffFile, dispatcher: { String n, Map p -> [:] },
+                    file1Source: [systemEnumId: "SYS_A"], file2Source: [systemEnumId: "SYS_B", sourceConfigId: "CFG_B"],
+                    file1Label: "Alpha", file2Label: "Beta"])
+
+            List warnings = (serviceResult.processingWarnings ?: []) as List
+            assertEquals(1, warnings.count { it.toString().contains("Alpha") }, "${warnings}")
+            assertFalse(warnings.any { it.toString().contains("Beta") }, "${warnings}")
+        } finally {
+            diffFile.delete()
+        }
+    }
+
+    @Test
+    void aRunWithNoBlockedSideCarriesNoBlockedSideNote() {
+        Map outcome = prepareWithSides([systemEnumId: "SYS_A", sourceConfigId: "CFG_A"],
+                [systemEnumId: "SYS_B", sourceConfigId: "CFG_B"])
+
+        assertTrue(outcome.applies as boolean)
+        assertTrue((outcome.blockedSides as List).isEmpty())
+    }
+
+    @Test
+    void aRunWithBothSidesBlockedStillReportsNoPointLookup() {
+        Map outcome = prepareWithSides([systemEnumId: "SYS_A"], [systemEnumId: "SYS_B"])
+
+        assertFalse(outcome.applies as boolean)
+        assertEquals(RunVerificationSupport.SKIP_NO_LOOKUP, outcome.skipReason)
+    }
+
     // ---- OC97 (errors-warnings-to-alerts-room-only) ----------------------------------------------
 
     /**

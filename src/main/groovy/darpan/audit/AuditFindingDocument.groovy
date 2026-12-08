@@ -162,7 +162,7 @@ class AuditFindingDocument {
      * {differenceAmount}, {differenceAbs}, {currency}, and {recordType} for the first id of each record type, e.g.
      * {creditMemo} or {return}.
      */
-    private static Map<String, String> templateValues(Map f, List<Map> recordRows) {
+    static Map<String, String> templateValues(Map f, List<Map> recordRows) {
         String currency = f.currencyUomId
         Map<String, String> values = [recordKey: AuditRecordFacts.displayKey(f.recordKey as String), headline: f.headline as String, currency: currency]
         ["expectedAmount", "actualAmount", "differenceAmount"].each { String k ->

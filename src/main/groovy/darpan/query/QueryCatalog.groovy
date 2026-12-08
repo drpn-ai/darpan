@@ -7,7 +7,7 @@ import org.moqui.jexl.script.ReadSpec
 /**
  * DAR-BE-334 Task 9. What a tenant's query may read, and a proposed query checked against it then run before anyone sees
  * it. A query reads only what audits already keep: a dataset's kept fields (none listed = whole records), a saved run's
- * newest differences, an audit's findings (a fixed field list). A field or source outside the catalog is refused with a
+ * newest differences, an audit's findings (a fixed field list), an audit's latest morning (DAR-BE-458, auditReport). A field or source outside the catalog is refused with a
  * plain reason and never run.
  */
 class QueryCatalog {
@@ -33,7 +33,9 @@ class QueryCatalog {
              fields: ["bucket", "key"], note: "plus each record's own data fields, flat"]
         }
         List<Map> audits = tenantRows(ec, "darpan.audit.Audit", tenantId).orderBy("auditCode").list().collect { a ->
-            [auditId: a.auditId, auditCode: a.auditCode, auditName: a.auditName, fields: AuditFindingQuerySource.FIELDS]
+            // DAR-BE-458: reportFields, per part of the auditReport source
+            [auditId: a.auditId, auditCode: a.auditCode, auditName: a.auditName, fields: AuditFindingQuerySource.FIELDS,
+             reportFields: AuditReportQuerySource.FIELDS]
         }
         return [datasets: datasets, savedRuns: runs, audits: audits]
     }
@@ -65,8 +67,13 @@ class QueryCatalog {
                     return [code: "UNKNOWN_SOURCE", message: "Audit ${raw.auditId} is not one of this tenant's.".toString()]
                 String unknown = named.find { !AuditFindingQuerySource.FIELDS.contains(it) }
                 if (unknown) return [code: "NOT_KEPT", field: unknown, message: "${unknown} is not a finding field.".toString()]
+            } else if (input.source == "auditReport") {
+                if (!((List<Map>) catalog.audits).any { it.auditId == raw.auditId })
+                    return [code: "UNKNOWN_SOURCE", message: "Audit ${raw.auditId} is not one of this tenant's.".toString()]
+                String bad = AuditReportQuerySource.inputProblem(raw)
+                if (bad) return [code: "NOT_KEPT", message: bad]
             } else {
-                return [code: "UNKNOWN_SOURCE", message: "A query reads datasets, saved run results or audit findings, not ${input.source}.".toString()]
+                return [code: "UNKNOWN_SOURCE", message: "A query reads datasets, saved run results, audit findings or audit reports, not ${input.source}.".toString()]
             }
         }
         return null

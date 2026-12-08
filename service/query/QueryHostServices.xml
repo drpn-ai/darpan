@@ -67,6 +67,17 @@
         ]]></script></actions>
     </service>
 
+    <service verb="read" noun="AuditReportSource" allow-remote="false">
+        <description>DAR-BE-458. The "auditReport" read source (darpan.query.AuditReportQuerySource): input auditId, part (run,
+            statements or findings) and allowanceDays {checkCode: days}; the audit's latest morning, one part per input.</description>
+        <implements service="moqui.jexl.ScriptServices.read#ScriptSource"/>
+        <actions><script><![CDATA[
+            Map out = darpan.query.AuditReportQuerySource.read(ec, [input: input, ownerUserId: ownerUserId, userScriptId: userScriptId,
+                    ownerKey: ownerKey, runDate: runDate, timeZone: timeZone, maxRows: maxRows])
+            rows = out.rows; rowCount = out.rowCount; error = out.error
+        ]]></script></actions>
+    </service>
+
     <service verb="deliver" noun="QueryChat" allow-remote="false">
         <description>Delivery for scheduled queries (parameters: chatSpaceId): posts the summary, and which files went by
             email, to one of the tenant's chat spaces. Never files.</description>
@@ -85,6 +96,20 @@
         <actions><script><![CDATA[
             Map out = darpan.query.QueryDelivery.email(ec, [scriptDeployment: scriptDeployment, delivery: delivery, scriptResult: scriptResult,
                     files: files, scriptRunId: scriptRunId])
+            if (out.error) { ec.message.addError(out.error as String); return }
+            outcome = out.outcome; message = out.message
+        ]]></script></actions>
+    </service>
+
+    <service verb="deliver" noun="QueryWebhook" allow-remote="false">
+        <description>DAR-BE-458. Delivery for scheduled queries (parameters: destinationId, an HTTP_POST definition; the connection
+            by its config type's id key, e.g. omsRestSourceConfigId; stamp, {path: queryId|queryRunId|scheduleId|sentAt}):
+            posts the result's data as JSON to the destination with the connection's sign-in, and records the post in
+            DataExportLog. A refusal or a failed call fails the delivery.</description>
+        <implements service="moqui.jexl.ScriptServices.deliver#UserScriptDeploymentResult"/>
+        <actions><script><![CDATA[
+            Map out = darpan.query.QueryDelivery.webhook(ec, [scriptDeployment: scriptDeployment, delivery: delivery, scriptResult: scriptResult,
+                    scriptRunId: scriptRunId])
             if (out.error) { ec.message.addError(out.error as String); return }
             outcome = out.outcome; message = out.message
         ]]></script></actions>

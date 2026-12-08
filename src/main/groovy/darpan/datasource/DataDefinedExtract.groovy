@@ -196,6 +196,8 @@ class DataDefinedExtract {
         }
         def row = ec.entity.find(DEFINITION_ENTITY).condition("dataSourceDefinitionId", definitionId).useCache(false).one()
         if (row == null || row.statusId == "RETIRED") return [errors: ["The definition ${definitionId} is missing or retired.".toString()]]
+        // DAR-BE-458: a destination is where a delivery posts; it has nothing to read
+        if (row.protocol == DataSourceDefinitionSupport.DESTINATION) return [errors: ["The definition ${definitionId} is a destination: it is posted to, never read.".toString()]]
 
         String configEntity = connector.configEntityName as String
         Map type = SharedConfigAccessSupport.CONFIG_TYPE_REGISTRY.find { k, v -> v.entityName == configEntity }?.with { [id: it.key] + it.value }

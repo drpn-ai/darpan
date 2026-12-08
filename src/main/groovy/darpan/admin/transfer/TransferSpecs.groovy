@@ -95,11 +95,14 @@ class TransferSpecs {
     /**
      * DAR-BE-334. JSON columns whose ids sit under known keys anywhere in the document: a query's read names its saved run
      * (savedRunId), a schedule's delivery its chat space (chatSpaceId). Dataset and audit ids in a read stay plain (they
-     * are this instance's; a source refuses one that is not the tenant's).
+     * are this instance's; a source refuses one that is not the tenant's). DAR-BE-458: a webhook delivery names its
+     * connection by the config's own id key, so the connection travels (and is mapped) as a run's does; its destination
+     * (a DataSourceDefinition) is shared data and stays plain.
      */
     static final Map<String, Map<String, String>> JSON_KEYED_REF_FIELDS = [
             readSpecJson  : [savedRunId: "RUN"],
-            parametersJson: [chatSpaceId: "CHAT_SPACE"],
+            parametersJson: [chatSpaceId: "CHAT_SPACE", omsRestSourceConfigId: "HOTWAX_OMS_REST", shopifyAuthConfigId: "SHOPIFY_AUTH",
+                             nsAuthConfigId: "NETSUITE_AUTH"],
     ].asImmutable() as Map<String, Map<String, String>>
 
     static final String CONCLUSION_ENUM_TYPE = "DarpanConclusion"

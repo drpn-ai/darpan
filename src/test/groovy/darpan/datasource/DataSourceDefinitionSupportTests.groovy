@@ -215,7 +215,7 @@ fragment F on InvoiceConnection { edges { node { invoiceNo } } meta: __schema { 
         IllegalArgumentException e = assertThrows(IllegalArgumentException) {
             DataSourceDefinitionSupport.parse("SOAP", JsonOutput.toJson([steps: []]), CONNECTION_FIELDS)
         }
-        ["The protocol is GRAPHQL or REST_JSON, not 'SOAP'", "needs a connection", "needs limits", "needs steps",
+        ["The protocol is GRAPHQL, REST_JSON or HTTP_POST, not 'SOAP'", "needs a connection", "needs limits", "needs steps",
          "needs record"].each { String expected -> assertTrue(e.message.contains(expected), expected) }
         assertThrows(IllegalArgumentException) { DataSourceDefinitionSupport.parse("GRAPHQL", "{not json", null) }
     }

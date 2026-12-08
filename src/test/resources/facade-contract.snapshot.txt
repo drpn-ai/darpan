@@ -5044,6 +5044,7 @@ SERVICE save TenantQuerySchedule
     isActive : Boolean
     scheduleId : String
     tenantQueryId : String [required]
+    webhook : Map
   OUT:
     errors : List
     errors.error : String

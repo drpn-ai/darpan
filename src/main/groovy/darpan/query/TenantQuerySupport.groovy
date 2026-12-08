@@ -1,6 +1,7 @@
 package darpan.query
 
 import darpan.common.TransactionDetachSupport
+import darpan.facade.common.SharedConfigAccessSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.reconciliation.notification.TenantNotificationSupport
@@ -145,13 +146,16 @@ class TenantQuerySupport {
     private static Map toScheduleMap(def ec, def row) {
         List deliveries = unscoped(ec, "jexl.script.UserScriptDeploymentDelivery").condition("scriptDeploymentId", row.scriptDeploymentId)
                 .orderBy("deliverySeqId").useCache(false).list()
-        Map email = null, chat = null
+        Map email = null, chat = null, webhook = null
         List outcomes = []
         deliveries.each { d ->
             Map params = d.parametersJson ? (Map) new JsonSlurper().parseText(d.parametersJson as String) : [:]
             if (d.deliveryServiceName == QueryDelivery.EMAIL_SERVICE) email = [to: params.toAddresses, cc: params.ccAddresses]
             if (d.deliveryServiceName == QueryDelivery.CHAT_SERVICE) chat = [chatSpaceId: params.chatSpaceId]
-            outcomes << [kind: d.deliveryServiceName == QueryDelivery.EMAIL_SERVICE ? "email" : "chat", lastOutcome: d.lastOutcome, lastMessage: d.lastMessage]
+            // DAR-BE-458: ids and the stamp only; the connection's sign-in stays on the connection
+            if (d.deliveryServiceName == QueryDelivery.WEBHOOK_SERVICE) webhook = params
+            String kind = d.deliveryServiceName == QueryDelivery.EMAIL_SERVICE ? "email" : d.deliveryServiceName == QueryDelivery.WEBHOOK_SERVICE ? "webhook" : "chat"
+            outcomes << [kind: kind, lastOutcome: d.lastOutcome, lastMessage: d.lastMessage]
         }
         def owner = row.ownerUserId ? unscoped(ec, "moqui.security.UserAccount").condition("userId", row.ownerUserId).useCache(true).one() : null
         // DAR-BE-449/452: an after-run schedule shows its audit or automation, not the cron that never comes due
@@ -165,7 +169,7 @@ class TenantQuerySupport {
                 afterAutomationName: afterAutomationId ? ownAutomation(ec, tenantId, afterAutomationId)?.automationName : null,
                 timeZone: row.timeZone,
                 isActive: row.isActive, ownerUserId: row.ownerUserId, ownerName: owner?.userFullName ?: owner?.username,
-                emailTo: email?.to, emailCc: email?.cc, chatSpaceId: chat?.chatSpaceId,
+                emailTo: email?.to, emailCc: email?.cc, chatSpaceId: chat?.chatSpaceId, webhook: webhook,
                 recipientCount: QueryDelivery.emailRecipients(ec, row.scriptDeploymentId as String).size(),
                 nextRunDate: row.nextRunDate, lastRunDate: row.lastRunDate, lastRunStatus: row.lastRunStatus, lastRunMessage: row.lastRunMessage,
                 deliveries: outcomes]
@@ -219,7 +223,19 @@ class TenantQuerySupport {
         List deliveries = []
         if (p.emailTo) deliveries << [deliveryServiceName: QueryDelivery.EMAIL_SERVICE, parameters: [toAddresses: p.emailTo, ccAddresses: p.emailCc ?: null]]
         if (p.chatSpaceId) deliveries << [deliveryServiceName: QueryDelivery.CHAT_SERVICE, parameters: [chatSpaceId: p.chatSpaceId]]
-        if (!deliveries) { ec.message.addError("Send it somewhere: an email address or a chat space."); return null }
+        // DAR-BE-458: a save that does not name the webhook keeps the stored one (the app's schedule popup sends only email
+        // and chat); an empty map removes it.
+        Map webhook = p.webhook instanceof Map ? (Map) p.webhook : (p.webhook == null && existing != null ? storedWebhook(ec, scheduleId) : null)
+        if (p.webhook != null && !(p.webhook instanceof Map)) {
+            ec.message.addError("The webhook is a map: destinationId, the connection's id, and an optional stamp."); return null
+        }
+        if (webhook) {
+            Map params = webhookParameters(webhook)
+            String problem = QueryDelivery.stampProblem(params.stamp) ?: QueryDelivery.webhookTarget(ec, tenantId, params).error
+            if (problem) { ec.message.addError(problem); return null }
+            deliveries << [deliveryServiceName: QueryDelivery.WEBHOOK_SERVICE, parameters: params]
+        }
+        if (!deliveries) { ec.message.addError("Send it somewhere: an email address, a chat space or a webhook."); return null }
         if (p.chatSpaceId) {
             def space = ownChatSpace(ec, tenantId, p.chatSpaceId as String)
             if (space == null) { ec.message.addError("Chat space ${p.chatSpaceId} was not found."); return null }
@@ -243,6 +259,18 @@ class TenantQuerySupport {
             stored.update()
         }
         return [schedule: toScheduleMap(ec, stored)]
+    }
+
+    /** DAR-BE-458. A webhook's stored parameters, kept to what it uses: the destination, the one connection id key, the stamp. Pure. */
+    static Map webhookParameters(Map webhook) {
+        Set<String> keep = (["destinationId", "stamp"] + SharedConfigAccessSupport.CONFIG_TYPE_REGISTRY.values()*.pkField) as Set<String>
+        return webhook.findAll { k, v -> k in keep && v != null && v != "" }.collectEntries { k, v -> [(k as String): v instanceof String ? v.trim() : v] }
+    }
+
+    private static Map storedWebhook(def ec, String scheduleId) {
+        def row = unscoped(ec, "jexl.script.UserScriptDeploymentDelivery").condition("scriptDeploymentId", scheduleId)
+                .condition("deliveryServiceName", QueryDelivery.WEBHOOK_SERVICE).useCache(false).list().find()
+        return row?.parametersJson ? (Map) new JsonSlurper().parseText(row.parametersJson as String) : null
     }
 
     static Map runSchedule(def ec, String tenantId, String scheduleId, boolean send) {
@@ -280,6 +308,7 @@ class TenantQuerySupport {
             def space = ownChatSpace(ec, tenantId, schedule.chatSpaceId as String)
             parts << "the chat space ${space?.spaceName ?: schedule.chatSpaceId}".toString()
         }
+        if (schedule.webhook) parts << "the destination ${(schedule.webhook as Map).destinationId}".toString()
         return parts ? parts.join(" and ") : "nowhere"
     }
 
@@ -364,7 +393,8 @@ class TenantQuerySupport {
         return spec.inputs.collect { ReadSpec.Input i ->
             List<String> parts = []
             String what = i.source == "dataset" ? "dataset ${i.raw.datasetId}" : i.source == "runResult" ? "the newest result of saved run ${i.raw.savedRunId}" :
-                    i.source == "auditFindings" ? "the findings of audit ${i.raw.auditId}" : i.source
+                    i.source == "auditFindings" ? "the findings of audit ${i.raw.auditId}" :
+                    i.source == "auditReport" ? "the ${i.raw.part} of audit ${i.raw.auditId}'s latest morning" : i.source
             parts << "Reads ${what}".toString()
             if (i.window) parts << "last ${i.window.lastDays} days".toString()
             if (i.where) parts << whereText(i.where)

@@ -6,6 +6,8 @@
             description="A tenant's kept copy of a source read (fields audits keep)"/>
     <jexl.script.ScriptSource sourceName="auditFindings" serviceName="query.QueryHostServices.read#AuditFindingSource"
             description="The findings of an audit (open ones unless includeClosed)"/>
+    <jexl.script.ScriptSource sourceName="auditReport" serviceName="query.QueryHostServices.read#AuditReportSource"
+            description="An audit's latest morning: its run, its statements and checks, or its findings with their history (DAR-BE-458)"/>
     <jexl.script.ScriptSource sourceName="runResult" serviceName="query.QueryHostServices.read#RunResultSource"
             description="The differences of a saved run's newest result"/>
 
@@ -15,10 +17,14 @@
             nameIsPattern="N" artifactTypeEnumId="AT_SERVICE" inheritAuthz="N"/>
     <moqui.security.ArtifactGroupMember artifactGroupId="JEXL_SOURCES" artifactName="query.QueryHostServices.read#AuditFindingSource"
             nameIsPattern="N" artifactTypeEnumId="AT_SERVICE" inheritAuthz="N"/>
+    <moqui.security.ArtifactGroupMember artifactGroupId="JEXL_SOURCES" artifactName="query.QueryHostServices.read#AuditReportSource"
+            nameIsPattern="N" artifactTypeEnumId="AT_SERVICE" inheritAuthz="N"/>
     <!-- the query deliveries: whoever may schedule queries may use them -->
     <moqui.security.ArtifactGroupMember artifactGroupId="JEXL_SCRIPT_SCHEDULE" artifactName="query.QueryHostServices.deliver#QueryChat"
             nameIsPattern="N" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"/>
     <moqui.security.ArtifactGroupMember artifactGroupId="JEXL_SCRIPT_SCHEDULE" artifactName="query.QueryHostServices.deliver#QueryEmail"
+            nameIsPattern="N" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"/>
+    <moqui.security.ArtifactGroupMember artifactGroupId="JEXL_SCRIPT_SCHEDULE" artifactName="query.QueryHostServices.deliver#QueryWebhook"
             nameIsPattern="N" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"/>
     <moqui.security.ArtifactAuthz artifactAuthzId="JEXL_SOURCES_DARPAN_USER" userGroupId="DARPAN_USER" artifactGroupId="JEXL_SOURCES"
             authzTypeEnumId="AUTHZT_ALLOW" authzActionEnumId="AUTHZA_ALL"/>

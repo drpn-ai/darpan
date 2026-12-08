@@ -23100,7 +23100,7 @@
                     },
                     "protocol": {
                         "type": "string",
-                        "description": "GRAPHQL or REST_JSON; defaults to the based-on row's."
+                        "description": "GRAPHQL or REST_JSON (a read), or HTTP_POST (a destination, DAR-BE-458); defaults to the based-on row's."
                     },
                     "definitionJson": {
                         "type": "string",
@@ -23292,7 +23292,7 @@
                 "properties": {
                     "protocol": {
                         "type": "string",
-                        "description": "GRAPHQL or REST_JSON."
+                        "description": "GRAPHQL or REST_JSON (a read), or HTTP_POST (a destination a query delivery posts to, DAR-BE-458)."
                     },
                     "definitionJson": {
                         "type": "string",
@@ -45211,12 +45211,17 @@
                     },
                     "chatSpaceId": {
                         "type": "string"
+                    },
+                    "webhook": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "DAR-BE-458: post the result's data to a destination: {destinationId (an HTTP_POST definition),\n                the connection by its config type's id key (e.g. omsRestSourceConfigId), stamp {path: queryId|queryRunId|scheduleId|sentAt}}.\n                Left out, a saved schedule keeps its webhook; an empty map removes it."
                     }
                 },
                 "required": [
                     "tenantQueryId"
                 ],
-                "description": "Create or update a schedule of one of the active tenant's queries: when (one of: daily at HH:mm, a cron, after one of the tenant's audits: afterAuditId, once each time the audit's run is done, or after one of the tenant's automations: afterAutomationId, once each time its run ends complete), in the tenant's zone, and where its answer goes (email addresses, a chat space). An update that sends none of dailyAt, cronExpression, afterAuditId and afterAutomationId keeps the stored one; one that sends one replaces it. Whoever saves it owns it. Needs tenant-admin access."
+                "description": "Create or update a schedule of one of the active tenant's queries: when (one of: daily at HH:mm, a cron, after one of the tenant's audits: afterAuditId, once each time the audit's run is done, or after one of the tenant's automations: afterAutomationId, once each time its run ends complete), in the tenant's zone, and where its answer goes (email addresses, a chat space, a webhook). An update that sends none of dailyAt, cronExpression, afterAuditId and afterAutomationId keeps the stored one; one that sends one replaces it. Whoever saves it owns it. Needs tenant-admin access."
             },
             "SaveTenantQueryScheduleResult": {
                 "type": "object",

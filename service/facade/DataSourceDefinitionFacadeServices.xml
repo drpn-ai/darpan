@@ -12,7 +12,7 @@
     <service verb="validate" noun="DataSourceDefinition" allow-remote="true">
         <description>Checks a definition document for a protocol and lists every problem, one each. Saves nothing.</description>
         <in-parameters>
-            <parameter name="protocol" required="true"><description>GRAPHQL or REST_JSON.</description></parameter>
+            <parameter name="protocol" required="true"><description>GRAPHQL or REST_JSON (a read), or HTTP_POST (a destination a query delivery posts to, DAR-BE-458).</description></parameter>
             <parameter name="definitionJson" required="true" allow-html="any"><description>The definition document.</description></parameter>
         </in-parameters>
         <out-parameters>
@@ -37,7 +37,7 @@
             <parameter name="definitionId"><description>A new family's name (A-Z, 0-9, _; not ending in _V and a number). Its first row is the name + _V1.</description></parameter>
             <parameter name="basedOnId"><description>Any row of an existing family: the save is that family's next version.</description></parameter>
             <parameter name="definitionName"><description>A name people read; defaults to the based-on row's.</description></parameter>
-            <parameter name="protocol"><description>GRAPHQL or REST_JSON; defaults to the based-on row's.</description></parameter>
+            <parameter name="protocol"><description>GRAPHQL or REST_JSON (a read), or HTTP_POST (a destination, DAR-BE-458); defaults to the based-on row's.</description></parameter>
             <parameter name="definitionJson" required="true" allow-html="any"><description>The definition document.</description></parameter>
             <parameter name="description"/>
         </in-parameters>

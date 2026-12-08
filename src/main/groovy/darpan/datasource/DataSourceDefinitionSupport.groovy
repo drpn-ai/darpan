@@ -53,6 +53,12 @@ import groovy.json.JsonSlurperClassic
 class DataSourceDefinitionSupport {
 
     static final List<String> PROTOCOLS = ["GRAPHQL", "REST_JSON"].asImmutable()
+    /**
+     * DAR-BE-458. A destination, not a read: where a query's webhook delivery posts and how it signs in. Its document is
+     * {connection} alone, and its urlTemplate starts with a connection field ({baseUrl}/path), so the sign-in is only ever
+     * sent to the connection's own host. A run never reads one (DataDefinedExtract refuses it).
+     */
+    static final String DESTINATION = "HTTP_POST"
     static final List<String> STATUSES = ["DRAFT", "ACTIVE", "RETIRED"].asImmutable()
     static final List<String> STEP_KINDS = ["query", "unwrap", "join", "split", "repeat", "number", "derive", "count", "filter", "drop"].asImmutable()
     static final List<String> REPEAT_PARSES = ["STRICT_INT", "NUMERIC"].asImmutable()
@@ -101,8 +107,9 @@ class DataSourceDefinitionSupport {
      * connector names: every connection template must use only those.
      */
     static List<String> check(String protocol, Map d, Collection<String> connectionFields = null) {
+        if (protocol == DESTINATION) return checkDestination(d, connectionFields)
         List<String> errors = []
-        if (!(protocol in PROTOCOLS)) errors << "The protocol is ${PROTOCOLS.join(' or ')}, not '${protocol}'.".toString()
+        if (!(protocol in PROTOCOLS)) errors << "The protocol is ${PROTOCOLS.join(', ')} or ${DESTINATION}, not '${protocol}'.".toString()
         errors.addAll(checkConnection(d.connection, connectionFields))
         Map limits = checkLimits(d.limits, errors)
         Set<String> optionPlaceholders = checkOptions(d.options, errors)
@@ -124,6 +131,18 @@ class DataSourceDefinitionSupport {
         }
         errors.addAll(checkRecord(d.record))
         errors.addAll(checkCounts(d.counts))
+        return errors
+    }
+
+    /** DAR-BE-458. Every problem with a destination ({connection} alone; the URL on the connection's own host). */
+    private static List<String> checkDestination(Map d, Collection<String> connectionFields) {
+        List<String> errors = checkConnection(d.connection, connectionFields)
+        String url = d.connection instanceof Map ? ((Map) d.connection).urlTemplate?.toString()?.trim() : null
+        if (url && !(url ==~ /\{[A-Za-z][A-Za-z0-9_]*\}\/.*/)) {
+            errors << "A destination's urlTemplate starts with a connection field and a path, e.g. {baseUrl}/reports, so its sign-in goes only to the connection's own host."
+        }
+        List<String> extra = d.keySet().collect { it.toString() }.findAll { it != "connection" }.sort()
+        if (extra) errors << "A destination holds only its connection, not ${extra.join(', ')}.".toString()
         return errors
     }
 

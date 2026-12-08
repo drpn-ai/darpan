@@ -16,7 +16,7 @@
         <field name="dataSourceDefinitionId" type="id" is-pk="true"/>
         <field name="definitionName" type="text-medium" not-null="true"><description>A name people read.</description></field>
         <field name="protocol" type="text-short" not-null="true">
-            <description>GRAPHQL or REST_JSON: the wire protocol, never a system.</description></field>
+            <description>GRAPHQL or REST_JSON: the wire protocol of a read, never a system. HTTP_POST: a destination a query delivery posts to (DAR-BE-458).</description></field>
         <field name="definitionVersion" type="number-integer" not-null="true">
             <description>Raised on every change, so a run can say which version read its records.</description></field>
         <field name="statusId" type="text-short" not-null="true">

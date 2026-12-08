@@ -160,7 +160,7 @@
     </service>
 
     <service verb="save" noun="TenantQuerySchedule" allow-remote="true" authenticate="true">
-        <description>Create or update a schedule of one of the active tenant's queries: when (one of: daily at HH:mm, a cron, after one of the tenant's audits: afterAuditId, once each time the audit's run is done, or after one of the tenant's automations: afterAutomationId, once each time its run ends complete), in the tenant's zone, and where its answer goes (email addresses, a chat space). An update that sends none of dailyAt, cronExpression, afterAuditId and afterAutomationId keeps the stored one; one that sends one replaces it. Whoever saves it owns it. Needs tenant-admin access.</description>
+        <description>Create or update a schedule of one of the active tenant's queries: when (one of: daily at HH:mm, a cron, after one of the tenant's audits: afterAuditId, once each time the audit's run is done, or after one of the tenant's automations: afterAutomationId, once each time its run ends complete), in the tenant's zone, and where its answer goes (email addresses, a chat space, a webhook). An update that sends none of dailyAt, cronExpression, afterAuditId and afterAutomationId keeps the stored one; one that sends one replaces it. Whoever saves it owns it. Needs tenant-admin access.</description>
         <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="scheduleId"/>
@@ -173,6 +173,9 @@
             <parameter name="emailTo"/>
             <parameter name="emailCc"/>
             <parameter name="chatSpaceId"/>
+            <parameter name="webhook" type="Map"><description>DAR-BE-458: post the result's data to a destination: {destinationId (an HTTP_POST definition),
+                the connection by its config type's id key (e.g. omsRestSourceConfigId), stamp {path: queryId|queryRunId|scheduleId|sentAt}}.
+                Left out, a saved schedule keeps its webhook; an empty map removes it.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="schedule" type="Map"/>
@@ -185,7 +188,7 @@
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 schedule = darpan.query.TenantQuerySupport.saveSchedule(ec, tenantId, [scheduleId: scheduleId, tenantQueryId: tenantQueryId,
                         dailyAt: dailyAt, cronExpression: cronExpression, afterAuditId: afterAuditId, afterAutomationId: afterAutomationId, isActive: isActive, emailTo: emailTo,
-                        emailCc: emailCc, chatSpaceId: chatSpaceId])?.schedule
+                        emailCc: emailCc, chatSpaceId: chatSpaceId, webhook: webhook])?.schedule
             ]]></script></if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>

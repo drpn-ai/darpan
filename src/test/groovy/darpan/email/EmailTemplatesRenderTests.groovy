@@ -134,6 +134,22 @@ class EmailTemplatesRenderTests {
         assertTrue(render("TwoFactorRecoveryUsed", SECURITY.TwoFactorRecoveryUsed, "text").contains("Phone in the other bag? Happens."))
     }
 
+    /** DAR-BE-459: the facts land as given, and the CLI's own host name (anyone running the CLI picks it) is text. */
+    @Test
+    void theSignInNoticesCarryTheirFactsAndTheHostNameIsText() {
+        String device = render("NewDeviceSignIn", SECURITY.NewDeviceSignIn, "text")
+        ["Hi Riya,", "Chrome on Windows", "203.0.113.24", AT, "your password and an authenticator app code", "Not you?"].each {
+            assertTrue(device.contains(it), "${it}\n${device}")
+        }
+        String cli = render("CliSignIn", SECURITY.CliSignIn, "text")
+        ["You approved a darpan sign-in", "\"riya-macbook\"", "203.0.113.24", AT, "Didn't approve it?"].each {
+            assertTrue(cli.contains(it), "${it}\n${cli}")
+        }
+        String html = render("CliSignIn", SECURITY.CliSignIn + [hostLabel: "<img src=x>"], "html")
+        assertFalse(html.contains("<img src=x>"), html)
+        assertTrue(html.contains("&lt;img src=x&gt;"), html)
+    }
+
     @Test
     void aPasskeyNameIsText() {
         String html = render("TwoFactorPasskeyAdded", [firstName: "Riya", passkeyName: "<img src=x>", at: AT], "html")

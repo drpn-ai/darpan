@@ -236,6 +236,8 @@
             <!-- OC209: when the approving sign-in began; poll issues nothing if the approver's sign-ins end after it. -->
             <set field="deviceRow.approvedSignInDate" from="darpan.facade.auth.AuthSessionSupport.requestSignInStartedAt(ec) ?: ec.user.nowTimestamp"/>
             <entity-update value-field="deviceRow"/>
+            <!-- DAR-BE-459: every approval emails the approver (async; never fails the approval). -->
+            <script>darpan.facade.auth.KnownDeviceSupport.noteCliApproval(ec, deviceRow)</script>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
             <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>

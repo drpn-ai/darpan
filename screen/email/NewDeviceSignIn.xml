@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DAR-BE-459 a completed browser sign-in from a device this person has not used before (KnownDeviceSupport.noteSignIn).
+     Wears EmailFrame and the darpan-email skill's shape; the words are EmailCopyBlock rows (DAR-BE-303). An alarm: no live
+     smile slot, no wink; the steadying line is a fact. No bold. The only links are the user guide's (EmailFrame.guides). -->
+<screen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/xml-screen-3.xsd"
+        require-authentication="false">
+    <macro-template type="text" location="component://darpan/template/email/EmailText.ftl"/>
+    <actions>
+        <!-- frameOpen, frameClose, guideLinks, guidesHtml, guidesText (EmailFrame.preamble). -->
+        <script>context.putAll(darpan.email.EmailFrame.preamble(ec, 'DARPAN · SECURITY', 'DARPAN_NEW_DEVICE_SIGN_IN'))</script>
+        <set field="copyVars" from="[firstName: firstName, at: at, device: device, ip: ip, method: method]"/>
+        <set field="copyGreeting" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_NEW_DEVICE_SIGN_IN&quot;, &quot;greeting&quot;, copyVars)"/>
+        <set field="copyBody" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_NEW_DEVICE_SIGN_IN&quot;, &quot;body&quot;, copyVars)"/>
+        <set field="copyNext" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_NEW_DEVICE_SIGN_IN&quot;, &quot;next&quot;, copyVars)"/>
+        <set field="copyNote" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_NEW_DEVICE_SIGN_IN&quot;, &quot;note&quot;, copyVars)"/>
+        <!-- DAR-BE-315: the plain-text part is these same copy blocks, one per paragraph, never cut or dropped. -->
+        <set field="emailText" from="darpan.email.EmailFrame.textOf([copyGreeting, copyBody, copyNext, copyNote, '— Darpan'])"/>
+    </actions>
+    <widgets>
+        <render-mode><text type="html" no-boundary-comment="true"><![CDATA[${frameOpen}]]></text></render-mode>
+        <container style="dp-p"><label text="${copyGreeting}"/></container>
+        <container style="dp-p"><label text="${copyBody}"/></container>
+        <container style="dp-p"><label text="${copyNext}"/></container>
+        <container style="dp-note"><label text="${copyNote}"/></container>
+        <container style="dp-sign"><label text="— Darpan"/></container>
+        <render-mode>
+            <text type="html" no-boundary-comment="true"><![CDATA[${guidesHtml}${frameClose}]]></text>
+            <text type="text" no-boundary-comment="true"><![CDATA[${emailText}${guidesText}]]></text>
+        </render-mode>
+    </widgets>
+</screen>

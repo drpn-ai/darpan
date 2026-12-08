@@ -33,6 +33,15 @@
             emailServerId="SYSTEM" webappName="webroot" sendPartial="Y" subject="Your Darpan two-factor was reset"
             fromAddress="${System.getenv('DARPAN_MAIL_FROM') ?: 'support@drpn.ai'}" fromName="Darpan"
             bodyScreenLocation="component://darpan/screen/email/TwoFactorReset.xml"/>
+    <!-- DAR-BE-459: the new-device and CLI sign-in notices (KnownDeviceSupport). -->
+    <moqui.basic.email.EmailTemplate emailTemplateId="DARPAN_NEW_DEVICE_SIGN_IN" description="Darpan new-device sign-in notice"
+            emailServerId="SYSTEM" webappName="webroot" sendPartial="Y" subject="New sign-in to your Darpan account"
+            fromAddress="${System.getenv('DARPAN_MAIL_FROM') ?: 'support@drpn.ai'}" fromName="Darpan"
+            bodyScreenLocation="component://darpan/screen/email/NewDeviceSignIn.xml"/>
+    <moqui.basic.email.EmailTemplate emailTemplateId="DARPAN_CLI_SIGN_IN" description="Darpan CLI sign-in approved notice"
+            emailServerId="SYSTEM" webappName="webroot" sendPartial="Y" subject="A CLI sign-in to your Darpan account was approved"
+            fromAddress="${System.getenv('DARPAN_MAIL_FROM') ?: 'support@drpn.ai'}" fromName="Darpan"
+            bodyScreenLocation="component://darpan/screen/email/CliSignIn.xml"/>
     <moqui.basic.email.EmailTemplate emailTemplateId="DARPAN_2FA_PASSKEY_ADDED" description="Darpan passkey added notice"
             emailServerId="SYSTEM" webappName="webroot" sendPartial="Y" subject="A passkey was added to your Darpan account"
             fromAddress="${System.getenv('DARPAN_MAIL_FROM') ?: 'support@drpn.ai'}" fromName="Darpan"

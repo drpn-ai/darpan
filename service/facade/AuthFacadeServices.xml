@@ -12,6 +12,10 @@
             <parameter name="password" required="true">
                 <description>Account password used for login.</description>
             </parameter>
+            <parameter name="deviceToken">
+                <description>DAR-BE-459. The browser's device token from an earlier sign-in reply (kept in localStorage), or
+                    none. A completed sign-in from a token this person has not used before emails them.</description>
+            </parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="ok" type="Boolean">
@@ -111,6 +115,10 @@
             </parameter>
             <parameter name="passkeysAvailable" type="Boolean"><description>DAR-BE-270. With a challenge: whether this instance
                 offers passkeys (an rpId and an allowed origin), so a forced setup knows to offer one beside the app.</description></parameter>
+            <parameter name="deviceToken" type="String">
+                <description>DAR-BE-459. With a completed sign-in: the device token this browser keeps and sends with its
+                    next sign-in (the one sent when usable, else a new one). Absent when no sign-in completed.</description>
+            </parameter>
         </out-parameters>
         <actions>
             <set field="authResult" from="darpan.facade.auth.AuthFacadeSupport.loginSession(ec, username, password)"/>
@@ -131,6 +139,7 @@
             <set field="challengeExpiresInSeconds" from="authResult.challengeExpiresInSeconds"/>
             <set field="twoFactorMethods" from="authResult.twoFactorMethods"/>
             <set field="passkeysAvailable" from="authResult.passkeysAvailable"/>
+            <set field="deviceToken" from="darpan.facade.auth.KnownDeviceSupport.noteSignIn(ec, authResult, deviceToken, 'PASSWORD')"/>
         </actions>
     </service>
 
@@ -734,6 +743,10 @@
             <parameter name="recoveryCode"><description>Instead of code: a recovery code, xxxx-xxxx-xxxx-xxxx (case, spaces and dashes ignored). Used once.</description></parameter>
             <parameter name="passkeyAssertion"><description>DAR-BE-270. Instead of code: JSON.stringify(credential.toJSON()) of the
                 navigator.credentials.get() result for begin#PasskeySignIn's publicKeyOptions.</description></parameter>
+            <parameter name="deviceToken">
+                <description>DAR-BE-459. The browser's device token from an earlier sign-in reply (kept in localStorage), or
+                    none. A completed sign-in from a token this person has not used before emails them.</description>
+            </parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="ok" type="Boolean"><description>True when the call completed without facade errors.</description></parameter>
@@ -790,6 +803,10 @@
             <parameter name="reason" type="String"><description>With ok false: why, as a code the client switches on (never
                 the message text): CODE, PASSKEY, PROOF_NEEDED, PASSWORD, CHALLENGE_ENDED, SETUP_EXPIRED, PASSKEYS_UNAVAILABLE,
                 PASSKEY_LIMIT, PASSKEY_EXISTS, ACCOUNT_CANNOT_SIGN_IN or SIGN_IN_FIRST.</description></parameter>
+            <parameter name="deviceToken" type="String">
+                <description>DAR-BE-459. With a completed sign-in: the device token this browser keeps and sends with its
+                    next sign-in (the one sent when usable, else a new one). Absent when no sign-in completed.</description>
+            </parameter>
         </out-parameters>
         <actions>
             <set field="authResult" from="darpan.facade.auth.TwoFactorFacadeSupport.verifySignInCode(ec, challengeToken, code, recoveryCode, passkeyAssertion)"/>
@@ -805,6 +822,7 @@
             <set field="sessionInfo" from="authResult.sessionInfo"/>
             <set field="recoveryCodesLeft" from="authResult.recoveryCodesLeft"/>
             <set field="challengeEnded" from="authResult.challengeEnded"/>
+            <set field="deviceToken" from="darpan.facade.auth.KnownDeviceSupport.noteSignIn(ec, authResult, deviceToken, darpan.facade.auth.KnownDeviceSupport.secondStepMethod(code, recoveryCode, passkeyAssertion))"/>
         </actions>
     </service>
 
@@ -865,6 +883,10 @@
         <in-parameters>
             <parameter name="code" required="true"><description>The 6-digit code the new app shows.</description></parameter>
             <parameter name="challengeToken"><description>The setup challenge from login#Session; leave out when signed in.</description></parameter>
+            <parameter name="deviceToken">
+                <description>DAR-BE-459. The browser's device token from an earlier sign-in reply (kept in localStorage), or
+                    none. A completed sign-in from a token this person has not used before emails them.</description>
+            </parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="ok" type="Boolean"><description>True when the call completed without facade errors.</description></parameter>
@@ -922,6 +944,10 @@
             <parameter name="reason" type="String"><description>With ok false: why, as a code the client switches on (never
                 the message text): CODE, PASSKEY, PROOF_NEEDED, PASSWORD, CHALLENGE_ENDED, SETUP_EXPIRED, PASSKEYS_UNAVAILABLE,
                 PASSKEY_LIMIT, PASSKEY_EXISTS, ACCOUNT_CANNOT_SIGN_IN or SIGN_IN_FIRST.</description></parameter>
+            <parameter name="deviceToken" type="String">
+                <description>DAR-BE-459. With a completed sign-in: the device token this browser keeps and sends with its
+                    next sign-in (the one sent when usable, else a new one). Absent when no sign-in completed.</description>
+            </parameter>
         </out-parameters>
         <actions>
             <set field="authResult" from="darpan.facade.auth.TwoFactorFacadeSupport.confirmTwoFactorSetup(ec, challengeToken, code)"/>
@@ -937,6 +963,7 @@
             <set field="sessionInfo" from="authResult.sessionInfo"/>
             <set field="recoveryCodes" from="authResult.recoveryCodes"/>
             <set field="challengeEnded" from="authResult.challengeEnded"/>
+            <set field="deviceToken" from="challengeToken ? darpan.facade.auth.KnownDeviceSupport.noteSignIn(ec, authResult, deviceToken, 'APP_SETUP') : null"/>
         </actions>
     </service>
 
@@ -1133,6 +1160,10 @@
             <parameter name="challengeToken" required="true"><description>From begin#PasskeyFirstSignIn.</description></parameter>
             <parameter name="passkeyAssertion"><description>JSON.stringify(credential.toJSON()) of the
                 navigator.credentials.get() result for begin#PasskeyFirstSignIn's publicKeyOptions.</description></parameter>
+            <parameter name="deviceToken">
+                <description>DAR-BE-459. The browser's device token from an earlier sign-in reply (kept in localStorage), or
+                    none. A completed sign-in from a token this person has not used before emails them.</description>
+            </parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="ok" type="Boolean"><description>True when the call completed without facade errors.</description></parameter>
@@ -1185,6 +1216,10 @@
                 <parameter name="twoFactorEnabled" type="Boolean"/>
                 <parameter name="twoFactorDueDate" type="Timestamp"/>
             </parameter>
+            <parameter name="deviceToken" type="String">
+                <description>DAR-BE-459. With a completed sign-in: the device token this browser keeps and sends with its
+                    next sign-in (the one sent when usable, else a new one). Absent when no sign-in completed.</description>
+            </parameter>
         </out-parameters>
         <actions>
             <set field="authResult" from="darpan.facade.auth.TwoFactorFacadeSupport.finishPasskeyFirstSignIn(ec, challengeToken, passkeyAssertion)"/>
@@ -1198,6 +1233,7 @@
             <set field="authTokenHeaderName" from="authResult.authTokenHeaderName"/>
             <set field="authTokenExpiresInSeconds" from="authResult.authTokenExpiresInSeconds"/>
             <set field="sessionInfo" from="authResult.sessionInfo"/>
+            <set field="deviceToken" from="darpan.facade.auth.KnownDeviceSupport.noteSignIn(ec, authResult, deviceToken, 'PASSKEY')"/>
         </actions>
     </service>
 
@@ -1278,6 +1314,10 @@
             <parameter name="credential" required="true"><description>JSON.stringify(credential.toJSON()) of navigator.credentials.create().</description></parameter>
             <parameter name="name"><description>The person's label, e.g. MacBook Touch ID (60 characters; default Passkey).</description></parameter>
             <parameter name="challengeToken"><description>The setup challenge from login#Session; leave out when signed in.</description></parameter>
+            <parameter name="deviceToken">
+                <description>DAR-BE-459. The browser's device token from an earlier sign-in reply (kept in localStorage), or
+                    none. A completed sign-in from a token this person has not used before emails them.</description>
+            </parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="ok" type="Boolean"><description>True when the call completed without facade errors.</description></parameter>
@@ -1335,6 +1375,10 @@
             <parameter name="reason" type="String"><description>With ok false: why, as a code the client switches on (never
                 the message text): CODE, PASSKEY, PROOF_NEEDED, PASSWORD, CHALLENGE_ENDED, SETUP_EXPIRED, PASSKEYS_UNAVAILABLE,
                 PASSKEY_LIMIT, PASSKEY_EXISTS, ACCOUNT_CANNOT_SIGN_IN or SIGN_IN_FIRST.</description></parameter>
+            <parameter name="deviceToken" type="String">
+                <description>DAR-BE-459. With a completed sign-in: the device token this browser keeps and sends with its
+                    next sign-in (the one sent when usable, else a new one). Absent when no sign-in completed.</description>
+            </parameter>
         </out-parameters>
         <actions>
             <set field="authResult" from="darpan.facade.auth.TwoFactorFacadeSupport.finishPasskeyRegistration(ec, challengeToken, credential, name)"/>
@@ -1351,6 +1395,7 @@
             <set field="sessionInfo" from="authResult.sessionInfo"/>
             <set field="recoveryCodes" from="authResult.recoveryCodes"/>
             <set field="challengeEnded" from="authResult.challengeEnded"/>
+            <set field="deviceToken" from="challengeToken ? darpan.facade.auth.KnownDeviceSupport.noteSignIn(ec, authResult, deviceToken, 'PASSKEY_SETUP') : null"/>
         </actions>
     </service>
 

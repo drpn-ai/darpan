@@ -145,4 +145,23 @@
         <field name="keptDate" type="date-time"/>
         <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
     </entity>
+
+    <!-- DAR-BE-459. A person, not a tenant, owns these rows (no DARPAN_ACTIVE_COMPANY_SCOPE filter): every read goes through
+         TenantScopedFinder.findGlobalUnscoped with a reason (KnownDeviceSupport). -->
+    <entity entity-name="KnownDevice" package="darpan.auth" use="transactional" cache="never">
+        <description>A browser a person has completed a sign-in from. The browser keeps a random device token and sends it
+            with each sign-in; a completed sign-in with a token not on file for that person (or unused for 365 days) sends
+            the new-device email, except a person's very first device, which is recorded silently. At most 20 per person:
+            the least recently used is dropped.</description>
+        <field name="userId" type="id" is-pk="true"/>
+        <field name="deviceTokenHash" type="id-long" is-pk="true">
+            <description>SHA-256 (hex) of the device token; the token itself is never stored.</description></field>
+        <field name="firstSeenDate" type="date-time"/>
+        <field name="lastSeenDate" type="date-time"/>
+        <field name="userAgent" type="text-medium">
+            <description>The browser's User-Agent at its last sign-in, cut to 255 characters.</description></field>
+        <field name="lastIp" type="text-short">
+            <description>Client IP of its last sign-in (AuthPrimitives.recordedIp).</description></field>
+        <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+    </entity>
 </entities>

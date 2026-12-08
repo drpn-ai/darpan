@@ -575,6 +575,25 @@ class PasskeySignInSmokeTests extends TwoFactorTestSupport {
         assertEquals(1, events(USER_ID, "PASSKEY_FIRST_SIGN_IN").size())
     }
 
+    @Test
+    @DisplayName("DAR-BE-459: a passkey-only sign-in from a new device hands a token and sends the new-device email")
+    void passkeySignInFromANewDeviceSendsTheEmail() {
+        SoftwarePasskey key = enrolPasskey(USERNAME)
+        ec.entity.find(KnownDeviceSupport.ENTITY).disableAuthz().deleteAll()
+        ec.entity.makeValue(KnownDeviceSupport.ENTITY).setAll([userId: USER_ID, deviceTokenHash: "an-earlier-browser",
+                firstSeenDate: ec.user.nowTimestamp, lastSeenDate: ec.user.nowTimestamp]).create()
+        sent.clear()
+        Map begun = anon("begin#PasskeyFirstSignIn", [:])
+        Map finished = anon("finish#PasskeyFirstSignIn", [challengeToken: begun.out.challengeToken,
+                passkeyAssertion: key.assertion(begun.out.publicKeyOptions as String)])
+        assertEquals([], finished.errors)
+        assertTrue(finished.out.authenticated as boolean)
+        assertNotNull(KnownDeviceSupport.usableToken(finished.out.deviceToken))
+        List emails = sent.findAll { it.templateId == KnownDeviceSupport.TEMPLATE_NEW_DEVICE }
+        assertEquals(1, emails.size())
+        assertEquals(KnownDeviceSupport.methodLabel(KnownDeviceSupport.METHOD_PASSKEY), emails[0].params.method)
+    }
+
     /**
      * OC77 (Aditi 2026-11-28, "Discoverable-only"; DAR-OPS-029 S23 adversarial review): begin once looked the typed string up as
      * a username or an email, so begin("alice") and begin("alice@corp") returned identical credentials exactly when they were

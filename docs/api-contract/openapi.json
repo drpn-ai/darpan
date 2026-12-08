@@ -18141,6 +18141,10 @@
                     "challengeToken": {
                         "type": "string",
                         "description": "The setup challenge from login#Session; leave out when signed in."
+                    },
+                    "deviceToken": {
+                        "type": "string",
+                        "description": "DAR-BE-459. The browser's device token from an earlier sign-in reply (kept in localStorage), or\n                    none. A completed sign-in from a token this person has not used before emails them."
                     }
                 },
                 "required": [
@@ -18336,6 +18340,10 @@
                     "reason": {
                         "type": "string",
                         "description": "With ok false: why, as a code the client switches on (never\n                the message text): CODE, PASSKEY, PROOF_NEEDED, PASSWORD, CHALLENGE_ENDED, SETUP_EXPIRED, PASSKEYS_UNAVAILABLE,\n                PASSKEY_LIMIT, PASSKEY_EXISTS, ACCOUNT_CANNOT_SIGN_IN or SIGN_IN_FIRST."
+                    },
+                    "deviceToken": {
+                        "type": "string",
+                        "description": "DAR-BE-459. With a completed sign-in: the device token this browser keeps and sends with its\n                    next sign-in (the one sent when usable, else a new one). Absent when no sign-in completed."
                     }
                 }
             },
@@ -18762,6 +18770,10 @@
                     "passkeyAssertion": {
                         "type": "string",
                         "description": "JSON.stringify(credential.toJSON()) of the\n                navigator.credentials.get() result for begin#PasskeyFirstSignIn's publicKeyOptions."
+                    },
+                    "deviceToken": {
+                        "type": "string",
+                        "description": "DAR-BE-459. The browser's device token from an earlier sign-in reply (kept in localStorage), or\n                    none. A completed sign-in from a token this person has not used before emails them."
                     }
                 },
                 "required": [
@@ -18946,6 +18958,10 @@
                             }
                         },
                         "description": "As login#Session's sessionInfo."
+                    },
+                    "deviceToken": {
+                        "type": "string",
+                        "description": "DAR-BE-459. With a completed sign-in: the device token this browser keeps and sends with its\n                    next sign-in (the one sent when usable, else a new one). Absent when no sign-in completed."
                     }
                 }
             },
@@ -19023,6 +19039,10 @@
                     "challengeToken": {
                         "type": "string",
                         "description": "The setup challenge from login#Session; leave out when signed in."
+                    },
+                    "deviceToken": {
+                        "type": "string",
+                        "description": "DAR-BE-459. The browser's device token from an earlier sign-in reply (kept in localStorage), or\n                    none. A completed sign-in from a token this person has not used before emails them."
                     }
                 },
                 "required": [
@@ -19222,6 +19242,10 @@
                     "reason": {
                         "type": "string",
                         "description": "With ok false: why, as a code the client switches on (never\n                the message text): CODE, PASSKEY, PROOF_NEEDED, PASSWORD, CHALLENGE_ENDED, SETUP_EXPIRED, PASSKEYS_UNAVAILABLE,\n                PASSKEY_LIMIT, PASSKEY_EXISTS, ACCOUNT_CANNOT_SIGN_IN or SIGN_IN_FIRST."
+                    },
+                    "deviceToken": {
+                        "type": "string",
+                        "description": "DAR-BE-459. With a completed sign-in: the device token this browser keeps and sends with its\n                    next sign-in (the one sent when usable, else a new one). Absent when no sign-in completed."
                     }
                 }
             },
@@ -19786,6 +19810,10 @@
                     "password": {
                         "type": "string",
                         "description": "Account password used for login."
+                    },
+                    "deviceToken": {
+                        "type": "string",
+                        "description": "DAR-BE-459. The browser's device token from an earlier sign-in reply (kept in localStorage), or\n                    none. A completed sign-in from a token this person has not used before emails them."
                     }
                 },
                 "required": [
@@ -20002,6 +20030,10 @@
                     "passkeysAvailable": {
                         "type": "boolean",
                         "description": "DAR-BE-270. With a challenge: whether this instance\n                offers passkeys (an rpId and an allowed origin), so a forced setup knows to offer one beside the app."
+                    },
+                    "deviceToken": {
+                        "type": "string",
+                        "description": "DAR-BE-459. With a completed sign-in: the device token this browser keeps and sends with its\n                    next sign-in (the one sent when usable, else a new one). Absent when no sign-in completed."
                     }
                 }
             },
@@ -21397,6 +21429,10 @@
                     "passkeyAssertion": {
                         "type": "string",
                         "description": "DAR-BE-270. Instead of code: JSON.stringify(credential.toJSON()) of the\n                navigator.credentials.get() result for begin#PasskeySignIn's publicKeyOptions."
+                    },
+                    "deviceToken": {
+                        "type": "string",
+                        "description": "DAR-BE-459. The browser's device token from an earlier sign-in reply (kept in localStorage), or\n                    none. A completed sign-in from a token this person has not used before emails them."
                     }
                 },
                 "required": [
@@ -21589,6 +21625,10 @@
                     "reason": {
                         "type": "string",
                         "description": "With ok false: why, as a code the client switches on (never\n                the message text): CODE, PASSKEY, PROOF_NEEDED, PASSWORD, CHALLENGE_ENDED, SETUP_EXPIRED, PASSKEYS_UNAVAILABLE,\n                PASSKEY_LIMIT, PASSKEY_EXISTS, ACCOUNT_CANNOT_SIGN_IN or SIGN_IN_FIRST."
+                    },
+                    "deviceToken": {
+                        "type": "string",
+                        "description": "DAR-BE-459. With a completed sign-in: the device token this browser keeps and sends with its\n                    next sign-in (the one sent when usable, else a new one). Absent when no sign-in completed."
                     }
                 }
             },

@@ -931,6 +931,7 @@ SERVICE confirm TwoFactorSetup
   IN:
     challengeToken : String
     code : String [required]
+    deviceToken : String
   OUT:
     authToken : String
     authTokenExpiresInSeconds : Integer
@@ -938,6 +939,7 @@ SERVICE confirm TwoFactorSetup
     authTokenType : String
     authenticated : Boolean
     challengeEnded : Boolean
+    deviceToken : String
     errors : List
     errors.error : String
     messages : List
@@ -1039,6 +1041,7 @@ SERVICE finish PasskeyFirstSignIn
   allow-remote: true
   IN:
     challengeToken : String [required]
+    deviceToken : String
     passkeyAssertion : String
   OUT:
     authToken : String
@@ -1046,6 +1049,7 @@ SERVICE finish PasskeyFirstSignIn
     authTokenHeaderName : String
     authTokenType : String
     authenticated : Boolean
+    deviceToken : String
     errors : List
     errors.error : String
     messages : List
@@ -1086,6 +1090,7 @@ SERVICE finish PasskeyRegistration
   IN:
     challengeToken : String
     credential : String [required]
+    deviceToken : String
     name : String
   OUT:
     authToken : String
@@ -1094,6 +1099,7 @@ SERVICE finish PasskeyRegistration
     authTokenType : String
     authenticated : Boolean
     challengeEnded : Boolean
+    deviceToken : String
     errors : List
     errors.error : String
     messages : List
@@ -1206,6 +1212,7 @@ SERVICE login Session
   authenticate: anonymous-all
   allow-remote: true
   IN:
+    deviceToken : String
     password : String [required]
     username : String [required]
   OUT:
@@ -1216,6 +1223,7 @@ SERVICE login Session
     authenticated : Boolean
     challengeExpiresInSeconds : Integer
     challengeToken : String
+    deviceToken : String
     errors : List
     errors.error : String
     messages : List
@@ -1478,6 +1486,7 @@ SERVICE verify SignInCode
   IN:
     challengeToken : String [required]
     code : String
+    deviceToken : String
     passkeyAssertion : String
     recoveryCode : String
   OUT:
@@ -1487,6 +1496,7 @@ SERVICE verify SignInCode
     authTokenType : String
     authenticated : Boolean
     challengeEnded : Boolean
+    deviceToken : String
     errors : List
     errors.error : String
     messages : List

@@ -2,6 +2,7 @@ package darpan.reconciliation.flowchart
 
 import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.automation.AutomationExecutionSupport
+import darpan.reconciliation.automation.AutomationRunNotifier
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -15,6 +16,7 @@ import java.sql.Timestamp
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertNotNull
+import static org.junit.jupiter.api.Assertions.assertTrue
 import darpan.reconciliation.support.SharedMoqui
 
 /** DAR-UI-048. An automation whose saved-run type is "reconciliation" runs the flowchart walker. */
@@ -34,7 +36,10 @@ class RunFlowchartAutomationSmokeTests {
     }
 
     @AfterAll
-    void cleanup() { ReconciliationSmokeTestSupport.cleanupMoqui(ec) }
+    void cleanup() {
+        AutomationRunNotifier.errorCardPoster = null
+        ReconciliationSmokeTestSupport.cleanupMoqui(ec)
+    }
 
     @BeforeEach
     void tenant() {
@@ -82,6 +87,44 @@ class RunFlowchartAutomationSmokeTests {
         List rows = ec.entity.find("darpan.reconciliation.ReconciliationRunResult")
                 .condition("reconciliationExecutionId", first.reconciliationExecutionId).disableAuthz().useCache(false).list()
         assertEquals(["AUT_STAT_FAILED", "AUT_STAT_NOT_RUN"] as Set, rows*.statusEnumId as Set)
+    }
+
+    /**
+     * DAR-BE-365 (a) / DRP-216. A walk that cannot start (here its run is switched off) throws before any question runs, so no
+     * question's own run error (DAR-BE-362) speaks for it: the automation posts Darpan's FAILED card itself, like a rule-set one.
+     */
+    @Test
+    void aFlowchartAutomationWhoseWalkThrowsPostsTheErrorCard() {
+        String recId = ec.service.sync().name("facade.ReconciliationFacadeServices.save#Reconciliation")
+                .parameters([reconciliationName: "Off ${UUID.randomUUID()}".toString()]).disableAuthz().call().reconciliation.reconciliationId
+        String automationId = "FC_OFF_${UUID.randomUUID().toString().substring(0, 8)}"
+        ec.artifactExecution.disableAuthz()
+        ec.entity.find("darpan.reconciliation.Reconciliation").condition("reconciliationId", recId).useCache(false).one()
+                .set("isActive", "N").update()
+        ec.entity.makeValue("darpan.reconciliation.ReconciliationAutomation").setAll([
+                automationId: automationId, automationName: "Flowchart off", companyUserGroupId: "KREWE",
+                inputModeEnumId: "AUT_IN_API_RANGE", savedRunId: recId, savedRunType: "reconciliation",
+                relativeWindowTypeEnumId: "AUT_WIN_PREV_DAY", isActive: "Y"]).create()
+        ec.artifactExecution.enableAuthz()
+        ec.message.clearErrors()
+
+        List<Map> cards = []
+        AutomationRunNotifier.errorCardPoster = { def postEc, Map card -> cards << card }
+        try {
+            AutomationExecutionSupport.executeAutomation(ec, [automationId: automationId,
+                    scheduledFireTime: Timestamp.valueOf("2026-08-17 01:00:00")])
+        } finally {
+            AutomationRunNotifier.errorCardPoster = null
+            ec.message.clearErrors()
+        }
+
+        def execution = ec.entity.find("darpan.reconciliation.ReconciliationAutomationExecution")
+                .condition("automationId", automationId).disableAuthz().useCache(false).list().first()
+        assertEquals("AUT_STAT_FAILED", execution.statusEnumId)
+        assertEquals(1, cards.size(), "one FAILED card for the automation: ${cards}")
+        assertEquals(automationId, cards[0].automationId)
+        assertEquals("FAILED", cards[0].kind)
+        assertTrue((cards[0].errorFirstLine as String).contains("switched off"), cards[0].errorFirstLine as String)
     }
 
     /**

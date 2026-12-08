@@ -258,8 +258,12 @@ class AutomationExecutionSupport {
                 logger.error("Flowchart automation {} failed: {}", automationId, error)
             }
             Timestamp completed = nowTimestamp(ec)
-            updateAutomationExecution(ec, execution, [statusEnumId: status, completedDate: completed, lastUpdatedDate: completed,
-                    reconciliationRunResultId: firstRunResultId, errorMessage: error])
+            Map<String, Object> closed = [statusEnumId: status, completedDate: completed, lastUpdatedDate: completed,
+                    reconciliationRunResultId: firstRunResultId, errorMessage: error] as Map<String, Object>
+            updateAutomationExecution(ec, execution, closed)
+            // DAR-BE-365 (a) / DRP-216: a walk that threw ran no question, so no question's own run error (DAR-BE-362) speaks
+            // for it; the automation takes the rule-set path's one error route. A question that failed has already posted its own.
+            if (error != null) AutomationRunNotifier.notifyRunError(ec, automation, executionMap(execution) + closed, firstRunResultId, error)
             executionResults << [automationExecutionId: automationExecutionId, statusEnumId: status]
         }
         return [automationId: automationId] + envelopeCounts(executionResults, windows.size()) + [executionResults: executionResults]

@@ -92,7 +92,7 @@ class KnownCauseReaderSmokeTests {
             // record, and a HotWax record read through another connection. And one whose own cause was borrowed.
             finding("F-TKCR7", MINE, "TKCR-7", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-10", "2026-12", null, "NETSUITE")
             finding("F-TKCR8", MINE, "TKCR-8", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-10", "2026-12", null, "OMS", "TKCR_OTHER_CONN")
-            finding("F-TKCR9", MINE, "TKCR-9", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-10", "2026-12", null, "OMS", null, "Y")
+            finding("F-TKCR9", MINE, "TKCR-9", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-10", "2026-12", null, "OMS", "TKCR_OMS", "Y")
             // On H1, one of the hub value's seven records.
             finding("F-TKCR10", MINE, "H1", "AUDFS_OPEN", "CONC_TKCR_ZERO", "2026-12-08")
             // The row OWN's own records, with no index row: its Shopify order, a NetSuite record of that key, and the run's own
@@ -104,6 +104,10 @@ class KnownCauseReaderSmokeTests {
             // OWN_INDEXED: its own Shopify order is also an index row, read through the index's connection.
             indexRow("K4", MINE, "SHOPIFY", OWN_INDEXED, OWN_INDEXED)
             finding("F-TKCR14", MINE, "TKCR-14", "AUDFS_OPEN", "CONC_TKCR_ZERO", "2026-12-08", "2026-12", null, "SHOPIFY", "TKCR_SHOPIFY", null, OWN_INDEXED)
+            // Order #1001 in two Shopify stores (SHOP_A, SHOP_B): two orders. #1002 only in SHOP_B.
+            finding("F-TKCR15", MINE, "TKCR-15", "AUDFS_OPEN", "CONC_TKCR_ZERO", "2026-12-08", "2026-12", null, "SHOPIFY", "TKCR_SHOP_A", null, "#1001")
+            finding("F-TKCR16", MINE, "TKCR-16", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-09", "2026-12", null, "SHOPIFY", "TKCR_SHOP_B", null, "#1001")
+            finding("F-TKCR17", MINE, "TKCR-17", "AUDFS_OPEN", "CONC_TKCR_THEIRS", "2026-12-08", "2026-12", null, "SHOPIFY", "TKCR_SHOP_B", null, "#1002")
         }
         actAs(MINE)
     }
@@ -113,7 +117,7 @@ class KnownCauseReaderSmokeTests {
         // Shared Moqui: everything this class seeded goes, children first.
         try {
             asSystem(ec) {
-                List<String> findingIds = (1..14).collect { "F-TKCR${it}".toString() }
+                List<String> findingIds = (1..17).collect { "F-TKCR${it}".toString() }
                 ec.entity.find(FINDING_RECORD).condition("findingId", org.moqui.entity.EntityCondition.IN, findingIds).deleteAll()
                 ec.entity.find(FINDING).condition("findingId", org.moqui.entity.EntityCondition.IN, findingIds).deleteAll()
                 ec.entity.find(INDEX).condition("rowKey", org.moqui.entity.EntityCondition.LIKE, "TKCR_%").deleteAll()
@@ -195,7 +199,7 @@ class KnownCauseReaderSmokeTests {
         Closure<List<String>> idsOn = { List<String> sides ->
             (KnownCauseReader.read(ec, MINE, [OWN], SCOPE, IdIndexSearch.MAX_ROWS_PER_VALUE, [(OWN): sides]).get(OWN) ?: [])*.findingId
         }
-        assertEquals(["F-TKCR11"], idsOn(["FILE_1"]), "missing in NetSuite: its Shopify order's finding (any connection)")
+        assertEquals(["F-TKCR11"], idsOn(["FILE_1"]), "missing in NetSuite: its Shopify order's finding (the key's one connection)")
         assertEquals(["F-TKCR12"], idsOn(["FILE_2"]), "missing in Shopify: the NetSuite record's, through NETSUITE_SUITEQL's root")
         assertEquals(["F-TKCR11", "F-TKCR12"], idsOn(["FILE_1", "FILE_2"]), "a field difference: both, newest first")
         assertEquals([:], KnownCauseReader.read(ec, MINE, [OWN], SCOPE), "with no present side given, only the index links")
@@ -204,6 +208,25 @@ class KnownCauseReaderSmokeTests {
         // Linked through the index and as its own record: one fact.
         assertEquals(["F-TKCR14"], KnownCauseReader.read(ec, MINE, [OWN_INDEXED], SCOPE, IdIndexSearch.MAX_ROWS_PER_VALUE,
                 [(OWN_INDEXED): ["FILE_1"]]).get(OWN_INDEXED)*.findingId)
+    }
+
+    @Test
+    void ownLinkNeverCrossesConnections() {
+        Closure<List<String>> idsOf = { String key, Map<String, String> connections ->
+            (KnownCauseReader.read(ec, MINE, [key], SCOPE, IdIndexSearch.MAX_ROWS_PER_VALUE, [(key): ["FILE_1"]], connections)
+                    .get(key) ?: [])*.findingId
+        }
+        assertEquals(["F-TKCR15"], idsOf("#1001", [FILE_1: "TKCR_SHOP_A"]), "read through store A: store A's #1001 only")
+        assertEquals(["F-TKCR16"], idsOf("#1001", [FILE_1: "TKCR_SHOP_B"]))
+        assertEquals([], idsOf("#1001", null), "connection unknown, two stores hold #1001: no link, the row stays Unexplained")
+        assertEquals(["F-TKCR17"], idsOf("#1002", null), "connection unknown, one store holds #1002: it links")
+        assertEquals([], idsOf("#1002", [FILE_1: "TKCR_SHOP_A"]), "store A's row never takes store B's #1002")
+        // The pure rule: a record that names no connection beside another connection's record of the key is not linked.
+        Map link = [systemCode: "SHOPIFY", connectionId: "TKCR_SHOP_A", recordKey: "#1001"]
+        List<Map> records = [[findingId: "F-X", systemEnumId: "SHOPIFY", recordId: "#1001", sourceConfigId: null],
+                             [findingId: "F-Y", systemEnumId: "SHOPIFY", recordId: "#1001", sourceConfigId: "TKCR_SHOP_B"]]
+        assertEquals([], KnownCauseReader.linkedRecords(link, records))
+        assertEquals(["F-X"], KnownCauseReader.linkedRecords(link, records.take(1))*.findingId, "alone, it is the key's only record")
     }
 
     @Test

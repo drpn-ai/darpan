@@ -74,7 +74,7 @@ class ConclusionBorrowTests {
 
         // Through the run's conclude pass: the row carries the code, the step metadata carries the trail.
         File doc = writeDocument([row(ROW, [id: ROW, totalPrice: "0.00", financialStatus: "PAID"])])
-        Map result = RunConclusionSupport.concludeRun(args(doc, TREE) + [knownCauses: { Collection<String> keys ->
+        Map result = RunConclusionSupport.concludeRun(args(doc, TREE) + [knownCauses: { Collection<String> keys, Map sides ->
             assertEquals([ROW] as Set, keys as Set)
             [(ROW): [known("CONC_100572", "F-220008", "CAUSE", 1, ROW, ZERO_LABEL)]]
         }])
@@ -171,7 +171,7 @@ class ConclusionBorrowTests {
     void borrowedRowCarriesNoBorrowWording() {
         Map data = [id: ROW, totalPrice: "0.00", financialStatus: "PAID"]
         File borrowedDoc = writeDocument([row(ROW, data)])
-        RunConclusionSupport.concludeRun(args(borrowedDoc, TREE) + [knownCauses: { Collection<String> keys ->
+        RunConclusionSupport.concludeRun(args(borrowedDoc, TREE) + [knownCauses: { Collection<String> keys, Map sides ->
             [(ROW): [known("CONC_100572", "F-220008", "CAUSE", 1, ROW, ZERO_LABEL)]]
         }])
         File treeDoc = writeDocument([row(ROW, data)])
@@ -198,7 +198,7 @@ class ConclusionBorrowTests {
                              outcome: RunConclusionSupport.OUTCOME_HIDE,
                              conditions: [c(subject: "FILE_1", fieldExpression: "financialStatus", operator: "IN", conditionValues: ["VOIDED"])]]]
         File doc = writeDocument([row(ROW, [id: ROW, totalPrice: "0.00", financialStatus: "PAID"])])
-        Map result = RunConclusionSupport.concludeRun(args(doc, hiding) + [knownCauses: { Collection<String> keys ->
+        Map result = RunConclusionSupport.concludeRun(args(doc, hiding) + [knownCauses: { Collection<String> keys, Map sides ->
             [(ROW): [known("CONC_100572", "F-220008")]]
         }])
         assertEquals(["CONC_100572"], rowsOf(doc)*.conclusion*.code, "the row stays listed")
@@ -218,7 +218,7 @@ class ConclusionBorrowTests {
                              conditions: [c(subject: "FILE_1", fieldExpression: "financialStatus", operator: "IN", conditionValues: ["VOIDED"])]]]
         File doc = writeDocument([row(ROW, [id: ROW, totalPrice: "0.00", financialStatus: "PAID"]),
                                   row("19066945929311", [id: "19066945929311", totalPrice: "5.00", financialStatus: "VOIDED"])])
-        Map result = RunConclusionSupport.concludeRun(args(doc, hiding) + [knownCauses: { Collection<String> keys ->
+        Map result = RunConclusionSupport.concludeRun(args(doc, hiding) + [knownCauses: { Collection<String> keys, Map sides ->
             [(ROW): [known("CONC_100572", "F-220008")]]
         }])
         assertEquals([ROW], rowsOf(doc)*.primaryId, "the VOIDED row is hidden, the borrowed row listed")
@@ -231,7 +231,7 @@ class ConclusionBorrowTests {
     void borrowedKeysGoBackInMemoryOnly() {
         File doc = writeDocument([row(ROW, [id: ROW, totalPrice: "0.00", financialStatus: "PAID"]),
                                   row("19066945929311", [id: "19066945929311", totalPrice: "5.00", financialStatus: "PAID"])])
-        Map result = RunConclusionSupport.concludeRun(args(doc, TREE) + [knownCauses: { Collection<String> keys ->
+        Map result = RunConclusionSupport.concludeRun(args(doc, TREE) + [knownCauses: { Collection<String> keys, Map sides ->
             [(ROW): [known("CONC_100572", "F-220008")]]
         }])
         assertEquals([ROW] as Set, result.borrowedKeys as Set)
@@ -273,7 +273,7 @@ class ConclusionBorrowTests {
                 (new LinkedHashMap(it) + [outcome: RunConclusionSupport.OUTCOME_EXPECTED,
                         conditions: [c(subject: "FILE_1", fieldExpression: "totalPrice", operator: "IN", conditionValues: ["-1"])]]) : it }
         File doc = writeDocument([row(ROW, [id: ROW, totalPrice: "0.00", financialStatus: "PAID"])])
-        RunConclusionSupport.concludeRun(args(doc, expectedTree) + [knownCauses: { Collection<String> keys ->
+        RunConclusionSupport.concludeRun(args(doc, expectedTree) + [knownCauses: { Collection<String> keys, Map sides ->
             [(ROW): [known("CONC_100572", "F-220008")]]
         }])
         Map written = rowsOf(doc)[0]
@@ -285,7 +285,7 @@ class ConclusionBorrowTests {
     @Test
     void noBorrowsNoTrail() {
         File doc = writeDocument([row(ROW, [id: ROW, totalPrice: "0.00", financialStatus: "PAID"])])
-        Map result = RunConclusionSupport.concludeRun(args(doc, TREE) + [knownCauses: { Collection<String> keys -> [:] }])
+        Map result = RunConclusionSupport.concludeRun(args(doc, TREE) + [knownCauses: { Collection<String> keys, Map sides -> [:] }])
         Map metrics = RunConclusionStep.stepMetrics(result, [])
         assertFalse(metrics.containsKey("borrows"))
         assertFalse(metrics.containsKey("borrowCounts"))

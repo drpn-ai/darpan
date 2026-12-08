@@ -54,9 +54,9 @@ class RunConclusionSupport {
     static final int MAX_BORROW_TRAIL = 25
 
     /**
-     * DAR-OPS-034 (A6). The KnownCause facts of a pass's rows, by row key: args.knownCauses (Collection<String> rowKeys[,
-     * Map<String, Set<String>> presentSides: rowKey -> the sides its own record is on] -> rowKey -> [KnownCause]) when the
-     * caller hands one (RunConclusionStep; null: none), else KnownCauseReader's read as the
+     * DAR-OPS-034 (A6). The KnownCause facts of a pass's rows, by row key: args.knownCauses, always called with two arguments
+     * (Collection<String> rowKeys, Map<String, Set<String>> presentSides: rowKey -> the sides its own record is on) and
+     * answering rowKey -> [KnownCause], when the caller hands one (RunConclusionStep; null: none), else KnownCauseReader's read as the
      * thread's active tenant for the scope the rows name (the change backtest, so it counts borrows as a run would, with no
      * change of its own). The reader inserts nothing while conclusions.borrow.enabled is off for the tenant.
      */
@@ -65,9 +65,7 @@ class RunConclusionSupport {
         if (!rowKeys) return [:]
         if (args.containsKey("knownCauses")) {
             Closure read = (Closure) args.knownCauses
-            Map presentSides = (Map) prepared.presentSides ?: [:]
-            return read == null ? [:] : ((Map<String, List<Map>>) (read.maximumNumberOfParameters >= 2 ?
-                    read.call(rowKeys, presentSides) : read.call(rowKeys)) ?: [:])
+            return read == null ? [:] : ((Map<String, List<Map>>) read.call(rowKeys, (Map) prepared.presentSides ?: [:]) ?: [:])
         }
         return KnownCauseReader.forActiveTenant(rowKeys, (String) prepared.compareScopeId, (Map<String, Set<String>>) prepared.presentSides)
     }
@@ -623,10 +621,6 @@ class RunConclusionSupport {
         return added ? [ids: ids, sideRecords: sideRecords] : [:]
     }
 
-    /**
-     * The bucket a two-sided run's diff row concludes in (a single-sided run's rows are all FINDING). DAR-BE-353: audit
-     * settings map a statement link's diffTypes through it, so a statement lists only the causes its rows can reach.
-     */
     /** DAR-OPS-034: the sides a two-sided row's records are on: one for a missing or repeated key, both for a field difference. */
     static List<String> sidesPresent(String bucket) {
         if (bucket == "MISSING_FROM_FILE_1" || bucket?.startsWith("DUPLICATE_IN_FILE_2")) return ["FILE_2"]
@@ -634,6 +628,10 @@ class RunConclusionSupport {
         return ["FILE_1", "FILE_2"]
     }
 
+    /**
+     * The bucket a two-sided run's diff row concludes in (a single-sided run's rows are all FINDING). DAR-BE-353: audit
+     * settings map a statement link's diffTypes through it, so a statement lists only the causes its rows can reach.
+     */
     static String bucketOf(Map row, String file1Label, String file2Label) {
         // DAR-BE-063: duplicate-key rows are their own bucket, named for the side that repeats the key.
         String type = DiffDetailClassifier.resolveDiffType(row)?.toUpperCase()

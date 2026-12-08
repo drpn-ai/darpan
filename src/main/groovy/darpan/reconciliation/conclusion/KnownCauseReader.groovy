@@ -46,9 +46,10 @@ class KnownCauseReader {
 
     /** The run's own pass (RunConclusionStep): its ec, its tenant and the compare scope it concludes. */
     static Map<String, List<Map>> forRun(def ec, String tenantId, Collection<String> rowKeys, String compareScopeId,
-                                         Map<String, ? extends Collection<String>> presentSides = null) {
+                                         Map<String, ? extends Collection<String>> presentSides = null,
+                                         Map<String, String> connectionBySide = null) {
         if (!rowKeys || !enabledFor(tenantId)) return [:]
-        return read(ec, tenantId, rowKeys, compareScopeId, IdIndexSearch.MAX_ROWS_PER_VALUE, presentSides)
+        return read(ec, tenantId, rowKeys, compareScopeId, IdIndexSearch.MAX_ROWS_PER_VALUE, presentSides, connectionBySide)
     }
 
     /** RunConclusionSupport.concludeEach's default (the change backtest): the thread's ec and its active tenant. */
@@ -67,21 +68,25 @@ class KnownCauseReader {
      */
     static Map<String, List<Map>> read(def ec, String tenantId, Collection<String> rowKeys, String compareScopeId,
                                        int maxRowsPerValue = IdIndexSearch.MAX_ROWS_PER_VALUE,
-                                       Map<String, ? extends Collection<String>> presentSides = null) {
+                                       Map<String, ? extends Collection<String>> presentSides = null,
+                                       Map<String, String> connectionBySide = null) {
         if (!tenantId || !rowKeys || tenantId != TenantAccessSupport.currentActiveTenantUserGroupId(ec)) return [:]
         // A row's key, and a compound key's first field (the order of an order + line key), as the index normalises them.
         Map<String, Set<String>> valuesByRow = rowKeys.collectEntries { String key ->
             [(key): ([key, ConclusionKeySupport.firstField(key)].findAll { it }.collect { IdNormalizer.normalize(it as String) }.findAll { it } as Set<String>)]
         } as Map<String, Set<String>>
         Map<String, List<Map>> linksByValue = indexLinks(ec, tenantId, valuesByRow.values().flatten() as Set<String>, maxRowsPerValue)
-        // The row's own record on each side it is on (the scope's system for that side, its key): linked with no index row.
+        // The row's own record on each side it is on (the scope's system for that side, its key, the side's connection when
+        // the run knows it): linked with no index row.
         Map<String, String> systemBySide = presentSides ? sideSystems(ec, tenantId, compareScopeId) : [:]
         Map<String, Set<Map>> linksByRow = rowKeys.collectEntries { String key ->
             Set<Map> links = new LinkedHashSet<Map>()
             valuesByRow.get(key).each { String v -> links.addAll(linksByValue.get(v) ?: []) }
-            (presentSides?.get(key) ?: []).collect { systemBySide.get(it) }.findAll { it }.each { String system ->
+            (presentSides?.get(key) ?: []).each { String side ->
+                String system = systemBySide.get(side)
+                if (!system) return
                 [key, ConclusionKeySupport.firstField(key)].findAll { it }.each { String k ->
-                    links.add([systemCode: system, connectionId: null, recordKey: k])
+                    links.add([systemCode: system, connectionId: connectionBySide?.get(side) ?: null, recordKey: k])
                 }
             }
             [(key): links]
@@ -92,8 +97,7 @@ class KnownCauseReader {
         Map<String, Set<String>> findingIdsByRow = linksByRow.collectEntries { String key, Set<Map> links ->
             Set<String> ids = new LinkedHashSet<String>()
             links.each { Map link ->
-                (recordsByKey.get(IdNormalizer.normalize(link.recordKey as String)) ?: []).findAll { linksTo(link, it) }
-                        .each { ids.add(it.findingId as String) }
+                linkedRecords(link, recordsByKey.get(IdNormalizer.normalize(link.recordKey as String)) ?: []).each { ids.add(it.findingId as String) }
             }
             [(key): ids]
         } as Map<String, Set<String>>
@@ -109,15 +113,24 @@ class KnownCauseReader {
     }
 
     /**
-     * Pure. Whether a finding's record (AuditFindingRecord: root systemEnumId, sourceConfigId, recordId, internalId) is the
-     * index's record (systemCode, connectionId, recordKey): the same key in the same system, and the same connection when
-     * both name one. A NetSuite record whose key equals a HotWax order's is another record.
+     * Pure. The tenant's finding records (AuditFindingRecord: root systemEnumId, sourceConfigId, recordId, internalId) that are
+     * the link's record (systemCode, connectionId, recordKey). A link may leave a row Unexplained, never name another record:
+     * - the same key in the same system: a NetSuite record whose key equals a HotWax order's is another record;
+     * - a link that names its connection takes that connection's records, and a record that names none only while no other
+     *   connection's record holds the key (#1001 in two Shopify stores is two orders);
+     * - a link with no connection (an upload, a replay) takes the records only while they name at most one connection.
      */
-    static boolean linksTo(Map link, Map record) {
+    static List<Map> linkedRecords(Map link, List<Map> candidates) {
         String key = IdNormalizer.normalize(link?.recordKey as String)
-        if (!key || link.systemCode != record?.systemEnumId) return false
-        if (link.connectionId && record.sourceConfigId && link.connectionId != record.sourceConfigId) return false
-        return IdNormalizer.normalize(record.recordId as String) == key || IdNormalizer.normalize(record.internalId as String) == key
+        if (!key) return []
+        List<Map> same = (candidates ?: []).findAll { Map r ->
+            r.systemEnumId == link.systemCode &&
+                    (IdNormalizer.normalize(r.recordId as String) == key || IdNormalizer.normalize(r.internalId as String) == key)
+        }
+        Set<String> connections = same.collect { it.sourceConfigId as String }.findAll { it } as Set<String>
+        String connection = link.connectionId as String
+        if (connection) return same.findAll { it.sourceConfigId == connection || (!it.sourceConfigId && connections.every { it == connection }) }
+        return connections.size() <= 1 ? same : []
     }
 
     /**

@@ -950,7 +950,10 @@ class AutomationExecutionSupport {
                 }
                 // DAR-UI-044: the same conclude seam the interactive path calls.
                 concludeIfConfigured(ec, automation, file1Source, file2Source, file1Result, file2Result,
-                        reconcileResult, mintedRunResultId, stepCtx)
+                        reconcileResult, mintedRunResultId, stepCtx,
+                        // DAR-OPS-034: the connection each side read through, for the borrow read's own-record links
+                        auditSideConfigIds ?: (darpan.reconciliation.conclusion.KnownCauseReader.enabledFor(normalize(readField(automation, "companyUserGroupId"))) ?
+                                sideConfigIds(ec, file1Source, file2Source, sourceExtractorConfigDefaults) : null))
                 String resultDataManagerPath = DataManagerSupport.relativeStamp(ec,
                         reconcileResult.resultDataManagerPath ?: reconcileResult.diffLocation ?: reconcileResult.diffFileName)
                 openStep = RunObservability.beginStep(ec, mintedRunResultId, stepCtx, RunObservability.STAGE_WRITE_OUTPUT)
@@ -1201,9 +1204,9 @@ class AutomationExecutionSupport {
      */
     private static void concludeIfConfigured(def ec, def automation, def file1Source, def file2Source,
                                                Map file1Result, Map file2Result, Map<String, Object> reconcileResult,
-                                               String runResultId, Map stepCtx) {
+                                               String runResultId, Map stepCtx, Map<String, String> sideConfigIds = null) {
         try {
-            Map concluded = RunConclusionStep.runIfConfigured([ec: ec,
+            Map concluded = RunConclusionStep.runIfConfigured([ec: ec, sideConfigIds: sideConfigIds,
                     compareScopeId: normalize(reconcileResult?.compareScopeId) ?: normalize(readField(automation, "compareScopeId")),
                     diffFile: resolveDiffFile(ec, reconcileResult), file1Source: file1Source, file2Source: file2Source,
                     file1Result: file1Result, file2Result: file2Result, runResultId: runResultId, stepCtx: stepCtx])

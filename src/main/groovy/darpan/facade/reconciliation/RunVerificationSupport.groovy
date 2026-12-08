@@ -292,6 +292,7 @@ class RunVerificationSupport {
                 verifiedLabels: sideLookups.keySet().collect { String side -> side == "FILE_1" ? file1Label : file2Label },
                 missingInFile1: missingInFile1,
                 missingInFile2: missingInFile2,
+                blockedSides  : blockers,
                 run           : {
                     return MissingDiffVerificationSupport.verifyMissingDiffs([
                             diffFile        : diffFile, file1Label: file1Label, file2Label: file2Label,
@@ -365,6 +366,12 @@ class RunVerificationSupport {
             alertVerificationFailure(ec, args, "missing-diff", ((List) verification.failureDetails).join("; "))
         }
         applyVerificationOutcome(serviceResult, verification, missingInFile1, missingInFile2, args?.get("runResultId") as String)
+        // A side that could be point-checked but was blocked, beside one that was checked, is named on the run.
+        List blockedSides = (prepared.get("blockedSides") ?: []) as List
+        if (serviceResult != null && blockedSides) {
+            serviceResult.put("processingWarnings", ((serviceResult.get("processingWarnings") ?: []) as List) +
+                    ["Differences were not verified on ${blockedSides.join('; ')}".toString()])
+        }
         // DAR-BE-320 phase 1b: each side's lookup outcome (side FILE_1 / FILE_2 -> candidates, gate, looked up, found or why
         // skipped) travels with the compare result to the audit's source reads.
         if (serviceResult != null && verification.sideOutcomes instanceof Map) serviceResult.verificationSides = verification.sideOutcomes

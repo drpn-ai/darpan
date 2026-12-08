@@ -186,7 +186,9 @@
     <entity entity-name="RunTriage" package="darpan.agent" cache="never">
         <description>DAR-OPS-034 (A7). What the in-run triage (agent.AgentWriterServices.triage#RunUnexplained) made of one
             Unexplained row of a run result, after the run's NOTIFY: its sort, the evidence and the proposal it left. A row
-            whose record key and data hash already have one is not triaged again; a changed row is. A fold the triage handed
+            whose record key and data hash already have one is not triaged again; a changed row is. One row per (tenant, run, key,
+            hash), unique: a triage claims its rows (sort CLAIMED) before it asks the model, so two triages of one run never send
+            the same row; a row the model did not sort goes back as TRIED and is retried after the rows never tried. A fold the triage handed
             to apply#TreeFold is one row too (sort FOLD, recordKey FOLD:&lt;code&gt;). Internal: nothing here reaches a result
             row, a notice or the run's words.</description>
         <field name="runTriageId" type="id" is-pk="true"/>
@@ -196,13 +198,17 @@
         <field name="recordKey" type="text-medium"><description>The row's key (its primaryId), or FOLD:&lt;code&gt; for a fold.</description></field>
         <field name="dataHash" type="text-medium"><description>Hex SHA-256 of the values the compare wrote on the row (what the
             conclude pass added left out), so the same record with changed data is triaged again.</description></field>
-        <field name="sort" type="text-short"><description>EXISTING_CAUSE, NEW_CAUSE, NEEDS_CODE, UNKNOWN, or FOLD.</description></field>
+        <field name="sort" type="text-short"><description>EXISTING_CAUSE, NEW_CAUSE, NEEDS_CODE, UNKNOWN or FOLD; CLAIMED while a
+            triage has it in flight, TRIED when asked and not sorted (retried later).</description></field>
         <field name="evidence" type="text-very-long"><description>JSON: what the agent found (one line), the cause it named, and
             for a fold what apply#TreeFold answered (status, refusal, why).</description></field>
         <field name="proposalId" type="id"><description>The AuditChangeProposal it left (origin AGENT, evidence runTriage), or the fold's.</description></field>
+        <field name="claimedDate" type="date-time"><description>When a triage last claimed it; a claim older than 30 minutes is
+            taken as abandoned and may be claimed again. Also orders TRIED rows, oldest first.</description></field>
         <field name="createdDate" type="date-time"/>
         <index name="RUN_TRIAGE_TENANT"><index-field name="companyUserGroupId"/></index>
-        <index name="RUN_TRIAGE_SEEN"><index-field name="companyUserGroupId"/><index-field name="savedRunId"/><index-field name="recordKey"/></index>
+        <index name="RUN_TRIAGE_PAIR" unique="true"><index-field name="companyUserGroupId"/><index-field name="savedRunId"/>
+            <index-field name="recordKey"/><index-field name="dataHash"/></index>
     </entity>
 
     <entity entity-name="AgentReadCatalog" package="darpan.agent" use="configuration" cache="never">

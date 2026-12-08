@@ -981,7 +981,9 @@ try {
         }
         obsStep = null
         // DAR-OPS-034 (A7): NOTIFY's end, as on the scheduled path; the triage runs async and never changes the run or its notice.
-        if (triageAfterNotify) darpan.agent.RunTriageSupport.afterNotify(ec, TenantAccessSupport.currentActiveTenantUserGroupId(ec),
+        // The run's own tenant, never the tab's: the triage works in it (membership checked on the worker).
+        if (triageAfterNotify) darpan.agent.RunTriageSupport.afterNotify(ec,
+                (runResult.companyUserGroupId ?: TenantAccessSupport.currentActiveTenantUserGroupId(ec)) as String,
                 runResult.reconciliationRunResultId as String)
     }
 

@@ -248,6 +248,38 @@ class TreeFoldSmokeTests {
         assertEquals(1L, proposalCount())
     }
 
+    /**
+     * DAR-OPS-034 A7 fix round 1: two in-run triages hand the same fold over at once, each on a worker with no one signed in
+     * and authz off as Moqui's async runner has it. The tenant lock serialises them: one applies, the other waits on the
+     * run's daily cap.
+     */
+    @Test
+    void twoFoldsAtOnceOneApplies() {
+        List<Map> conclusions = candidate()
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1)
+        List<Map> answers = Collections.synchronizedList([])
+        List<Throwable> failures = Collections.synchronizedList([])
+        List<Thread> threads = (1..2).collect {
+            Thread.start {
+                ExecutionContext tec = org.moqui.Moqui.getExecutionContextFactory().getExecutionContext()
+                try {
+                    tec.artifactExecution.disableAuthz()
+                    go.await()
+                    Map out = tec.service.sync().name(TreeFold.SERVICE).parameters([companyUserGroupId: MINE, savedRunId: runId, code: FOLDED,
+                            conclusions: conclusions]).call() ?: [:]
+                    answers << (out + [error: tec.message.errorsString])
+                } catch (Throwable t) { failures << t } finally { tec.destroy() }
+            }
+        }
+        go.countDown()
+        threads*.join()
+        assertEquals([], failures)
+        assertEquals(["APPLIED", "HELD"], answers*.status.sort(), answers.toString())
+        assertEquals("RUN_CAP", answers.find { it.status == "HELD" }.refusal)
+        assertEquals([HIDDEN, KEPT, FOLDED], tree()*.conclusion, "folded once")
+        assertEquals(1L, proposalCount())
+    }
+
     @Test
     void secondFoldSameDayRefused() {
         assertEquals("APPLIED", fold(candidate()).status)

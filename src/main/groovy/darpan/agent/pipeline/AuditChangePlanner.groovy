@@ -47,12 +47,27 @@ class AuditChangePlanner {
 
     /** The agent's draft, provenance-checked and planned. Null (with an error, nothing written) when it is off-contract. */
     static Map create(def ec, String conversationId, String kind, Map target, Map after, String reasonText, Object evidence) {
+        return createAgent(ec, conversationId, kind, target, after, reasonText, evidence, false)
+    }
+
+    /**
+     * DAR-OPS-034 (A7 fix round 1): the in-run triage's entry. As create, but the row always stays DRAFT for an editor to
+     * plan: a person signed in when the run's triage runs (the Run button's async worker is logged in as them) lends it no
+     * write access, so the validating save (planRow, validateBySave) never runs here.
+     */
+    static Map createDraft(def ec, String conversationId, String kind, Map target, Map after, String reasonText, Object evidence) {
+        return createAgent(ec, conversationId, kind, target, after, reasonText, evidence, true)
+    }
+
+    private static Map createAgent(def ec, String conversationId, String kind, Map target, Map after, String reasonText, Object evidence,
+                                   boolean draftOnly) {
         String tenantId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
         def conversation = TenantScopedFinder.findOneOwnedByTenant(ec, "darpan.agent.AgentConversation", "conversationId",
                 conversationId, tenantId, WHY)
         if (conversation == null) { ec.message.addError("Conversation ${conversationId} was not found.".toString()); return null }
         return createCore(ec, tenantId, conversationId, conversation.userId as String, kind, target, after, reasonText,
-                evidence == null ? null : JsonOutput.toJson(evidence), humanTexts(ec, tenantId, conversationId), openContext(ec, tenantId, conversation))
+                evidence == null ? null : JsonOutput.toJson(evidence), humanTexts(ec, tenantId, conversationId), openContext(ec, tenantId, conversation),
+                draftOnly)
     }
 
     /**
@@ -99,7 +114,7 @@ class AuditChangePlanner {
     }
 
     private static Map createCore(def ec, String tenantId, String conversationId, String proposedFor, String kind, Map target, Map after,
-                                  String reasonText, String evidenceJson, List<String> humanTexts, Map openContext) {
+                                  String reasonText, String evidenceJson, List<String> humanTexts, Map openContext, boolean draftOnly = false) {
         try {
             AgentProvenance.validateShape(kind, after)
             AuditChangeLevers.validateTarget(kind, target)
@@ -142,7 +157,7 @@ class AuditChangePlanner {
                     blockedIds: provenance.blockedIds, backtest: null]
         }
         Map planned = current == null ? invalid(ec, row) :
-                (TenantAccessSupport.hasActiveTenantWriteAccessLive(ec) ? planRow(ec, row, current) : draftForEditor(ec, row, current))
+                (!draftOnly && TenantAccessSupport.hasActiveTenantWriteAccessLive(ec) ? planRow(ec, row, current) : draftForEditor(ec, row, current))
         return [proposalId: row.proposalId, status: row.status, statusMessage: row.statusMessage, provenanceStatus: row.provenanceStatus,
                 blockedIds: provenance.blockedIds, backtest: planned.backtest]
     }

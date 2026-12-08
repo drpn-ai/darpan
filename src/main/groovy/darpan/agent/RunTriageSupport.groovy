@@ -38,6 +38,14 @@ class RunTriageSupport {
     static final String SERVICE = "agent.AgentWriterServices.triage#RunUnexplained"
     static final String ENTITY = "darpan.agent.RunTriage"
     static final String FOLD = "FOLD"
+    /** A row a triage has in flight: no other triage sends it. */
+    static final String CLAIMED = "CLAIMED"
+    /** A row a triage asked about and the model did not sort: retried after the rows never tried, oldest first. */
+    static final String TRIED = "TRIED"
+    /** A claim older than this was abandoned (a crashed worker): it may be claimed again. */
+    static final long CLAIM_STALE_MS = 30L * 60L * 1000L
+    /** Open runTriage proposals: a second one with the same change is not made. */
+    static final List<String> OPEN_PROPOSAL = ["DRAFT", "PLANNED"].asImmutable()
     static final String FOLD_KEY_PREFIX = "FOLD:"
     static final int LOOKALIKES_PER_CODE = 2
     static final int MAX_LOOKALIKE_CODES = 20
@@ -163,7 +171,12 @@ class RunTriageSupport {
         return after
     }
 
-    /** What the model reads of a row: its compared fields and records, customer text redacted, sizes capped. Pure. */
+    /**
+     * What the model reads of a row: its compared fields and records, sizes capped, every key and value through
+     * AgentRedaction.redactTyped (a key that is not a strict token, a system's header among them, is "<populated>#n"; a value
+     * that is not one is "<populated>"; invisible and bidi characters are stripped first), so nothing from a system's data can
+     * carry an instruction or close the facts fence. Pure.
+     */
     static Map view(Map row) {
         Map out = new LinkedHashMap()
         JsonSlurper slurper = new JsonSlurper()
@@ -174,9 +187,9 @@ class RunTriageSupport {
             if (value instanceof String && (((String) value).startsWith("{") || ((String) value).startsWith("["))) {
                 try { value = slurper.parseText((String) value) } catch (Exception ignored) { }
             }
-            out.put(name, slim(AgentRedaction.safeValue(value), 0))
+            out.put(name, value)
         }
-        return out
+        return (Map) slim(AgentRedaction.redactTyped(out), 0)
     }
 
     private static Object slim(Object v, int depth) {
@@ -224,13 +237,16 @@ class RunTriageSupport {
                 borrowCounts: borrowCounts, borrowedKeys: borrowedKeys]
     }
 
-    /** The (recordKey, dataHash) pairs, joined by NUL, already triaged on this saved run. */
-    static Set<String> seenPairs(def ec, String tenantId, String savedRunId, Collection<String> keys) {
-        Set<String> out = new HashSet<>()
+    /**
+     * What this saved run's triage rows say of these keys: pair (recordKey NUL dataHash) to [sort, at], at the claim's time
+     * in epoch millis (TRIED and CLAIMED rows), else null.
+     */
+    static Map<String, Map> triaged(def ec, String tenantId, String savedRunId, Collection<String> keys) {
+        Map<String, Map> out = [:]
         (keys ?: []).collect { it as String }.unique().collate(IN_BATCH).each { List<String> batch ->
             ec.entity.find(ENTITY).condition("companyUserGroupId", tenantId).condition("savedRunId", savedRunId)
-                    .condition("recordKey", "in", batch).selectField("recordKey,dataHash").useCache(false).list().each {
-                out.add("${it.recordKey}\u0000${it.dataHash}".toString())
+                    .condition("recordKey", "in", batch).selectField("recordKey,dataHash,sort,claimedDate").useCache(false).list().each {
+                out.put("${it.recordKey}\u0000${it.dataHash}".toString(), [sort: it.sort, at: (it.claimedDate as java.sql.Timestamp)?.time])
             }
         }
         return out
@@ -286,24 +302,117 @@ class RunTriageSupport {
 
     // ---------------------------------------------------------------- writes (same thread, the run's tenant)
 
-    /** One RunTriage row, in a transaction of its own on this thread. Answers its id. */
+    /**
+     * Claims rows for one triage, in the order given, until max are claimed: a row with no triage row is inserted as CLAIMED
+     * (the unique (tenant, run, key, hash) index makes a second insert fail, and the row is the other triage's), a TRIED row
+     * or an abandoned claim is taken under a row lock. Each claim commits on its own on this thread; no lock is held after.
+     * Answers the rows claimed.
+     */
+    static List<Map> claim(def ec, String tenantId, Map run, List<Map> rows, int max) {
+        List<Map> out = []
+        for (Map r : (rows ?: [])) {
+            if (out.size() >= max) break
+            if (claimOne(ec, tenantId, run, r)) out << r
+        }
+        return out
+    }
+
+    private static boolean claimOne(def ec, String tenantId, Map run, Map r) {
+        java.sql.Timestamp now = ec.user.nowTimestamp
+        if (pairRow(ec, tenantId, run.savedRunId as String, r, false) == null) {
+            try {
+                ec.transaction.runUseOrBegin(TX_SECONDS, "Could not claim the run triage row") {
+                    ec.entity.makeValue(ENTITY).setAll([runTriageId: TenantScopedFinder.mintId(ec, ENTITY, "runTriageId"), companyUserGroupId: tenantId,
+                            savedRunId: run.savedRunId, runResultId: run.runResultId, recordKey: r.recordKey, dataHash: r.dataHash, sort: CLAIMED,
+                            claimedDate: now, createdDate: now]).create()
+                }
+                return true
+            } catch (Exception lost) {
+                // Another triage inserted the pair first (unique index); its row decides below.
+                logger.debug("Run triage claim of {} lost the insert: {}", r.recordKey, lost.class.simpleName)
+            }
+        }
+        boolean got = false
+        ec.transaction.runUseOrBegin(TX_SECONDS, "Could not claim the run triage row") {
+            def row = pairRow(ec, tenantId, run.savedRunId as String, r, true)
+            boolean abandoned = row?.sort == CLAIMED && ((row.claimedDate as java.sql.Timestamp)?.time ?: 0L) < now.time - CLAIM_STALE_MS
+            if (row != null && (row.sort == TRIED || abandoned)) {
+                row.setAll([sort: CLAIMED, claimedDate: now, runResultId: run.runResultId])
+                row.update()
+                got = true
+            }
+        }
+        return got
+    }
+
+    /** The pair's row (tenant and run named), locked when asked. */
+    private static def pairRow(def ec, String tenantId, String savedRunId, Map r, boolean lock) {
+        return ec.entity.find(ENTITY).condition("companyUserGroupId", tenantId).condition("savedRunId", savedRunId)
+                .condition("recordKey", r.recordKey).condition("dataHash", r.dataHash).forUpdate(lock).useCache(false).list().find()
+    }
+
+    /**
+     * Claimed rows given back. asked: the model saw them and did not sort them, so they are TRIED (retried after the rows
+     * never tried); not asked (over the budget, a failure before the request): the claim is removed, as if never tried.
+     */
+    static void release(def ec, String tenantId, String savedRunId, List<Map> rows, boolean asked) {
+        (rows ?: []).each { Map r ->
+            try {
+                ec.transaction.runUseOrBegin(TX_SECONDS, "Could not release the run triage row") {
+                    def row = pairRow(ec, tenantId, savedRunId, r, true)
+                    if (row?.sort != CLAIMED) return
+                    if (asked) { row.set("sort", TRIED); row.update() } else row.delete()
+                }
+            } catch (Exception e) {
+                logger.warn("Run triage row {} was not released: {}", r.recordKey, e.class.simpleName)
+            }
+        }
+    }
+
+    /**
+     * What the triage made of a row, on its claimed row (a fold, which claims nothing, is a new row), in a transaction of its
+     * own on this thread. Answers the row's id.
+     */
     static String store(def ec, String tenantId, Map fields) {
         String id = null
         ec.transaction.runUseOrBegin(TX_SECONDS, "Could not record the run triage") {
-            def row = ec.entity.makeValue(ENTITY)
-            row.setAll(fields.subMap(["savedRunId", "runResultId", "recordKey", "dataHash", "sort", "evidence", "proposalId"]))
-            row.setAll([runTriageId: TenantScopedFinder.mintId(ec, ENTITY, "runTriageId"), companyUserGroupId: tenantId,
-                        createdDate: ec.user.nowTimestamp])
-            row.create()
+            Map values = fields.subMap(["savedRunId", "runResultId", "recordKey", "dataHash", "sort", "evidence", "proposalId"])
+            def row = fields.sort == FOLD ? null : pairRow(ec, tenantId, fields.savedRunId as String, fields, true)
+            if (row != null) {
+                row.setAll(values)
+                row.update()
+            } else {
+                row = ec.entity.makeValue(ENTITY)
+                row.setAll(values)
+                row.setAll([runTriageId: TenantScopedFinder.mintId(ec, ENTITY, "runTriageId"), companyUserGroupId: tenantId,
+                            createdDate: ec.user.nowTimestamp])
+                row.create()
+            }
             id = row.runTriageId as String
         }
         return id
     }
 
     /**
-     * A CONCLUSION_ROWS proposal through the agent's own create path (AuditChangePlanner.create: provenance, plan or draft,
-     * backtest), so its origin reads AGENT. Its conversation is the run record it came from, as a run page's chat is
-     * (savedRunId, runResultId, recordKey), with no person. [proposalId, status] or [error].
+     * An open (DRAFT or PLANNED) runTriage proposal of this run with the same row change (code and conditions), or null: a
+     * second triage that reads the rows the same way links them to it instead of making another.
+     */
+    static String openProposal(def ec, String tenantId, String savedRunId, Map row) {
+        def found = ec.entity.find(AuditChangePlanner.ENTITY).condition("companyUserGroupId", tenantId).condition("kind", "CONCLUSION_ROWS")
+                .condition("status", "in", OPEN_PROPOSAL).selectField("proposalId,targetJson,afterJson,evidenceJson").useCache(false).list().find { p ->
+            Map target = parse(p.targetJson), evidence = parse(p.evidenceJson), after = parse(p.afterJson)
+            Object first = after?.rows instanceof List && after.rows ? ((List) after.rows)[0] : null
+            return target?.savedRunId == savedRunId && evidence?.runTriage == true && first instanceof Map &&
+                    ((Map) first).conclusionCode == row.conclusionCode && ((Map) first).conditions == row.conditions
+        }
+        return found?.proposalId as String
+    }
+
+    /**
+     * A CONCLUSION_ROWS proposal through the agent's draft-only create path (AuditChangePlanner.createDraft: provenance,
+     * backtest, never the validating save), so its origin reads AGENT and it stays DRAFT for an editor whoever is signed in.
+     * Its conversation is the run record it came from, as a run page's chat is (savedRunId, runResultId, recordKey), with no
+     * person. [proposalId, status] or [error].
      */
     static Map propose(def ec, String tenantId, Map run, String recordKey, Map row, String reason, Map evidence) {
         Map out = null
@@ -313,7 +422,7 @@ class RunTriageSupport {
                 String conversationId = TenantScopedFinder.mintId(ec, CONVERSATION, "conversationId")
                 ec.entity.makeValue(CONVERSATION).setAll([conversationId: conversationId, companyUserGroupId: tenantId,
                         savedRunId: run.savedRunId, runResultId: run.runResultId, recordKey: recordKey, createdDate: ec.user.nowTimestamp]).create()
-                Map made = AuditChangePlanner.create(ec, conversationId, "CONCLUSION_ROWS", [savedRunId: run.savedRunId], [rows: [row]], reason, evidence)
+                Map made = AuditChangePlanner.createDraft(ec, conversationId, "CONCLUSION_ROWS", [savedRunId: run.savedRunId], [rows: [row]], reason, evidence)
                 out = made == null ? [error: ec.message.errorsString?.trim() ?: "not created"] :
                         [proposalId: made.proposalId, status: made.status, provenanceStatus: made.provenanceStatus]
             }

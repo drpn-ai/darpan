@@ -790,6 +790,12 @@ class AuditChangeBacktestSmokeTests {
             assertEquals([CONC_TBT_D: 2], same.borrowsBefore)
             assertEquals([:], same.borrowsAfter)
             assertEquals(2, same.treeRowsAfter.CONC_TBT_D, same.treeRowsAfter.toString())
+            assertNull(same.borrowedSides, "the borrowed rows' evidence is the fold's ask only, never a plan's")
+            // Fix round 2 (the fold's UNUSED_VALUE check): asked for, each borrowed row's evidence as the tree read it.
+            Map target3 = [savedRunId: run3Id]
+            Map merged3 = AuditChangeLevers.merge("CONCLUSION_ROWS", AuditChangeLevers.current(ec, "CONCLUSION_ROWS", target3), [rows: [FREE]])
+            Map sides = AuditChangeBacktest.run(ec, MINE, "CONCLUSION_ROWS", target3, merged3 + [borrowedSides: true])
+            assertEquals(["O-1", "O-2"], ((List<Map>) sides.borrowedSides.CONC_TBT_D).collect { it.FILE_1.record.tranId }.sort())
 
             // (c) A node with another code moves both.
             Map other = noAuditBacktest([[conclusionCode: "CONC_TBT_E", conditions: FREE.conditions]], false)

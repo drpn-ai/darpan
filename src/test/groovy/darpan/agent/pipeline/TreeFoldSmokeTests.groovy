@@ -1,6 +1,7 @@
 package darpan.agent.pipeline
 
 import darpan.config.DarpanSettings
+import darpan.facade.reconciliation.RunConclusionStep
 import darpan.facade.common.TenantAccessSupport
 import darpan.ops.ErrorChatSupport
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
@@ -385,6 +386,77 @@ class TreeFoldSmokeTests {
         assertEquals("REVERTED", proposal(again.proposalId).status)
         assertEquals(strip(before), strip(tree()))
         assertEquals(2, alerts.size(), alerts.toString())
+    }
+
+    /**
+     * Fix round 2, item 1: a fold whose check fails in both its transactions (here an unreadable prediction) is left for the
+     * next run, and the folds after it on the run are still checked, each alert posted as it is known.
+     */
+    @Test
+    void oneFailingCheckDoesNotStopTheOthers() {
+        List<Map> before = tree()
+        Map out = fold(candidate())
+        assertEquals("APPLIED", out.status)
+        // Applied an hour earlier, so it is checked first.
+        asSystem(ec) {
+            upsert(ec, PROPOSAL, [proposalId: "TF_BROKEN", companyUserGroupId: MINE, kind: "CONCLUSION_ROWS", status: "APPLIED",
+                    targetJson: JsonOutput.toJson([savedRunId: runId]), beforeJson: "{}", afterJson: '{"tree":[]}', reasonText: "broken",
+                    provenanceStatus: "PASS", blockedIds: "[]", proposedForUserId: USER, approvedByUserId: USER,
+                    approvedDate: new Timestamp(System.currentTimeMillis() - 3_600_000L),
+                    evidenceJson: JsonOutput.toJson([origin: "FOLD", code: KEPT, prediction: [folded: "not a number"]])])
+        }
+        runResult("TF_NEXT")
+        TreeFold.checkAfterConclude(ec, "TF_NEXT", [counts: [(FOLDED): 30, (KEPT): 30]], System.currentTimeMillis() + 1000L)
+
+        def broken = proposal("TF_BROKEN")
+        assertEquals("APPLIED", broken.status)
+        assertNull(parse(broken.evidenceJson).nextRun, "its check failed whole: the next run checks it again")
+        assertEquals("REVERTED", proposal(out.proposalId).status, "the fold after it was still checked")
+        assertEquals(strip(before), strip(tree()))
+        assertEquals(1, alerts.size(), alerts.toString())
+        assertTrue(alerts[0].contains(out.proposalId as String), alerts[0])
+    }
+
+    /**
+     * Fix round 2, item 4: the real CONCLUDE step, as a scheduled automation runs it (no one signed in, the run's tenant
+     * published by withSystemTenant), concludes the run's result with the folded tree and reverts the fold over its cap.
+     */
+    @Test
+    void nextRunCheckRunsThroughConcludeStep() {
+        List<Map> before = tree()
+        Map out = fold(candidate())
+        assertEquals("APPLIED", out.status)
+        String compareScopeId = asSystem(ec) {
+            ec.entity.find("darpan.rule.RuleSetCompareScope").condition("ruleSetId", runId).useCache(false).list().find().compareScopeId as String
+        }
+        runResult("TF_STEP")
+        // Ten closed memos with a total of 0: the folded node concludes them all (folded 2, so the cap is 7).
+        File doc = File.createTempFile("tree-fold-step", ".json")
+        List<String> rows = (1..10).collect { int i ->
+            JsonOutput.toJson([diffType: "FINDING", primaryId: "M-${i}".toString(), data: [tranId: "M-${i}".toString(), status: "Closed", total: "0"]])
+        }
+        doc.text = '{\n"metadata":{"file1Label":"NetSuite"},\n"summary":{"totalDifferences":10},\n"differences":[\n' + rows.join(",\n") + "]\n}\n"
+        Map concluded = null
+        try {
+            asScheduler {
+                assertNull(TenantAccessSupport.currentActiveTenantUserGroupId(ec), "no one signed in")
+                concluded = (Map) TenantAccessSupport.withSystemTenant(MINE) { ->
+                    RunConclusionStep.runIfConfigured([ec: ec, compareScopeId: compareScopeId, diffFile: doc, runResultId: "TF_STEP",
+                            stepCtx: [companyUserGroupId: MINE]])
+                }
+            }
+        } finally {
+            doc.delete()
+        }
+        assertEquals(10, (concluded?.counts as Map)?.get(FOLDED), concluded?.toString())
+        assertEquals("REVERTED", proposal(out.proposalId).status)
+        assertEquals(strip(before), strip(tree()))
+        assertEquals(1, alerts.size(), alerts.toString())
+        assertTrue(alerts[0].contains("10 rows of ${FOLDED}"), alerts[0])
+        def step = asSystem(ec) {
+            ec.entity.find(STEP).condition("reconciliationRunResultId", "TF_STEP").condition("stageCode", "CONCLUDE").useCache(false).list().find()
+        }
+        assertEquals("AUT_STAT_SUCCESS", step?.statusEnumId, "the conclude step itself succeeded")
     }
 
     // ------------------------------------------------------------------ helpers

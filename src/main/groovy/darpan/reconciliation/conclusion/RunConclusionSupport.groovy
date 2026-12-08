@@ -182,6 +182,7 @@ class RunConclusionSupport {
      * consulted, so no system is read live. visit(row, conclusion [code, label, nodeId, ...]) per row, in order.
      * args.markHidden (DAR-OPS-034 A8): a row concludeRun would hide (a HIDE code, or a partner row with its hidden repeats,
      * Aditi D7) is visited with conclusion.hiddenAs, the code it is hidden under; a borrowed row never is (A6 ruling 4).
+     * args.withSides: each conclusion also carries sides, the evidence the tree read (FILE_1/FILE_2 -> presence, records).
      */
     static void concludeEach(Map args, Closure visit) {
         List<Map> rules = (List<Map>) (args.rules ?: [])
@@ -211,6 +212,7 @@ class RunConclusionSupport {
                             pairedHiddenBy((String) ((Map) one.f).bucket, row.get("primaryId")?.toString(), hiddenRepeats)
                     if (hiddenAs) conclusion = conclusion + [hiddenAs: hiddenAs]
                 }
+                if (args.withSides == true) conclusion = conclusion + [sides: ((Map) one.f).sides]
                 visit.call(row, conclusion)
             }
         } finally {

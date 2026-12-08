@@ -104,4 +104,26 @@ class TransactionDetachSupportTests {
         assertEquals("still-ran", result)
         assertEquals(["suspend"], tx.calls, "no resume when suspend never succeeded")
     }
+
+    /** DAR-OPS-034 (A8, fix round 2): the fold check's entry point never falls back into the caller's transaction. */
+    @Test
+    void detachOrSkipNeverRunsWorkInsideTheCallersTransaction() {
+        FakeTransactionFacade tx = new FakeTransactionFacade(true)
+        tx.suspendThrows = true
+        boolean ran = false
+        Map out = TransactionDetachSupport.runDetachedOrSkip(new FakeEc(tx)) { -> ran = true; "x" }
+        assertFalse(ran, "the work is skipped, not run inside the caller's transaction")
+        assertEquals(false, out.ran)
+        assertTrue((out.why as String).contains("suspend boom"), out.why as String)
+        assertEquals(["suspend"], tx.calls, "nothing to resume")
+
+        FakeTransactionFacade ok = new FakeTransactionFacade(true)
+        Map done = TransactionDetachSupport.runDetachedOrSkip(new FakeEc(ok)) { -> ok.isTransactionInPlace() ? "inside" : "outside" }
+        assertEquals([ran: true, result: "outside"], done)
+        assertEquals(["suspend", "resume"], ok.calls)
+
+        FakeTransactionFacade none = new FakeTransactionFacade(false)
+        assertEquals([ran: true, result: "y"], TransactionDetachSupport.runDetachedOrSkip(new FakeEc(none)) { -> "y" })
+        assertEquals([], none.calls)
+    }
 }

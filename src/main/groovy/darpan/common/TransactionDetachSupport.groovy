@@ -44,4 +44,32 @@ class TransactionDetachSupport {
             }
         }
     }
+
+    /**
+     * As runDetachedFromCallerTransaction, with no fallback: when a caller transaction is in place and is not suspended (the
+     * suspend throws or answers false), work does not run at all, so its failure can never mark the caller rollback-only.
+     * [ran: true, result] when it ran; [ran: false, why] when it did not. DAR-OPS-034 (A8): the fold's next-run check.
+     */
+    static Map runDetachedOrSkip(def ec, Closure<?> work) {
+        boolean suspendedCallerTransaction = false
+        try {
+            if (ec.transaction.isTransactionInPlace()) {
+                suspendedCallerTransaction = ec.transaction.suspend()
+                if (!suspendedCallerTransaction) return [ran: false, why: "the caller's transaction was not suspended"]
+            }
+        } catch (Exception e) {
+            return [ran: false, why: "the caller's transaction could not be suspended: ${e.message}".toString()]
+        }
+        try {
+            return [ran: true, result: work.call()]
+        } finally {
+            if (suspendedCallerTransaction) {
+                try {
+                    ec.transaction.resume()
+                } catch (Exception e) {
+                    logger.warn("Could not resume caller transaction after detached execution", e)
+                }
+            }
+        }
+    }
 }

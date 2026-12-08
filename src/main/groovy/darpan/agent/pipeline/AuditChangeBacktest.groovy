@@ -292,6 +292,10 @@ class AuditChangeBacktest {
         // Fix round 1, item 3: as the next run's check counts (one result's shown rows minus its borrowed ones), per basis, and
         // the largest of them, so whichever automation of the run runs next is held to a cap its own last result fits.
         Map<String, Integer> treeRowsAfter = new TreeMap<String, Integer>()
+        // Fix round 2, item 2 (merged.borrowedSides, the fold only): the evidence of the rows the saved tree borrowed, per code,
+        // so the fold's gate can ask whether each value it writes matches one. Never stored: TreeFold drops it from the record.
+        boolean wantSides = merged.borrowedSides == true
+        Map<String, List<Map>> borrowedSides = new TreeMap<String, List<Map>>()
         for (Map basis : bases) {
             Map<String, Integer> treeRows = new TreeMap<String, Integer>()
             // OC168: the conclude pass reads whatever rows the document holds; a cut-off or unreadable one is no answer.
@@ -304,8 +308,14 @@ class AuditChangeBacktest {
             List<String> savedCodes = []
             List<Boolean> savedExpected = []
             boolean unexplained = unexplainedExpected(scope)
-            RunConclusionSupport.concludeEach(args + [rules: saved]) { Map row, Map conclusion ->
-                if (conclusion.borrowedFrom) tally(borrowsBefore, conclusion.code as String)
+            RunConclusionSupport.concludeEach(args + [rules: saved, withSides: wantSides]) { Map row, Map conclusion ->
+                if (conclusion.borrowedFrom) {
+                    tally(borrowsBefore, conclusion.code as String)
+                    if (wantSides) {
+                        List<Map> kept = borrowedSides.computeIfAbsent(conclusion.code as String) { [] }
+                        if (kept.size() < MAX_BORROWED_SIDES) kept << (Map) conclusion.sides
+                    }
+                }
                 savedCodes << (conclusion.code as String)
                 savedExpected << expectedOf(saved, conclusion, unexplained)
             }
@@ -341,8 +351,12 @@ class AuditChangeBacktest {
         List<String> recausedRecords = changedByBasis.values().flatten().collect { it as String }.unique().sort()
         List<String> limits = [LATEST_WINDOW_ONLY] + (KnownCauseReader.enabledFor(tenantId) ? [TODAYS_FINDINGS] : [])
         return result(true, null, basisId(bases), closedIds as List<String>, opened, open.size() - closedIds.size(), limits, recaused,
-                recausedRecords) + [borrowsBefore: borrowsBefore, borrowsAfter: borrowsAfter, treeRowsAfter: treeRowsAfter]
+                recausedRecords) + [borrowsBefore: borrowsBefore, borrowsAfter: borrowsAfter, treeRowsAfter: treeRowsAfter] +
+                (wantSides ? [borrowedSides: borrowedSides] : [:])
     }
+
+    /** Borrowed rows' evidence kept per code for the fold's gate (merged.borrowedSides); a value matching none past it is refused. */
+    static final int MAX_BORROWED_SIDES = 500
 
     private static void tally(Map<String, Integer> counts, String code) {
         if (code) counts.put(code, (counts.get(code) ?: 0) + 1)

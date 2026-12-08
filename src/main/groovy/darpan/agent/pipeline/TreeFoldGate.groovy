@@ -1,6 +1,7 @@
 package darpan.agent.pipeline
 
 import darpan.config.DarpanSettings
+import darpan.reconciliation.conclusion.ConclusionConditionSupport
 
 /**
  * DAR-OPS-034 (A8). Whether a fold may apply with no yes (Aditi 2026-12-08: "if a borrow happens more than 3 times..
@@ -144,6 +145,8 @@ class TreeFoldGate {
         if (countOf(backtest.borrowsBefore, code) <= 0) return no("NOT_ON_LAST_RESULT", "the last result borrows no ${code}, so the fold is not checked on it")
         int still = countOf(backtest.borrowsAfter, code)
         if (still > 0) return no("STILL_BORROWS", "${still} row(s) would still borrow ${code}")
+        Refusal unused = unusedValue(folded, beforeByKey, code, (List<Map>) ((Map) (backtest.borrowedSides ?: [:])).get(code))
+        if (unused != null) return unused
         // The next run is held to nextRunCap(folded); past the ceiling the same rows would revert the fold the day after.
         int rows = TreeFoldGate.folded(backtest, code)   // qualified: the local list "folded" would be called instead
         if (overCap(rows, rows)) {
@@ -185,6 +188,39 @@ class TreeFoldGate {
         }
         return null
     }
+
+    /**
+     * Fix round 2, item 2: a value in a list the fold writes is text the tenant reads (in the label and the tree), so each must
+     * be needed: an IN or STARTS_WITH_ANY value matches at least one row that borrowed the code on the last result (the
+     * backtest's borrowedSides, its evidence as the tree read it). A NOT_IN or NOT_STARTS_WITH_ANY value can match no such row
+     * (it would leave the row borrowing), so a fold writes none. A condition a person wrote, kept as it was on the same node, is
+     * not the fold's.
+     */
+    private static Refusal unusedValue(List<Map> folded, Map<String, Map> beforeByKey, String code, List<Map> borrowed) {
+        for (Map n : folded) {
+            Map was = beforeByKey[keyOf(n)]
+            List<Map> kept = was?.conclusion == code ? ((was.conditions ?: []) as List<Map>).collect { conditionShape(it) } : []
+            for (Map c : ((n.conditions ?: []) as List<Map>)) {
+                String operator = text(c.operator)?.toUpperCase()
+                List<String> values = ((c.values ?: []) as List).collect { text(it) }.findAll { it }
+                if (!values || !(operator in LIST_OPERATORS || operator in NEGATED_LIST_OPERATORS)) continue
+                if (kept.contains(conditionShape(c))) continue
+                if (operator in NEGATED_LIST_OPERATORS) return no("UNUSED_VALUE", "a fold writes no ${operator} values")
+                String side = (text(c.subject) ?: "FILE_1").toUpperCase()
+                for (String value : values) {
+                    Map one = [presence: "ANY", keyScope: (text(c.keyScope) ?: "FULL").toUpperCase(), quantifier: "ANY",
+                               fieldExpression: text(c.field), operator: operator, conditionValues: [value]]
+                    if (!(borrowed ?: []).any { Map sides -> ConclusionConditionSupport.check(one, (Map) sides?.get(side)).passed == true }) {
+                        return no("UNUSED_VALUE", "'${value}' matches no row that borrowed ${code} on the last result")
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    private static final Set<String> LIST_OPERATORS = ["IN", "STARTS_WITH_ANY"] as Set<String>
+    private static final Set<String> NEGATED_LIST_OPERATORS = ["NOT_IN", "NOT_STARTS_WITH_ANY"] as Set<String>
 
     /**
      * The label a fold gives a condition it writes: its field, operator and values ("totalPrice LT 0.01"), or for a presence

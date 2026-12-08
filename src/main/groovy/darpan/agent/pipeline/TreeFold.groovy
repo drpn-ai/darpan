@@ -211,15 +211,20 @@ class TreeFold {
         String savedRunId = normalize(runResult?.savedRunId)
         if (!savedRunId) return
         Timestamp started = new Timestamp(concludeStartedAt)
-        List<String> due = foldRows(ec, tenantId, [APPLIED]) { it.condition("approvedDate", "<", started) }
+        List<String> due = foldRows(ec, tenantId, [APPLIED]) { it.condition("approvedDate", "<", started).orderBy(["approvedDate", "proposalId"]) }
                 .findAll { it.savedRunId == savedRunId && it.evidence.nextRun == null }
                 .collect { it.row.proposalId as String }
-        List<String> alerts = []
+        // Fix round 2, item 1: one fold whose check fails never stops the others, and each alert goes out as it is known.
         due.each { String proposalId ->
-            String alert = checkOne(ec, tenantId, proposalId, runResultId, result)
-            if (alert) alerts << alert
+            try {
+                String alert = checkOne(ec, tenantId, proposalId, runResultId, result)
+                if (alert) ErrorChatSupport.postAlertText(ec, alert)
+            } catch (Throwable t) {
+                ec.message.clearErrors()
+                logger.warn("Fold check of {} after conclude of {} failed: {}", proposalId, runResultId,
+                        ThrowableSupport.rootMessage(t) ?: t.class.simpleName)
+            }
         }
-        alerts.each { ErrorChatSupport.postAlertText(ec, it) }
     }
 
     /**
@@ -229,28 +234,37 @@ class TreeFold {
      * fold (still APPLIED) with why. The alert line when it was over its cap, else null.
      */
     private static String checkOne(def ec, String tenantId, String proposalId, String runResultId, Map result) {
+        Map done
         try {
-            return (String) ownTransaction(ec, "Fold check: nothing is kept") { ->
+            done = ownTransaction(ec, "Fold check: nothing is kept") { ->
                 checkLocked(ec, tenantId, proposalId, runResultId, result, null)
             }
         } catch (Throwable t) {
             String failed = ThrowableSupport.rootMessage(t) ?: t.class.simpleName
             ec.message.clearErrors()
-            return (String) ownTransaction(ec, "Fold check note: nothing is kept") { ->
+            done = ownTransaction(ec, "Fold check note: nothing is kept") { ->
                 checkLocked(ec, tenantId, proposalId, runResultId, result, failed)
             }
         } finally {
             ec.message.clearErrors()
         }
+        if (done.ran != true) {
+            // Fix round 2, item 3: never inside the caller's transaction. The fold stays APPLIED and unchecked: the next run checks it.
+            logger.warn("Fold check of {} after conclude of {} skipped, left for the next run: {}", proposalId, runResultId, done.why)
+            return null
+        }
+        return done.result as String
     }
 
     /**
      * The work in a transaction of its own, on this thread: the caller's is suspended and resumed after. Not Moqui's
      * runRequireNew, which runs its closure on another thread, where the tenant a scheduled run publishes
-     * (TenantAccessSupport.withSystemTenant, a ThreadLocal) is not set and every tenant read finds nothing.
+     * (TenantAccessSupport.withSystemTenant, a ThreadLocal) is not set and every tenant read finds nothing. When the caller's
+     * transaction cannot be suspended the work does not run ([ran: false, why]): a revert that throws must never mark the
+     * conclude step's transaction rollback-only.
      */
-    private static Object ownTransaction(def ec, String rollbackMessage, Closure work) {
-        return TransactionDetachSupport.runDetachedFromCallerTransaction(ec) { ->
+    private static Map ownTransaction(def ec, String rollbackMessage, Closure work) {
+        return TransactionDetachSupport.runDetachedOrSkip(ec) { ->
             ec.transaction.runUseOrBegin(CHECK_TIMEOUT_SECONDS, rollbackMessage, work)
         }
     }
@@ -351,7 +365,8 @@ class TreeFold {
         ec.message.clearErrors()
         Map current = [kind: KIND, target: target, savedRunId: target.savedRunId, conclusions: before]
         try {
-            Map tested = (Map) AuditChangePlanner.backtest.call(ec, tenantId, KIND, target, current + [conclusions: after], current)
+            // borrowedSides: the borrowed rows' evidence, for the gate's UNUSED_VALUE check; never recorded (record() drops it).
+            Map tested = (Map) AuditChangePlanner.backtest.call(ec, tenantId, KIND, target, current + [conclusions: after, borrowedSides: true], current)
             if (ec.message.hasError()) return [supported: false, reason: "BACKTEST_FAILED", detail: (ec.message.errors[0] as String)?.take(255)]
             return tested ?: [supported: false, reason: "NO_BACKTEST"]
         } catch (Exception e) {
@@ -370,7 +385,8 @@ class TreeFold {
         row.setAll([proposalId: TenantScopedFinder.mintId(ec, ENTITY, "proposalId"), companyUserGroupId: tenantId, kind: KIND,
                     targetJson: JsonOutput.toJson(target),
                     beforeJson: JsonOutput.toJson([kind: KIND, target: target, savedRunId: savedRunId, conclusions: before]),
-                    afterJson: JsonOutput.toJson([tree: after]), backtestJson: JsonOutput.toJson(backtest),
+                    afterJson: JsonOutput.toJson([tree: after]),
+                    backtestJson: JsonOutput.toJson(backtest?.findAll { it.key != "borrowedSides" }),
                     reasonText: "Fold of ${code} into run ${savedRunId}'s tree: the run borrowed it ${evidence.borrowCount} times.".toString(),
                     status: status, statusMessage: statusMessage?.take(1023), proposedForUserId: ec.user.userId,
                     evidenceJson: JsonOutput.toJson([origin: ORIGIN, code: code] + evidence)])

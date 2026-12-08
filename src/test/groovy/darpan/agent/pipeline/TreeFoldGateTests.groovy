@@ -211,6 +211,38 @@ class TreeFoldGateTests {
         assertEquals("FIX_NOT_COPIED", refused(added, [before: before, knownFixes: []])?.code, "verbatim, or refused")
     }
 
+    /**
+     * Fix round 2, item 2: every value a fold writes in a list is needed, matching at least one row that borrowed the code on
+     * the last result (the backtest's borrowedSides); a word the model added that matches no row is refused.
+     */
+    @Test
+    void foldWithAnUnusedValueRefused() {
+        List<Map> borrowed = [[FILE_1: [presence: "KEPT", record: [sourceName: "web", totalPrice: "0.00"]]],
+                              [FILE_1: [presence: "KEPT", record: [sourceName: "pos", totalPrice: "0.00"]]]]
+        Map backtest = backtestWith(borrowedSides: [(CODE): borrowed])
+        List<Map> after = copy(folded())
+        Map source = [subject: "FILE_1", presence: "KEPT", keyScope: "FULL", quantifier: "ALL", field: "sourceName", operator: "IN",
+                      values: ["web", "POS"]]
+        after[3].conditions = after[3].conditions + [source + [checkLabel: TreeFoldGate.checkLabelOf(source)]]
+        assertNull(refused(after, [backtest: backtest]), "both values match a borrowed row (IN reads case as the tree does)")
+
+        after[3].conditions[1].values = ["web", "pos", "marketplace"]
+        after[3].conditions[1].checkLabel = TreeFoldGate.checkLabelOf(after[3].conditions[1] as Map)
+        TreeFoldGate.Refusal r = refused(after, [backtest: backtest])
+        assertEquals("UNUSED_VALUE", r?.code, r?.toString())
+        assertTrue(r.why.contains("marketplace"), r.why)
+        assertFalse(r.held, "recorded, like any invariant refusal")
+        // With no borrowed evidence at all, no value can be shown to be needed.
+        assertEquals("UNUSED_VALUE", refused(after)?.code)
+        // A NOT_IN value matches no borrowed row by its nature (the row would still borrow), so a fold writes none.
+        List<Map> negated = copy(folded())
+        Map notMarketplace = source + [operator: "NOT_IN", values: ["marketplace"]]
+        negated[3].conditions = negated[3].conditions + [notMarketplace + [checkLabel: TreeFoldGate.checkLabelOf(notMarketplace)]]
+        assertEquals("UNUSED_VALUE", refused(negated, [backtest: backtest])?.code)
+        // A number is no word list: node 40's own LT 0.01 needs no borrowed evidence.
+        assertNull(TreeFoldGate.refusal(facts(), ON))
+    }
+
     /** A node of the code after the last HIDE node, narrower than node 40: free orders from the web only. */
     private static Map narrower(Map extra = [:]) {
         return [key: "40", parent: null, conclusion: CODE, bucket: "MISSING_FROM_FILE_2", fix: "Send it to NetSuite.", outcome: null,

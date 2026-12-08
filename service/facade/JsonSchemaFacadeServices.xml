@@ -139,11 +139,11 @@
                  (save#RefinedSchema) already caps leaf-field count, but save#JsonSchemaText persists
                  arbitrary schemaText with only a JSON-validity check, so a caller can POST a multi-MB
                  blob that is read back and deserialized on every later reconciliation run (GC pressure /
-                 OOM on the shared JVM). 5 MB is far above any legitimate JSON schema; tune via the
-                 darpan.jsonschema.maxSchemaTextBytes resource property if a real schema needs more. -->
+                 OOM on the shared JVM). 5 MB is far above any legitimate JSON schema; tune with the
+                 DARPAN_JSONSCHEMA_MAXSCHEMATEXTBYTES environment variable or the
+                 darpan.jsonschema.maxSchemaTextBytes system property (ServerSetting). -->
             <set field="__schemaTextBytes" from="(schemaTextValue ?: '').getBytes('UTF-8').length"/>
-            <set field="__maxSchemaTextBytesProp" from="ec.resource.properties.get('darpan.jsonschema.maxSchemaTextBytes')?.toString()?.trim()"/>
-            <set field="__maxSchemaTextBytes" from="(__maxSchemaTextBytesProp &amp;&amp; __maxSchemaTextBytesProp.isLong()) ? Long.parseLong(__maxSchemaTextBytesProp) : (5L * 1024L * 1024L)"/>
+            <set field="__maxSchemaTextBytes" from="darpan.common.ServerSetting.longValue('darpan.jsonschema.maxSchemaTextBytes', 5L * 1024L * 1024L)"/>
             <if condition="!schemaIdValue &amp;&amp; !schemaNameValue">
                 <message error="true">schemaName is required when jsonSchemaId is not provided</message>
             </if>

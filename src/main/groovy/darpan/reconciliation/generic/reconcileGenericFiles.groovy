@@ -14,12 +14,10 @@ def logger = LoggerFactory.getLogger("darpan.reconciliation.generic.GenericRecon
 
 // Audit M5.4 — reconciliation file uploads (JSON/CSV/JSONL) were size-unbounded; a multi-GB upload
 // would fill the runtime data-manager volume. Cap defensively. Schema files / order extracts are
-// well under 500 MB in normal operation. Override via the darpan.upload.reconciliation.maxBytes
-// resource property if a tenant legitimately needs more.
+// well under 500 MB in normal operation. Override with the DARPAN_UPLOAD_RECONCILIATION_MAXBYTES
+// environment variable or the darpan.upload.reconciliation.maxBytes system property (ServerSetting).
 def __MAX_UPLOAD_BYTES_DEFAULT = 500L * 1024L * 1024L
-def __maxUploadBytesProp = ec?.resource?.properties?.get("darpan.upload.reconciliation.maxBytes")?.toString()?.trim()
-def maxUploadBytes = (__maxUploadBytesProp && __maxUploadBytesProp.isLong()) ?
-        Long.parseLong(__maxUploadBytesProp) : __MAX_UPLOAD_BYTES_DEFAULT
+def maxUploadBytes = darpan.common.ServerSetting.longValue("darpan.upload.reconciliation.maxBytes", __MAX_UPLOAD_BYTES_DEFAULT)
 
 def saveFileItem = { fileItem, targetRef ->
     // A size that cannot be read is an error, never a skipped cap (DAR-OPS-029 S02).

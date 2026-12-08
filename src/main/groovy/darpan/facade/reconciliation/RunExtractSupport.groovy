@@ -124,8 +124,7 @@ class RunExtractSupport {
 
     /** Throws IllegalArgumentException, in reconcile#GenericFiles' words, for a body past the upload cap. */
     static void checkUploadSize(def ec, String inputText) {
-        String configured = ec?.resource?.properties?.get("darpan.upload.reconciliation.maxBytes")?.toString()?.trim()
-        long max = configured && configured.isLong() ? Long.parseLong(configured) : MAX_UPLOAD_BYTES_DEFAULT
+        long max = darpan.common.ServerSetting.longValue("darpan.upload.reconciliation.maxBytes", MAX_UPLOAD_BYTES_DEFAULT)
         long size = (inputText ?: "").getBytes("UTF-8").length
         if (size > max) throw new IllegalArgumentException("Reconciliation text payload exceeds the ${max >> 20} MB limit.".toString())
     }

@@ -37,10 +37,30 @@ class RunExtractSupportTests {
     /** DAR-BE-400b: the upload cap reconcile#GenericFiles enforced stays on every staged upload. */
     @Test
     void anUploadPastTheCapIsRefused() {
-        def ec = new Expando(resource: new Expando(properties: ["darpan.upload.reconciliation.maxBytes": "8"]))
-        RunExtractSupport.checkUploadSize(ec, "12345678")
-        IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException) { RunExtractSupport.checkUploadSize(ec, "123456789") }
-        assertTrue(e.message.startsWith("Reconciliation text payload exceeds the"), e.message)
+        String key = "darpan.upload.reconciliation.maxBytes"
+        String before = System.getProperty(key)
+        try {
+            System.setProperty(key, "8")
+            RunExtractSupport.checkUploadSize(null, "12345678")
+            IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException) { RunExtractSupport.checkUploadSize(null, "123456789") }
+            assertTrue(e.message.startsWith("Reconciliation text payload exceeds the"), e.message)
+        } finally {
+            if (before == null) System.clearProperty(key) else System.setProperty(key, before)
+        }
+    }
+
+    /** DRP-177: with no setting the 500 MB default applies. */
+    @Test
+    void anUnsetCapDefaultsTo500Mb() {
+        String key = "darpan.upload.reconciliation.maxBytes"
+        String before = System.getProperty(key)
+        try {
+            System.clearProperty(key)
+            assertEquals(500L * 1024L * 1024L, darpan.common.ServerSetting.longValue(key, RunExtractSupport.MAX_UPLOAD_BYTES_DEFAULT))
+            RunExtractSupport.checkUploadSize(null, "123456789")
+        } finally {
+            if (before != null) System.setProperty(key, before)
+        }
     }
 
     private static final Timestamp FROM = Timestamp.valueOf("2026-08-01 00:00:00")

@@ -1,6 +1,10 @@
 package darpan.agent.pipeline
 
 import darpan.reconciliation.support.SharedMoqui
+import darpan.config.DarpanSettings
+import darpan.facade.reconciliation.RunConclusionStep
+import darpan.reconciliation.conclusion.KnownCauseReader
+import darpan.reconciliation.conclusion.RunConclusionSupport
 import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.conclusion.RunConclusionAuthoringSupport
@@ -739,6 +743,59 @@ class AuditChangeBacktestSmokeTests {
         Map out = noAuditBacktest([FREE], false)
         assertEquals(true, out.supported, out.toString())
         assertEquals(["O-1", "O-2"], out.recausedRecords)
+    }
+
+    /**
+     * DAR-OPS-034 (A6): with borrowing on, the backtest's two passes take a linked record's cause as the run does. O-1 and O-2
+     * (zero price, no node takes them) link through the ID index to HotWax orders whose open findings carry CONC_TBT_D.
+     */
+    @Test
+    void backtestSeesBorrows() {
+        noAuditRun(false)
+        asSystem(ec) {
+            upsert(ec, "moqui.basic.Enumeration", [enumId: "CONC_TBT_E", enumTypeId: "DarpanConclusion", enumCode: "CONC_TBT_E",
+                    description: "Zero total"])
+            ["O-1": "HW-1", "O-2": "HW-2"].each { String order, String hotwax ->
+                upsert(ec, "darpan.idindex.RecordIdIndex", [rowKey: "TBT_IDX_${order}".toString(), companyUserGroupId: MINE, idNorm: order,
+                        idRaw: order, systemCode: "HOTWAX", systemEnumId: "HOTWAX", connectionId: "TBT_HW", recordKind: "order",
+                        recordKey: hotwax, fieldPath: "externalId", role: "REF", lastSeenAt: Timestamp.valueOf("2026-11-02 00:00:00")])
+                // Another check's finding (run2's), so it is not the borrowing run's own.
+                finding("F-TBT-${hotwax}".toString(), "TBT_R3", hotwax, "AUDFS_OPEN", "CONC_TBT_D", "2026-11", CHECK2)
+            }
+        }
+        DarpanSettings.resetForTests()
+        DarpanSettings.rowLoader = { -> [(KnownCauseReader.ENABLED): [settingValue: "true"], (KnownCauseReader.TENANTS): [settingValue: MINE]] as Map<String, Map> }
+        try {
+            // (a) The saved tree leaves O-1 and O-2 at ROOT; its pass concludes them with the linked records' cause.
+            String scope3Id = asSystem(ec) {
+                ec.entity.find("darpan.rule.RuleSetCompareScope").condition("ruleSetId", run3Id).useCache(false).list().find().compareScopeId as String
+            }
+            Map<String, String> codes = [:]
+            RunConclusionSupport.concludeEach([diffFile: landed("TBT_EXEC31", "TBT_EXEC31-result.json"), file1Label: "NetSuite", singleSided: true,
+                    rules: RunConclusionStep.scopeRules(ec, scope3Id),
+                    file1: [extractFile: landed("TBT_EXEC31", "orders.json"), keyFields: ["tranId"], evidence: [:]]]) { Map row, Map c ->
+                codes.put(row.primaryId as String, c.code as String)
+            }
+            assertEquals(["O-1": "CONC_TBT_D", "O-2": "CONC_TBT_D", "O-3": "UNEXPLAINED", "O-4": "UNEXPLAINED"], codes)
+
+            // (b) A node with the same code that takes those rows changes no answer.
+            Map same = noAuditBacktest([FREE], false)
+            assertEquals(true, same.supported, same.toString())
+            assertEquals([], same.recausedRecords, "the node concludes what the borrow already did")
+            assertEquals([AuditChangeBacktest.LATEST_WINDOW_ONLY, AuditChangeBacktest.TODAYS_FINDINGS], same.limits)
+
+            // (c) A node with another code moves both.
+            Map other = noAuditBacktest([[conclusionCode: "CONC_TBT_E", conditions: FREE.conditions]], false)
+            assertEquals(true, other.supported, other.toString())
+            assertEquals(["O-1", "O-2"], other.recausedRecords)
+        } finally {
+            DarpanSettings.resetForTests()
+            asSystem(ec) { ec.entity.find("darpan.idindex.RecordIdIndex").condition("connectionId", "TBT_HW").deleteAll() }
+        }
+        // Off again: the same node moves both rows out of Unexplained, and the result names no today's-findings limit.
+        Map off = noAuditBacktest([FREE], false)
+        assertEquals(["O-1", "O-2"], off.recausedRecords)
+        assertEquals([AuditChangeBacktest.LATEST_WINDOW_ONLY], off.limits)
     }
 
     @Test

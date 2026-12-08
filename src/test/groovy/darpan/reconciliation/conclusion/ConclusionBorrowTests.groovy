@@ -116,6 +116,23 @@ class ConclusionBorrowTests {
         assertEquals("F-3", r.borrowedFrom)
     }
 
+    /** Ruling 3: newer finding wins; equal times, the higher finding id (by its number: F-10 above F-9). */
+    @Test
+    void equalTimesTieBreakByFindingId() {
+        java.sql.Date day = java.sql.Date.valueOf("2026-12-08")
+        List<Map> findings = [[findingId: "F-9", recordKey: "166712", conclusionEnumId: "CONC_NINE", lastSeenDate: day],
+                              [findingId: "F-10", recordKey: "166712", conclusionEnumId: "CONC_TEN", lastSeenDate: day],
+                              [findingId: "F-8", recordKey: "166712", conclusionEnumId: "CONC_OLD", lastSeenDate: java.sql.Date.valueOf("2026-12-01")]]
+        Map<String, Set<String>> linked = [(ROW): ([ROW, "166712"] as Set<String>)]
+        // The read order never matters: every order of the same findings gives the same ranks.
+        [findings, findings.reverse(), [findings[2], findings[0], findings[1]]].each { List<Map> given ->
+            List<Map> known = KnownCauseReader.assemble(linked, given, [:], { String code -> code }).get(ROW)
+            assertEquals(["F-10", "F-9", "F-8"], known*.findingId)
+            assertEquals([3, 2, 1], known*.rank)
+            assertEquals("CONC_TEN", conclude(TREE, [finding()], known)[0].code)
+        }
+    }
+
     @Test
     void aKnownCauseOnlyReachesItsOwnRow() {
         List<Map> results = conclude(TREE, [finding(ROW), finding("19066945929999")], [known("CONC_100572", "F-220008")])

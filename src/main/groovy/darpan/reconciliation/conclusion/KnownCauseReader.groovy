@@ -97,6 +97,8 @@ class KnownCauseReader {
             Map<String, Map> mine = new LinkedHashMap<>()
             keys.each { String k -> (byRecord.get(IdNormalizer.normalize(k) ?: "") ?: []).each { mine.putIfAbsent(it.findingId as String, it) } }
             if (!mine) return
+            // Newer finding first; equal times: the higher finding id (its number, then the id itself), so one set of findings
+            // always gives one order and one winner (ruling 3, 2026-12-08).
             List<Map> ordered = mine.values().sort(false) { Map a, Map b ->
                 int byDate = ((b.lastSeenDate as Date)?.time ?: 0L) <=> ((a.lastSeenDate as Date)?.time ?: 0L)
                 byDate != 0 ? byDate : idOrder(b.findingId as String) <=> idOrder(a.findingId as String)

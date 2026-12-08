@@ -15,6 +15,7 @@ import darpan.reconciliation.conclusion.ConclusionCatalogSupport
 import darpan.reconciliation.conclusion.ConclusionKeySupport
 import darpan.reconciliation.conclusion.RunConclusionAuthoringSupport
 import darpan.reconciliation.conclusion.ConclusionTreeSupport
+import darpan.reconciliation.conclusion.KnownCauseReader
 import darpan.reconciliation.conclusion.RunConclusionSupport
 import darpan.reconciliation.source.KeepArtifacts
 import darpan.reconciliation.source.SourceFilterSupport
@@ -38,7 +39,9 @@ import static darpan.common.ValueSupport.normalize
  * it would newly report; {@code unchanged}: open findings in scope that stay. {@code limits} says what the numbers do not
  * cover: CLOSES_ONLY (the kind can only close), LATEST_WINDOW_ONLY (the basis is each automation's latest landed window),
  * OPENED_NOT_COMPUTED (some newly unmatched records may open findings that cannot be decided from landed data; reason says
- * so too, and closed still holds), WIDENING_NOT_COMPUTED (the change also loosens: what it would let back in is not read).</p>
+ * so too, and closed still holds), WIDENING_NOT_COMPUTED (the change also loosens: what it would let back in is not read),
+ * TODAYS_FINDINGS (CONCLUSION_ROWS where the tenant borrows causes, DAR-OPS-034 A6: a row the tree leaves Unexplained takes the
+ * cause of a linked record's open finding as it stands today, in both passes).</p>
  *
  * <p>Basis and period: the basis is, per automation of the run, its latest succeeded execution whose files are still on
  * disk. A basis may close only open findings whose period (in its audit's period kind) contains the basis window, first to
@@ -71,6 +74,11 @@ class AuditChangeBacktest {
     static final String LATEST_WINDOW_ONLY = "LATEST_WINDOW_ONLY"
     static final String OPENED_NOT_COMPUTED = "OPENED_NOT_COMPUTED"
     static final String WIDENING_NOT_COMPUTED = "WIDENING_NOT_COMPUTED"
+    /**
+     * DAR-OPS-034 (A6): the tenant borrows causes, so both passes read the open findings of linked records as they are today,
+     * not as they were when the basis ran.
+     */
+    static final String TODAYS_FINDINGS = "TODAYS_FINDINGS"
     /** Succeeded executions looked at per automation, newest first, for one whose files are still on disk. */
     static final int BASIS_LOOKBACK = 20
     private static final String WHY = "agent backtest: explicit companyUserGroupId condition applied"
@@ -317,7 +325,8 @@ class AuditChangeBacktest {
         List<String> recaused = recausedBy(open, periodKinds, bases, changedByBasis, closedIds) as List<String>
         // DAR-OPS-034: a run in no audit has no findings, so the records whose cause changes are the count.
         List<String> recausedRecords = changedByBasis.values().flatten().collect { it as String }.unique().sort()
-        return result(true, null, basisId(bases), closedIds as List<String>, opened, open.size() - closedIds.size(), [LATEST_WINDOW_ONLY], recaused,
+        List<String> limits = [LATEST_WINDOW_ONLY] + (KnownCauseReader.enabledFor(tenantId) ? [TODAYS_FINDINGS] : [])
+        return result(true, null, basisId(bases), closedIds as List<String>, opened, open.size() - closedIds.size(), limits, recaused,
                 recausedRecords)
     }
 

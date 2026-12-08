@@ -306,13 +306,19 @@ class RunTriageSupport {
      * Claims rows for one triage, in the order given, until max are claimed: a row with no triage row is inserted as CLAIMED
      * (the unique (tenant, run, key, hash) index makes a second insert fail, and the row is the other triage's), a TRIED row
      * or an abandoned claim is taken under a row lock. Each claim commits on its own on this thread; no lock is held after.
-     * Answers the rows claimed.
+     * Answers the rows claimed. A failure that is not a lost insert gives back the claims made so far (as never tried) and is
+     * rethrown, so no row waits out an abandoned claim for it.
      */
     static List<Map> claim(def ec, String tenantId, Map run, List<Map> rows, int max) {
         List<Map> out = []
-        for (Map r : (rows ?: [])) {
-            if (out.size() >= max) break
-            if (claimOne(ec, tenantId, run, r)) out << r
+        try {
+            for (Map r : (rows ?: [])) {
+                if (out.size() >= max) break
+                if (claimOne(ec, tenantId, run, r)) out << r
+            }
+        } catch (Exception e) {
+            release(ec, tenantId, run.savedRunId as String, out, false)
+            throw e
         }
         return out
     }
@@ -327,9 +333,10 @@ class RunTriageSupport {
                             claimedDate: now, createdDate: now]).create()
                 }
                 return true
-            } catch (Exception lost) {
-                // Another triage inserted the pair first (unique index); its row decides below.
-                logger.debug("Run triage claim of {} lost the insert: {}", r.recordKey, lost.class.simpleName)
+            } catch (Exception failed) {
+                // Another triage inserted the pair first (unique index): its row decides below. No row: not a lost race.
+                if (pairRow(ec, tenantId, run.savedRunId as String, r, false) == null) throw failed
+                logger.debug("Run triage claim of {} lost the insert: {}", r.recordKey, failed.class.simpleName)
             }
         }
         boolean got = false
@@ -398,11 +405,13 @@ class RunTriageSupport {
      * second triage that reads the rows the same way links them to it instead of making another.
      */
     static String openProposal(def ec, String tenantId, String savedRunId, Map row) {
+        // The run is in the query: the triage's proposals carry exactly this target (AuditChangePlanner writes it as given).
         def found = ec.entity.find(AuditChangePlanner.ENTITY).condition("companyUserGroupId", tenantId).condition("kind", "CONCLUSION_ROWS")
-                .condition("status", "in", OPEN_PROPOSAL).selectField("proposalId,targetJson,afterJson,evidenceJson").useCache(false).list().find { p ->
-            Map target = parse(p.targetJson), evidence = parse(p.evidenceJson), after = parse(p.afterJson)
+                .condition("status", "in", OPEN_PROPOSAL).condition("targetJson", JsonOutput.toJson([savedRunId: savedRunId]))
+                .selectField("proposalId,afterJson,evidenceJson").useCache(false).list().find { p ->
+            Map evidence = parse(p.evidenceJson), after = parse(p.afterJson)
             Object first = after?.rows instanceof List && after.rows ? ((List) after.rows)[0] : null
-            return target?.savedRunId == savedRunId && evidence?.runTriage == true && first instanceof Map &&
+            return evidence?.runTriage == true && first instanceof Map &&
                     ((Map) first).conclusionCode == row.conclusionCode && ((Map) first).conditions == row.conditions
         }
         return found?.proposalId as String

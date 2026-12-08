@@ -158,6 +158,17 @@ class RunTriageSmokeTests {
         assertEquals(1L, asSystem(ec) { ec.entity.find(RunTriageSupport.ENTITY).condition("recordKey", "M-4").count() }, "one row per pair")
     }
 
+    /** Fix round 2, item 2: a claim that fails partway (not a lost race) gives back the rows it had claimed, and is rethrown. */
+    @Test
+    void claimFailureReleasesEarlierClaims() {
+        Map run = [savedRunId: runId, runResultId: "RT_RR1"]
+        List<Map> rows = [[recordKey: "F-1", dataHash: "h1"], [recordKey: "F-2", dataHash: "h2"],
+                          [recordKey: "F-" + ("x" * 400), dataHash: "h3"]]
+        assertThrows(Exception) { RunTriageSupport.claim(ec, MINE, run, rows, 8) }
+        assertEquals([:], RunTriageSupport.triaged(ec, MINE, runId, rows*.recordKey), "no claim is left to wait out")
+        assertEquals(["F-1", "F-2"], RunTriageSupport.claim(ec, MINE, run, rows.take(2), 8)*.recordKey, "claimable at once")
+    }
+
     private def proposal(Object id) {
         return asSystem(ec) { ec.entity.find(PROPOSAL).condition("proposalId", id).useCache(false).one() }
     }

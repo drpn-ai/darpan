@@ -76,10 +76,10 @@ class EmailAdminServicesSmokeTests {
     // ---------------------------------------------------------------- reads
 
     @Test
-    void theListIsTheSixteenEmailsAndTheShowCarriesBlocksWithVariables() {
+    void theListIsEveryShippedEmailAndTheShowCarriesBlocksWithVariables() {
         List<Map> templates = ok(svc("get#EmailTemplates", [:])).result.templates
-        assertEquals(16, templates.size())
-        assertEquals(16, templates*.emailTemplateId.toSet().size())
+        assertEquals(18, templates.size())
+        assertEquals(18, templates*.emailTemplateId.toSet().size())
         assertEquals([0], templates*.editedBlockCount.unique())
         Map changed = templates.find { it.emailTemplateId == CHANGED }
         assertEquals("Your Darpan password was changed", changed.subject)
@@ -418,7 +418,7 @@ class EmailAdminServicesSmokeTests {
         EmailCopy.seedSubjects(ec).each { String id, String subject ->
             assertNull(EmailCopy.subjectProblem(ec, id, subject), id)
         }
-        assertEquals(16, EmailCopy.seedSubjects(ec).size())
+        assertEquals(18, EmailCopy.seedSubjects(ec).size())
     }
 
     /** DAR-BE-015: the run error notice (a chat line, not an email) is shown, edited and used like any other copy. */

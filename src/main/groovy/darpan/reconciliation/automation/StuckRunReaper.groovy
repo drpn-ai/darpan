@@ -104,9 +104,26 @@ class StuckRunReaper {
     }
 
     private static void afterExecutionReaped(ExecutionContext ec, EntityValue row) {
-        notifyReapedExecution(ec, row)
-        // DAR-BE-107: a reaper-killed slot breaks the streak (decision 6, 2026-10-22).
-        AutomationStreakSupport.recordSlots(ec, row.get("automationId"))
+        try {
+            notifyReapedExecution(ec, row)
+            // DAR-BE-107: a reaper-killed slot breaks the streak (decision 6, 2026-10-22).
+            AutomationStreakSupport.recordSlots(ec, row.get("automationId"))
+        } finally {
+            failRunResultOf(ec, row)
+        }
+    }
+
+    /** DAR-BE-381: the reaped execution's own run result fails in the same sweep, after its report claimed the run. */
+    private static void failRunResultOf(ExecutionContext ec, EntityValue execution) {
+        Object runResultId = execution.get("reconciliationRunResultId")
+        if (runResultId == null) return
+        EntityFind finder = (EntityFind) TenantScopedFinder.findGlobalUnscoped(ec, DarpanEntityConstants.RECONCILIATION_RUN_RESULT,
+                "system-cron cross-tenant sweep; StuckRunReaper fails the run result of a run it reaped")
+        finder.condition("reconciliationRunResultId", runResultId)
+        // A full primary key makes one() drop every other condition (DAR-BE-077), so the status is checked on the row:
+        // a run that already ended keeps its own status.
+        EntityValue runResult = finder.one()
+        if (runResult != null && runResult.get("statusEnumId") in [STATUS_PENDING, STATUS_RUNNING]) markFailed(ec, runResult, false)
     }
 
     /**

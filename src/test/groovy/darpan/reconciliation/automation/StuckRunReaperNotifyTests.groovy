@@ -141,6 +141,57 @@ class StuckRunReaperNotifyTests {
         assertEquals([], deliveries)
     }
 
+    /** DAR-BE-381: the execution's run result is fresher than the cutoff, yet fails with it; an unowned stale one is reaped as before. */
+    @Test
+    void aReapedExecutionFailsItsRunResultInTheSameSweepAndAnUnownedOneIsStillReaped() {
+        FakeStore store = storeWithStaleRunResult(StuckRunReaper.STATUS_RUNNING)
+        Timestamp stale = new Timestamp(System.currentTimeMillis() - (200 * 60_000L))
+        store.rows[DarpanEntityConstants.RECONCILIATION_RUN_RESULT][0].lastUpdatedStamp = new Timestamp(System.currentTimeMillis())
+        store.add(DarpanEntityConstants.RECONCILIATION_RUN_RESULT, [reconciliationRunResultId: "RUN_2", companyUserGroupId: "TENANT_A",
+                statusEnumId: StuckRunReaper.STATUS_RUNNING, lastUpdatedStamp: stale])
+        store.add("darpan.reconciliation.ReconciliationAutomation", [automationId: "AUTO_1", automationName: "Daily Orders",
+                companyUserGroupId: "TENANT_A", savedRunId: "RS_ORDER"])
+        store.add(DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION, [automationExecutionId: "EXEC_1", automationId: "AUTO_1",
+                companyUserGroupId: "TENANT_A", statusEnumId: StuckRunReaper.STATUS_RUNNING, triggerType: "scheduled",
+                reconciliationRunResultId: "RUN_1", lastUpdatedStamp: stale])
+        AutomationRunNotifier.errorCardPoster = { def ignoredEc, Map event -> true }
+        AutomationRunNotifier.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
+        Map<String, Object> result
+        try {
+            result = StuckRunReaper.sweep(fakeEc(store))
+        } finally {
+            AutomationExecutionSupport.resetForTests()
+        }
+        assertEquals(1, result.reapedExecutionCount)
+        assertEquals(1, result.reapedRunResultCount)
+        assertEquals(StuckRunReaper.STATUS_FAILED, store.rows[DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION][0].statusEnumId)
+        assertEquals([StuckRunReaper.STATUS_FAILED, StuckRunReaper.STATUS_FAILED],
+                store.rows[DarpanEntityConstants.RECONCILIATION_RUN_RESULT]*.statusEnumId)
+    }
+
+    /** DAR-BE-381: a reaped execution whose run already finished leaves that run result as it ended. */
+    @Test
+    void aReapedExecutionLeavesItsFinishedRunResultAlone() {
+        FakeStore store = storeWithStaleRunResult("AUT_STAT_SUCCESS")
+        Timestamp stale = new Timestamp(System.currentTimeMillis() - (200 * 60_000L))
+        store.add("darpan.reconciliation.ReconciliationAutomation", [automationId: "AUTO_1", automationName: "Daily Orders",
+                companyUserGroupId: "TENANT_A", savedRunId: "RS_ORDER"])
+        store.add(DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION, [automationExecutionId: "EXEC_1", automationId: "AUTO_1",
+                companyUserGroupId: "TENANT_A", statusEnumId: StuckRunReaper.STATUS_RUNNING, triggerType: "scheduled",
+                reconciliationRunResultId: "RUN_1", lastUpdatedStamp: stale])
+        AutomationRunNotifier.errorCardPoster = { def ignoredEc, Map event -> true }
+        AutomationRunNotifier.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
+        Map<String, Object> result
+        try {
+            result = StuckRunReaper.sweep(fakeEc(store))
+        } finally {
+            AutomationExecutionSupport.resetForTests()
+        }
+        assertEquals(1, result.reapedExecutionCount)
+        assertEquals(0, result.reapedRunResultCount)
+        assertEquals("AUT_STAT_SUCCESS", store.rows[DarpanEntityConstants.RECONCILIATION_RUN_RESULT][0].statusEnumId)
+    }
+
     private static FakeStore storeWithStaleRunResult(String status) {
         FakeStore store = new FakeStore()
         Timestamp stale = new Timestamp(System.currentTimeMillis() - (200 * 60_000L))
@@ -305,6 +356,11 @@ class StuckRunReaperNotifyTests {
         return handlers as EntityList
     }
 
+    private static final Map<String, List<String>> PRIMARY_KEYS = [
+            (DarpanEntityConstants.RECONCILIATION_RUN_RESULT)          : ["reconciliationRunResultId"],
+            (DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION): ["automationExecutionId"],
+    ]
+
     private static EntityFind newEntityFind(FakeStore store, String entityName) {
         Map<String, Object> eqConditions = [:]
         List<List> opConditions = []
@@ -323,7 +379,12 @@ class StuckRunReaperNotifyTests {
                 forUpdate  : { Object ignored -> selfHolder[0] },
                 disableAuthz: { -> selfHolder[0] },
                 one        : { ->
-                    Map<String, Object> match = matchRows(store, entityName, eqConditions, opConditions)?.find()
+                    // Like Moqui's one(): a full primary key drops every other condition (DAR-BE-077).
+                    List<String> pk = PRIMARY_KEYS[entityName]
+                    boolean fullPk = pk && pk.every { eqConditions.containsKey(it) }
+                    Map<String, Object> match = (fullPk ?
+                            matchRows(store, entityName, eqConditions.subMap(pk), []) :
+                            matchRows(store, entityName, eqConditions, opConditions))?.find()
                     return match ? newEntityValue(match) : null
                 },
                 list       : { -> newEntityList(matchRows(store, entityName, eqConditions, opConditions)) },

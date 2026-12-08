@@ -339,6 +339,7 @@ class AuditChangeBacktestSmokeTests {
         assertEquals(true, out.supported, out.toString())
         assertEquals(["F-TBT1", "F-TBT2", "F-TBT3"], out.recaused, "CM-1 and CM-2 stay open under new causes; October's F-TBT7 is another period")
         assertEquals([], out.closed)
+        assertFalse(((List) out.statements).isEmpty(), "the run's checks count toward the audit's statements")
     }
 
     @Test
@@ -701,6 +702,7 @@ class AuditChangeBacktestSmokeTests {
         assertEquals([], out.closed)
         assertEquals([], out.opened)
         assertEquals([], out.recaused)
+        assertEquals([], out.statements, "a run in no audit names no statement, so the loop policy counts its records")
         assertEquals(before, snapshot())
     }
 

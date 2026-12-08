@@ -61,6 +61,18 @@ class LoopApplyPolicyTests {
 
     @Test void "refuses zero recaused"() { refused(refusal(proposal(), backtest(recaused: []))) }
 
+    @Test void noAuditRunCountsRecausedRecords() {
+        // DAR-OPS-034 (B6): a run in no audit has no findings, so its records whose cause changes are what moves.
+        Map noAudit = backtest(statements: [], recaused: [], recausedRecords: ["O-1", "O-2"])
+        assertNull(refusal(proposal(), noAudit))
+        refused(refusal(proposal(), backtest(statements: [], recaused: [], recausedRecords: [])))
+        refused(refusal(proposal(), backtest(statements: [], recaused: [], recausedRecords: (1..51).collect { "O-$it".toString() })))
+        assertNull(refusal(proposal(), backtest(statements: [], recaused: [], recausedRecords: (1..50).collect { "O-$it".toString() })))
+        // A run that counts toward a statement still counts findings, whatever its records do; so does a backtest naming none.
+        refused(refusal(proposal(), backtest(statements: ["S1"], recaused: [], recausedRecords: ["O-1"])))
+        refused(refusal(proposal(), backtest(recaused: [], recausedRecords: ["O-1"])))
+    }
+
     @Test void "refuses uncomputed limits"() {
         refused(refusal(proposal(), backtest(limits: ["OPENED_NOT_COMPUTED"])))
         refused(refusal(proposal(), backtest(limits: ["WIDENING_NOT_COMPUTED"])))

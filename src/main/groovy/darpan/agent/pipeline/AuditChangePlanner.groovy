@@ -425,6 +425,9 @@ class AuditChangePlanner {
                    target: parse(row.targetJson), reasonText: row.reasonText, planHash: row.planHash,
                    backtest: row.backtestJson ? parse(row.backtestJson) : null, appliedVersionId: row.appliedVersionId,
                    revertOfProposalId: row.revertOfProposalId, updated: row.lastUpdatedStamp?.toString()]
+        // DAR-OPS-034 (B6): the in-run triage's mark, so a loop finds its proposals without reading the reason. Believed only on
+        // a conversation with no person: the run triage mints that one; a chat agent's evidence is its own and cannot set it.
+        if (!person && row.proposedForUserId == null && evidence.runTriage == true) out.runTriage = true
         if (withState) {
             out.before = row.beforeJson ? parse(row.beforeJson) : null
             out.after = parse(row.afterJson)

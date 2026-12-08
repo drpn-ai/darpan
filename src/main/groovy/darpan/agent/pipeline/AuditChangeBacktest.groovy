@@ -351,8 +351,10 @@ class AuditChangeBacktest {
         // DAR-OPS-034: a run in no audit has no findings, so the records whose cause changes are the count.
         List<String> recausedRecords = changedByBasis.values().flatten().collect { it as String }.unique().sort()
         List<String> limits = [LATEST_WINDOW_ONLY] + (KnownCauseReader.enabledFor(tenantId) ? [TODAYS_FINDINGS] : [])
+        // DAR-OPS-034 (B6): the statements the run's checks count toward; none means a run in no audit (LoopApplyPolicy).
+        List<String> statements = links.collect { it.statementId as String }.unique().sort()
         return result(true, null, basisId(bases), closedIds as List<String>, opened, open.size() - closedIds.size(), limits, recaused,
-                recausedRecords) + [borrowsBefore: borrowsBefore, borrowsAfter: borrowsAfter, treeRowsAfter: treeRowsAfter] +
+                recausedRecords) + [statements: statements, borrowsBefore: borrowsBefore, borrowsAfter: borrowsAfter, treeRowsAfter: treeRowsAfter] +
                 (wantSides ? [borrowedSides: borrowedSides] : [:])
     }
 

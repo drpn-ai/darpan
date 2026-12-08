@@ -61,9 +61,12 @@ class LoopApplyPolicy {
         }
         if (backtest.closed) return no("this closes findings, which needs Aditi's yes")
         if (backtest.opened) return no("this opens findings, which needs Aditi's yes")
-        int recaused = ((List) (backtest.recaused ?: [])).size()
-        if (recaused == 0) return no("the preview moves no finding")
-        if (recaused > s.maxRecaused) return no("it moves ${recaused} findings, over ${s.maxRecaused}")
+        // A run in no audit has no findings (the backtest names no statement): the records whose cause changes are what moves.
+        boolean noAudit = backtest.statements instanceof List && ((List) backtest.statements).isEmpty()
+        String moves = noAudit ? "record" : "finding"
+        int recaused = ((List) ((noAudit ? backtest.recausedRecords : backtest.recaused) ?: [])).size()
+        if (recaused == 0) return no("the preview moves no ${moves}")
+        if (recaused > s.maxRecaused) return no("it moves ${recaused} ${moves}s, over ${s.maxRecaused}")
         return null
     }
 

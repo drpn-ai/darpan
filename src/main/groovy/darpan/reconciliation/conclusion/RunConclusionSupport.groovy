@@ -48,6 +48,27 @@ class RunConclusionSupport {
         maxBrainFindings = DEFAULT_MAX_BRAIN_FINDINGS
     }
     /**
+     * DAR-OPS-034 (A6): borrowed rows the conclude step's metadata lists one by one (rowKey, code, findingId); past it they
+     * are only counted (borrowCounts, borrowsOmitted), so the step's metrics stay within their column.
+     */
+    static final int MAX_BORROW_TRAIL = 25
+
+    /**
+     * DAR-OPS-034 (A6). The KnownCause facts of a pass's rows, by row key: args.knownCauses (Collection<String> rowKeys ->
+     * rowKey -> [KnownCause]) when the caller hands one (RunConclusionStep; null: none), else KnownCauseReader's read as the
+     * thread's active tenant for the scope the rows name (the change backtest, so it counts borrows as a run would, with no
+     * change of its own). The reader inserts nothing while conclusions.borrow.enabled is off for the tenant.
+     */
+    static Map<String, List<Map>> knownCausesOf(Map args, Map prepared) {
+        Collection<String> rowKeys = (Collection<String>) prepared.rowKeys
+        if (!rowKeys) return [:]
+        if (args.containsKey("knownCauses")) {
+            Closure read = (Closure) args.knownCauses
+            return read == null ? [:] : ((Map<String, List<Map>>) read.call(rowKeys) ?: [:])
+        }
+        return KnownCauseReader.forActiveTenant(rowKeys, (String) prepared.compareScopeId)
+    }
+    /**
      * DAR-OPS-029 S03a (lens E3): the one instant a conclude pass measures WITHIN_HOURS back from: args.asOf (a Timestamp,
      * Date or epoch millis: the run's own time, so a replay concludes as the run did), else the clock, read once per pass.
      */
@@ -166,9 +187,12 @@ class RunConclusionSupport {
         try {
             Map prepared = evidenceOf(args)
             Closure<Map> finding = (Closure<Map>) prepared.finding
+            // DAR-OPS-034 (A6): the same KnownCause facts the run's own pass inserts, so a backtest counts borrows as a run would.
+            Map<String, List<Map>> known = engine ? knownCausesOf(args, prepared) : [:]
             readRows((File) args.diffFile) { Map row ->
                 Map f = finding(row)
-                visit.call(row, engine ? engine.conclude([f], asOf)[0] :
+                String key = row.get("primaryId")?.toString()
+                visit.call(row, engine ? engine.conclude([f + [rowKey: key]], asOf, known.get(key) ?: [])[0] :
                         ConclusionTreeSupport.result(ConclusionTreeSupport.newFact((String) f.bucket, (Map) f.sides, asOf)))
             }
         } finally {
@@ -198,9 +222,15 @@ class RunConclusionSupport {
         // Pass 1: which keys do the findings need?
         Set<String> neededKeys = new HashSet<>()
         Set<String> neededFirstFields = new HashSet<>()
+        // DAR-OPS-034 (A6): the rows' own keys, which the KnownCause read links to records with open findings, and the scope
+        // the rows name (whose own audit findings it leaves out)
+        Set<String> rowKeys = new LinkedHashSet<>()
+        String compareScopeId = null
         readRows(diffFile) { Map row ->
             String key = row.get("primaryId")?.toString()
+            compareScopeId = compareScopeId ?: row.get("compareScopeId")?.toString()
             if (key) {
+                rowKeys.add(key)
                 neededKeys.add(key)
                 neededFirstFields.add(ConclusionKeySupport.firstField(key))
             }
@@ -244,7 +274,7 @@ class RunConclusionSupport {
             return [bucket: bucket, sides: sides]
         }
         return [sideSpecs: sideSpecs, otherSideKeyFields: otherSideKeyFields, index: index, unknownSides: unknownSides,
-                finding: finding]
+                finding: finding, rowKeys: rowKeys, compareScopeId: compareScopeId]
     }
 
     private static Map concludeWith(ConclusionTreeEngine engine, List<Map> rules, Map args) {
@@ -292,6 +322,13 @@ class RunConclusionSupport {
         Map<String, Integer> hiddenByRule = new LinkedHashMap<>()
 
         Map<String, Map<String, Map>> answers = engine ? lookUp(engine, rules, args, diffFile, finding, asOf) : [:]
+        // DAR-OPS-034 (A6): the KnownCause facts of the rows, read once for the pass, after the lookups (a lookup decides
+        // whether a tree node matches, and the tree always wins). They borrow through the tree's session, so a scope with no
+        // tree borrows nothing; its brain still reads them as facts.
+        Map<String, List<Map>> known = knownCausesOf(args, prepared)
+        // DAR-OPS-034 (A6): the step's own trail of borrowed rows; never written to the document.
+        List<Map> borrows = []
+        Map<String, Integer> borrowCounts = new LinkedHashMap<>()
         // DAR-BE-151: a scope in the brain is concluded by it first; the tree concludes what the brain leaves unexplained.
         Map brain = null
         if (args.brain instanceof Map) {
@@ -312,7 +349,8 @@ class RunConclusionSupport {
                 if (taken != null && !taken.contains(key ?: "")) return
                 findings.add(slimFinding(f, key))
             }
-            brain = BrainConclude.run((Map) args.brain + [findings: findings])
+            // DAR-OPS-034 (A6): the same KnownCause facts, so a brain rule can read a linked record's cause as a fact.
+            brain = BrainConclude.run((Map) args.brain + [findings: findings, knownCauses: known])
             if (total > maxBrainFindings) {
                 ((List) brain.warnings).add("The brain concluded ${maxBrainFindings} of ${total} findings; the tree concluded the rest".toString())
             }
@@ -332,12 +370,16 @@ class RunConclusionSupport {
                     sides.put(l.subject, ConclusionLookupSupport.attach((Map) sides.get(l.subject), l, found))
                 }
             }
-            Map conclusion = (Map) ((Map) (brain?.byKey ?: [:])).get(row.get("primaryId")?.toString()) ?:
-                    (engine ? engine.conclude([f], asOf)[0] : ConclusionTreeSupport.result(ConclusionTreeSupport.newFact((String) f.bucket, sides, asOf)))
+            String key = row.get("primaryId")?.toString()
+            Map conclusion = (Map) ((Map) (brain?.byKey ?: [:])).get(key) ?:
+                    (engine ? engine.conclude([f + [rowKey: key]], asOf, known.get(key) ?: [])[0] :
+                            ConclusionTreeSupport.result(ConclusionTreeSupport.newFact((String) f.bucket, sides, asOf)))
             return [f: f, sides: sides, lookedUp: lookedUp, conclusion: conclusion]
         }
+        // DAR-OPS-034 (A6, ruling 4): a borrowed repeat is never hidden, so it keeps its partner row shown too.
+        Closure<Boolean> hidesRepeat = { Map c -> hiddenCodes.contains(c?.code?.toString()) && !c?.borrowedFrom }
         Map<String, Map<String, String>> hiddenRepeats = hiddenCodes ?
-                hiddenRepeatedKeys(diffFile, finding, concludeRow, { Map c -> hiddenCodes.contains(c?.code?.toString()) }) : [:]
+                hiddenRepeatedKeys(diffFile, finding, concludeRow, hidesRepeat) : [:]
         Set<String> repeatsShownBySide = new HashSet<>()
         // DAR-BE-427 (Aditi 2026-12-09: "Expected is not shown as a finding, it should not be affecting the numbers"): an
         // expected row stays in the result, marked counted false, and counts in nothing, as a hidden row counts in nothing.
@@ -350,7 +392,7 @@ class RunConclusionSupport {
         // D7 for expected repeats: a key whose every repeat is hidden or expected stops counting its partner row too (the
         // partner keeps its own cause, so the audit reads it as before).
         Map<String, Map<String, String>> quietRepeats = (expectedCodes || brain != null) ?
-                hiddenRepeatedKeys(diffFile, finding, concludeRow, { Map c -> hiddenCodes.contains(c?.code?.toString()) || isExpected(c) }) : [:]
+                hiddenRepeatedKeys(diffFile, finding, concludeRow, { Map c -> hidesRepeat(c) || isExpected(c) }) : [:]
         Map<String, Integer> expectedByBucket = new LinkedHashMap<>()
         Map<String, Integer> expectedByRule = new LinkedHashMap<>()
         Closure<String> ruleKeyOf = { Map f, Map row ->
@@ -367,7 +409,9 @@ class RunConclusionSupport {
             Map conclusion = (Map) one.conclusion
             String code = conclusion.code?.toString()
             // Aditi D7: a partner row goes with the repeats it pairs with, counted under the code that hid them.
-            String hiddenAs = hiddenCodes.contains(code) ? code : pairedHiddenBy((String) f.bucket, row.get("primaryId")?.toString(), hiddenRepeats)
+            // DAR-OPS-034 (A6, ruling 4): a borrowed row is never hidden.
+            String hiddenAs = conclusion.borrowedFrom ? null :
+                    hiddenCodes.contains(code) ? code : pairedHiddenBy((String) f.bucket, row.get("primaryId")?.toString(), hiddenRepeats)
             if (hiddenAs) {
                 hidden.put(hiddenAs, (hidden.get(hiddenAs) ?: 0) + 1)
                 hiddenByBucket.put((String) f.bucket, (hiddenByBucket.get((String) f.bucket) ?: 0) + 1)
@@ -380,6 +424,12 @@ class RunConclusionSupport {
                 labels.put(code, conclusion.label?.toString() ?: code)
             }
             counts.put(code, counts.get(code) + 1)
+            if (conclusion.borrowedFrom) {
+                borrowCounts.put(code, (borrowCounts.get(code) ?: 0) + 1)
+                if (borrows.size() < MAX_BORROW_TRAIL) {
+                    borrows.add([rowKey: row.get("primaryId")?.toString(), code: code, findingId: conclusion.borrowedFrom.toString()])
+                }
+            }
 
             List systems = []
             sideSpecs.each { String side, Map spec ->
@@ -438,6 +488,8 @@ class RunConclusionSupport {
                 uncountedByBucket: uncountedByBucket, uncountedByRule: sumBuckets(hiddenByRule, expectedByRule) ?: null,
                 repeatSidesCleared: repeatSidesCleared(uncountedByBucket, repeatsShownBySide),
                 held: held.collect { String k, String c -> [key: k, code: c] }] +
+                (borrowCounts ? [borrows: borrows, borrowCounts: borrowCounts,
+                                 borrowsOmitted: ((borrowCounts.values().sum(0) ?: 0) as int) - borrows.size()] : [:]) +
                 (brain ? [brain: [asked: brain.asked, reused: brain.reused, dropped: brain.dropped, answeredFromFacts: brain.answeredFromFacts,
                                  questions: brain.questions, warnings: brain.warnings]] : [:])
     }

@@ -7,6 +7,7 @@ import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import darpan.reconciliation.conclusion.ConclusionKeySupport
 import darpan.reconciliation.conclusion.ConclusionLookupSupport
 import darpan.reconciliation.conclusion.JsonRecordStream
+import darpan.reconciliation.conclusion.KnownCauseReader
 import darpan.reconciliation.conclusion.RunConclusionSupport
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
@@ -127,6 +128,9 @@ class RunConclusionStep {
                     rules      : rules,
                     file1      : sideSpec(ec, compareScopeId, "FILE_1", args.get("file1Source"), (Map) args.get("file1Result")),
                     file2      : singleSided ? null : sideSpec(ec, compareScopeId, "FILE_2", args.get("file2Source"), (Map) args.get("file2Result")),
+                    // DAR-OPS-034 (A6): the open audit findings of the records each row links to, as KnownCause facts (a replay
+                    // reads today's findings); none while conclusions.borrow.enabled is off for the tenant.
+                    knownCauses: { Collection<String> rowKeys -> KnownCauseReader.forRun(ec, tenantId, rowKeys, compareScopeId) },
             ])
             int concluded = ((Map) (result.counts ?: [:])).values().sum(0) as int
             RunObservability.endStep(ec, step, RunObservability.STATUS_SUCCESS,
@@ -286,9 +290,15 @@ class RunConclusionStep {
         return args?.get("lookupFetcher") == null
     }
 
-    /** The conclude step's metadata: counts, unread sides, lookup warnings and the brain's counts with its per-question ledger (DAR-BE-228). */
+    /**
+     * The conclude step's metadata: counts, unread sides, lookup warnings and the brain's counts with its per-question ledger
+     * (DAR-BE-228). DAR-OPS-034 (A6): and the borrow trail (borrows [{rowKey, code, findingId}], at most
+     * RunConclusionSupport.MAX_BORROW_TRAIL; borrowCounts per code; borrowsOmitted), which only Darpan's own loops read:
+     * Aditi 2026-12-08, the row itself never says it was borrowed.
+     */
     static Map stepMetrics(Map result, List<String> lookupWarnings) {
-        return [counts: result.counts, unknownSides: result.unknownSides, lookupWarnings: lookupWarnings ?: null, brain: result.brain]
+        return [counts: result.counts, unknownSides: result.unknownSides, lookupWarnings: lookupWarnings ?: null, brain: result.brain] +
+                (result.borrowCounts ? [borrows: result.borrows, borrowCounts: result.borrowCounts, borrowsOmitted: result.borrowsOmitted] : [:])
     }
 
     /**

@@ -10,7 +10,7 @@ package darpan.reconciliation.conclusion
  * ConclusionTreeSupport.matches holds, moves the fact onto the node and update()s it — which retracts
  * the fact from every sibling's match, so the highest-salience sibling wins PER FACT. activation-group
  * is deliberately not used: it is session-global, and one finding's match would cancel every other
- * finding's activations in the same session.
+ * finding's activations in the same session. One more fixed rule, BORROW (DAR-OPS-034 A6), sits below every node.
  */
 class ConclusionRuleLogicGenerator {
 
@@ -71,7 +71,31 @@ class ConclusionRuleLogicGenerator {
             drl.append("    update(\$f);\n")
             drl.append("end\n")
         }
+        appendBorrow(drl)
         return drl.toString()
+    }
+
+    /**
+     * DAR-OPS-034 (A6). BORROW, salience 0, below every node: a fact the tree left on ROOT takes the cause a record it links
+     * to already has (a KnownCause fact naming its _rowKey, of kind CAUSE), the highest rank winning through `not`. Any node
+     * that matches moves the fact off ROOT first, so the tree always wins. Fixed text only: the code, label and fix reach the
+     * session on the KnownCause fact and through the `nodes` global, never in the DRL. A session with no KnownCause facts
+     * never activates it.
+     */
+    private static void appendBorrow(StringBuilder drl) {
+        String kc = ConclusionTreeSupport.KNOWN_CAUSE
+        String cause = ConclusionCatalogSupport.CAUSE
+        drl.append("\nrule \"${ConclusionTreeSupport.BORROW_NODE}\"\n")
+        drl.append("    salience 0\n")
+        drl.append("when\n")
+        drl.append("    \$f : Map(this[\"_node\"] == \"${ConclusionTreeSupport.ROOT}\", this[\"_rowKey\"] != null)\n")
+        drl.append("    \$k : Map(this[\"_type\"] == \"${kc}\", this[\"kind\"] == \"${cause}\", this[\"rowKey\"] == \$f[\"_rowKey\"])\n")
+        drl.append("    not Map(this[\"_type\"] == \"${kc}\", this[\"kind\"] == \"${cause}\", this[\"rowKey\"] == \$f[\"_rowKey\"], " +
+                "this[\"rank\"] > \$k[\"rank\"])\n")
+        drl.append("then\n")
+        drl.append("    darpan.reconciliation.conclusion.ConclusionTreeSupport.borrow(\$f, \$k, nodes);\n")
+        drl.append("    update(\$f);\n")
+        drl.append("end\n")
     }
 
     /** One walk up the parents catches both a tree too deep and a cycle (which is infinitely deep). */

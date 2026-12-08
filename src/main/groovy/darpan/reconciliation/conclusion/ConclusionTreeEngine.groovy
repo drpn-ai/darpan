@@ -38,14 +38,21 @@ class ConclusionTreeEngine implements Closeable {
         return new ConclusionTreeEngine(module, byId)
     }
 
-    /** asOfMillis: the pass's one instant for WITHIN_HOURS (ConclusionConditionSupport); null reads the clock. */
-    List<Map> conclude(List<Map> findings, Long asOfMillis = null) {
-        List<Map> facts = (findings ?: []).collect { Map f -> ConclusionTreeSupport.newFact((String) f.bucket, (Map) f.sides, asOfMillis) }
+    /**
+     * asOfMillis: the pass's one instant for WITHIN_HOURS (ConclusionConditionSupport); null reads the clock.
+     * knownCauses (DAR-OPS-034 A6): KnownCause facts (ConclusionTreeSupport.knownCause) inserted beside the findings, so a
+     * finding the tree leaves on ROOT can borrow the cause of a record it links to (a finding names its own as rowKey).
+     */
+    List<Map> conclude(List<Map> findings, Long asOfMillis = null, List<Map> knownCauses = []) {
+        List<Map> facts = (findings ?: []).collect { Map f ->
+            ConclusionTreeSupport.newFact((String) f.bucket, (Map) f.sides, asOfMillis, (String) f.rowKey)
+        }
         if (facts.isEmpty()) return []
         KieSession session = module.container.newKieSession()
         try {
             session.setGlobal("nodes", nodesById)
             facts.each { Map fact -> session.insert(fact) }
+            (knownCauses ?: []).each { Map known -> session.insert(known) }
             Map<String, Object> fired = RuleEngineSupport.fireAllRulesBounded(session, "conclusion-tree")
             if (fired.halted) {
                 throw new IllegalStateException("Conclusion evaluation ${RuleEngineSupport.incompleteReason(fired)}; no conclusions were written")

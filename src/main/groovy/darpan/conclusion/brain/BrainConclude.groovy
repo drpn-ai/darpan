@@ -31,6 +31,8 @@ class BrainConclude {
      * BrainAnswerStore, the answers every check in this JVM shares (DAR-BE-318, ruling P2-27: a replay, whose answers come only
      * from its captured lookups and must never reach a live run's, nor take one of theirs). readAtMillis (DAR-BE-192): when the
      * records were read, so an order's age is the age it had then (a replay passes its captured run's time); none, no ages.
+     * knownCauses (DAR-OPS-034 A6): finding key -> KnownCause facts (ConclusionTreeSupport.knownCause), inserted beside each
+     * batch's findings, so a statement can read a linked record's cause as a fact; no pack rule reads them yet.
      */
     static Map run(Map args) {
         String kind = (String) args.kind
@@ -41,6 +43,7 @@ class BrainConclude {
         // Optional (question, id -> answer): called for answers BrainAnswerStore served, live passes only.
         Closure captureServed = (Closure) args.captureServed
         Closure labelFor = (Closure) (args.labelFor ?: { String c -> c })
+        Map<String, List<Map>> knownCauses = (Map<String, List<Map>>) (args.knownCauses ?: [:])
         BrainEngine engine = BrainEngine.forPacks((List<String>) (args.packs ?: PILOT_PACKS))
         // DAR-OPS-029 S03b (lens E3): by key, so the facts each world is built from, and so the evidence a cause names when
         // several facts justify it (two retired SKUs on one order), follow the findings, not the order the read listed them.
@@ -60,7 +63,7 @@ class BrainConclude {
         Closure<Void> tally = { String q, String what, int n -> if (n && ledger.containsKey(q)) ledger.get(q).put(what, ledger.get(q).get(what) + n) }
         List<String> warnings = []
 
-        List<Map> round = batches.collect { fire(engine, kind, it, answers, readAtMillis) }
+        List<Map> round = batches.collect { fire(engine, kind, it, answers, readAtMillis, knownCauses) }
         int asked = 0, reused = 0, dropped = 0
         Map<String, Integer> ranks = BrainQuestions.mayEnableRanks(engine)
         // A question that failed for a subject is not asked again in a later round of the same pass.
@@ -124,7 +127,7 @@ class BrainConclude {
             }
             if (!gained) break
             round = batches.withIndex().collect { List<Map> batch, int i ->
-                touches(kind, batch, answers, catalog) ? fire(engine, kind, batch, answers, readAtMillis) : round[i]
+                touches(kind, batch, answers, catalog) ? fire(engine, kind, batch, answers, readAtMillis, knownCauses) : round[i]
             }
         }
         Map<String, Map> byKey = [:]
@@ -170,12 +173,14 @@ class BrainConclude {
     }
 
     private static Map fire(BrainEngine engine, String kind, List<Map> batch, Map<String, Map<String, Map>> answers,
-                            Long readAtMillis) {
+                            Long readAtMillis, Map<String, List<Map>> knownCauses = [:]) {
         Map<String, Object> world = [:]
-        return engine.fire(batch.collectMany {
+        List<Object> facts = batch.collectMany {
             BrainFactAdapter.facts(kind, it, answers.get(BrainFactAdapter.ORDER_PAYMENTS), world,
                     answers.get(BrainFactAdapter.PRODUCT_NETSUITE_ID), answers, readAtMillis)
-        } as List<Object>)
+        } as List<Object>
+        batch.each { Map f -> facts.addAll((List) (knownCauses.get(f?.key?.toString()) ?: [])) }
+        return engine.fire(facts)
     }
 
     /**

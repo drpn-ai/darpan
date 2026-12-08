@@ -120,9 +120,10 @@ class StuckRunReaper {
         EntityFind finder = (EntityFind) TenantScopedFinder.findGlobalUnscoped(ec, DarpanEntityConstants.RECONCILIATION_RUN_RESULT,
                 "system-cron cross-tenant sweep; StuckRunReaper fails the run result of a run it reaped")
         finder.condition("reconciliationRunResultId", runResultId)
-        finder.condition("statusEnumId", "in", [STATUS_PENDING, STATUS_RUNNING] as List<Object>)
+        // A full primary key makes one() drop every other condition (DAR-BE-077), so the status is checked on the row:
+        // a run that already ended keeps its own status.
         EntityValue runResult = finder.one()
-        if (runResult != null) markFailed(ec, runResult, false)
+        if (runResult != null && runResult.get("statusEnumId") in [STATUS_PENDING, STATUS_RUNNING]) markFailed(ec, runResult, false)
     }
 
     /**

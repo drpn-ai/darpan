@@ -347,7 +347,10 @@ class AutomationExecutionSupportTests {
 
         assertEquals(1, result.executedCount)
         assertEquals(0, result.skippedDuplicateCount)
-        assertEquals(3, ec.service.calls.size())
+        // two extracts, the reconcile, and (DAR-OPS-034 A7) NOTIFY's hand-off of the run to the in-run triage
+        assertEquals(4, ec.service.calls.size())
+        FakeServiceCall triage = ec.service.calls.find { it.serviceName == darpan.agent.RunTriageSupport.SERVICE }
+        assertEquals([companyUserGroupId: "TENANT_A", runResultId: "RUN_RESULT_1"], triage?.params)
 
         FakeServiceCall file1Extract = ec.service.calls.find { it.serviceName == ReconciliationSavedRunSupport.SHOPIFY_ORDERS_EXTRACT_SERVICE && it.params.fileSide == "FILE_1" }
         assertNotNull(file1Extract)
@@ -383,7 +386,7 @@ class AutomationExecutionSupportTests {
 
         assertEquals(1, duplicateResult.skippedDuplicateCount)
         assertEquals(1, ec.entity.createdValues("darpan.reconciliation.ReconciliationAutomationExecution").size())
-        assertEquals(3, ec.service.calls.size())
+        assertEquals(4, ec.service.calls.size(), "a skipped duplicate calls nothing, triage included")
         assertEquals(AutomationExecutionSupport.STATUS_SKIPPED_DUPLICATE,
                 ((List<Map>) duplicateResult.executionResults)[0].statusEnumId)
     }

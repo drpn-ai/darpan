@@ -9,10 +9,13 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import reconciliation.rule.RuleDiffSupport
 
 import static org.apache.spark.sql.functions.col
 import static org.apache.spark.sql.functions.to_json
 import static org.junit.jupiter.api.Assertions.assertEquals
+import static org.junit.jupiter.api.Assertions.assertFalse
+import static org.junit.jupiter.api.Assertions.assertTrue
 import static org.junit.jupiter.api.Assertions.assertNull
 import static org.junit.jupiter.api.Assertions.assertSame
 
@@ -102,7 +105,36 @@ class DuplicateKeySumTests {
                           '{"compare_id":"K","data":{"qty":3,"price":2.5}}')
         Map<String, Map> folded = byKey((Dataset) CompareDatasetSupport.sumRepeatedKeys(df, ["qty", "price"]).dataDf)
         assertEquals(5, folded.K.qty)
-        assertEquals(3.75d, folded.K.price as double, 0.0001d)
+        assertEquals(new BigDecimal("3.75"), folded.K.price)
+    }
+
+    // DAR-BE-416: a JSON number reads as a double; adding doubles gave 148.4 + 74.2 = 222.60000000000002.
+    private Object summedAmount(String a, String b) {
+        Dataset df = rows('{"compare_id":"K","data":{"amount":' + a + '}}', '{"compare_id":"K","data":{"amount":' + b + '}}')
+        return byKey((Dataset) CompareDatasetSupport.sumRepeatedKeys(df, ["amount"]).dataDf).K.amount
+    }
+
+    @Test
+    void doublesAddUpExactlySoTheTotalEqualsTheOtherSide() {
+        Object total = summedAmount("148.4", "74.2")
+        assertEquals(new BigDecimal("222.6"), total)
+        assertTrue(RuleDiffSupport.matchesOperator(total, "222.6", "="), "${total}")
+    }
+
+    @Test
+    void aToleranceStillAppliesToASummedDouble() {
+        // 0.30000000000000004 had 17 decimals: BoundedDecimal called it no number and the tolerance was skipped.
+        Object total = summedAmount("0.1", "0.2")
+        assertFalse(RuleDiffSupport.differsByAtLeast(total, "0.3", "0.01"), "${total}")
+    }
+
+    @Test
+    void aWholeDoubleTotalIsWrittenAsBefore() {
+        // A double field stays a double: a whole total reads 3.0, as it did before DAR-BE-416, and still equals 3.
+        Dataset df = rows('{"compare_id":"K","data":{"amount":1.5}}', '{"compare_id":"K","data":{"amount":1.5}}')
+        Dataset folded = (Dataset) CompareDatasetSupport.sumRepeatedKeys(df, ["amount"]).dataDf
+        assertEquals('{"amount":3.0}', folded.select(to_json(col("data"))).collectAsList()[0].getString(0))
+        assertTrue(RuleDiffSupport.matchesOperator(summedAmount("1.5", "1.5"), "3", "="))
     }
 
     @Test

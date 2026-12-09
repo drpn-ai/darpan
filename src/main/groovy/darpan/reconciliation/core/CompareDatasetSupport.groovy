@@ -166,6 +166,13 @@ class CompareDatasetSupport {
             Column total = sum(expr("try_cast(data.`${f.name()}` AS DECIMAL(38,10))".toString())).cast(DataTypes.StringType)
             return regexp_replace(regexp_replace(total, "(\\.[0-9]*?)0+\$", "\$1"), "\\.\$", "")
         }
+        if (summed && (f.dataType() instanceof DoubleType || f.dataType() instanceof FloatType)) {
+            // DAR-BE-416: a JSON number reads as a double, and doubles add with binary error (148.4 + 74.2 =
+            // 222.60000000000002, which no longer equals 222.6 and can be too long for BoundedDecimal, so a tolerance was
+            // skipped). Each value is added as the decimal its text spells, then the exact total goes back to the field's
+            // type, so the record's type and how its number is written do not change.
+            return sum(expr("try_cast(CAST(data.`${f.name()}` AS STRING) AS DECIMAL(38,10))".toString())).cast(f.dataType())
+        }
         if (summed && f.dataType() instanceof NumericType) return sum(value).cast(f.dataType())
         if (text) return when(size(collect_set(value)).leq(1), first(value, true))
                 .otherwise(concat_ws(", ", array_sort(collect_set(value))))

@@ -17,6 +17,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue
 class ValueSupportTests {
     /** S99-068: one reading of a stored zone id: trimmed, and a blank or unknown id is UTC (or the caller's fallback). */
     @Test
+    void stringifyWritesADecimalPlainKeepingItsScale() {
+        // DAR-BE-416: a double read as 1.25E7 reaches a mismatch as BigDecimal 1.25E+7; the finding shows 12500000.
+        assertEquals("12500000", ValueSupport.stringify(new BigDecimal("1.25E+7")))
+        assertEquals("96.90", ValueSupport.stringify(new BigDecimal("96.90")), "the scale as written stays")
+        assertEquals("0.0000001", ValueSupport.stringify(new BigDecimal("1E-7")))
+        assertEquals("abc", ValueSupport.stringify("abc"))
+        assertNull(ValueSupport.stringify(null))
+        // OC242: a decimal too large to write out keeps its own short text, never a billion digits.
+        assertEquals("1E+999999999", ValueSupport.stringify(new BigDecimal("1E+999999999")))
+    }
+
+    @Test
     void zoneOrUtcReadsAStoredZoneIdAndFallsBackToUtc() {
         assertEquals(ZoneId.of("Asia/Kolkata"), ValueSupport.zoneOrUtc(" Asia/Kolkata "))
         assertEquals(ZoneId.of("UTC"), ValueSupport.zoneOrUtc(null))

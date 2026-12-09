@@ -57,7 +57,12 @@ class ValueSupport {
         return defaultValue
     }
 
+    /**
+     * value's text. DAR-BE-416: a decimal is written plain with its scale as written (1.25E+7 is 12500000, 96.90 stays
+     * 96.90), unless it is too large to write out (BoundedDecimal, OC242), which keeps its own short text.
+     */
     static String stringify(Object value) {
+        if (value instanceof BigDecimal && BoundedDecimal.of(value) != null) return ((BigDecimal) value).toPlainString()
         return value == null ? null : value.toString()
     }
 

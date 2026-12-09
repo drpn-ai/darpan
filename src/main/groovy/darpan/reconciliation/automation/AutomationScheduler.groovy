@@ -543,7 +543,7 @@ class AutomationScheduler {
             Map<String, Object> params = new HashMap<String, Object>(executeParams ?: [:])
             // DAR-BE-410: a run a person or the system asked for is written down, so a restart queues it again.
             Map ticket = ticketed ? [serviceName: AdmissionStore.EXECUTE_AUTOMATION, parameters: params,
-                                     runTrigger: params.runTrigger, submittedByUserId: currentUserId(ec)] : null
+                                     runTrigger: params.runTrigger, submittedByUserId: ec?.user?.userId as String] : null
             Map admitted = runAdmission.submit(tenantId, admissionLabel(automationId), serviceWork(factory, params), ticket)
             if (admitted.submitted != true) {
                 logger.error("Could not submit automation execution for {}: {}", automationId, admitted.error)
@@ -588,10 +588,6 @@ class AutomationScheduler {
         return { ->
             new org.moqui.impl.service.ServiceCallAsyncImpl.AsyncServiceInfo(factory, null, AdmissionStore.EXECUTE_AUTOMATION, copy).runInternal()
         } as Runnable
-    }
-
-    private static String currentUserId(def ec) {
-        try { return ec?.user?.userId as String } catch (Throwable ignored) { return null }
     }
 
     /** The running Moqui's factory, or null in a harness that has none. */

@@ -264,6 +264,10 @@ class RunConclusionSupport {
         // DAR-BE-444 (d): an EXPECTED "not mine" rule names the check that reports its rows (by code, as expectedCodes).
         Map<String, String> ownerByCode = rules.findAll { it.get("outcome")?.toString() == OUTCOME_EXPECTED && it.get("ownerCheckCode") }
                 .collectEntries { [(it.get("conclusionEnumId")?.toString()): it.get("ownerCheckCode").toString()] }
+        // DAR-BE-427: an EXPECTED rule that carries holds its rows' first keys for the automation's next run (one per order).
+        Set<String> carryCodes = rules.findAll { it.get("outcome")?.toString() == OUTCOME_EXPECTED && it.get("carryNextRun")?.toString() == "Y" }
+                .collect { it.get("conclusionEnumId")?.toString() }.findAll { it } as Set<String>
+        Map<String, String> held = new LinkedHashMap<>()
         Map<String, Integer> hidden = new LinkedHashMap<>()
         Map<String, Integer> hiddenByBucket = new LinkedHashMap<>()
         // DAR-BE-432: hidden rule rows by the key RuleDiffSupport.fieldTally groups them under ("R:<ruleId>", else "F:<field>")
@@ -360,6 +364,10 @@ class RunConclusionSupport {
                              question: conclusion.question,
                              path    : conclusion.path]
             if (byRun) concluded.unexplainedExpected = true
+            if (expected && carryCodes.contains(code)) {
+                String heldKey = ConclusionKeySupport.firstField(row.get("primaryId")?.toString())
+                if (heldKey) held.putIfAbsent(heldKey, code)
+            }
             if (expected && !byRun && ownerByCode.get(code)) concluded.owner = ownerByCode.get(code)
             return row + otherSideIds(slurper, row, sides) + firstKeyRecords(row, index) + (lookedUp ? [lookedUp: lookedUp] : [:]) +
                     [conclusion: concluded]
@@ -379,7 +387,8 @@ class RunConclusionSupport {
         })
         return [ran: true, counts: counts.findAll { !hiddenCodes.contains(it.key) }, unknownSides: unknownSides,
                 hidden: hidden, hiddenByBucket: hiddenByBucket, hiddenByRule: hiddenByRule ?: null, shownByBucket: shownByBucket,
-                repeatSidesCleared: repeatSidesCleared(hiddenByBucket, repeatsShownBySide)] +
+                repeatSidesCleared: repeatSidesCleared(hiddenByBucket, repeatsShownBySide),
+                held: held.collect { String k, String c -> [key: k, code: c] }] +
                 (brain ? [brain: [asked: brain.asked, reused: brain.reused, dropped: brain.dropped, answeredFromFacts: brain.answeredFromFacts,
                                  questions: brain.questions, warnings: brain.warnings]] : [:])
     }

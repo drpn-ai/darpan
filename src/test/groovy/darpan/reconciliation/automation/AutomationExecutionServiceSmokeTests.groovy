@@ -311,6 +311,38 @@ class AutomationExecutionServiceSmokeTests {
         assertEquals(1, reused.count { it }, "exactly one execution re-drives the queued window: ${reused}")
     }
 
+    // DAR-BE-427: every complete scheduled run writes its carry beside its result, so the next run knows what it held (here
+    // nothing: the scope has no carrying cause), and a run with nothing held asks no side for anything by key.
+    @Test
+    void aCompleteRunWritesItsCarryBesideItsResult() {
+        seedApiAutomation("AUTO_API_HELD")
+        List<Map> byKey = []
+        AutomationExecutionSupport.setSourceExtractor { def ignoredEc, def ignoredAutomation, def source,
+                Map<String, Object> ignoredWindow, Map<String, Object> params ->
+            if (params?.lookupKeys) byKey << params
+            String fileSide = source.get("fileSide")
+            return [dataAvailable: true, fileName: "${fileSide}.json".toString(), fileTypeEnumId: "DftJson", recordCount: 3,
+                    fileLocation : fileSide == AutomationExecutionSupport.FILE_SIDE_1 ? "component://darpan/data/test/test-orders-1.json" :
+                            "component://darpan/data/test/test-orders-2.json"]
+        }
+        2.times {
+            Map<String, Object> result = AutomationExecutionSupport.executeAutomation(ec, [automationId: "AUTO_API_HELD",
+                    scheduledFireTime: Timestamp.valueOf("2026-05-0${it + 1} 10:00:00"), sparkMaster: "local[1]",
+                    sparkAppName: "AutomationExecutionServiceSmokeTests"])
+            assertFalse(ec.message.hasError(), ec.message.errors?.toString())
+            assertEquals(1, result.executedCount)
+        }
+        List executions = ec.entity.find("darpan.reconciliation.ReconciliationAutomationExecution")
+                .condition("automationId", "AUTO_API_HELD").orderBy("createdDate").disableAuthz().useCache(false).list()
+        assertEquals(2, executions.size())
+        executions.each { def execution ->
+            assertEquals(AutomationExecutionSupport.STATUS_SUCCEEDED, execution.statusEnumId)
+            File result = DataManagerSupport.resolveDataManagerFile(ec, execution.resultDataManagerPath, false)
+            assertEquals([], HeldKeyCarry.read(HeldKeyCarry.sidecarFor(result)), "the run's carry sits beside its result")
+        }
+        assertEquals([], byKey, "nothing held, nothing read by key")
+    }
+
     private void seedApiAutomation(String automationId = "AUTO_API_ARTIFACT") {
         upsertEntityValue("darpan.reconciliation.ReconciliationAutomation", [automationId: automationId], [
                 automationId            : automationId,

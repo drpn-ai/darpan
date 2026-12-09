@@ -62,6 +62,8 @@ class RunConclusionAuthoringSupport {
              // DAR-BE-448: what a finding it explains shows in place of the check's; read back so a save keeps them.
              fixedWhen  : r.passesWhenTemplate ?: null, fixWhere: r.fixWhereEnumId ?: null, fixOwner: r.fixOwner ?: null,
              headline   : r.headlineTemplate ?: null,
+             // DAR-BE-427: read back so a save keeps it.
+             carry      : r.carryNextRun ?: null,
              conditions : conditions.findAll { it.sequenceNum == r.sequenceNum }.collect { c ->
                  [subject : c.subject, presence: c.presence ?: "ANY", keyScope: c.keyScope ?: "FULL", quantifier: c.quantifier ?: "ALL",
                   field   : c.fieldExpression, operator: c.operator,
@@ -152,7 +154,7 @@ class RunConclusionAuthoringSupport {
                     fixActionTemplate: node.fixActionTemplate, outcome: node.outcome, engine: node.engine,
                     suggestedFilterJson: node.suggestedFilterJson, ownerCheckCode: node.ownerCheckCode,
                     passesWhenTemplate: node.passesWhenTemplate, fixWhereEnumId: node.fixWhereEnumId, fixOwner: node.fixOwner,
-                    headlineTemplate: node.headlineTemplate, companyUserGroupId: tenantId,
+                    headlineTemplate: node.headlineTemplate, carryNextRun: node.carryNextRun, companyUserGroupId: tenantId,
                     createdDate: now, lastUpdatedDate: now]).create()
             ((List<Map>) node.conditions).eachWithIndex { Map c, int j ->
                 ec.entity.makeValue(CONDITION).setAll(c + [compareScopeId: compareScopeId, sequenceNum: node.sequenceNum,
@@ -258,6 +260,14 @@ class RunConclusionAuthoringSupport {
             if (fixOwner && fixOwner.length() > 255) { errors << "'${label}' has a fix owner longer than 255 characters.".toString(); break }
             String headline = n.containsKey("headline") ? normalize(n.headline) : (prior?.headlineTemplate as String)
             if (headline && headline.length() > 255) { errors << "'${label}' has a headline longer than 255 characters.".toString(); break }
+            // DAR-BE-427 (Aditi 2026-12-09): a held row is shown as expected, so only an EXPECTED node carries.
+            String carry = n.containsKey("carry") ? carryValue(n.carry) : (prior?.carryNextRun as String)
+            if (carry != null && !(carry in ["Y", "N"])) {
+                errors << "'${label}' has carry '${n.carry}'; it is Y or N, or blank.".toString(); break
+            }
+            if (carry == "Y" && outcome != RunConclusionSupport.OUTCOME_EXPECTED) {
+                errors << "'${label}' carries its rows to the next run, so its outcome is EXPECTED.".toString(); break
+            }
             int seq = (nodes.size() + 1) * 10
             seqByKey.put(key, seq)
             depthByKey.put(key, depth)
@@ -265,7 +275,8 @@ class RunConclusionAuthoringSupport {
                       appliesToBucket: bucket, questionText: question, fixActionTemplate: fix, outcome: outcome ?: null,
                       engine: engine ?: null, suggestedFilterJson: suggestedFilterJson ?: null, ownerCheckCode: owner ?: null,
                       passesWhenTemplate: fixedWhen ?: null, fixWhereEnumId: fixWhere ?: null, fixOwner: fixOwner ?: null,
-                      headlineTemplate: headline ?: null, conditions: conditions] as Map<String, Object>
+                      headlineTemplate: headline ?: null, carryNextRun: carry == "Y" ? "Y" : null,
+                      conditions: conditions] as Map<String, Object>
         }
         return [rows: errors ? null : nodes, errors: errors]
     }
@@ -342,6 +353,13 @@ class RunConclusionAuthoringSupport {
                 .useCache(false).list().find() : null
         if (scope == null) ec.message.addError("Run '${savedRunId}' was not found.")
         return scope
+    }
+
+    /** DAR-BE-427. A node's carry as Y or N (true/false accepted, case ignored); blank is null; anything else as given. */
+    private static String carryValue(Object raw) {
+        if (raw instanceof Boolean) return raw ? "Y" : "N"
+        String v = normalize(raw)?.toUpperCase()
+        return v in ["TRUE"] ? "Y" : v in ["FALSE"] ? "N" : v
     }
 
     private static String labelOf(def ec, String enumId) {

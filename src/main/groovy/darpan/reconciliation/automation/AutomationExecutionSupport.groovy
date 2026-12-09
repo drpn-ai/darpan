@@ -766,6 +766,19 @@ class AutomationExecutionSupport {
                     openStep = null
                     stampExtract(ec, execution, "file2", file2Result, auditSideConfigIds?.get(FILE_SIDE_2))
                 }
+                // DAR-BE-427: the keys the automation's last complete run held (a carrying cause's rows), read again below on
+                // both sides, by key and live, on any automation. A verify or a replay neither reads nor writes the carry; a
+                // lookup that fails writes none either, so the next run reads the same complete run's carry again.
+                boolean carries = !window?.auditVerifyKeys && !replayFrom
+                List<Map> priorHeld = []
+                if (carries) {
+                    try {
+                        priorHeld = HeldKeyCarry.priorHeld(ec, automation, automationExecutionId)
+                    } catch (Exception carryLookup) {
+                        carries = false
+                        logger.warn("Held keys not read for automation {}: {}", readField(automation, "automationId"), sanitizeErrorMessage(carryLookup))
+                    }
+                }
                 // DAR-BE-119: the audit's open findings the recent read did not reach, read again by key and appended, so they
                 // close or are concluded again from today's facts, within recheckWindow.
                 Map recheck = AuditRecheckSupport.appendOpenFindings(ec, automation, auditChecks, window,
@@ -778,6 +791,11 @@ class AutomationExecutionSupport {
                 }, { -> openStep = RunObservability.beginStep(ec, mintedRunResultId, stepCtx, RunObservability.STAGE_RECHECK) }, { def source ->
                     // DAR-BE-320: a side read by change holds what changed already; nothing more to ask of it
                     source.is(file1Source) && byChangeFirst.changed != null ? null : readChangedSince(source)
+                }, priorHeld*.key as List<String>, { def source, List<String> keys ->
+                    Map<String, Object> byKey = HeldKeyCarry.byKeyParams(windowParams, keys,
+                            DataManagerSupport.resolveReconciliationRunLocation(ec, windowParams?.automationExecutionId,
+                                    DataManagerSupport.formatRunTimestamp(ec) + "-" + normalize(readField(source, "fileSide")) + "-held"))
+                    return normalizeSourceResult(extract.call(ec, automation, source, recheckWindow, byKey), source)
                 })
                 if (openStep != null) {
                     // DAR-BE-156: the run page's own row for the re-check. A failed re-check fails its step, not the run: the
@@ -966,6 +984,17 @@ class AutomationExecutionSupport {
                     executionResults << cancelledExecutionResult(ec, automation, execution, mintedRunResultId,
                             automationExecutionId, window)
                     return
+                }
+                // DAR-BE-427: this complete run's carry, beside its result: what it held, and what it did not judge of the last.
+                if (carries && !ruleExecutionFailed) {
+                    try {
+                        HeldKeyCarry.record(ec, automation, priorHeld, (List<Map>) reconcileResult.heldRows,
+                                [[source: file1Source, result: file1Result], [source: file2Source, result: file2Result]],
+                                recheck?.failure != null || reconcileResult.concludeFailed == true, resultDataManagerPath)
+                    } catch (Exception carryWrite) {
+                        // no sidecar: the next run reads the last complete run's carry again, so no held key is lost
+                        logger.warn("Held keys not written for automation {}: {}", readField(automation, "automationId"), sanitizeErrorMessage(carryWrite))
+                    }
                 }
                 Map<String, Object> successFields = executionUpdateFields(ec, file1Result, file2Result, reconcileResult) + [
                         statusEnumId              : ruleExecutionFailed ? STATUS_FAILED : STATUS_SUCCEEDED,
@@ -1177,6 +1206,8 @@ class AutomationExecutionSupport {
             darpan.reconciliation.conclusion.RunConclusionSupport.applyHidden(reconcileResult, (Map) concluded?.hiddenByBucket, "differenceCount", (Collection) concluded?.repeatSidesCleared, (Map) concluded?.hiddenByRule)
             // DAR-BE-404: kept for the run's counts record (AutomationRunRecords stores it)
             reconcileResult.put("hiddenByBucket", concluded?.hiddenByBucket)
+            // DAR-BE-427: the keys a carrying cause held, for the next run (HeldKeyCarry)
+            reconcileResult.put("heldRows", concluded?.held ?: [])
             // conservation: the record against the rows the conclude pass kept (logged, never fails the run)
             if (concluded?.shownByBucket instanceof Map) {
                 darpan.reconciliation.core.RunCounts.ofCompareResult(reconcileResult, runResultId, "CONCLUDE")
@@ -1186,6 +1217,8 @@ class AutomationExecutionSupport {
             // DAR-OPS-029 F-C3: a conclusion never fails a run whose compare succeeded, but its failure is logged, not swallowed
             logger.warn("Conclusions skipped for automation {} run {}: {}", readField(automation, "automationId"), runResultId,
                     sanitizeErrorMessage(concludeError))
+            // DAR-BE-427: nothing was concluded, so nothing this run says can drop a held key
+            reconcileResult.put("concludeFailed", true)
             if (ec?.message?.hasError()) ec.message.clearErrors()
         }
     }

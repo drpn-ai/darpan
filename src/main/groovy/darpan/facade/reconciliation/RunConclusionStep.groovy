@@ -436,6 +436,8 @@ class RunConclusionStep {
                     outcome          : row.containsKey("outcome") ? normalize(row.outcome) : null,
                     // DAR-BE-444 (d): the check that reports an EXPECTED "not mine" rule's rows.
                     ownerCheckCode   : row.containsKey("ownerCheckCode") ? normalize(row.ownerCheckCode) : null,
+                    // DAR-BE-427: Y holds this rule's rows' keys for the automation's next run.
+                    carryNextRun     : row.containsKey("carryNextRun") && normalize(row.carryNextRun)?.toUpperCase() == "Y" ? "Y" : null,
                     conditions       : conditionsBySeq.get(row.sequenceNum as int) ?: []]
         }
     }

@@ -880,6 +880,47 @@ class RunConclusionSupportTests {
         assertEquals("CONC_NEVER_REACHED_NS", ((Map) ((Map) d.differences[1]).conclusion).code)
     }
 
+    // DAR-BE-427 (Aditi 2026-12-09): an EXPECTED cause that carries keeps its rows as expected (shown, no finding) and names
+    // each row's first key, held for the automation's next run; the "in flight" graces carry as the fulfillment buffer does.
+    @Test
+    void anInFlightGraceThatCarriesHoldsItsRowsKeysAndShowsThemExpected() {
+        List rules = [[conclusionEnumId: "CONC_PLACED_LAST_DAY", label: "Placed in the last 24 hours", appliesToBucket: "MISSING_FROM_FILE_2",
+                       outcome: "EXPECTED", carryNextRun: "Y",
+                       conditions: [cond(subject: "FILE_1", fieldExpression: "orderDate", operator: "WITHIN_HOURS",
+                                         conditionValues: ["24"], checkLabel: "Placed in the last day")]]]
+        File doc = writeDiffDocument([missingRow("M1${SEP}01", FILE1, FILE2, [omsOrderId: "M1", orderDate: "2026-12-09T05:00:00Z"]),
+                                      missingRow("M1${SEP}02", FILE1, FILE2, [omsOrderId: "M1", orderDate: "2026-12-09T05:00:00Z"]),
+                                      missingRow("M2${SEP}01", FILE1, FILE2, [omsOrderId: "M2", orderDate: "2026-12-01T05:00:00Z"])],
+                [totalDifferences: 3, onlyInFile1Count: 3, onlyInFile2Count: 0])
+        Map out = RunConclusionSupport.concludeRun(args(doc, rules) +
+                [asOf: java.sql.Timestamp.from(java.time.Instant.parse("2026-12-09T07:00:00Z"))])
+        Map d = (Map) new JsonSlurper().parse(doc)
+        assertEquals(3, d.differences.size(), "a held row stays in the result")
+        assertEquals([true, true, false], d.differences.collect { ((Map) it.conclusion).expected })
+        assertEquals([[key: "M1", code: "CONC_PLACED_LAST_DAY"]], out.held, "an order's lines hold its first key once")
+    }
+
+    @Test
+    void theFulfillmentBufferCarriesFromShopifysFulfillmentTime() {
+        List rules = [[conclusionEnumId: "CONC_FULFILLED_LAST_HOUR", label: "Fulfilled in Shopify in the hour before the read",
+                       appliesToBucket: "RULE", outcome: "EXPECTED", carryNextRun: "Y",
+                       conditions: [cond(subject: "FILE_2", fieldExpression: "lastFulfillmentAt", operator: "WITHIN_HOURS",
+                                         conditionValues: ["1"], checkLabel: "Fulfilled in the last hour")]]]
+        File doc = writeDiffDocument([missingRow("1001", FILE2, FILE1, [id: "1001", lastFulfillmentAt: "2026-11-29T06:57:00Z"])],
+                [totalDifferences: 1, onlyInFile1Count: 0, onlyInFile2Count: 1])
+        Map out = RunConclusionSupport.concludeRun(args(doc, [rules[0] + [appliesToBucket: "MISSING_FROM_FILE_1"]]) +
+                [asOf: java.sql.Timestamp.from(java.time.Instant.parse("2026-11-29T07:00:00Z"))])
+        assertEquals([[key: "1001", code: "CONC_FULFILLED_LAST_HOUR"]], out.held)
+    }
+
+    @Test
+    void anExpectedCauseThatDoesNotCarryHoldsNothing() {
+        List rules = [NEVER_REACHED_RULES[0] + [outcome: "EXPECTED"]]
+        File doc = writeDiffDocument([missingRow("O2${SEP}1", FILE1, FILE2)], [totalDifferences: 1, onlyInFile1Count: 1, onlyInFile2Count: 0])
+        Map out = RunConclusionSupport.concludeRun(args(doc, rules, extract("ns-nocarry.json", [])))
+        assertEquals([], out.held)
+    }
+
     // DAR-BE-444 (d): an EXPECTED "not mine" rule's rows say which check reports them, so the audit can keep a row that check
     // never reports (gorjana R1 -> R7, exchange orders); a row of an expected rule without an owner, and a counted row, say none.
     @Test

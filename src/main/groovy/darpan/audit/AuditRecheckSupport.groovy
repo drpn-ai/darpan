@@ -32,19 +32,30 @@ class AuditRecheckSupport {
      * sides: [[source, result, readRecent]] for FILE_1 and FILE_2 (readRecent, DAR-BE-320: see readsRecent). readByKey(source,
      * keys) runs the side's extractor by key. onStart is called once, before anything is read, when there are older findings
      * to re-check (the run's RECHECK step opens there).
-     * Answers what it read ([keys: side -> count, records: side -> count, failure]), or null when there was nothing to re-check.
+     * DAR-BE-427: heldKeys, the keys the automation's last complete run held (HeldKeyCarry), are read again on ANY automation,
+     * not only an audit check's, each side by readHeldByKey(source, keys): by key, outside the run's window, live. They are
+     * read only once the open findings' read finished, so a failure of either leaves the carry as it was.
+     * Answers what it read ([keys: side -> count, records: side -> count, failure, heldKeys]), or null when there was nothing
+     * to re-check.
      */
     static Map appendOpenFindings(def ec, def automation, List<Map> checks, Map window, List<Map> sides, Closure readByKey,
-                                  Closure onStart = null, Closure readChanged = null) {
-        if (!checks || window?.auditRecentReadStartDate == null || !window?.auditPeriod) return null
+                                  Closure onStart = null, Closure readChanged = null, List<String> heldKeys = null,
+                                  Closure readHeldByKey = null) {
+        List<String> held = readHeldByKey == null ? [] : (heldKeys ?: []).collect { normalize(it) }.findAll { it }.unique()
+        boolean audit = checks && window?.auditRecentReadStartDate != null && window?.auditPeriod
+        if (!audit && !held) return null
         List<Map> live = sides.findAll { it.source != null }
-        if (!live || live.any { !it.result?.fileLocation } || !live.any { readsRecent(ec, it) }) return null
+        if (!live || live.any { !it.result?.fileLocation }) return null
+        audit = audit && live.any { readsRecent(ec, it) }
+        if (!audit && !held) return null
         String tenantId = normalize(readField(automation, "companyUserGroupId"))
-        List<String> ordered = oldestFirstKeys(openFindings(ec, tenantId, checks*.checkId, window.auditPeriod as String))
+        List<String> ordered = audit ? oldestFirstKeys(openFindings(ec, tenantId, checks*.checkId, window.auditPeriod as String)) : []
         Set<String> open = ordered as Set<String>
+        List<String> heldOnly = held.findAll { !open.contains(it) }
         // DAR-BE-356: with readChanged, the recent-only sides' records that changed since the recent read started are
         // asked too, so there is something to do even with no open finding.
-        if (!open && readChanged == null) return null
+        Closure changedReader = audit ? readChanged : null
+        if (!open && !heldOnly && changedReader == null) return null
         onStart?.call()
         String scopeId = normalize(readField(automation, "compareScopeId"))
         List<Map> plan
@@ -61,24 +72,33 @@ class AuditRecheckSupport {
             logger.warn("Audit re-check (${window.auditPeriod}) failed: ${e.message}")
             return [keys: [:], records: [:], failure: reason]
         }
-        Map changed = readChanged == null ? [keys: []] : readChangedFiles(plan, { Map side ->
-            Map out = (Map) readChanged.call(side.source)
+        Map changed = changedReader == null ? [keys: []] : readChangedFiles(plan, { Map side ->
+            Map out = (Map) changedReader.call(side.source)
             out == null ? null : RunVerificationSupport.resolveLocationFile(ec, normalize(out.fileLocation))
         })
-        List<String> changedKeys = changed.failure ? [] : ((List<String>) changed.keys).findAll { !open.contains(it) }
+        Set<String> heldSet = heldOnly as Set<String>
+        List<String> changedKeys = changed.failure ? [] : ((List<String>) changed.keys).findAll { !open.contains(it) && !heldSet.contains(it) }
         // Nothing to read by key: no side is asked, so a side with no plain key never fails a check that had nothing to do.
         Map outcome = !(ordered || changedKeys) ? [keys: [:], records: [:], millis: 0L] :
                 readAndAppend(plan, ordered + changedKeys) { Map side, List<String> keys ->
                     Map out = (Map) readByKey.call(side.source, keys)
                     RunVerificationSupport.resolveLocationFile(ec, normalize(out?.fileLocation))
                 }
+        // DAR-BE-427: the held keys, by key outside the window, once the open findings' read finished
+        if (heldOnly && !outcome.failure) {
+            outcome = mergeOutcomes(outcome, readAndAppend(plan, heldOnly, { Map side, List<String> keys ->
+                Map out = (Map) readHeldByKey.call(side.source, keys)
+                RunVerificationSupport.resolveLocationFile(ec, normalize(out?.fileLocation))
+            }, "Held keys were not read again"))
+        }
+        outcome.heldKeys = heldOnly.size()
         // DAR-BE-356: a side's changed records join its extract only once every read by key finished, as readAndAppend's
         // own records do, so an older order is never judged with one side only.
         if (!outcome.failure && !changed.failure) appendChangedFiles(plan, (Map<String, Integer>) outcome.records)
         outcome.changedKeys = changedKeys.size()
         if (changed.failure && !outcome.failure) outcome.failure = changed.failure
-        if (outcome.failure) logger.warn("Audit re-check (${window.auditPeriod}) failed after ${outcome.keys}: ${outcome.failure}")
-        else logger.info("Audit re-check (${window.auditPeriod}): ${open.size()} open finding key(s), ${changedKeys.size()} changed " +
+        if (outcome.failure) logger.warn("Audit re-check (${window?.auditPeriod}) failed after ${outcome.keys}: ${outcome.failure}")
+        else logger.info("Audit re-check (${window?.auditPeriod}): ${open.size()} open finding key(s), ${heldOnly.size()} held key(s), ${changedKeys.size()} changed " +
                 "record key(s); read again by key ${outcome.keys}, records added ${outcome.records}, in ${outcome.millis} ms")
         return outcome
     }
@@ -142,7 +162,7 @@ class AuditRecheckSupport {
      * is anything appended, so a failed side never leaves the other's records to be judged alone. A failure is set on the
      * failing side's result as recheckFailure and answered as failure.
      */
-    static Map readAndAppend(List<Map> plan, List<String> ordered, Closure readSide) {
+    static Map readAndAppend(List<Map> plan, List<String> ordered, Closure readSide, String failureNote = "Older findings were not re-checked") {
         Set<String> open = ordered as Set<String>
         Map<String, Integer> keysRead = [:], recordsAdded = [:]
         long started = System.currentTimeMillis()
@@ -171,10 +191,24 @@ class AuditRecheckSupport {
             }
             return [keys: keysRead, records: recordsAdded, millis: System.currentTimeMillis() - started]
         } catch (Exception e) {
-            String reason = "Older findings were not re-checked: ${e.message}".toString()
+            String reason = "${failureNote}: ${e.message}".toString()
             ((Map) ((Map) failing.side).result).recheckFailure = reason
             return [keys: keysRead, records: recordsAdded, millis: System.currentTimeMillis() - started, failure: reason]
         }
+    }
+
+    /** DAR-BE-427. Two reads' outcomes as one: keys and records summed per side, millis summed, the first failure kept. */
+    static Map mergeOutcomes(Map a, Map b) {
+        Closure<Map> sum = { Map x, Map y ->
+            Map<String, Integer> out = new LinkedHashMap<>((Map<String, Integer>) (x ?: [:]))
+            ((Map<String, Integer>) (y ?: [:])).each { String k, Integer v -> out.put(k, (out.get(k) ?: 0) + (v ?: 0)) }
+            out
+        }
+        Map merged = [keys: sum((Map) a?.keys, (Map) b?.keys), records: sum((Map) a?.records, (Map) b?.records),
+                      millis: ((a?.millis ?: 0L) as long) + ((b?.millis ?: 0L) as long)]
+        Object failure = a?.failure ?: b?.failure
+        if (failure) merged.failure = failure
+        return merged
     }
 
     /**

@@ -391,6 +391,12 @@
                 this check's finding, so a hand-off can never lose it. A code, not a checkId (ids are minted per instance): a
                 transfer copies it as a plain value and it still names the right check. Validated on save, no FK.</description>
         </field>
+        <field name="carryNextRun" type="text-indicator">
+            <description>DAR-BE-427. Y on an EXPECTED rule: its rows show as expected and their keys are held for the
+                automation's next run, which reads them again by key on both sides, live, and judges them with that day's facts
+                (the fulfillment sync buffer, the "in flight" graces). A key leaves only when a complete run examined it and did
+                not hold it again; one held three runs in a row is a line to Darpan's alerts room. Blank or N: no carry.</description>
+        </field>
         <field name="companyUserGroupId" type="id"/>
         <field name="createdDate" type="date-time"/>
         <field name="lastUpdatedDate" type="date-time"/>

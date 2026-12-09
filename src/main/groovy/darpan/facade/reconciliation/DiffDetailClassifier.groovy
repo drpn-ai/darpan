@@ -207,8 +207,12 @@ class DiffDetailClassifier {
         private final int pageSize
         private final boolean includeFacets
 
+        private int index = 0
         private int total = 0
         private int totalFiltered = 0
+        // DAR-BE-427 (Aditi 2026-12-09): expected rows are listed, marked expected, and counted in no facet but this one.
+        private int expectedCount = 0
+        private String expectedMode = null
         private final List<Map> window = []
         private List<Map> newestBlock = []
         private final Map<String, Integer> bucketCounts = BUCKET_ORDER.collectEntries { [(it): 0] } as LinkedHashMap<String, Integer>
@@ -251,15 +255,32 @@ class DiffDetailClassifier {
             return this
         }
 
+        /**
+         * DAR-BE-427. Which rows the page lists: 'exclude' only the rows that count, 'only' only the expected ones (a row
+         * its conclusion marks counted false), anything else every row (as before). The facets count the same either way.
+         */
+        DifferencesPass withExpected(String mode) {
+            String wanted = normalizeText(mode)
+            this.expectedMode = (wanted == 'exclude' || wanted == 'only') ? wanted : null
+            return this
+        }
+
         void accept(Map record) {
-            Map row = classifyRow(record, total++, file1Label, file2Label)
+            Map row = classifyRow(record, index++, file1Label, file2Label)
             row.put('record', record)
+            boolean counted = DiffDocumentStreamSupport.counts(record)
+            row.put('expected', !counted)
             boolean acknowledged = acknowledgedKeys.contains((String) row.recordId)
             row.put('acknowledged', acknowledged)
-            if (acknowledged) acknowledgedCount++
-            String bucket = (String) row.bucket
-            if (bucketCounts.containsKey(bucket)) bucketCounts.put(bucket, bucketCounts.get(bucket) + 1)
-            if (includeFacets) tallyRule(row)
+            if (counted) {
+                total++
+                if (acknowledged) acknowledgedCount++
+                String bucket = (String) row.bucket
+                if (bucketCounts.containsKey(bucket)) bucketCounts.put(bucket, bucketCounts.get(bucket) + 1)
+                if (includeFacets) tallyRule(row)
+            } else {
+                expectedCount++
+            }
             if (!matches(row)) return
             int block = totalFiltered.intdiv(pageSize)
             if (totalFiltered % pageSize == 0) newestBlock = []
@@ -269,6 +290,8 @@ class DiffDetailClassifier {
         }
 
         private boolean matches(Map row) {
+            if (expectedMode == 'exclude' && row.expected) return false
+            if (expectedMode == 'only' && !row.expected) return false
             if (state == 'open' && row.acknowledged) return false
             if (state == 'acknowledged' && !row.acknowledged) return false
             if (conclusion && row.conclusionCode != conclusion) return false
@@ -315,6 +338,7 @@ class DiffDetailClassifier {
                 result.put('bucketCounts', new LinkedHashMap<>(bucketCounts))
                 result.put('ruleOptions', ruleOptions(rules))
                 result.put('stateCounts', [open: total - acknowledgedCount, acknowledged: acknowledgedCount, all: total])
+                result.put('expectedCount', expectedCount)
             }
             return result
         }

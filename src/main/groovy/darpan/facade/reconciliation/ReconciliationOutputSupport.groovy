@@ -461,7 +461,8 @@ class ReconciliationOutputSupport {
     static Map<String, Object> getGeneratedOutputDifferences(def ec, Object fileName, Object pageIndex,
                                                              Object pageSize, Object buckets, Object ruleFilterKey,
                                                              Object search, Object includeFacets,
-                                                             Object conclusionCode = null, Object state = null) {
+                                                             Object conclusionCode = null, Object state = null,
+                                                             Object expected = null) {
         String fileNameValue = normalize(fileName)
         Map<String, Object> result = null
 
@@ -486,7 +487,7 @@ class ReconciliationOutputSupport {
             Map<String, Object> read = readDifferencesPage(generatedOutputFile, parseBucketSelection(buckets),
                     normalize(ruleFilterKey) ?: DiffDetailClassifier.ALL_RULE_FILTER_KEY, normalize(search),
                     boundedInt(pageIndex, 0, 0, Integer.MAX_VALUE), boundedInt(pageSize, DEFAULT_DIFF_PAGE_SIZE, 1, MAX_DIFF_PAGE_SIZE),
-                    wantFacets, normalize(conclusionCode), runRules, acknowledged.keySet(), normalize(state))
+                    wantFacets, normalize(conclusionCode), runRules, acknowledged.keySet(), normalize(state), normalize(expected))
             DiffDocumentStreamSupport.DiffRowScan scan = (DiffDocumentStreamSupport.DiffRowScan) read.scan
             if (!scan.complete) {
                 ec.message.addError(unreadableResultMessage(fileNameValue, scan))
@@ -546,7 +547,8 @@ class ReconciliationOutputSupport {
      */
     static Map<String, Object> readDifferencesPage(File resultFile, List<String> buckets, String ruleFilterKey, String search,
                                                    int pageIndex, int pageSize, boolean includeFacets, String conclusionCode,
-                                                   List rules, Set<String> acknowledgedKeys = null, String state = null) {
+                                                   List rules, Set<String> acknowledgedKeys = null, String state = null,
+                                                   String expected = null) {
         DiffDetailClassifier.DifferencesPass pass = null
         DiffDocumentStreamSupport.DiffRowScan scan = DiffDocumentStreamSupport.forEachRow(resultFile, { Map row -> pass.accept(row) }) {
             DiffDocumentStreamSupport.DiffRowScan header ->
@@ -555,6 +557,7 @@ class ReconciliationOutputSupport {
                         DiffDetailClassifier.normalizeText(metadata.get("file2Label")) ?: "File 2",
                         buckets, ruleFilterKey, search, pageIndex, pageSize, includeFacets, conclusionCode)
                         .withAcknowledged(acknowledgedKeys, state)
+                        .withExpected(expected)
         }
         if (!scan.complete) return [scan: scan] as Map<String, Object>
         return [scan    : scan, metadata: scan.metadata ?: [:], summary: pass.effectiveSummary(scan.summary),

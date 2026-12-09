@@ -85,6 +85,24 @@ class RunConclusionSupport {
      * total and off its own bucket's count, so the total stays the sum of the buckets. A single-sided run's FINDING rows
      * have no bucket count (only the total). Only the keys present are changed; no hidden rows, no change.
      */
+    /**
+     * DAR-BE-427. A conclude pass's result taken off a run's counts: its hidden rows and its expected ones (Aditi 2026-12-09:
+     * expected rows never count), per bucket and per rule, with the sides whose every repeat neither counts. Every run path
+     * calls this, so the stored counts, the run card and its verdict, the run list and the dashboard tiles agree.
+     */
+    static void applyConcluded(Map counts, Map concluded, String totalKey = "differenceCount") {
+        if (concluded == null) return
+        applyHidden(counts, (Map) (concluded.uncountedByBucket ?: concluded.hiddenByBucket), totalKey,
+                (Collection) concluded.repeatSidesCleared, (Map) (concluded.uncountedByRule ?: concluded.hiddenByRule))
+    }
+
+    /** Two per-bucket (or per-rule) tallies summed. */
+    static Map<String, Integer> sumBuckets(Map<String, Integer> a, Map<String, Integer> b) {
+        Map<String, Integer> out = new LinkedHashMap<>((Map<String, Integer>) (a ?: [:]))
+        ((Map<String, Integer>) (b ?: [:])).each { String k, Integer v -> out.put(k, (out.get(k) ?: 0) + (v ?: 0)) }
+        return out
+    }
+
     static void applyHidden(Map counts, Map hiddenByBucket, String totalKey = "differenceCount", Collection<String> clearedSides = null,
                             Map hiddenByRule = null) {
         if (!counts || !hiddenByBucket) return
@@ -318,8 +336,26 @@ class RunConclusionSupport {
                     (engine ? engine.conclude([f], asOf)[0] : ConclusionTreeSupport.result(ConclusionTreeSupport.newFact((String) f.bucket, sides, asOf)))
             return [f: f, sides: sides, lookedUp: lookedUp, conclusion: conclusion]
         }
-        Map<String, Map<String, String>> hiddenRepeats = hiddenCodes ? hiddenRepeatedKeys(diffFile, finding, concludeRow, hiddenCodes) : [:]
+        Map<String, Map<String, String>> hiddenRepeats = hiddenCodes ?
+                hiddenRepeatedKeys(diffFile, finding, concludeRow, { Map c -> hiddenCodes.contains(c?.code?.toString()) }) : [:]
         Set<String> repeatsShownBySide = new HashSet<>()
+        // DAR-BE-427 (Aditi 2026-12-09: "Expected is not shown as a finding, it should not be affecting the numbers"): an
+        // expected row stays in the result, marked counted false, and counts in nothing, as a hidden row counts in nothing.
+        Closure<Boolean> isExpected = { Map c ->
+            String code = c?.code?.toString()
+            return (unexplainedExpected && code == ConclusionTreeSupport.UNEXPLAINED) || expectedCodes.contains(code) ||
+                    ((List<Map>) (c?.path ?: [])).any { it?.expected == true }
+        }
+        // D7 for expected repeats: a key whose every repeat is hidden or expected stops counting its partner row too (the
+        // partner keeps its own cause, so the audit reads it as before).
+        Map<String, Map<String, String>> quietRepeats = (expectedCodes || unexplainedExpected || brain != null) ?
+                hiddenRepeatedKeys(diffFile, finding, concludeRow, { Map c -> hiddenCodes.contains(c?.code?.toString()) || isExpected(c) }) : [:]
+        Map<String, Integer> expectedByBucket = new LinkedHashMap<>()
+        Map<String, Integer> expectedByRule = new LinkedHashMap<>()
+        Closure<String> ruleKeyOf = { Map f, Map row ->
+            f.bucket == "RULE" ? (row.get("ruleId")?.toString()?.trim() ? "R:${row.get('ruleId').toString().trim()}".toString() :
+                    row.get("field")?.toString()?.trim() ? "F:${row.get('field').toString().trim()}".toString() : null) : null
+        }
 
         // DAR-BE-404: the rows the pass kept, per counts bucket, for the run's conservation check
         Map<String, Long> shownByBucket = DiffDocumentStreamSupport.rewriteDocument(diffFile, TMP_SUFFIX, { Map row ->
@@ -334,12 +370,10 @@ class RunConclusionSupport {
             if (hiddenAs) {
                 hidden.put(hiddenAs, (hidden.get(hiddenAs) ?: 0) + 1)
                 hiddenByBucket.put((String) f.bucket, (hiddenByBucket.get((String) f.bucket) ?: 0) + 1)
-                String ruleKey = f.bucket == "RULE" ? (row.get("ruleId")?.toString()?.trim() ? "R:${row.get('ruleId').toString().trim()}".toString() :
-                        row.get("field")?.toString()?.trim() ? "F:${row.get('field').toString().trim()}".toString() : null) : null
+                String ruleKey = ruleKeyOf(f, row)
                 if (ruleKey) hiddenByRule.put(ruleKey, (hiddenByRule.get(ruleKey) ?: 0) + 1)
                 return null
             }
-            if ((String) f.bucket in ["DUPLICATE_IN_FILE_1", "DUPLICATE_IN_FILE_2"]) repeatsShownBySide.add(((String) f.bucket).substring("DUPLICATE_IN_".length()))
             if (!counts.containsKey(code)) {
                 counts.put(code, 0)
                 labels.put(code, conclusion.label?.toString() ?: code)
@@ -356,6 +390,15 @@ class RunConclusionSupport {
             // the run says its Unexplained is expected; the marker is what lets an audit not count it.
             boolean byRun = unexplainedExpected && code == ConclusionTreeSupport.UNEXPLAINED
             boolean expected = byRun || expectedCodes.contains(code) || ((List<Map>) (conclusion.path ?: [])).any { it?.expected == true }
+            // DAR-BE-427: an expected row, or the partner of a key whose every repeat is hidden or expected, counts in nothing
+            boolean uncounted = expected || pairedHiddenBy((String) f.bucket, row.get("primaryId")?.toString(), quietRepeats) != null
+            if (uncounted) {
+                expectedByBucket.put((String) f.bucket, (expectedByBucket.get((String) f.bucket) ?: 0) + 1)
+                String ruleKey = ruleKeyOf(f, row)
+                if (ruleKey) expectedByRule.put(ruleKey, (expectedByRule.get(ruleKey) ?: 0) + 1)
+            } else if ((String) f.bucket in ["DUPLICATE_IN_FILE_1", "DUPLICATE_IN_FILE_2"]) {
+                repeatsShownBySide.add(((String) f.bucket).substring("DUPLICATE_IN_".length()))
+            }
             Map concluded = [code    : code,
                              label   : conclusion.label,
                              expected: expected,
@@ -364,6 +407,7 @@ class RunConclusionSupport {
                              question: conclusion.question,
                              path    : conclusion.path]
             if (byRun) concluded.unexplainedExpected = true
+            if (uncounted) concluded.counted = false
             if (expected && carryCodes.contains(code)) {
                 String heldKey = ConclusionKeySupport.firstField(row.get("primaryId")?.toString())
                 if (heldKey) held.putIfAbsent(heldKey, code)
@@ -373,7 +417,7 @@ class RunConclusionSupport {
                     [conclusion: concluded]
         }, { Map summary ->
             Map shownSummary = new LinkedHashMap(summary)
-            applyHidden(shownSummary, hiddenByBucket, "totalDifferences")
+            applyHidden(shownSummary, sumBuckets(hiddenByBucket, expectedByBucket), "totalDifferences")
             return shownSummary + [conclusions: [enabled: true,
                                             counts : counts.findAll { !hiddenCodes.contains(it.key) }.collect { String code, Integer count ->
                                                 [code: code, label: labels.get(code), count: count]
@@ -383,11 +427,15 @@ class RunConclusionSupport {
         }, { List warnings ->
             // OC71 + S99-015: the document's own warnings say what the run counts say (applyHidden): once every repeat of a
             // side is hidden, that side's repeated-key warning goes; a side with a repeat still shown keeps its warning.
-            return withoutRepeatedKeyWarning(warnings, repeatSidesCleared(hiddenByBucket, repeatsShownBySide))
+            // DAR-BE-427: an expected repeat takes its side's warning as a hidden one does
+            return withoutRepeatedKeyWarning(warnings, repeatSidesCleared(sumBuckets(hiddenByBucket, expectedByBucket), repeatsShownBySide))
         })
+        Map<String, Integer> uncountedByBucket = sumBuckets(hiddenByBucket, expectedByBucket)
         return [ran: true, counts: counts.findAll { !hiddenCodes.contains(it.key) }, unknownSides: unknownSides,
                 hidden: hidden, hiddenByBucket: hiddenByBucket, hiddenByRule: hiddenByRule ?: null, shownByBucket: shownByBucket,
-                repeatSidesCleared: repeatSidesCleared(hiddenByBucket, repeatsShownBySide),
+                expectedByBucket: expectedByBucket, expectedByRule: expectedByRule ?: null,
+                uncountedByBucket: uncountedByBucket, uncountedByRule: sumBuckets(hiddenByRule, expectedByRule) ?: null,
+                repeatSidesCleared: repeatSidesCleared(uncountedByBucket, repeatsShownBySide),
                 held: held.collect { String k, String c -> [key: k, code: c] }] +
                 (brain ? [brain: [asked: brain.asked, reused: brain.reused, dropped: brain.dropped, answeredFromFacts: brain.answeredFromFacts,
                                  questions: brain.questions, warnings: brain.warnings]] : [:])
@@ -400,15 +448,16 @@ class RunConclusionSupport {
      * partner row may come before its repeats in the document.
      */
     private static Map<String, Map<String, String>> hiddenRepeatedKeys(File diffFile, Closure<Map> finding, Closure<Map> concludeRow,
-                                                                      Set<String> hiddenCodes) {
+                                                                      Closure<Boolean> quiet) {
         Map<String, Map<String, String>> hidingCode = [:]
         Map<String, Set<String>> shown = [:]
         readRows(diffFile) { Map row ->
             String bucket = (String) finding(row).bucket
             String key = row.get("primaryId")?.toString()
             if (!key || !(bucket in ["DUPLICATE_IN_FILE_1", "DUPLICATE_IN_FILE_2"])) return
-            String code = ((Map) concludeRow(row).conclusion).code?.toString()
-            if (hiddenCodes.contains(code)) hidingCode.computeIfAbsent(bucket) { [:] }.putIfAbsent(key, code)
+            Map conclusion = (Map) concludeRow(row).conclusion
+            String code = conclusion.code?.toString()
+            if (quiet(conclusion)) hidingCode.computeIfAbsent(bucket) { [:] }.putIfAbsent(key, code)
             else shown.computeIfAbsent(bucket) { new HashSet<String>() }.add(key)
         }
         return hidingCode.collectEntries { String bucket, Map<String, String> byKey ->

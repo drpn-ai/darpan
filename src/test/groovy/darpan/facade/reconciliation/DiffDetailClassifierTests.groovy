@@ -33,6 +33,59 @@ class DiffDetailClassifierTests {
         return pass.effectiveSummary((Map) document.summary)
     }
 
+    // --- DAR-BE-427: expected rows never count ---
+
+    private static Map missing(String id, String missingIn, Map conclusion) {
+        return [diffType: "missing", primaryId: id, missingIn: missingIn, presentIn: missingIn == F2 ? F1 : F2] +
+                (conclusion ? [conclusion: conclusion] : [:])
+    }
+
+    private static Map expectedDocument() {
+        return [differences: [missing("O1", F2, [code: "CONC_PLACED_LAST_DAY", expected: true, counted: false]),
+                              missing("O2", F2, [code: "CONC_NEVER_REACHED", expected: false]),
+                              missing("O3", F1, [code: "CONC_PLACED_LAST_DAY", expected: true, counted: false])]]
+    }
+
+    /** Aditi 2026-12-09: an expected row stays in the result, visible as expected, and counts in none of the page's numbers. */
+    @Test
+    void anExpectedRowIsListedButCountsInNoFacet() {
+        DiffDetailClassifier.DifferencesPass pass = new DiffDetailClassifier.DifferencesPass(F1, F2, null, null, null, 0, 50, true)
+        ((List<Map>) expectedDocument().differences).each { pass.accept(it) }
+        Map page = pass.page()
+        assertEquals(3, ((List) page.differences).size(), "with no expected filter every row is listed, as before")
+        assertEquals(1, page.totalDifferences)
+        assertEquals(1, page.bucketCounts['file-2'])
+        assertEquals(0, page.bucketCounts['file-1'])
+        assertEquals([open: 1, acknowledged: 0, all: 1], page.stateCounts)
+        assertEquals(2, page.expectedCount)
+        assertEquals([true, false, true], page.differences.collect { it.expected })
+        assertEquals(1, pass.effectiveSummary([:]).totalDifferences, "the fallback total counts only what counts")
+    }
+
+    @Test
+    void theExpectedFilterListsEitherTheRowsThatCountOrTheExpectedOnes() {
+        Closure<List> ids = { String mode ->
+            DiffDetailClassifier.DifferencesPass pass = new DiffDetailClassifier.DifferencesPass(F1, F2, null, null, null, 0, 50, true)
+                    .withExpected(mode)
+            ((List<Map>) expectedDocument().differences).each { pass.accept(it) }
+            Map page = pass.page()
+            assertEquals(2, page.expectedCount, "the facets never shrink with the filter")
+            ((List<Map>) page.differences)*.recordId
+        }
+        assertEquals(["O2"], ids("exclude"))
+        assertEquals(["O1", "O3"], ids("only"))
+        assertEquals(["O1", "O2", "O3"], ids(null))
+    }
+
+    @Test
+    void aDocumentWrittenBeforeExpectedRowsStoppedCountingCountsThemAsItsStoredCountsDo() {
+        // no `counted` flag: its run counted the expected row, and its page agrees with its stored counts
+        DiffDetailClassifier.DifferencesPass pass = new DiffDetailClassifier.DifferencesPass(F1, F2, null, null, null, 0, 50, true)
+        pass.accept(missing("O1", F2, [code: "CONC_PLACED_LAST_DAY", expected: true]))
+        assertEquals(1, pass.page().totalDifferences)
+        assertEquals(0, pass.page().expectedCount)
+    }
+
     // --- normalize helpers ---
 
     /**

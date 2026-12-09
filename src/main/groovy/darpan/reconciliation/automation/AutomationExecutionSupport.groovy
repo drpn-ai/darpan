@@ -1203,7 +1203,8 @@ class AutomationExecutionSupport {
                     diffFile: resolveDiffFile(ec, reconcileResult), file1Source: file1Source, file2Source: file2Source,
                     file1Result: file1Result, file2Result: file2Result, runResultId: runResultId, stepCtx: stepCtx])
             // DAR-BE-157: rows a HIDE rule dropped are not differences this run reports.
-            darpan.reconciliation.conclusion.RunConclusionSupport.applyHidden(reconcileResult, (Map) concluded?.hiddenByBucket, "differenceCount", (Collection) concluded?.repeatSidesCleared, (Map) concluded?.hiddenByRule)
+            // DAR-BE-427: hidden and expected rows both come off the counts
+            darpan.reconciliation.conclusion.RunConclusionSupport.applyConcluded(reconcileResult, (Map) concluded)
             // DAR-BE-404: kept for the run's counts record (AutomationRunRecords stores it)
             reconcileResult.put("hiddenByBucket", concluded?.hiddenByBucket)
             // DAR-BE-427: the keys a carrying cause held, for the next run (HeldKeyCarry)

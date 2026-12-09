@@ -399,8 +399,11 @@ class DiffDocumentStreamSupport {
                                 if (firstRowWritten) rows << ","
                                 rows << "\n" << JsonOutput.toJson(transformed)
                                 firstRowWritten = true
-                                String bucket = countsBucketOf(transformed, labels[0], labels[1])
-                                kept.put(bucket, kept.get(bucket) + 1L)
+                                // DAR-BE-427: a row its conclusion says is not counted (an expected row) is kept, not counted
+                                if (counts(transformed)) {
+                                    String bucket = countsBucketOf(transformed, labels[0], labels[1])
+                                    kept.put(bucket, kept.get(bucket) + 1L)
+                                }
                             }
                         }
                         if (lastRow) {
@@ -433,6 +436,15 @@ class DiffDocumentStreamSupport {
     }
 
     /** DAR-BE-404: a result row's counts bucket (RunCounts.BUCKETS), as DiffDetailClassifier files it. */
+    /**
+     * DAR-BE-427. Whether a result row counts: every row but one its conclusion marks counted false (an expected row, Aditi
+     * 2026-12-09). A row written before that has no mark and counts, as its run's stored counts did.
+     */
+    static boolean counts(Map row) {
+        Object conclusion = row?.get("conclusion")
+        return !(conclusion instanceof Map && ((Map) conclusion).get("counted") == false)
+    }
+
     static String countsBucketOf(Map row, String file1Label, String file2Label) {
         switch (DiffDetailClassifier.resolveDiffBucket(row, file1Label, file2Label)) {
             case DiffDetailClassifier.DUPLICATE_BUCKET: return RunCounts.DUPLICATE

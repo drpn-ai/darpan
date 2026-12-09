@@ -609,6 +609,26 @@ class AuditAutomationSmokeTests {
         assertEquals(0L, count("H4"))
     }
 
+    // DAR-BE-427 (Aditi 2026-12-09): expected rows stop counting in the run's numbers, and audit findings must not change. An
+    // expected row now says counted false; the audit reads the same findings and the same explained rows from it as before.
+    @Test
+    void anExpectedRowMarkedNotCountedLeavesTheFindingsAsTheyWere() {
+        Map check = checks()[0]
+        Closure<List<Map>> rows = { boolean marked ->
+            Map expected = row("MISSING_IN_FILE_2", "X1", "missing in NetSuite", "CONC_X", true)
+            if (marked) ((Map) expected.conclusion).counted = false
+            [expected, row("MISSING_IN_FILE_2", "X2", "missing in NetSuite")]
+        }
+        Map<String, Map> explainedBefore = [:], explainedNow = [:]
+        List<Map> before = AuditAutomationSupport.findingsFrom(ec, TENANT, check, new File(diff("x427a", rows(false))), omsSource, nsSource, explainedBefore)
+        List<Map> now = AuditAutomationSupport.findingsFrom(ec, TENANT, check, new File(diff("x427b", rows(true))), omsSource, nsSource, explainedNow)
+        assertEquals(["X2"], before*.recordKey, "the case is not hollow: the expected row is no finding, the other is")
+        assertEquals(before.collect { [it.statementCode, it.recordKey, it.ruleText, it.headline, it.conclusionEnumId] },
+                now.collect { [it.statementCode, it.recordKey, it.ruleText, it.headline, it.conclusionEnumId] })
+        assertEquals(["X1"], explainedBefore.keySet() as List)
+        assertEquals(explainedBefore, explainedNow)
+    }
+
     // DAR-OPS-029 S11 (H5): two rows for one statement and record keep the same one whatever order the compare wrote them
     // in, and the findings come back in key order.
     @Test

@@ -3876,6 +3876,10 @@
                 <description>DAR-BE-450: open (records no one acknowledged on this saved run, or past their remind day),
                     acknowledged, or empty / all for every record.</description>
             </parameter>
+            <parameter name="expected">
+                <description>DAR-BE-427: exclude (only the differences that count), only (only the expected ones, which
+                    stay in the result and count in nothing), or empty for every row.</description>
+            </parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="metadata" type="Map"/>
@@ -3888,10 +3892,12 @@
                 <parameter name="acknowledged" type="Integer"/>
                 <parameter name="all" type="Integer"/>
             </parameter>
+            <parameter name="expectedCount" type="Integer"><description>DAR-BE-427: the run's expected rows, which no
+                other facet or total counts; with facets only.</description></parameter>
             <parameter name="remindDays" type="Integer"><description>DAR-BE-450: audit.acknowledge.remindDays, the days an
                 acknowledgement keeps a record out of Open when remind is on; with facets only.</description></parameter>
             <parameter name="differences" type="List"><description>Each row says acknowledged (true/false) and, when true,
-                carries its acknowledgement {note, by: {id, label}, at, remindOn, reminded}.</description></parameter>
+                carries its acknowledgement {note, by: {id, label}, at, remindOn, reminded}, and expected (true/false; DAR-BE-427).</description></parameter>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>
             <parameter name="pageCount" type="Integer"/>
@@ -3916,7 +3922,7 @@
             <parameter name="outputFile" type="Map"/>
         </out-parameters>
         <actions>
-            <set field="differencesResult" from="darpan.facade.reconciliation.ReconciliationOutputSupport.getGeneratedOutputDifferences(ec, fileName, pageIndex, pageSize, buckets, ruleFilterKey, search, includeFacets, conclusionCode, state)"/>
+            <set field="differencesResult" from="darpan.facade.reconciliation.ReconciliationOutputSupport.getGeneratedOutputDifferences(ec, fileName, pageIndex, pageSize, buckets, ruleFilterKey, search, includeFacets, conclusionCode, state, expected)"/>
             <set field="ok" from="differencesResult.ok"/>
             <set field="messages" from="differencesResult.messages"/>
             <set field="errors" from="differencesResult.errors"/>
@@ -3925,6 +3931,7 @@
             <set field="bucketCounts" from="differencesResult.bucketCounts"/>
             <set field="ruleOptions" from="differencesResult.ruleOptions"/>
             <set field="stateCounts" from="differencesResult.stateCounts"/>
+            <set field="expectedCount" from="differencesResult.expectedCount"/>
             <set field="remindDays" from="differencesResult.remindDays"/>
             <set field="differences" from="differencesResult.differences"/>
             <set field="pageIndex" from="differencesResult.pageIndex"/>

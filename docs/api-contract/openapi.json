@@ -30801,6 +30801,10 @@
                     "state": {
                         "type": "string",
                         "description": "DAR-BE-450: open (records no one acknowledged on this saved run, or past their remind day),\n                    acknowledged, or empty / all for every record."
+                    },
+                    "expected": {
+                        "type": "string",
+                        "description": "DAR-BE-427: exclude (only the differences that count), only (only the expected ones, which\n                    stay in the result and count in nothing), or empty for every row."
                     }
                 },
                 "required": [
@@ -30859,6 +30863,10 @@
                         },
                         "description": "DAR-BE-450: every record of the run by state, unfiltered as the other facets; with facets only."
                     },
+                    "expectedCount": {
+                        "type": "integer",
+                        "description": "DAR-BE-427: the run's expected rows, which no\n                other facet or total counts; with facets only."
+                    },
                     "remindDays": {
                         "type": "integer",
                         "description": "DAR-BE-450: audit.acknowledge.remindDays, the days an\n                acknowledgement keeps a record out of Open when remind is on; with facets only."
@@ -30868,7 +30876,7 @@
                         "items": {
                             
                         },
-                        "description": "Each row says acknowledged (true/false) and, when true,\n                carries its acknowledgement {note, by: {id, label}, at, remindOn, reminded}."
+                        "description": "Each row says acknowledged (true/false) and, when true,\n                carries its acknowledgement {note, by: {id, label}, at, remindOn, reminded}, and expected (true/false; DAR-BE-427)."
                     },
                     "pageIndex": {
                         "type": "integer"

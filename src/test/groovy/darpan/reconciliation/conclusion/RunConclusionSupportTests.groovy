@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir
 
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertFalse
+import static org.junit.jupiter.api.Assertions.assertNull
 import static org.junit.jupiter.api.Assertions.assertThrows
 import static org.junit.jupiter.api.Assertions.assertTrue
 
@@ -919,6 +920,120 @@ class RunConclusionSupportTests {
         File doc = writeDiffDocument([missingRow("O2${SEP}1", FILE1, FILE2)], [totalDifferences: 1, onlyInFile1Count: 1, onlyInFile2Count: 0])
         Map out = RunConclusionSupport.concludeRun(args(doc, rules, extract("ns-nocarry.json", [])))
         assertEquals([], out.held)
+    }
+
+    // DAR-BE-427 (Aditi 2026-12-09 12:17): "Expected is not shown as a finding, it should not be affecting the numbers." An
+    // expected row stays in the result, marked expected and not counted; every count, the run card and its verdict leave it
+    // out, as they leave out a hidden row.
+    @Test
+    void aRunWhoseRowsAreAllExpectedCountsNothingAndReadsClean() {
+        File doc = writeDiffDocument([missingRow("O1${SEP}1", FILE1, FILE2), missingRow("O2${SEP}1", FILE1, FILE2)],
+                [totalDifferences: 2, onlyInFile1Count: 2, onlyInFile2Count: 0, ruleDifferenceCount: 0])
+        Map out = RunConclusionSupport.concludeRun(args(doc, [NEVER_REACHED_RULES[0] + [outcome: "EXPECTED"]], extract("ns-all-expected.json", [])))
+        Map d = parse(doc)
+        assertEquals(2, ((List) d.differences).size(), "expected rows stay in the result")
+        assertEquals([[true, false], [true, false]], d.differences.collect { [((Map) it.conclusion).expected, ((Map) it.conclusion).counted] })
+        assertEquals(0, d.summary.totalDifferences)
+        assertEquals(0, d.summary.onlyInFile1Count)
+
+        Map result = [differenceCount: 2, onlyInFile1Count: 2, onlyInFile2Count: 0, ruleDifferenceCount: 0]
+        RunConclusionSupport.applyConcluded(result, out)
+        assertEquals([differenceCount: 0, onlyInFile1Count: 0, onlyInFile2Count: 0, ruleDifferenceCount: 0], result)
+        darpan.reconciliation.core.RunCounts record = darpan.reconciliation.core.RunCounts.ofCompareResult(result + [hiddenByBucket: out.hiddenByBucket])
+        assertEquals(0L, record.total)
+        assertEquals(0L, record.hidden, "an expected row is not a hidden one")
+        assertNull(record.checkAgainst((Map) out.shownByBucket, "R1", "CONCLUDE"), "the rows that count agree with the record")
+        Map card = darpan.reconciliation.notification.RunNotificationVoice.classify(record.toNotificationCounts())
+        assertEquals(darpan.reconciliation.notification.RunNotificationVoice.BUCKET_CLEAN, card.bucket, "clean stays clean")
+    }
+
+    @Test
+    void aMixedRunCountsOnlyTheRowsThatAreNotExpected() {
+        List rules = [BACKORDER_RULES[0] + [outcome: "EXPECTED"], NEVER_REACHED_RULES[0]]
+        File nsExtract = extract("ns-mixed.json", [])
+        sidecar(nsExtract, [[orderId: "O1", orderLineId: "1", quantityBackordered: "2"]])
+        File doc = writeDiffDocument([missingRow("O1${SEP}1", FILE1, FILE2), missingRow("O2${SEP}1", FILE1, FILE2)],
+                [totalDifferences: 2, onlyInFile1Count: 2, onlyInFile2Count: 0, ruleDifferenceCount: 0])
+        Map out = RunConclusionSupport.concludeRun(args(doc, rules, nsExtract))
+        Map d = parse(doc)
+        assertEquals(["O1${SEP}1".toString(), "O2${SEP}1".toString()], d.differences*.primaryId)
+        assertEquals(1, d.summary.totalDifferences)
+        assertEquals([MISSING_FROM_FILE_2: 1], out.expectedByBucket)
+        Map result = [differenceCount: 2, onlyInFile1Count: 2, onlyInFile2Count: 0, ruleDifferenceCount: 0]
+        RunConclusionSupport.applyConcluded(result, out)
+        assertEquals(1, result.differenceCount)
+        assertEquals(1, result.onlyInFile1Count)
+        darpan.reconciliation.core.RunCounts record = darpan.reconciliation.core.RunCounts.ofCompareResult(result)
+        assertNull(record.checkAgainst((Map) out.shownByBucket, "R2", "CONCLUDE"))
+        Map card = darpan.reconciliation.notification.RunNotificationVoice.classify(record.toNotificationCounts())
+        assertEquals([1, 1], [card.totalCount, card.missingFromFile2Count])
+    }
+
+    // DAR-BE-432 for expected rows: the card's per-rule line counts only the rows that count ("Fulfillment Sync Mismatch: 4"
+    // over "4 to dig into", never 10), and its words say what the counts say.
+    @Test
+    void theCardsPerRuleLineLeavesExpectedRowsOut() {
+        Closure<Map> ruleRow = { String id, String when ->
+            [diffType: "RULE_1", compareScopeId: "SCOPE_1", objectType: "ORDER", primaryId: id, presentIn: "", missingIn: "",
+             ruleId: "100003", field: "isCompleted", data: JsonOutput.toJson([omsOrderId: id, lastFulfillmentAt: when]),
+             message: "isCompleted = isFulfilled"]
+        }
+        List<Map> rows = (1..6).collect { ruleRow("E${it}", "2026-11-30T06:30:00Z") } + (1..4).collect { ruleRow("R${it}", "2026-11-29T01:00:00Z") }
+        File doc = writeDiffDocument(rows, [totalDifferences: 10, onlyInFile1Count: 0, onlyInFile2Count: 0, ruleDifferenceCount: 10])
+        List rules = [[conclusionEnumId: "CONC_FULFILLED_LAST_HOUR", label: "Fulfilled in the last hour", appliesToBucket: "RULE", outcome: "EXPECTED",
+                       conditions: [cond(subject: "FILE_1", fieldExpression: "lastFulfillmentAt", operator: "WITHIN_HOURS",
+                                         conditionValues: ["1"], checkLabel: "Fulfilled in the last hour")]]]
+        Map out = RunConclusionSupport.concludeRun(args(doc, rules) + [asOf: java.sql.Timestamp.from(java.time.Instant.parse("2026-11-30T07:00:00Z"))])
+        assertEquals([RULE: 6], out.expectedByBucket, "the case is not hollow: six rows are expected")
+        assertEquals(["R:100003": 6], out.expectedByRule)
+        Map counts = [differenceCount: 10, onlyInFile1Count: 0, onlyInFile2Count: 0, ruleDifferenceCount: 10,
+                      ruleDifferenceFields: [[ruleId: "100003", field: "isCompleted", ruleName: "Fulfillment Sync", count: 10, sameValues: false]]]
+        RunConclusionSupport.applyConcluded(counts, out)
+        assertEquals(4, counts.differenceCount)
+        assertEquals([["100003", 4]], ((List<Map>) counts.ruleDifferenceFields).collect { [it.ruleId, it.count] })
+        Map classified = darpan.reconciliation.notification.RunNotificationVoice.classify(counts)
+        List<String> card = darpan.reconciliation.notification.RunNotificationVoice.renderLines([bucket: classified.bucket,
+                runName: "Daily Order Reconciliation", file1SystemLabel: "Shopify", file2SystemLabel: "HotWax",
+                mismatchCount: classified.mismatchCount, totalCount: classified.totalCount, missingFromFile1Count: 0,
+                missingFromFile2Count: 0, duplicateCount: 0, mismatchFields: counts.ruleDifferenceFields])
+        assertTrue(card.contains("Fulfillment Sync Mismatch: 4"), card.toString())
+        assertFalse(card.any { it.contains("Mismatch: 10") || it.contains(" 10 ") }, card.toString())
+    }
+
+    // Audit findings do not change: an expected row stays in the document exactly as before, still marked expected (no
+    // statement counts it, DAR-BE-196), and a counted row is untouched; only the counts leave the expected row out.
+    @Test
+    void theRowsTheAuditReadsAreUnchanged() {
+        List rules = [BACKORDER_RULES[0] + [outcome: "EXPECTED"], NEVER_REACHED_RULES[0]]
+        File nsExtract = extract("ns-audit.json", [])
+        sidecar(nsExtract, [[orderId: "O1", orderLineId: "1", quantityBackordered: "2"]])
+        File doc = writeDiffDocument([missingRow("O1${SEP}1", FILE1, FILE2), missingRow("O2${SEP}1", FILE1, FILE2)],
+                [totalDifferences: 2, onlyInFile1Count: 2, onlyInFile2Count: 0])
+        RunConclusionSupport.concludeRun(args(doc, rules, nsExtract))
+        List<Map> rows = (List<Map>) parse(doc).differences
+        assertEquals([["CONC_NS_BACKORDERED", true], ["CONC_NEVER_REACHED_NS", false]],
+                rows.collect { [((Map) it.conclusion).code, ((Map) it.conclusion).expected] })
+        assertEquals([false, null], rows.collect { ((Map) it.conclusion).counted }, "only the expected row says it is not counted")
+        rows.each { Map r -> assertEquals(["diffType", "missingIn", "presentIn", "primaryId"].collect { r[it] },
+                ["missing_in_${FILE2}".toString(), FILE2, FILE1, r.primaryId]) }
+    }
+
+    // D7 for expected repeats: a key whose every repeat is expected stops counting its partner row too, and its repeated-key
+    // warning goes, so the card does not read "issues". The rows all stay, the partner with its own cause (the audit's).
+    @Test
+    void aKeyWhoseRepeatsAreAllExpectedCountsNoneOfItsRowsAndDropsTheWarning() {
+        List rules = [SPLIT_RMA_HIDE[0] + [outcome: "EXPECTED"]]
+        File doc = writeDiffDocument(repeatedOnFile2("K", "split"), [totalDifferences: 3, duplicateDifferenceCount: 3], [REPEATS_WARNING, OTHER_WARNING])
+        Map out = RunConclusionSupport.concludeRun(args(doc, rules))
+        Map d = parse(doc)
+        assertEquals(3, ((List) d.differences).size(), "every row stays")
+        assertEquals([false, false, false], d.differences.collect { ((Map) it.conclusion).counted })
+        assertEquals([false, true, true], d.differences.collect { ((Map) it.conclusion).expected }, "the partner keeps its own cause")
+        assertEquals([OTHER_WARNING], d.processingWarnings)
+        assertEquals(0, d.summary.totalDifferences)
+        Map runCounts = [differenceCount: 3, duplicateDifferenceCount: 3, processingWarnings: [REPEATS_WARNING, OTHER_WARNING]]
+        RunConclusionSupport.applyConcluded(runCounts, out)
+        assertEquals([differenceCount: 0, duplicateDifferenceCount: 0, processingWarnings: [OTHER_WARNING]], runCounts)
     }
 
     // DAR-BE-444 (d): an EXPECTED "not mine" rule's rows say which check reports them, so the audit can keep a row that check

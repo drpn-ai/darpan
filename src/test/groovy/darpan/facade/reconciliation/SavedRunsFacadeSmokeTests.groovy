@@ -685,6 +685,15 @@ class SavedRunsFacadeSmokeTests {
         Map viaFacade = ec.service.sync().name("facade.ReconciliationFacadeServices.get#GeneratedOutputDifferences")
                 .parameters([fileName: outputFileName]).disableAuthz().call()
         assertEquals(counts, viaFacade.counts)
+        // DAR-BE-427: the expected facet and filter reach the page through the facade (this run concludes nothing expected)
+        assertEquals(0, viaFacade.expectedCount)
+        assertEquals([false], ((List<Map>) viaFacade.differences)*.expected.unique())
+        Map onlyExpected = ec.service.sync().name("facade.ReconciliationFacadeServices.get#GeneratedOutputDifferences")
+                .parameters([fileName: outputFileName, expected: "only"]).disableAuthz().call()
+        assertEquals([], onlyExpected.differences)
+        Map counting = ec.service.sync().name("facade.ReconciliationFacadeServices.get#GeneratedOutputDifferences")
+                .parameters([fileName: outputFileName, expected: "exclude"]).disableAuthz().call()
+        assertEquals(((List<Map>) viaFacade.differences)*.recordId, ((List<Map>) counting.differences)*.recordId)
 
         // DAR-BE-450: a record acknowledged on the saved run reads acknowledged, with its note, on this run's records; the
         // state pills count it and the acknowledged pill lists it alone. The remind days come with the facets.

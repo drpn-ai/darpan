@@ -87,6 +87,41 @@
         </in-parameters>
     </service>
 
+    <service verb="create" noun="OneScopeRuleSet" authenticate="false" allow-remote="false">
+        <description>DAR-BE-421: the one-scope, no-rule RuleSet that a CSV saved run (facade create#CsvRun) and the
+            MAPPING_TO_RULESET migration build: the RuleSet, its one compare scope and its FILE_1 and FILE_2 sources, every row
+            stamped with the tenant the caller names. Internal and not remote: the caller has already decided the tenant
+            (create#CsvRun the active tenant, write access checked; the migration the automation's own).</description>
+        <in-parameters>
+            <parameter name="companyUserGroupId" required="true"/>
+            <parameter name="createdByUserId"/>
+            <parameter name="ruleSetName" required="true"/>
+            <parameter name="description"/>
+            <parameter name="scopeDescription"/>
+            <parameter name="file1Source" type="Map" required="true"><description>systemEnumId, fileTypeEnumId (default DftCsv),
+                primaryIdExpression, schemaFileName, idValueNormalizer.</description></parameter>
+            <parameter name="file2Source" type="Map" required="true"><description>As file1Source.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ruleSetId"/>
+            <parameter name="compareScopeId"/>
+        </out-parameters>
+        <actions>
+            <set field="nowTs" from="ec.user.nowTimestamp"/>
+            <set field="ruleSetId" from="darpan.facade.common.TenantScopedFinder.mintId(ec, 'darpan.rule.RuleSet', 'ruleSetId', 'RS_')"/>
+            <set field="compareScopeId" from="darpan.facade.common.TenantScopedFinder.mintId(ec, 'darpan.rule.RuleSetCompareScope', 'compareScopeId', 'CS_')"/>
+            <service-call name="create#darpan.rule.RuleSet" disable-authz="true"
+                    in-map="[ruleSetId: ruleSetId, ruleSetName: ruleSetName, description: description, version: '1.0', companyUserGroupId: companyUserGroupId, createdByUserId: createdByUserId, createdDate: nowTs, lastUpdatedDate: nowTs]"/>
+            <!-- companyUserGroupId: denormalized tenant stamp from the parent RuleSet (defense-in-depth). -->
+            <service-call name="create#darpan.rule.RuleSetCompareScope" disable-authz="true"
+                    in-map="[compareScopeId: compareScopeId, ruleSetId: ruleSetId, companyUserGroupId: companyUserGroupId, description: scopeDescription, createdDate: nowTs, lastUpdatedDate: nowTs]"/>
+            <service-call name="create#darpan.rule.RuleSetCompareSource" disable-authz="true"
+                    in-map="[compareScopeId: compareScopeId, fileSide: 'FILE_1', companyUserGroupId: companyUserGroupId, systemEnumId: file1Source.systemEnumId, fileTypeEnumId: file1Source.fileTypeEnumId ?: 'DftCsv', primaryIdExpression: file1Source.primaryIdExpression, schemaFileName: file1Source.schemaFileName, idValueNormalizer: file1Source.idValueNormalizer, createdDate: nowTs, lastUpdatedDate: nowTs]"/>
+            <service-call name="create#darpan.rule.RuleSetCompareSource" disable-authz="true"
+                    in-map="[compareScopeId: compareScopeId, fileSide: 'FILE_2', companyUserGroupId: companyUserGroupId, systemEnumId: file2Source.systemEnumId, fileTypeEnumId: file2Source.fileTypeEnumId ?: 'DftCsv', primaryIdExpression: file2Source.primaryIdExpression, schemaFileName: file2Source.schemaFileName, idValueNormalizer: file2Source.idValueNormalizer, createdDate: nowTs, lastUpdatedDate: nowTs]"/>
+        </actions>
+    </service>
+
     <service verb="prepare" noun="RuleSetCompareScope" type="java" transaction="ignore" location="darpan.reconciliation.core.RuleSetCompareScopeAdapter" method="prepareRuleSetCompareScope">
         <description>Internal compare-scope extraction adapter that resolves RuleSetCompareSource rows and returns normalized Spark datasets for each file side.</description>
         <in-parameters>

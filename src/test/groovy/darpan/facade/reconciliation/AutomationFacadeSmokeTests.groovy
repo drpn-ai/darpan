@@ -943,6 +943,28 @@ class AutomationFacadeSmokeTests {
         ec.message.clearErrors()
     }
 
+    /** DAR-BE-421: MAPPING_TO_RULESET keeps a moved automation's mapping id for its rollback; editing the automation keeps it too. */
+    @Test
+    void anAutomationMovedOffAMappingKeepsItsMappingIdWhenEdited() {
+        Map<String, Object> created = saveSftpAutomation("Moved SFTP")
+        assertTrue((Boolean) created.ok, created.errors?.toString())
+        String automationId = ((Map) created.automation).automationId as String
+        def stored = ec.entity.find("darpan.reconciliation.ReconciliationAutomation").condition("automationId", automationId)
+                .disableAuthz().useCache(false).one()
+        assertNull(stored.reconciliationMappingId, "a rule-set automation saved here has no mapping id")
+        // As the migration leaves it: on its rule set, its old mapping id kept.
+        ec.entity.find("darpan.reconciliation.ReconciliationAutomation").condition("automationId", automationId).disableAuthz()
+                .updateAll([reconciliationMappingId: "OrderIdSchemaMap"])
+
+        ec.message.clearErrors()
+        Map<String, Object> edited = saveSftpAutomation("Moved SFTP renamed", [automationId: automationId])
+        assertTrue((Boolean) edited.ok, edited.errors?.toString())
+        def after = ec.entity.find("darpan.reconciliation.ReconciliationAutomation").condition("automationId", automationId)
+                .disableAuthz().useCache(false).one()
+        assertEquals(["Moved SFTP renamed", "ruleset", "OrderIdSchemaMap"], [after.automationName, after.savedRunType, after.reconciliationMappingId])
+        ec.message.clearErrors()
+    }
+
     /** A CSV rule-set run over OMS and Shopify files, as a new SFTP automation is now built on. */
     private String csvRunId(String automationName) {
         ec.message.clearErrors()

@@ -1,5 +1,6 @@
 package darpan.facade.reconciliation
 
+import darpan.reconciliation.core.JsonIdPathSupport
 import darpan.config.DarpanSettings
 
 import darpan.facade.common.TenantAccessSupport
@@ -830,7 +831,7 @@ class SavedRunsFacadeSmokeTests {
                     .disableAuthz().useCache(false).list().collect { [it.systemEnumId, it.fileTypeEnumId, it.idFieldExpression, it.systemFieldName, it.schemaFileName] }
         }
         Closure mapping = { ec.entity.find("darpan.mapping.ReconciliationMapping").condition("reconciliationMappingId", id).disableAuthz().useCache(false).one() }
-        String path = ReconciliationMappingSupport.normalizeEditableFieldPath("order_id")
+        String path = JsonIdPathSupport.normalizeEditableFieldPath("order_id")
         try {
             Map saved = call("save#Mapping", [reconciliationMappingId: id, mappingName: " Pinned map ", schema1Id: "TestShopifyOrderSchema",
                                               schema2Id: "TestOmsOrderSchema", schema1FieldPath: "order_id", schema2FieldPath: "order_id"])

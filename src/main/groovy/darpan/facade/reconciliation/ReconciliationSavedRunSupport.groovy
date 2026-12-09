@@ -5,6 +5,7 @@ import darpan.ops.ErrorChatSupport
 import darpan.reconciliation.automation.SourceEndpointAccessSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import darpan.reconciliation.core.CompareIdExpressionSupport
+import darpan.reconciliation.core.JsonIdPathSupport
 import darpan.reconciliation.core.RuleSetCompareScopeAdapter
 import darpan.reconciliation.source.SourceFilterSupport
 import darpan.facade.common.FacadeSupport
@@ -269,7 +270,7 @@ class ReconciliationSavedRunSupport {
         String baseExpression = suffixIndex >= 0 ? normalize(normalized.substring(0, suffixIndex)) : normalized
         String suffix = suffixIndex >= 0 ? normalize(normalized.substring(suffixIndex + 1)) : null
 
-        String normalizedBase = ReconciliationMappingSupport.normalizeMappingJsonIdExpression(baseExpression) ?: baseExpression
+        String normalizedBase = JsonIdPathSupport.normalizeMappingJsonIdExpression(baseExpression) ?: baseExpression
         return suffix ? "${normalizedBase}|${suffix}" : normalizedBase
     }
 

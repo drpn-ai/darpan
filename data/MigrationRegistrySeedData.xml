@@ -206,6 +206,16 @@
                 stays. The dry run lists each copy with its twin: read it on UAT, prod and SM first. Idempotent. Ships disabled
                 (a seed load keeps it so): dry-run it, then enable and run it on Aditi's go."/>
 
+    <darpan.migration.DarpanMigration migrationId="MAPPING_TO_RULESET" componentName="darpan"
+            serviceName="migration.MigrationServices.migrate#MappingAutomationsToRuleSets"
+            sequenceNum="290" supportsDryRun="Y" enabled="N"
+            description="Move every automation still on a mapping onto a one-scope, no-rule rule set (DAR-BE-421 Release A), one per
+                tenant, mapping and system pair; the automation keeps its mapping id for the operator-only rollback. An active
+                automation whose mapping cannot run is paused with one alerts-room line. The dry run lists every move, pause and
+                unused mapping per tenant and the mapping runs of the last 30 days: it is the prod read, so read it on prod and SM
+                before enabling. Cut over tenant by tenant, UAT first. Idempotent. Ships disabled (a seed load keeps it so): enable
+                it to run it."/>
+
     <darpan.migration.DarpanMigration migrationId="RUN_RESULT_REMOVED_FILES" componentName="darpan"
             serviceName="migration.MigrationServices.migrate#RunResultRemovedFiles"
             sequenceNum="300" supportsDryRun="Y" enabled="N"

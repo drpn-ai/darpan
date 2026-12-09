@@ -259,21 +259,21 @@
                 <message error="true">file2SchemaFileName '${file2SchemaFileNameValue}' belongs to system ${file2Schema?.systemEnumId}, not ${file2SystemEnumIdValue}</message>
             </if>
             <if condition="!ec.message.hasError() &amp;&amp; file1UsesJson &amp;&amp; !file1PrimaryIdExpressionsValue.isEmpty()">
-                <set field="file1UnresolvableKeyFields" from="file1PrimaryIdExpressionsValue.findAll { !darpan.facade.reconciliation.ReconciliationMappingSupport.isResolvableJsonIdExpression(it, file1Schema?.schemaText as String) }"/>
+                <set field="file1UnresolvableKeyFields" from="file1PrimaryIdExpressionsValue.findAll { !darpan.reconciliation.core.JsonIdPathSupport.isResolvableJsonIdExpression(it, file1Schema?.schemaText as String) }"/>
                 <if condition="!file1UnresolvableKeyFields.isEmpty()">
                     <message error="true">file1PrimaryIdExpressions ${file1UnresolvableKeyFields} are not present in schema '${file1SchemaFileNameValue}'</message>
                 </if>
             </if>
-            <if condition="!ec.message.hasError() &amp;&amp; file1UsesJson &amp;&amp; file1PrimaryIdExpressionsValue.isEmpty() &amp;&amp; !darpan.facade.reconciliation.ReconciliationMappingSupport.isResolvableJsonIdExpression(file1PrimaryIdExpressionValue, file1Schema?.schemaText as String)">
+            <if condition="!ec.message.hasError() &amp;&amp; file1UsesJson &amp;&amp; file1PrimaryIdExpressionsValue.isEmpty() &amp;&amp; !darpan.reconciliation.core.JsonIdPathSupport.isResolvableJsonIdExpression(file1PrimaryIdExpressionValue, file1Schema?.schemaText as String)">
                 <message error="true">file1PrimaryIdExpression '${file1PrimaryIdExpressionValue}' is not present in schema '${file1SchemaFileNameValue}'</message>
             </if>
             <if condition="!ec.message.hasError() &amp;&amp; file2UsesJson &amp;&amp; !file2PrimaryIdExpressionsValue.isEmpty()">
-                <set field="file2UnresolvableKeyFields" from="file2PrimaryIdExpressionsValue.findAll { !darpan.facade.reconciliation.ReconciliationMappingSupport.isResolvableJsonIdExpression(it, file2Schema?.schemaText as String) }"/>
+                <set field="file2UnresolvableKeyFields" from="file2PrimaryIdExpressionsValue.findAll { !darpan.reconciliation.core.JsonIdPathSupport.isResolvableJsonIdExpression(it, file2Schema?.schemaText as String) }"/>
                 <if condition="!file2UnresolvableKeyFields.isEmpty()">
                     <message error="true">file2PrimaryIdExpressions ${file2UnresolvableKeyFields} are not present in schema '${file2SchemaFileNameValue}'</message>
                 </if>
             </if>
-            <if condition="!ec.message.hasError() &amp;&amp; file2UsesJson &amp;&amp; file2PrimaryIdExpressionsValue.isEmpty() &amp;&amp; !darpan.facade.reconciliation.ReconciliationMappingSupport.isResolvableJsonIdExpression(file2PrimaryIdExpressionValue, file2Schema?.schemaText as String)">
+            <if condition="!ec.message.hasError() &amp;&amp; file2UsesJson &amp;&amp; file2PrimaryIdExpressionsValue.isEmpty() &amp;&amp; !darpan.reconciliation.core.JsonIdPathSupport.isResolvableJsonIdExpression(file2PrimaryIdExpressionValue, file2Schema?.schemaText as String)">
                 <message error="true">file2PrimaryIdExpression '${file2PrimaryIdExpressionValue}' is not present in schema '${file2SchemaFileNameValue}'</message>
             </if>
             <if condition="!ec.message.hasError()">
@@ -493,24 +493,18 @@
                 </if>
             </if>
             <if condition="!ec.message.hasError()">
-                <set field="nowTs" from="ec.user.nowTimestamp"/>
-                <set field="ruleSetIdValue" from="darpan.facade.common.TenantScopedFinder.mintId(ec, 'darpan.rule.RuleSet', 'ruleSetId', 'RS_')"/>
-                <set field="compareScopeIdValue" from="darpan.facade.common.TenantScopedFinder.mintId(ec, 'darpan.rule.RuleSetCompareScope', 'compareScopeId', 'CS_')"/>
-                <set field="ruleSetValue" from="[ruleSetId: ruleSetIdValue, ruleSetName: runNameValue, description: descriptionValue, version: '1.0', createdDate: nowTs, lastUpdatedDate: nowTs]"/>
-                <set field="ignoreTenantOwnership" from="darpan.facade.common.TenantAccessSupport.assignTenantOwnershipOnCreate(ruleSetValue, ec)"/>
+                <!-- The tenant (and creator) a write may stamp: the active tenant, re-checked live (D41). -->
+                <set field="ruleSetOwner" from="[:]"/>
+                <set field="ignoreTenantOwnership" from="darpan.facade.common.TenantAccessSupport.assignTenantOwnershipOnCreate(ruleSetOwner, ec)"/>
             </if>
             <if condition="!ec.message.hasError()">
-                <service-call name="create#darpan.rule.RuleSet" in-map="ruleSetValue" disable-authz="true"/>
-                <!-- companyUserGroupId: denormalized tenant stamp from the parent RuleSet (defense-in-depth). -->
-                <service-call name="create#darpan.rule.RuleSetCompareScope"
-                        disable-authz="true"
-                        in-map="[compareScopeId: compareScopeIdValue, ruleSetId: ruleSetIdValue, companyUserGroupId: ruleSetValue.companyUserGroupId, description: descriptionValue ?: 'CSV compare scope for ' + runNameValue, createdDate: nowTs, lastUpdatedDate: nowTs]"/>
-                <service-call name="create#darpan.rule.RuleSetCompareSource"
-                        disable-authz="true"
-                        in-map="[compareScopeId: compareScopeIdValue, fileSide: 'FILE_1', companyUserGroupId: ruleSetValue.companyUserGroupId, systemEnumId: file1SystemEnumIdValue, fileTypeEnumId: 'DftCsv', primaryIdExpression: file1CompareColumnValue, createdDate: nowTs, lastUpdatedDate: nowTs]"/>
-                <service-call name="create#darpan.rule.RuleSetCompareSource"
-                        disable-authz="true"
-                        in-map="[compareScopeId: compareScopeIdValue, fileSide: 'FILE_2', companyUserGroupId: ruleSetValue.companyUserGroupId, systemEnumId: file2SystemEnumIdValue, fileTypeEnumId: 'DftCsv', primaryIdExpression: file2CompareColumnValue, createdDate: nowTs, lastUpdatedDate: nowTs]"/>
+                <!-- DAR-BE-421: the one-scope, no-rule RuleSet builder MAPPING_TO_RULESET shares. -->
+                <service-call name="reconciliation.ReconciliationCoreServices.create#OneScopeRuleSet" out-map="builtRuleSet"
+                        in-map="[companyUserGroupId: ruleSetOwner.companyUserGroupId, createdByUserId: ruleSetOwner.createdByUserId,
+                            ruleSetName: runNameValue, description: descriptionValue, scopeDescription: descriptionValue ?: 'CSV compare scope for ' + runNameValue,
+                            file1Source: [systemEnumId: file1SystemEnumIdValue, fileTypeEnumId: 'DftCsv', primaryIdExpression: file1CompareColumnValue],
+                            file2Source: [systemEnumId: file2SystemEnumIdValue, fileTypeEnumId: 'DftCsv', primaryIdExpression: file2CompareColumnValue]]"/>
+                <set field="ruleSetIdValue" from="builtRuleSet.ruleSetId"/>
             </if>
             <if condition="!ec.message.hasError()">
                 <set field="resolvedSavedRun" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.resolveRuleSetRun(ec, ruleSetIdValue)"/>
@@ -551,8 +545,8 @@
             <set field="mappingNameValue" from="((mappingName)?.toString()?.trim())"/>
             <set field="schema1IdValue" from="((schema1Id)?.toString()?.trim())"/>
             <set field="schema2IdValue" from="((schema2Id)?.toString()?.trim())"/>
-            <set field="schema1FieldPathValue" from="darpan.facade.reconciliation.ReconciliationMappingSupport.normalizeMappingJsonIdExpression(schema1FieldPath)"/>
-            <set field="schema2FieldPathValue" from="darpan.facade.reconciliation.ReconciliationMappingSupport.normalizeMappingJsonIdExpression(schema2FieldPath)"/>
+            <set field="schema1FieldPathValue" from="darpan.reconciliation.core.JsonIdPathSupport.normalizeMappingJsonIdExpression(schema1FieldPath)"/>
+            <set field="schema2FieldPathValue" from="darpan.reconciliation.core.JsonIdPathSupport.normalizeMappingJsonIdExpression(schema2FieldPath)"/>
             <if condition="!mappingNameValue">
                 <message error="true">mappingName is required</message>
             </if>
@@ -883,21 +877,21 @@
                 <message error="true">file2SchemaFileName '${file2SchemaFileNameValue}' belongs to system ${file2Schema?.systemEnumId}, not ${file2SystemEnumIdValue}</message>
             </if>
             <if condition="!ec.message.hasError() &amp;&amp; file1UsesJson &amp;&amp; !file1PrimaryIdExpressionsValue.isEmpty()">
-                <set field="file1UnresolvableKeyFields" from="file1PrimaryIdExpressionsValue.findAll { !darpan.facade.reconciliation.ReconciliationMappingSupport.isResolvableJsonIdExpression(it, file1Schema?.schemaText as String) }"/>
+                <set field="file1UnresolvableKeyFields" from="file1PrimaryIdExpressionsValue.findAll { !darpan.reconciliation.core.JsonIdPathSupport.isResolvableJsonIdExpression(it, file1Schema?.schemaText as String) }"/>
                 <if condition="!file1UnresolvableKeyFields.isEmpty()">
                     <message error="true">file1PrimaryIdExpressions ${file1UnresolvableKeyFields} are not present in schema '${file1SchemaFileNameValue}'</message>
                 </if>
             </if>
-            <if condition="!ec.message.hasError() &amp;&amp; file1UsesJson &amp;&amp; file1PrimaryIdExpressionsValue.isEmpty() &amp;&amp; !darpan.facade.reconciliation.ReconciliationMappingSupport.isResolvableJsonIdExpression(file1PrimaryIdExpressionValue, file1Schema?.schemaText as String)">
+            <if condition="!ec.message.hasError() &amp;&amp; file1UsesJson &amp;&amp; file1PrimaryIdExpressionsValue.isEmpty() &amp;&amp; !darpan.reconciliation.core.JsonIdPathSupport.isResolvableJsonIdExpression(file1PrimaryIdExpressionValue, file1Schema?.schemaText as String)">
                 <message error="true">file1PrimaryIdExpression '${file1PrimaryIdExpressionValue}' is not present in schema '${file1SchemaFileNameValue}'</message>
             </if>
             <if condition="!ec.message.hasError() &amp;&amp; file2UsesJson &amp;&amp; !file2PrimaryIdExpressionsValue.isEmpty()">
-                <set field="file2UnresolvableKeyFields" from="file2PrimaryIdExpressionsValue.findAll { !darpan.facade.reconciliation.ReconciliationMappingSupport.isResolvableJsonIdExpression(it, file2Schema?.schemaText as String) }"/>
+                <set field="file2UnresolvableKeyFields" from="file2PrimaryIdExpressionsValue.findAll { !darpan.reconciliation.core.JsonIdPathSupport.isResolvableJsonIdExpression(it, file2Schema?.schemaText as String) }"/>
                 <if condition="!file2UnresolvableKeyFields.isEmpty()">
                     <message error="true">file2PrimaryIdExpressions ${file2UnresolvableKeyFields} are not present in schema '${file2SchemaFileNameValue}'</message>
                 </if>
             </if>
-            <if condition="!ec.message.hasError() &amp;&amp; file2UsesJson &amp;&amp; file2PrimaryIdExpressionsValue.isEmpty() &amp;&amp; !darpan.facade.reconciliation.ReconciliationMappingSupport.isResolvableJsonIdExpression(file2PrimaryIdExpressionValue, file2Schema?.schemaText as String)">
+            <if condition="!ec.message.hasError() &amp;&amp; file2UsesJson &amp;&amp; file2PrimaryIdExpressionsValue.isEmpty() &amp;&amp; !darpan.reconciliation.core.JsonIdPathSupport.isResolvableJsonIdExpression(file2PrimaryIdExpressionValue, file2Schema?.schemaText as String)">
                 <message error="true">file2PrimaryIdExpression '${file2PrimaryIdExpressionValue}' is not present in schema '${file2SchemaFileNameValue}'</message>
             </if>
             <if condition="!ec.message.hasError()">
@@ -1562,8 +1556,8 @@
             <set field="mappingNameValue" from="((mappingName)?.toString()?.trim())"/>
             <set field="schema1IdValue" from="((schema1Id)?.toString()?.trim())"/>
             <set field="schema2IdValue" from="((schema2Id)?.toString()?.trim())"/>
-            <set field="schema1FieldPathValue" from="darpan.facade.reconciliation.ReconciliationMappingSupport.normalizeEditableFieldPath(schema1FieldPath)"/>
-            <set field="schema2FieldPathValue" from="darpan.facade.reconciliation.ReconciliationMappingSupport.normalizeEditableFieldPath(schema2FieldPath)"/>
+            <set field="schema1FieldPathValue" from="darpan.reconciliation.core.JsonIdPathSupport.normalizeEditableFieldPath(schema1FieldPath)"/>
+            <set field="schema2FieldPathValue" from="darpan.reconciliation.core.JsonIdPathSupport.normalizeEditableFieldPath(schema2FieldPath)"/>
             <if condition="!mappingIdValue">
                 <message error="true">reconciliationMappingId is required</message>
             </if>

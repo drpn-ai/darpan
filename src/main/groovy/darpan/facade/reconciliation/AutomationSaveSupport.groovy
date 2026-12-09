@@ -256,10 +256,13 @@ class AutomationSaveSupport {
         Map<String, Object> resolved = ReconciliationSavedRunSupport.resolveRuleSetRun(ec, savedRunId)
         if (resolved.error) ec.message.addError(resolved.error as String)
         if (!ec.message.hasError() && !resolved.savedRun) ec.message.addError("Saved run '${savedRunId}' was not found.")
+        // DAR-BE-421: an automation MAPPING_TO_RULESET moved keeps its old mapping id, for the rollback; an edit keeps it too.
+        def existing = normalize(input.automationId) ? TenantScopedFinder.findTenantScopedByIdQuiet(ec,
+                "darpan.reconciliation.ReconciliationAutomation", "automationId", normalize(input.automationId)) : null
         return [
                 savedRunId             : savedRunId,
                 savedRunType           : "ruleset",
-                reconciliationMappingId: null,
+                reconciliationMappingId: normalize(existing?.reconciliationMappingId),
                 ruleSetId              : resolved.savedRun?.ruleSetId ?: savedRunId,
                 compareScopeId         : resolved.savedRun?.compareScopeId,
                 savedRun               : resolved.savedRun,

@@ -296,6 +296,60 @@
     </service>
 
     <!-- DAR-BE-424: registered migration NSRESTLET_DROP (data/MigrationRegistrySeedData.xml). -->
+    <service verb="migrate" noun="MappingAutomationsToRuleSets" authenticate="false" allow-remote="false" transaction="ignore">
+        <description>One-time, re-runnable (DAR-BE-421 Release A, MAPPING_TO_RULESET): moves every automation still on a mapping
+            onto a one-scope, no-rule rule set, one per tenant, mapping and file-1/file-2 system pair, built by
+            reconciliation.ReconciliationCoreServices.create#OneScopeRuleSet, and keeps the automation's
+            reconciliationMappingId for rollback#MappingAutomationsToRuleSets. An active automation whose mapping fails the
+            mapping run's readiness check is paused, stays on its mapping and gets one alerts-room line; mappings no automation
+            uses are only listed (MAPPING_RETIRE_DROP drops them). The dry run lists every move, pause and unused mapping per
+            tenant and the mapping runs of the last 30 days, and writes nothing. Each automation moves in its own transaction.
+            Idempotent. The list is in darpan.migration.MappingToRuleSet. Not remote.</description>
+        <in-parameters>
+            <parameter name="dryRun" type="Boolean" default="false"/>
+            <parameter name="tenantUserGroupId"><description>One tenant only (a cutover goes tenant by tenant); blank: every tenant.</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+            <parameter name="rowsUpdated" type="Integer"><description>Automations moved (would move, on a dry run).</description></parameter>
+            <parameter name="plan" type="List"><description>One map per automation (action move, pause or paused) and per unused mapping (action unused).</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="result" from="darpan.migration.MappingToRuleSet.run(ec, dryRun as boolean, tenantUserGroupId)"/>
+            <iterate list="result.errors" entry="moveError"><message error="true">${moveError}</message></iterate>
+            <set field="rowsUpdated" from="result.changed" type="Integer"/>
+            <set field="messages" from="result.messages"/>
+            <set field="plan" from="result.plan"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="errors" from="ec.message.errors ?: []"/>
+        </actions>
+    </service>
+
+    <service verb="rollback" noun="MappingAutomationsToRuleSets" authenticate="false" allow-remote="false" transaction="ignore">
+        <description>Operator only, not registered (DAR-BE-421): puts one tenant's automations that MAPPING_TO_RULESET moved back
+            on the mapping they kept (savedRunType mapping, savedRunId the mapping, no rule set or scope). The rule sets the move
+            built stay, and moving again reuses them. Not remote.</description>
+        <in-parameters>
+            <parameter name="tenantUserGroupId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+            <parameter name="rowsUpdated" type="Integer"/>
+        </out-parameters>
+        <actions>
+            <set field="result" from="darpan.migration.MappingToRuleSet.rollback(ec, tenantUserGroupId)"/>
+            <iterate list="result.errors" entry="rollbackError"><message error="true">${rollbackError}</message></iterate>
+            <set field="rowsUpdated" from="result.changed" type="Integer"/>
+            <set field="messages" from="result.messages"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="errors" from="ec.message.errors ?: []"/>
+        </actions>
+    </service>
+
     <service verb="migrate" noun="NsRestletDrop" authenticate="false" allow-remote="false">
         <description>One-time, re-runnable (DAR-BE-424): removes what the retired NetSuite RESTlet connection type left in the
             database, the list in darpan.migration.NsRestletDrop: its sharing rows, enumeration and tenant filter row, the

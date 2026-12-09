@@ -59,4 +59,29 @@ class AuditDefaultHeadlineTests {
         assertEquals("ACME-1212: Field comparison failed: total_price = total_price",
                 AuditAutomationSupport.headline([:], row, [PAIR[0]]))
     }
+    // DAR-BE-448 (Aditi 2026-12-09, Dolls Kill F-217088 / DK5204068, CONC_100828): a finding's headline follows its cause.
+    @Test
+    void "a cause's headline replaces the check's, filled from the same values"() {
+        Map check = [headlineTemplate: "Order {recordKey} is not billed"]
+        Map row = [id: "DK5204068", type: "FIELD_MISMATCH", note: "n", file1Value: "COMPLETED", file2Value: "CANCELLED"]
+        assertEquals("Shopify order DK5204068 was cancelled and refunded; HotWax shows it completed because only its add-on completed",
+                AuditAutomationSupport.headline(check, row, PAIR,
+                        "Shopify order {recordKey} was cancelled and refunded; HotWax shows it completed because only its add-on completed"))
+        assertEquals("DK5204068: HotWax COMPLETED, Shopify CANCELLED",
+                AuditAutomationSupport.headline(check, row, PAIR, "{recordKey}: HotWax {file1Value}, Shopify {file2Value}"),
+                "the same values the check's template takes")
+        assertEquals("Order DK5204068 is not billed", AuditAutomationSupport.headline(check, row, PAIR, null),
+                "a cause with no headline keeps the check's")
+    }
+
+    @Test
+    void "a cause headline naming a value the row has none of is not used and never shows braces"() {
+        Map check = [headlineTemplate: "Order {recordKey} is not billed"]
+        Map missing = [id: "DK5204068", type: "MISSING_IN_FILE_2", note: "Present in Shopify, missing in HotWax"]
+        assertEquals("Order DK5204068 is not billed",
+                AuditAutomationSupport.headline(check, missing, PAIR, "Order {recordKey}: {file2Value} in HotWax"))
+        assertEquals("DK5204068: Present in Shopify, missing in HotWax",
+                AuditAutomationSupport.headline([:], missing, PAIR, "Order {recordKey}: {noSuchField}"),
+                "neither fills: the row's own note, no braces")
+    }
 }

@@ -404,6 +404,12 @@ class ConfigTransferSmokeTests {
         assertNotNull((back.runs as List<Map>)[0].children.RuleSetCompareScope[0].fields.conclusionLookupsJson)
         assertEquals(["R4", "R8"], back.statements*.fields*.statementCode)
         assertEquals("FIELD_MISMATCH", (check.links as List<Map>)[0].fields.diffTypes)
+        // DAR-BE-448: a cause's Fixed when, where, owner and headline travel on its run's rule.
+        Map backRule = ((back.runs as List<Map>).find { it.fields.ruleSetName == "Returns vs memos" }.children.RuleSetCompareScope[0]
+                .children.RuleSetConclusionRule as List<Map>).find { it.refs.conclusionEnumId == "CONC:CONC_XFER_SEED" }
+        assertEquals([passesWhenTemplate: "HotWax shows order {recordKey} cancelled.", fixWhereEnumId: "OMS", fixOwner: "Ops",
+                      headlineTemplate: "Order {recordKey} was cancelled"],
+                (backRule.fields as Map).subMap(["passesWhenTemplate", "fixWhereEnumId", "fixOwner", "headlineTemplate"]))
         // DAR-BE-210: a rule's display name travels with it, and lands on the target's rule.
         Map backRun = (back.runs as List<Map>).find { it.fields.ruleSetName == "Returns vs memos" }
         assertEquals(["Status Sync", null], (backRun.children.Rule as List<Map>)*.fields*.ruleName)
@@ -2036,7 +2042,10 @@ class ConfigTransferSmokeTests {
         create("darpan.rule.RuleSetConclusionRule", [compareScopeId: "XFER_CS", sequenceNum: 10L, conclusionEnumId: "CONC_XFER_OWN",
                 appliesToBucket: "FINDING", suggestedFilterJson: '{"fileSide":"FILE_1"}', companyUserGroupId: SRC])
         create("darpan.rule.RuleSetConclusionRule", [compareScopeId: "XFER_CS", sequenceNum: 20L, parentSequenceNum: 10L,
-                conclusionEnumId: "CONC_XFER_SEED", outcome: "EXPECTED", companyUserGroupId: SRC])
+                conclusionEnumId: "CONC_XFER_SEED", outcome: "EXPECTED", companyUserGroupId: SRC,
+                // DAR-BE-448: a cause's Fixed when, where, owner and headline
+                passesWhenTemplate: "HotWax shows order {recordKey} cancelled.", fixWhereEnumId: "OMS", fixOwner: "Ops",
+                headlineTemplate: "Order {recordKey} was cancelled"])
         create("darpan.rule.RuleSetConclusionCondition", [compareScopeId: "XFER_CS", sequenceNum: 10L, conditionSeq: 1L,
                 subject: "FILE_1", fieldExpression: "status", operator: "IN", conditionValues: "A", checkLabel: "Status A",
                 companyUserGroupId: SRC])

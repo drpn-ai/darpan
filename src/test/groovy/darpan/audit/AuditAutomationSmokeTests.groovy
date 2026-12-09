@@ -778,6 +778,33 @@ class AuditAutomationSmokeTests {
         assertEquals(["AUDFS_OPEN", "AUDFS_OPEN"], [finding("C1").stateEnumId, finding("C2").stateEnumId])
     }
 
+    // DAR-BE-448 (Aditi 2026-12-09, Dolls Kill F-217088 / DK5204068, CONC_100828): a finding's headline is its cause's when the
+    // cause has one that fills; otherwise the check's, as before. The closed finding an expected cause explains reads the same.
+    @Test
+    void aFindingsHeadlineIsItsCausesWhenTheCauseHasOne() {
+        insert("darpan.rule.RuleSet", [ruleSetId: "TAUTO_RS_448", ruleSetName: "448 run", companyUserGroupId: TENANT])
+        insert("darpan.rule.RuleSetCompareScope", [compareScopeId: "TAUTO_SCOPE_448", ruleSetId: "TAUTO_RS_448", companyUserGroupId: TENANT])
+        insert("darpan.rule.RuleSetConclusionRule", [compareScopeId: "TAUTO_SCOPE_448", sequenceNum: 10L, conclusionEnumId: "CONC_X",
+                companyUserGroupId: TENANT, headlineTemplate: "Shopify order {recordKey} was cancelled; HotWax shows it completed"])
+        insert("moqui.basic.Enumeration", [enumId: "CONC_Y", enumTypeId: "DarpanConclusion", enumCode: "CONC_Y", description: "Y"])
+        insert("darpan.rule.RuleSetConclusionRule", [compareScopeId: "TAUTO_SCOPE_448", sequenceNum: 20L, conclusionEnumId: "CONC_Y",
+                companyUserGroupId: TENANT, headlineTemplate: "Order {noSuchField} is off"])
+        statement("TAUTO_448", AUDIT, "R448")
+        insert("darpan.audit.AuditCheck", [checkId: "TAUTO_448C", companyUserGroupId: TENANT, checkCode: "c-448", label: "448",
+                savedRunId: "TAUTO_RS_448", headlineTemplate: "Order {recordKey} differs"])
+        insert("darpan.audit.AuditStatementCheck", [checkId: "TAUTO_448C", statementId: "TAUTO_448", companyUserGroupId: TENANT, sequenceNum: 1L])
+        List<Map> rows = [row("FIELD_MISMATCH", "M1", "status differs", "CONC_X"),
+                          row("FIELD_MISMATCH", "M2", "status differs", "UNEXPLAINED"),
+                          row("FIELD_MISMATCH", "M3", "status differs", "CONC_Y"),
+                          row("FIELD_MISMATCH", "M4", "status differs", "CONC_X", true)]
+        Map check = ec.entity.find("darpan.audit.AuditCheck").condition("checkId", "TAUTO_448C").useCache(false).one().getMap()
+        Map<String, Map> explained = [:]
+        List<Map> found = AuditAutomationSupport.findingsFrom(ec, TENANT, check, new File(diff("h448", rows)), omsSource, nsSource, explained)
+        assertEquals([M1: "Shopify order M1 was cancelled; HotWax shows it completed", M2: "Order M2 differs", M3: "Order M3 differs"],
+                found.collectEntries { [(it.recordKey): it.headline] }, "a cause with no headline, or one that cannot fill, keeps the check's")
+        assertEquals("Shopify order M4 was cancelled; HotWax shows it completed", explained.M4?.headline)
+    }
+
     // D11 (Aditi 2026-11-28, "U1, but show the rest"), in R8's shape (2026-11-06: 25k Unexplained). A statement whose link takes
     // any type owns an Unexplained row only in a bucket its run's conclusion tree targets; a link naming the type keeps every one.
     // The rows no statement owns are not lost: they are the check's outside-rules group, stored on its run.

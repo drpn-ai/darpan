@@ -732,6 +732,8 @@ class AuditAutomationSupport {
         Set<String> targeted = normalize(check.savedRunId) ?
                 AuditSettingsSupport.targetedBuckets(ec, tenantId, check.savedRunId as String) : ([] as Set<String>)
         Map<String, Map> outside = new LinkedHashMap<>()
+        // DAR-BE-448: each cause's own headline, read once for the check.
+        Map<String, String> causeHeadlines = causeHeadlinesOf(ec, tenantId, check.savedRunId as String)
         // DAR-BE-444 (d): rows a "not mine" node hands to another check, as the finding each would be here.
         Map<String, Map> handed = new LinkedHashMap<>()
         DiffDocumentStreamSupport.DiffRowScan scan = DiffDocumentStreamSupport.forEachRow(diff) { Map raw ->
@@ -746,6 +748,8 @@ class AuditAutomationSupport {
                     (code != ConclusionTreeSupport.UNEXPLAINED || ((Map) raw.conclusion).unexplainedExpected == true)
             String ruleId = normalize(raw.ruleId)
             String owner = expected ? normalize(((Map) raw.conclusion).owner) : null
+            String causeHeadline = code && causeHeadlines ?
+                    (causeHeadlines.get(AuditAutomationSupport.conclusionEnumId(ec, code)) ?: causeHeadlines.get(code)) : null
             boolean owned = false, unowned = false
             links.each { Map link ->
                 // DAR-BE-444 (d): kept under the statement that would count the row were it not expected, with no cause held.
@@ -772,7 +776,8 @@ class AuditAutomationSupport {
                         AuditAutomationSupport.keeps(keptRank, "explained|${row.id}".toString(), rank)) {
                     explained.put(row.id as String, [conclusionEnumId: AuditAutomationSupport.conclusionEnumId(ec, code),
                             diagnosisText: row.conclusionLabel,
-                            headline: AuditAutomationSupport.headline(check, row, AuditAutomationSupport.recordsOf(check, row, file1Source, file2Source))])
+                            headline: AuditAutomationSupport.headline(check, row, AuditAutomationSupport.recordsOf(check, row, file1Source, file2Source),
+                                    causeHeadline)])
                 }
                 if (!AuditAutomationSupport.countsRow(link, type, ruleId, expected, code, targeted)) {
                     // Taken by type and rule but not owned: an Unexplained row in a bucket the tree never targets (D11).
@@ -791,7 +796,7 @@ class AuditAutomationSupport {
                 byKey.put(findingKey, (omitted ? [orderLinesOmitted: omitted] : [:]) + [
                         statementCode   : statementCode,
                         recordKey       : recordKey,
-                        headline        : AuditAutomationSupport.headline(check, row, records),
+                        headline        : AuditAutomationSupport.headline(check, row, records, causeHeadline),
                         ruleText        : row.note,
                         conclusionEnumId: AuditAutomationSupport.conclusionEnumId(ec, code),
                         records         : records,
@@ -1170,15 +1175,17 @@ class AuditAutomationSupport {
      * The check's headline template filled from the row ({recordKey}, {note}, {type}, {conclusion}: the row's
      * conclusion label, and {file1Value} / {file2Value}: a mismatch's two values) and its records ({<recordType>}: that record's id, as fix texts take them), else the row's own
      * note; one line, at most 120 characters. A template naming a value the row has none of ({file1Value} on a missing
-     * record) is not used at all (DAR-BE-392).
+     * record) is not used at all (DAR-BE-392). DAR-BE-448: causeTemplate, the headline of the row's cause
+     * (RuleSetConclusionRule.headlineTemplate), comes first, filled from the same values and passed over the same way.
      */
-    static String headline(Map check, Map row, List<Map> records = []) {
+    static String headline(Map check, Map row, List<Map> records = [], String causeTemplate = null) {
         Map<String, String> values = [:]
         (records ?: []).each { Map r -> values.putIfAbsent(r.recordType as String, r.recordId as String) }
         values.putAll([recordKey: AuditRecordFacts.displayKey(row.id as String), note: normalize(row.note), type: row.type as String,
                        conclusion: normalize(row.conclusionLabel), file1Value: AuditAutomationSupport.valueText(check, row.file1Value),
                        file2Value: AuditAutomationSupport.valueText(check, row.file2Value)])
-        String filled = AuditFindingDocument.fillTemplateFully(check.headlineTemplate as String, values)
+        String filled = AuditFindingDocument.fillTemplateFully(causeTemplate, values) ?:
+                AuditFindingDocument.fillTemplateFully(check.headlineTemplate as String, values)
         String text = filled ?: AuditAutomationSupport.mismatchHeadline(values, records) ?:
                 "${AuditRecordFacts.displayKey(row.id as String)}: ${normalize(row.note) ?: row.type}".toString()
         text = text.replaceAll(/\s+/, " ").trim().replaceAll(/\.+$/, "")
@@ -1209,6 +1216,23 @@ class AuditAutomationSupport {
         }.unique()
         if (systems.size() < 2) return null
         return "${values.recordKey}: ${values.file1Value} in ${systems[0]}, ${values.file2Value} in ${systems[1]}".toString()
+    }
+
+    /**
+     * DAR-BE-448. conclusionEnumId -> the headline of its first rule with one (RuleSetConclusionRule.headlineTemplate, by
+     * sequenceNum) in the check's run; empty when the check has no run or no rule names one.
+     */
+    static Map<String, String> causeHeadlinesOf(def ec, String tenantId, String savedRunId) {
+        if (!tenantId || !normalize(savedRunId)) return [:]
+        List scopeIds = tenantRows(ec, "darpan.rule.RuleSetCompareScope", tenantId).condition("ruleSetId", normalize(savedRunId))
+                .list()*.compareScopeId
+        if (!scopeIds) return [:]
+        Map<String, String> out = [:]
+        tenantRows(ec, "darpan.rule.RuleSetConclusionRule", tenantId).condition("compareScopeId", EntityCondition.IN, scopeIds)
+                .orderBy("sequenceNum").list().each { def r ->
+            if (normalize(r.headlineTemplate)) out.putIfAbsent(r.conclusionEnumId as String, r.headlineTemplate as String)
+        }
+        return out
     }
 
     static String conclusionEnumId(def ec, String code) {

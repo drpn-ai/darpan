@@ -644,6 +644,59 @@ class AuditReportAssemblerSmokeTests {
         }
     }
 
+    // ---- DAR-BE-448 (Aditi 2026-12-09, Dolls Kill F-217088 / DK5204068, CONC_100828): Fixed when, where and the owner
+    // follow the cause whose fix the finding shows, not the check.
+
+    /** The finding's fix with a cause of the check's run (TREP_RS448) carrying these fields; the run is taken off after. */
+    private Map fixWithCause(Map ruleFields) {
+        withoutForeignKeys {
+            insert("darpan.rule.RuleSetCompareScope", [compareScopeId: "TREP_SCOPE448", ruleSetId: "TREP_RS448", companyUserGroupId: GORJANA])
+            insert("darpan.rule.RuleSetConclusionRule", [compareScopeId: "TREP_SCOPE448", sequenceNum: 10, companyUserGroupId: GORJANA,
+                    conclusionEnumId: "CONC_MEMO_SHORT_OF_REFUND", fixActionTemplate: null, passesWhenTemplate: null, fixOwner: null,
+                    fixWhereEnumId: null, headlineTemplate: null] + ruleFields)
+            insert("darpan.audit.AuditCheck", [checkId: RET, companyUserGroupId: GORJANA, savedRunId: "TREP_RS448"])
+        }
+        try {
+            return finding(GORJANA, m258615).finding.fix as Map
+        } finally {
+            withoutForeignKeys { insert("darpan.audit.AuditCheck", [checkId: RET, companyUserGroupId: GORJANA, savedRunId: null]) }
+        }
+    }
+
+    @Test
+    void aCauseWithEveryFieldWinsOverTheCheck() {
+        Map fix = fixWithCause([fixActionTemplate: "Cancel order {recordKey} in HotWax.", passesWhenTemplate: "HotWax shows order {recordKey} cancelled.",
+                                fixOwner: "Dolls Kill ops", fixWhereEnumId: "OMS"])
+        assertEquals("Cancel order M258615 in HotWax.", fix.action)
+        assertEquals("HotWax shows order M258615 cancelled.", fix.verify.passesWhen)
+        assertEquals("Dolls Kill ops", fix.owner)
+        assertEquals("OMS", fix.where, "keyed as the check's where is (AuditRecordFacts.SYSTEM_KEYS)")
+    }
+
+    @Test
+    void aCauseWithNoFixedWhenShowsNoneNeverTheChecks() {
+        Map fix = fixWithCause([fixActionTemplate: "Raise memo {creditMemo} to the refund."])
+        assertEquals("Raise memo CM-88213 to the refund.", fix.action)
+        assertNull(fix.verify.passesWhen, "the check's line would describe the check's fix, not the cause's")
+        assertEquals("HotWax Support", fix.owner, "a cause that names no owner keeps the check's")
+        assertEquals("NetSuite", fix.where, "a cause that names no system keeps the check's")
+    }
+
+    @Test
+    void aCausesFixedWhenNamingAValueTheFindingHasNoneOfShowsNothing() {
+        Map fix = fixWithCause([fixActionTemplate: "Raise memo {creditMemo} to the refund.", passesWhenTemplate: "Memo {noSuchField} is raised."])
+        assertNull(fix.verify.passesWhen, "nothing, never braces and never the check's line")
+    }
+
+    @Test
+    void aCauseWithoutAFixOfItsOwnLeavesTheChecksFixWhole() {
+        Map fix = fixWithCause([passesWhenTemplate: "HotWax shows order {recordKey} cancelled.", fixOwner: "Dolls Kill ops", fixWhereEnumId: "OMS"])
+        assertEquals("Correct credit memo CM-88213 so its total is 160.23 and nothing remains open.", fix.action)
+        assertEquals("Memo total is 160.23 and amount remaining is 0.00.", fix.verify.passesWhen,
+                "the cause's fix does not show, so the rest is the check's too")
+        assertEquals(["HotWax Support", "NetSuite"], [fix.owner, fix.where])
+    }
+
     /** DAR-BE-371. A check names the systems it compares from its automation's sources, on a morning it did not run too. */
     @Test
     void aCheckNamesItsSystemsWhetherOrNotItRanFromItsWordsThenItsSources() {

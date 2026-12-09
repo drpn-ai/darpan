@@ -39,6 +39,8 @@ class RunConclusionAuthoringSupport {
     static final List<String> KEY_SCOPES = ["FULL", "FIRST_FIELD"].asImmutable()
     static final List<String> QUANTIFIERS = ["ALL", "ANY"].asImmutable()
     static final int MAX_DEPTH = 3
+    /** DAR-BE-448: the root systems a cause's fix is made in, as a check's (AuditCheckAuthoringSupport.FIX_WHERE). */
+    static final List<String> FIX_WHERE = darpan.audit.AuditCheckAuthoringSupport.FIX_WHERE
 
     /** The run's tree in order, and what a node may name: the conclusion catalog and the condition vocabulary. */
     static Map<String, Object> get(def ec, String savedRunId) {
@@ -57,6 +59,9 @@ class RunConclusionAuthoringSupport {
              outcome    : r.outcome ?: null, engine: r.engine ?: null, suggestedFilterJson: r.suggestedFilterJson ?: null,
              // DAR-BE-444 (d): the check that reports this node's rows (EXPECTED "not mine" nodes); read back so a save keeps it.
              owner      : r.ownerCheckCode ?: null,
+             // DAR-BE-448: what a finding it explains shows in place of the check's; read back so a save keeps them.
+             fixedWhen  : r.passesWhenTemplate ?: null, fixWhere: r.fixWhereEnumId ?: null, fixOwner: r.fixOwner ?: null,
+             headline   : r.headlineTemplate ?: null,
              conditions : conditions.findAll { it.sequenceNum == r.sequenceNum }.collect { c ->
                  [subject : c.subject, presence: c.presence ?: "ANY", keyScope: c.keyScope ?: "FULL", quantifier: c.quantifier ?: "ALL",
                   field   : c.fieldExpression, operator: c.operator,
@@ -145,7 +150,9 @@ class RunConclusionAuthoringSupport {
                     parentSequenceNum: node.parentSequenceNum, conclusionEnumId: node.conclusionEnumId,
                     appliesToBucket: node.appliesToBucket, questionText: node.questionText,
                     fixActionTemplate: node.fixActionTemplate, outcome: node.outcome, engine: node.engine,
-                    suggestedFilterJson: node.suggestedFilterJson, ownerCheckCode: node.ownerCheckCode, companyUserGroupId: tenantId,
+                    suggestedFilterJson: node.suggestedFilterJson, ownerCheckCode: node.ownerCheckCode,
+                    passesWhenTemplate: node.passesWhenTemplate, fixWhereEnumId: node.fixWhereEnumId, fixOwner: node.fixOwner,
+                    headlineTemplate: node.headlineTemplate, companyUserGroupId: tenantId,
                     createdDate: now, lastUpdatedDate: now]).create()
             ((List<Map>) node.conditions).eachWithIndex { Map c, int j ->
                 ec.entity.makeValue(CONDITION).setAll(c + [compareScopeId: compareScopeId, sequenceNum: node.sequenceNum,
@@ -199,6 +206,8 @@ class RunConclusionAuthoringSupport {
      * DAR-BE-198 in toRows: priorByKey holds the rules as get read them (key = the rule's sequenceNum). A node that does not
      * name outcome, engine or suggestedFilterJson keeps its prior rule's (same key and same conclusion); one that names it
      * sets it (HIDE or EXPECTED, BRAIN, or blank). Each row then also carries outcome, engine and suggestedFilterJson.
+     * DAR-BE-448: likewise fixedWhen, fixWhere (OMS, NETSUITE or SHOPIFY), fixOwner and headline, carried as
+     * passesWhenTemplate, fixWhereEnumId, fixOwner and headlineTemplate.
      */
     static Map toRows(List submitted, boolean evaluate, Map priorByKey, Closure<String> labelOfConclusion) {
         List<String> errors = []
@@ -240,13 +249,23 @@ class RunConclusionAuthoringSupport {
             if (owner && outcome != RunConclusionSupport.OUTCOME_EXPECTED) {
                 errors << "'${label}' names the check that reports its rows, so its outcome is EXPECTED.".toString(); break
             }
+            // DAR-BE-448: a finding this cause explains shows these in place of the check's.
+            String fixedWhen = n.containsKey("fixedWhen") ? normalize(n.fixedWhen) : (prior?.passesWhenTemplate as String)
+            if (fixedWhen && fixedWhen.length() > 1000) { errors << "'${label}' has a fixed-when line longer than 1000 characters.".toString(); break }
+            String fixWhere = n.containsKey("fixWhere") ? normalize(n.fixWhere)?.toUpperCase() : (prior?.fixWhereEnumId as String)
+            if (fixWhere && !(fixWhere in FIX_WHERE)) { errors << "'${label}': Fix where is one of ${FIX_WHERE.join(', ')}, or blank.".toString(); break }
+            String fixOwner = n.containsKey("fixOwner") ? normalize(n.fixOwner) : (prior?.fixOwner as String)
+            if (fixOwner && fixOwner.length() > 255) { errors << "'${label}' has a fix owner longer than 255 characters.".toString(); break }
+            String headline = n.containsKey("headline") ? normalize(n.headline) : (prior?.headlineTemplate as String)
+            if (headline && headline.length() > 255) { errors << "'${label}' has a headline longer than 255 characters.".toString(); break }
             int seq = (nodes.size() + 1) * 10
             seqByKey.put(key, seq)
             depthByKey.put(key, depth)
             nodes << [sequenceNum: seq, parentSequenceNum: parent ? seqByKey.get(parent) : null, conclusionEnumId: conclusion,
                       appliesToBucket: bucket, questionText: question, fixActionTemplate: fix, outcome: outcome ?: null,
                       engine: engine ?: null, suggestedFilterJson: suggestedFilterJson ?: null, ownerCheckCode: owner ?: null,
-                      conditions: conditions] as Map<String, Object>
+                      passesWhenTemplate: fixedWhen ?: null, fixWhereEnumId: fixWhere ?: null, fixOwner: fixOwner ?: null,
+                      headlineTemplate: headline ?: null, conditions: conditions] as Map<String, Object>
         }
         return [rows: errors ? null : nodes, errors: errors]
     }

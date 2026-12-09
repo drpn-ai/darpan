@@ -71,7 +71,11 @@ class AuditFindingDocument {
         Map level = AuditReportAssembler.unitPriority([row: f, state: state], levels.statementLevels as Map, levels.overrides as Map)
         Map<String, String> fill = templateValues(f, recordRows)
         Map<String, String> recordFields = recordFieldValues(recordRows)
-        String fixWhere = check.fixWhereEnumId ? AuditRecordFacts.systemKey(check.fixWhereEnumId as String) : (records ? records.keySet().first() as String : null)
+        // DAR-BE-120 / DAR-BE-448: the fix of the finding's cause, when it has one that fills; its Fixed when, where and owner then
+        // stand for the check's (a blank Fixed when shows none; a blank where or owner keeps the check's).
+        Map cause = causeOf(ec, tenantId, check, f.conclusionEnumId as String, evidenceChecks, fill, recordFields, true)
+        String whereEnumId = (cause?.where ?: check.fixWhereEnumId) as String
+        String fixWhere = whereEnumId ? AuditRecordFacts.systemKey(whereEnumId) : (records ? records.keySet().first() as String : null)
 
         // DAR-BE-361: a person's event (an acknowledgement) is not a check looking at the record.
         Timestamp lastChecked = (f.lastCheckedStamp ?: events.findAll { it.byTypeEnumId != USER_ACTOR }
@@ -120,18 +124,18 @@ class AuditFindingDocument {
                                 conclusion : conclusion == null ? null : [code: conclusion.enumCode ?: conclusion.enumId, label: conclusion.description],
                                 explanation: conclusion == null ? null : (f.diagnosisText ?: "${conclusion.description}.".toString())],
                         fix      : [
-                                owner        : check.fixOwner ?: "Not assigned yet",
+                                owner        : cause?.owner ?: check.fixOwner ?: "Not assigned yet",
                                 where        : fixWhere,
                                 // DAR-BE-392 part 2: each fix filled whole or passed over, so "Do this" never shows braces
-                                action       : causeFixOf(ec, tenantId, check, f.conclusionEnumId as String, evidenceChecks, fill, recordFields, true) ?:
-                                        fillTemplateFully(check.fixActionTemplate as String, recordFields + fill) ?:
+                                action       : cause?.action ?: fillTemplateFully(check.fixActionTemplate as String, recordFields + fill) ?:
                                         "Correct the record so that the check no longer reports it: ${f.headline}.".toString(),
                                 verify       : [
                                         by        : VERIFY_BY,
                                         // The check's schedule arrives with DAR-BE-092 (automation linked to the check).
                                         nextCheck : null,
-                                        // DAR-UI-169: the check's own line filled whole, else none (the page shows it as is).
-                                        passesWhen: fillTemplateFully(check.passesWhenTemplate as String, recordFields + fill)],
+                                        // DAR-UI-169: the check's own line filled whole, else none (the page shows it as is);
+                                        // DAR-BE-448: the cause's alone while its fix shows.
+                                        passesWhen: cause != null ? cause.passesWhen : fillTemplateFully(check.passesWhenTemplate as String, recordFields + fill)],
                                 darpanChanges: DARPAN_CHANGES],
                         history  : events.collect { Map e ->
                             [at: AuditReportAssembler.isoDateTime(e.eventStamp as Timestamp, zone), event: codes.get(e.eventTypeEnumId as String),
@@ -200,6 +204,16 @@ class AuditFindingDocument {
      */
     static String causeFixOf(def ec, String tenantId, Map check, String conclusionEnumId, List<Map> evidenceChecks,
                                      Map<String, String> values, Map<String, String> recordFields = [:], boolean fully = false) {
+        return causeOf(ec, tenantId, check, conclusionEnumId, evidenceChecks, values, recordFields, fully)?.action as String
+    }
+
+    /**
+     * DAR-BE-448. The cause's fix as causeFixOf reads it, with what the finding shows beside it from the same rule: action,
+     * passesWhen (its Fixed when, filled whole, or null), owner and where (a root system id), each null when the rule names
+     * none. Null when the cause has no fix of its own, or (fully) one that cannot fill.
+     */
+    static Map causeOf(def ec, String tenantId, Map check, String conclusionEnumId, List<Map> evidenceChecks,
+                       Map<String, String> values, Map<String, String> recordFields = [:], boolean fully = false) {
         if (!conclusionEnumId || !check.savedRunId) return null
         List scopeIds = AuditReportAssembler.tenantRows(ec, "darpan.rule.RuleSetCompareScope", tenantId, WHY).condition("ruleSetId", check.savedRunId)
                 .list()*.compareScopeId
@@ -210,7 +224,12 @@ class AuditFindingDocument {
         if (rule == null) return null
         List<Map> conditions = AuditReportAssembler.tenantRows(ec, "darpan.rule.RuleSetConclusionCondition", tenantId, WHY)
                 .condition("compareScopeId", rule.compareScopeId).list()*.getMap()
-        return causeFix(rule.fixActionTemplate as String, conditions, evidenceChecks, values, recordFields, fully)
+        String action = causeFix(rule.fixActionTemplate as String, conditions, evidenceChecks, values, recordFields, fully)
+        if (action == null) return null
+        return [action    : action,
+                passesWhen: causeFix(rule.passesWhenTemplate as String, conditions, evidenceChecks, values, recordFields, true),
+                owner     : (rule.fixOwner as String)?.trim() ?: null,
+                where     : (rule.fixWhereEnumId as String)?.trim() ?: null]
     }
 
     /**

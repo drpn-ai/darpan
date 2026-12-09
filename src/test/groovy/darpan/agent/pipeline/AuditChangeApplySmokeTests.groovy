@@ -608,16 +608,25 @@ class AuditChangeApplySmokeTests {
 
     @Test
     void "fix text changes one cause's fix only"() {
-        List<Map> before = tree()
-        Map p = propose("FIX_TEXT", [savedRunId: runId, conclusionCode: "CONC_TAC_A"], [fixActionTemplate: "Re-import the memo for {tranId}"])
-        assertEquals("PASS", p.provenanceStatus)
-        Map plan = call("plan#AuditChange", [proposalId: p.proposalId])
-        Map out = call("apply#AuditChange", [proposalId: p.proposalId, planHash: plan.planHash])
-        assertFalse(out.hadError as boolean, out.errorText as String)
-        List<Map> after = tree()
-        assertEquals("Re-import the memo for {tranId}", node(after, "CONC_TAC_A").fix)
-        assertEquals("Ask the store", node(after, "CONC_TAC_B").fix)
-        assertEquals(before.collect { it.subMap(["conclusion", "bucket", "conditions"]) }, after.collect { it.subMap(["conclusion", "bucket", "conditions"]) })
+        // DAR-BE-448: the cause's Fixed when, where, owner and headline ride through the tree save untouched.
+        Map causeFields = [passesWhenTemplate: "The memo {tranId} is closed.", fixWhereEnumId: "NETSUITE", fixOwner: "Finance",
+                           headlineTemplate: "Memo {tranId} left open"]
+        setRule(10L, causeFields)
+        try {
+            List<Map> before = tree()
+            Map p = propose("FIX_TEXT", [savedRunId: runId, conclusionCode: "CONC_TAC_A"], [fixActionTemplate: "Re-import the memo for {tranId}"])
+            assertEquals("PASS", p.provenanceStatus)
+            Map plan = call("plan#AuditChange", [proposalId: p.proposalId])
+            Map out = call("apply#AuditChange", [proposalId: p.proposalId, planHash: plan.planHash])
+            assertFalse(out.hadError as boolean, out.errorText as String)
+            List<Map> after = tree()
+            assertEquals("Re-import the memo for {tranId}", node(after, "CONC_TAC_A").fix)
+            assertEquals("Ask the store", node(after, "CONC_TAC_B").fix)
+            assertEquals(before.collect { it.subMap(["conclusion", "bucket", "conditions"]) }, after.collect { it.subMap(["conclusion", "bucket", "conditions"]) })
+            assertEquals(causeFields, ruleRows().find { it.conclusionEnumId == "CONC_TAC_A" }.getMap().subMap(causeFields.keySet()))
+        } finally {
+            setRule(10L, causeFields.collectEntries { k, v -> [(k): null] })
+        }
     }
 
     @Test

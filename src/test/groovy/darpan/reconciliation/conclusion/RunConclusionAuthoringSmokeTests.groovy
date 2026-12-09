@@ -351,6 +351,61 @@ class RunConclusionAuthoringSmokeTests {
         assertEquals([[conclusion: "CONC_TCON_OPEN", expectedOn: ["TCON_RS7"]]], gaps.TCON_RS)
     }
 
+    // DAR-BE-448 (Aditi 2026-12-09, Dolls Kill CONC_100828): a node carries what a finding it explains shows in place of the
+    // check's: fixedWhen, fixWhere (OMS, NETSUITE or SHOPIFY), fixOwner and headline. Read back; a save that does not name one
+    // keeps it (the editor and the agent's levers send what they read); one that names it blank clears it; a bad value is refused.
+    @Test
+    @Order(11)
+    void aNodeCarriesItsFixedWhenWhereOwnerAndHeadline() {
+        Map node = [key: "a", conclusion: "CONC_TCON_OPEN", bucket: "RULE", fix: "Cancel order {recordKey} in HotWax.",
+                    fixedWhen: "HotWax shows order {recordKey} cancelled.", fixWhere: "oms", fixOwner: "Ops",
+                    headline: "Shopify order {recordKey} was cancelled; HotWax shows it completed",
+                    conditions: [[subject: "FILE_1", field: "statusId", operator: "IN", values: ["ORDER_COMPLETED"], checkLabel: "Completed"]]]
+        Map saved = facade("save#RunConclusions", [savedRunId: "TCON_RS", conclusions: [node]])
+        assertFalse(saved.hadError as boolean, saved.errorText as String)
+        Closure<Map> read = { -> ((List<Map>) ((Map) facade("get#RunConclusions", [savedRunId: "TCON_RS"]).conclusions).conclusions)[0] }
+        List<String> keys = ["fixedWhen", "fixWhere", "fixOwner", "headline"]
+        Map stored = [fixedWhen: "HotWax shows order {recordKey} cancelled.", fixWhere: "OMS", fixOwner: "Ops",
+                      headline: "Shopify order {recordKey} was cancelled; HotWax shows it completed"]
+        assertEquals(stored, read().subMap(keys))
+
+        Map edited = read().findAll { k, v -> !(k in keys) }
+        assertFalse(facade("save#RunConclusions", [savedRunId: "TCON_RS", conclusions: [edited]]).hadError as boolean)
+        assertEquals(stored, read().subMap(keys), "a node that does not name them keeps its rule's")
+
+        Map cleared = facade("save#RunConclusions", [savedRunId: "TCON_RS", conclusions: [edited + [fixedWhen: "", fixWhere: null]]])
+        assertFalse(cleared.hadError as boolean, cleared.errorText as String)
+        assertEquals(stored + [fixedWhen: null, fixWhere: null], read().subMap(keys), "a node that names one blank clears it")
+
+        [[fixWhere: "AMAZON"]: "Fix where", [fixedWhen: "x" * 1001]: "fixed-when", [headline: "x" * 256]: "headline",
+         [fixOwner: "x" * 256]: "owner"].each { Map bad, String says ->
+            Map refused = facade("save#RunConclusions", [savedRunId: "TCON_RS", conclusions: [edited + bad]])
+            assertTrue(refused.hadError as boolean, "${bad.keySet()} is refused")
+            assertTrue((refused.errorText as String).contains(says), refused.errorText as String)
+        }
+        assertEquals(stored + [fixedWhen: null, fixWhere: null], read().subMap(keys), "a refused save writes nothing")
+    }
+
+    @Test
+    @Order(12)
+    void anotherTenantsRunTakesNoCauseFieldsAndKeepsItsOwn() {
+        boolean was = ec.artifactExecution.disableAuthz()
+        try {
+            insert("darpan.rule.RuleSetConclusionRule", [compareScopeId: "TCON_RS_OTHER_SCOPE", sequenceNum: 10L, companyUserGroupId: OTHER,
+                    conclusionEnumId: "CONC_TCON_THEIRS", passesWhenTemplate: "Theirs.", headlineTemplate: "Their headline"])
+        } finally {
+            if (!was) ec.artifactExecution.enableAuthz()
+        }
+        Map refused = facade("save#RunConclusions", [savedRunId: "TCON_RS_OTHER", conclusions: [[key: "a", conclusion: "CONC_TCON_OPEN",
+                fixedWhen: "Mine.", headline: "My headline", conditions: [[subject: "FILE_1", presence: "KEPT", checkLabel: "In HotWax"]]]]])
+        assertTrue(refused.hadError as boolean, "another tenant's run is not found")
+        assertTrue(facade("get#RunConclusions", [savedRunId: "TCON_RS_OTHER"]).hadError as boolean)
+        def theirs = ec.entity.find("darpan.rule.RuleSetConclusionRule").condition("compareScopeId", "TCON_RS_OTHER_SCOPE")
+                .disableAuthz().useCache(false).list()
+        assertEquals([["CONC_TCON_THEIRS", "Theirs.", "Their headline"]],
+                theirs.collect { [it.conclusionEnumId, it.passesWhenTemplate, it.headlineTemplate] }, "their rule is untouched")
+    }
+
     private def row(String entity, String id) {
         return ec.entity.find(entity).condition("enumId", id).disableAuthz().useCache(false).one()
     }

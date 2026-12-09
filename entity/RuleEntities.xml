@@ -360,6 +360,23 @@
                 {name} takes the check's template values (recordKey, the record ids by type, amounts) and any field one of
                 this scope's conditions reads, valued from the finding's evidence, e.g. {orderInNetsuite.tranId}.</description>
         </field>
+        <field name="passesWhenTemplate" type="text-intermediate">
+            <description>DAR-BE-448. "Fixed when" on a finding whose fix is this rule's (fixActionTemplate shows), in place of the
+                check's: blank shows none, never the check's line, which describes the check's fix. Filled like fixActionTemplate,
+                whole or not at all.</description>
+        </field>
+        <field name="fixWhereEnumId" type="id">
+            <description>DAR-BE-448. The root system the fix is made in (OMS, NETSUITE or SHOPIFY), as AuditCheck.fixWhereEnumId,
+                shown while this rule's fix shows; blank keeps the check's. Validated on save, no FK.</description>
+        </field>
+        <field name="fixOwner" type="text-medium">
+            <description>DAR-BE-448. Who makes the fix, shown while this rule's fix shows; blank keeps the check's.</description>
+        </field>
+        <field name="headlineTemplate" type="text-intermediate">
+            <description>DAR-BE-448. A finding's headline when this is its cause, in place of the check's headlineTemplate, written
+                when the finding is seen; the first rule of the conclusion with one is used. Takes the check's values
+                ({recordKey}, {note}, {file1Value}, the record ids by type); one naming a value the row has none of is not used.</description>
+        </field>
         <field name="suggestedFilterJson" type="text-long">
             <description>With questionText: {fileSide, fieldExpression, operator, values} the rules board opens pre-filled.</description>
         </field>

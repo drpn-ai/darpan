@@ -213,7 +213,8 @@
                 tenant, mapping and system pair; the automation keeps its mapping id for the operator-only rollback. An active
                 automation whose mapping cannot run is paused with one alerts-room line. The dry run lists every move, pause and
                 unused mapping per tenant and the mapping runs of the last 30 days: it is the prod read, so read it on prod and SM
-                before enabling. Cut over tenant by tenant, UAT first. Idempotent. Ships disabled (a seed load keeps it so): enable
+                before enabling. One tenant a day, UAT first: a run moves the next tenant with work and names the rest, so Re-run
+                it the next day for the next. Idempotent. Ships disabled (a seed load keeps it so): enable
                 it to run it."/>
 
     <darpan.migration.DarpanMigration migrationId="RUN_RESULT_REMOVED_FILES" componentName="darpan"

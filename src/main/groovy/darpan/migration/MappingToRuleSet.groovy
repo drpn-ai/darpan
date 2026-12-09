@@ -32,7 +32,11 @@ class MappingToRuleSet {
     private static final String MAPPING = "darpan.mapping.ReconciliationMapping"
     private static final String MAPPING_MEMBER = "darpan.mapping.ReconciliationMappingMember"
 
-    /** One run, for every tenant or for {@code tenantUserGroupId} alone: [changed, messages, errors, plan]. */
+    /**
+     * One run for {@code tenantUserGroupId} alone; with none, a dry run plans every tenant and a live run takes the next tenant
+     * with an automation to move or pause (Q5, Aditi 2026-12-09: one tenant a day), naming the rest; re-run it for each.
+     * Answers [changed, messages, errors, plan].
+     */
     static Map<String, Object> run(def ec, boolean dryRun, String tenantUserGroupId) {
         String onlyTenant = normalize(tenantUserGroupId)
         List<String> messages = []
@@ -44,6 +48,18 @@ class MappingToRuleSet {
         if (onlyTenant) automationFind.condition("companyUserGroupId", onlyTenant)
         List<Map<String, Object>> items = automationFind.orderBy(["companyUserGroupId", "automationId"]).useCache(false).list()
                 .findAll { isOnMapping(it) }.collect { assess(ec, it) }
+        if (!dryRun && !onlyTenant) {
+            // Q5: a tenant whose only automations are already paused has nothing left to change, so it is not the next one.
+            List<String> waiting = items.findAll { !it.issues || it.active }.collect { it.tenant as String }.unique()
+            if (!waiting) {
+                messages << "No tenant has an automation left to move or pause.".toString()
+                return [changed: 0, messages: messages, errors: errors, plan: plan]
+            }
+            onlyTenant = waiting[0]
+            items = items.findAll { it.tenant == onlyTenant }
+            messages << ("Tenant ${onlyTenant} this run (one tenant a day); " + (waiting.size() > 1 ?
+                    "next: ${waiting.drop(1).join(', ')}. Re-run the migration for each." : "no tenant is left after it.")).toString()
+        }
 
         Map<String, Set<String>> pairsByMapping = [:]
         items.findAll { !it.issues }.each { Map item ->

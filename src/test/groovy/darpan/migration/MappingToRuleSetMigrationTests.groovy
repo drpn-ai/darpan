@@ -246,19 +246,38 @@ class MappingToRuleSetMigrationTests {
         assertTrue(((List<String>) result.messages).any { it.contains("Paused MAPMIG_BROKEN") }, result.messages.toString())
     }
 
+    /** Q5 (Aditi 2026-12-09, "one tenant a day"): a live run naming no tenant moves the next tenant only and names the rest. */
+    @Test
+    void aRunNamingNoTenantMovesOnlyTheNextTenantAndNamesTheRest() {
+        Map first = migrate(false, null)
+        assertEquals(["ruleset", "mapping"], [automationRow("MAPMIG_A").savedRunType, automationRow("MAPMIG_OTHER_A").savedRunType],
+                "the other tenant waits for the next run")
+        assertTrue(((List<String>) first.messages).any { it.contains("Tenant ${KREWE} this run") && it.contains("next: ${OTHER}") },
+                first.messages.toString())
+
+        Map second = migrate(false, null)
+        assertEquals(1, second.rowsUpdated)
+        assertEquals("ruleset", automationRow("MAPMIG_OTHER_A").savedRunType)
+
+        Map third = migrate(false, null)
+        assertEquals(0, third.rowsUpdated, "KREWE's paused automations are left as they are; nothing is left to move")
+        assertTrue(((List<String>) third.messages).any { it.contains("No tenant has an automation left to move or pause") },
+                third.messages.toString())
+    }
+
     @Test
     void aSecondRunChangesNothingAndPostsNothing() {
-        migrate(false, null)
+        migrate(false, KREWE)
         long ruleSets = ruleSetCount()
         Map<String, Object> before = snapshot()
         int alertsAfterFirst = alerts.size()
 
-        Map second = migrate(false, null)
+        Map second = migrate(false, KREWE)
         assertEquals(0, second.rowsUpdated)
         assertEquals(ruleSets, ruleSetCount(), "no second rule set")
         assertEquals(before, snapshot(), "no automation changes")
         assertEquals(alertsAfterFirst, alerts.size(), "an automation already paused gets no second line")
-        assertTrue(((List<Map>) migrate(true, null).plan).findAll { it.automationId }.every { it.action == "paused" },
+        assertTrue(((List<Map>) migrate(true, KREWE).plan).findAll { it.automationId }.every { it.action == "paused" },
                 "after the run only the paused ones are left, listed as paused")
     }
 

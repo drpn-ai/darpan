@@ -92,6 +92,17 @@ class AuditSettingsSmokeTests {
         ec.message.clearErrors()
     }
 
+    /** DAR-BE-314: the new-statement category choices are the AuditCategory rows (data, editable without a deploy), in order. */
+    @Test
+    void settingsCarryTheAuditCategoriesFromData() {
+        Map settings = (Map) facade("get#AuditSettings", [audit: "system-health"]).settings
+        List<Map> rows = ec.entity.find("moqui.basic.Enumeration").condition("enumTypeId", "AuditCategory").orderBy("sequenceNum")
+                .disableAuthz().useCache(false).list()*.getMap()
+        assertFalse(rows.isEmpty(), "AuditSeedData names the categories")
+        assertEquals(rows.collect { [id: it.enumCode, label: it.description] }, settings.categories)
+        assertEquals("orders", (settings.categories as List<Map>).first().id)
+    }
+
     @Test
     @Order(1)
     void settingsShowEachStatementsChecksAndTheRunEachReads() {

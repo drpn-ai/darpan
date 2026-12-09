@@ -51,6 +51,15 @@ class AuditSettingsSupport {
                 rows(ec, "darpan.audit.Audit", tenantId).condition("auditId", key).list().find())?.getMap()
     }
 
+    /**
+     * DAR-BE-314: the AuditCategory rows in order, as a statement carries its category: [id (enumCode), label]. Read fresh:
+     * a category added as data shows on the next load, not when a cached list expires (four rows, once per settings read).
+     */
+    static List<Map> categoriesOf(def ec) {
+        return ec.entity.find("moqui.basic.Enumeration").condition("enumTypeId", "AuditCategory").orderBy("sequenceNum")
+                .useCache(false).list().collect { [id: it.enumCode, label: it.description] }
+    }
+
     static Map settings(def ec, String tenantId, Map audit) {
         Map<String, String> periods = AuditReportAssembler.enumCodes(ec)
         List<Map> statements = statementsOf(ec, tenantId, audit)
@@ -69,6 +78,8 @@ class AuditSettingsSupport {
             if (c.savedRunId) checkCodesByRun.computeIfAbsent(c.savedRunId as String) { [] } << (c.checkCode as String)
         }
         return [audit     : [id: audit.auditCode, name: audit.auditName, period: periods[audit.periodEnumId as String]],
+                // DAR-BE-314: a new statement's category choices are data (AuditCategory rows), editable without a deploy.
+                categories: categoriesOf(ec),
                 playableFrom: AuditPlay.playableFrom(ec, tenantId, audit, LocalDate.now(zone), zone),
                 // DAR-BE-328: the instant today's peak hours end, only while now is inside them; play notes it.
                 peakHoursUntil: AutomationPeakGate.peakHoursEndNow(ec, tenantId, ec.user.nowTimestamp)?.toString(),

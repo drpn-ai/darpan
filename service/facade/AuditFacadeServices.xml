@@ -478,7 +478,7 @@
         <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters><parameter name="audit" required="true"><description>The audit's code.</description></parameter></in-parameters>
         <out-parameters>
-            <parameter name="settings" type="Map"><description>{audit: {id, name, period}, peakHoursUntil: ISO instant (only while now is inside the tenant's peak hours; DAR-BE-328), playableFrom: YYYY-MM-DD (the earliest
+            <parameter name="settings" type="Map"><description>{audit: {id, name, period}, categories: [{id, label}] (DAR-BE-314: the AuditCategory rows in order, the new-statement category choices), peakHoursUntil: ISO instant (only while now is inside the tenant's peak hours; DAR-BE-328), playableFrom: YYYY-MM-DD (the earliest
                 day play can record today), schedule: {active, time HH:mm,
                 timeZone, mixed (some check's automation is off the audit's schedule; saving puts it on), automations,
                 checksWithoutRun}, statements: [{id, code, text, active, priority (P0, P1, P2 or KNOWN; a statement with no level
@@ -688,7 +688,7 @@
                 save carrying runEmail is refused whole. Every change is kept in EntityAuditLog.</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="settings" type="Map"><description>{audit: {id, name, period}, peakHoursUntil: ISO instant (only while now is inside the tenant's peak hours; DAR-BE-328), playableFrom: YYYY-MM-DD (the earliest
+            <parameter name="settings" type="Map"><description>{audit: {id, name, period}, categories: [{id, label}] (DAR-BE-314: the AuditCategory rows in order, the new-statement category choices), peakHoursUntil: ISO instant (only while now is inside the tenant's peak hours; DAR-BE-328), playableFrom: YYYY-MM-DD (the earliest
                 day play can record today), schedule: {active, time HH:mm,
                 timeZone, mixed, automations, checksWithoutRun}, statements: [{id, code, text, active, priority, checks: [{id, label,
                 savedRunId, runName}], reasons: [{conclusion, label, priority, closes, closesOn, checks}]}], runEmail: {active, alsoSendTo, members, admins, chatSpaceId, canEdit}}</description></parameter>

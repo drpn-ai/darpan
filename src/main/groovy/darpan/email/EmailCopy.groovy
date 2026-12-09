@@ -52,7 +52,8 @@ class EmailCopy {
     }
 
     /** Templates whose blocks are each built by code with only their own variables (AuditRunMessage, AuditDigestSupport, the run error notice, the daily error email). */
-    static final Set<String> OWN_VARIABLE_TEMPLATES = ["DARPAN_AUDIT_RUN", "DARPAN_AUDIT_DIGEST", "DARPAN_ERROR_NOTICE", "DARPAN_ERROR_DIGEST"] as Set<String>
+    static final Set<String> OWN_VARIABLE_TEMPLATES = ["DARPAN_AUDIT_RUN", "DARPAN_AUDIT_DIGEST", "DARPAN_ERROR_NOTICE", "DARPAN_ERROR_DIGEST",
+                                                       "DARPAN_RUN_VOICE"] as Set<String>
     /** Prefix of the blocks that code turns into an email subject (DARPAN_2FA_REMINDER subject.before, DARPAN_AUDIT_RUN subject.run). */
     static final String SUBJECT_BLOCK_PREFIX = "subject."
 
@@ -344,6 +345,16 @@ class EmailCopy {
      * or upgrade data load, a test database), the same words straight from the seed files (COPY_SEED_FILES), so an email
      * never goes out empty. Null (logged) only for a block the seed does not have either.
      */
+    /** The block's shipped words: its row's defaultText, else the seed file's; null when neither has it. Never throws. */
+    static String defaultText(def ec, String emailTemplateId, String blockId) {
+        try {
+            return defaultOf(ec, row(ec, emailTemplateId, blockId), emailTemplateId, blockId)
+        } catch (Throwable t) {
+            logOnce(emailTemplateId, blockId, "the default read failed: ${t.class.simpleName} ${t.message}")
+            return null
+        }
+    }
+
     private static String defaultOf(def ec, def row, String emailTemplateId, String blockId) {
         String fromRow = row?.getString("defaultText")
         if (fromRow != null) return fromRow
@@ -356,7 +367,7 @@ class EmailCopy {
     private static volatile Map<String, String> seedDefaultsCache
 
     /** The seed files that hold EmailCopyBlock rows. DAR-BE-015: the run error notice (OpsNoticeSeedData) and the daily error email (OpsSeedData) ship their own. */
-    private static final List<String> COPY_SEED_FILES = ["EmailCopySeedData", "OpsNoticeSeedData", "OpsSeedData"]
+    private static final List<String> COPY_SEED_FILES = ["EmailCopySeedData", "OpsNoticeSeedData", "OpsSeedData", "RunVoiceSeedData"]
 
     /** emailTemplateId/blockId -> shipped default text, every block the seed has. */
     static Map<String, String> seedBlockDefaults(def ec) {
@@ -385,7 +396,8 @@ class EmailCopy {
     }
 
     private static final List<String> SUBJECT_SEED_FILES = ["PasswordResetEmailSeedData", "TwoFactorSeedData",
-            "TenantWelcomeEmailSeedData", "AuditDigestEmailSeedData", "OpsNoticeSeedData", "OpsSeedData", "FeedbackEmailSeedData"]
+            "TenantWelcomeEmailSeedData", "AuditDigestEmailSeedData", "OpsNoticeSeedData", "OpsSeedData", "FeedbackEmailSeedData",
+            "RunVoiceSeedData"]
     private static volatile Map<String, String> seedSubjectsCache
 
     /** Test-only: drops the seed caches and the log-once memory so the next call re-reads. Idempotent, never throws. */

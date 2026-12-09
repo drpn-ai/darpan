@@ -42,7 +42,7 @@ class EmailAdminServicesSmokeTests {
         ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
         ["PasswordResetEmailSeedData.xml", "TwoFactorSeedData.xml", "TenantWelcomeEmailSeedData.xml",
          "AuditDigestEmailSeedData.xml", "EmailCopySeedData.xml", "OpsNoticeSeedData.xml", "OpsSeedData.xml",
-         "FeedbackEmailSeedData.xml"].each {
+         "FeedbackEmailSeedData.xml", "RunVoiceSeedData.xml"].each {
             ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/${it}")
         }
     }
@@ -75,11 +75,33 @@ class EmailAdminServicesSmokeTests {
 
     // ---------------------------------------------------------------- reads
 
+    /** Every template the admin email editor lists: the emails, and the chat lines edited the same way (DAR-BE-015, DAR-BE-312). */
+    static final List<String> SHIPPED = [
+            "DARPAN_2FA_APP_ADDED",
+            "DARPAN_2FA_CODES_LOCKED",
+            "DARPAN_2FA_PASSKEY_ADDED",
+            "DARPAN_2FA_RECOVERY_USED",
+            "DARPAN_2FA_REMINDER",
+            "DARPAN_2FA_RESET",
+            "DARPAN_AUDIT_DIGEST",
+            "DARPAN_AUDIT_RUN",
+            "DARPAN_CLI_SIGN_IN",
+            "DARPAN_ERROR_DIGEST",
+            "DARPAN_ERROR_NOTICE",
+            "DARPAN_FEEDBACK_ANSWER",
+            "DARPAN_FEEDBACK_RECEIVED",
+            "DARPAN_NEW_DEVICE_SIGN_IN",
+            "DARPAN_PASSWORD_CHANGED",
+            "DARPAN_PASSWORD_RESET_CODE",
+            "DARPAN_RECOVERY_EMAIL_SET",
+            "DARPAN_RUN_VOICE",
+            "DARPAN_TENANT_WELCOME",
+    ]
+
     @Test
-    void theListIsTheSixteenEmailsAndTheShowCarriesBlocksWithVariables() {
+    void theListIsTheShippedEmailsAndTheShowCarriesBlocksWithVariables() {
         List<Map> templates = ok(svc("get#EmailTemplates", [:])).result.templates
-        assertEquals(16, templates.size())
-        assertEquals(16, templates*.emailTemplateId.toSet().size())
+        assertEquals(SHIPPED, templates*.emailTemplateId)
         assertEquals([0], templates*.editedBlockCount.unique())
         Map changed = templates.find { it.emailTemplateId == CHANGED }
         assertEquals("Your Darpan password was changed", changed.subject)
@@ -418,7 +440,7 @@ class EmailAdminServicesSmokeTests {
         EmailCopy.seedSubjects(ec).each { String id, String subject ->
             assertNull(EmailCopy.subjectProblem(ec, id, subject), id)
         }
-        assertEquals(16, EmailCopy.seedSubjects(ec).size())
+        assertEquals(SHIPPED as Set, EmailCopy.seedSubjects(ec).keySet())
     }
 
     /** DAR-BE-015: the run error notice (a chat line, not an email) is shown, edited and used like any other copy. */
@@ -441,6 +463,42 @@ class EmailAdminServicesSmokeTests {
                 new darpan.email.EmailCopyReader(ec, "DARPAN_ERROR_NOTICE").text("client.notrun", [name: "R1"]))
         assertTrue(svc("update#EmailTemplate", [emailTemplateId: "DARPAN_ERROR_NOTICE",
                 blocks: ["client.notrun": '${rules} did not run.']]).errors.any { it.contains("Unknown variable") }, "only its own variable")
+    }
+
+    /**
+     * DAR-BE-312: the run chat message's pools (chat lines, not an email, each in numbered parts) are shown, previewed and
+     * edited like any other copy, and the next message reads the edit, its unusable lines skipped.
+     */
+    @Test
+    void theRunVoicePoolsAreShownPreviewedEditedAndUsedByTheNextMessage() {
+        Map shown = ok(svc("get#EmailTemplate", [emailTemplateId: "DARPAN_RUN_VOICE"])).result
+        List<String> blockIds = (shown.blocks as List<Map>)*.blockId
+        assertEquals(darpan.reconciliation.notification.RunNotificationVoice.POOLS as Set,
+                blockIds.collect { it.substring(0, it.lastIndexOf(".")) } as Set)
+        Map first = (shown.blocks as List<Map>).find { it.blockId == "clean.headline.1" }
+        assertTrue((first.defaultText as String).startsWith("{run} \u2014 every record lined up\n"), first.defaultText as String)
+        assertEquals([], first.variables)
+
+        Map preview = ok(svc("preview#EmailTemplate", [emailTemplateId: "DARPAN_RUN_VOICE"])).result
+        assertTrue((preview.text as String).contains("Daily Order Sync \u2014 every record lined up"), preview.text as String)
+        assertTrue((preview.text as String).contains("7 to look at"), preview.text as String)
+
+        List<String> shipped = darpan.reconciliation.notification.RunVoiceCopy.pools(ec).get("clean.headline")
+        assertTrue(shipped.size() > 200, "every part of the pool is read: ${shipped.size()}")
+        String part = first.defaultText as String
+        ok(svc("update#EmailTemplate", [emailTemplateId: "DARPAN_RUN_VOICE", blocks: ["clean.headline.1": part + "\n{run} is square"]]))
+        List<String> lines = darpan.reconciliation.notification.RunVoiceCopy.pools(ec).get("clean.headline")
+        assertEquals(shipped.size() + 1, lines.size())
+        assertEquals("{run} is square", lines.get(part.split("\n").size()), "the new line sits at the end of its part")
+
+        // a line without {run} is skipped at the next message; a part's edit with none left uses that part's shipped lines
+        ok(svc("update#EmailTemplate", [emailTemplateId: "DARPAN_RUN_VOICE", blocks: ["clean.headline.1": "{run} is square\nAll square"]]))
+        lines = darpan.reconciliation.notification.RunVoiceCopy.pools(ec).get("clean.headline")
+        assertEquals(["{run} is square"] + shipped.drop(part.split("\n").size()), lines)
+        ok(svc("update#EmailTemplate", [emailTemplateId: "DARPAN_RUN_VOICE", blocks: ["clean.headline.1": "All square"]]))
+        assertEquals(shipped, darpan.reconciliation.notification.RunVoiceCopy.pools(ec).get("clean.headline"))
+        assertTrue(svc("update#EmailTemplate", [emailTemplateId: "DARPAN_RUN_VOICE", blocks: ["clean.tail.1": ", see www.example.com."]])
+                .errors.any { it.contains("web address") }, "the copy rules hold")
     }
 
     // ---------------------------------------------------------------- access

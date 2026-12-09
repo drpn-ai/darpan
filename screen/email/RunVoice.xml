@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DAR-BE-312 the run chat message's pools (RunNotificationVoice): a run posts one line of a pool at a time, picked in turn,
+     so a pool is a list, not a sentence. It is posted as chat text and never sent as an email. This screen exists so the
+     admin email editor can show, preview and edit the pools like any other copy; the preview lists every pool's lines as
+     RunVoiceCopy reads them (the edit, its unusable lines skipped, else the shipped lines), with {run} and {n} filled in. -->
+<screen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/xml-screen-3.xsd"
+        require-authentication="false">
+    <macro-template type="text" location="component://darpan/template/email/EmailText.ftl"/>
+    <actions>
+        <script>context.putAll(darpan.email.EmailFrame.preamble(ec, 'DARPAN · RUN CHAT LINES'))</script>
+        <script><![CDATA[
+            Map<String, List<String>> voicePools = darpan.reconciliation.notification.RunVoiceCopy.pools(ec)
+            List<String> poolLines = []
+            darpan.reconciliation.notification.RunNotificationVoice.POOLS.each { String poolId ->
+                poolLines.add(poolId + " (" + (voicePools.get(poolId)?.size() ?: 0) + ")")
+                (voicePools.get(poolId) ?: []).each { String line ->
+                    poolLines.add("· " + line.replace("{run}", String.valueOf(runName)).replace("{n}", String.valueOf(count)))
+                }
+                poolLines.add("")
+            }
+            context.poolLines = poolLines
+        ]]></script>
+        <set field="emailText" from="darpan.email.EmailFrame.textOf(poolLines)"/>
+    </actions>
+    <widgets>
+        <render-mode><text type="html" no-boundary-comment="true"><![CDATA[${frameOpen}]]></text></render-mode>
+        <section-iterate name="PoolLines" list="poolLines" entry="poolLine">
+            <widgets><container style="dp-p"><label text="${poolLine}"/></container></widgets>
+        </section-iterate>
+        <render-mode>
+            <text type="html" no-boundary-comment="true"><![CDATA[${frameClose}]]></text>
+            <text type="text" no-boundary-comment="true"><![CDATA[${emailText}]]></text>
+        </render-mode>
+    </widgets>
+</screen>

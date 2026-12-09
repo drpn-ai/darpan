@@ -71,12 +71,12 @@ class RunNotificationVoiceTests {
     @Test
     void aRepeatedKeyRunNamesItsShapeAndListsTheRepeats() {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }
-        List<String> alone = RunNotificationVoice.renderLines(RunNotificationVoice.classify(counts(0, 0, 0, [differenceCount: 2])) +
+        List<String> alone = VoiceSeed.render(RunNotificationVoice.classify(counts(0, 0, 0, [differenceCount: 2])) +
                 [runName: "R", file1SystemLabel: "Shopify", file2SystemLabel: "HotWax", completedMoment: null])
         assertEquals("R — 2 to look at, all duplicate keys.", alone.first())
         assertTrue(alone.contains("Duplicate keys: 2"), alone.toString())
 
-        String beside = RunNotificationVoice.renderLines(RunNotificationVoice.classify(counts(2, 0, 1, [differenceCount: 5])) +
+        String beside = VoiceSeed.render(RunNotificationVoice.classify(counts(2, 0, 1, [differenceCount: 5])) +
                 [runName: "R", file1SystemLabel: "Shopify", file2SystemLabel: "HotWax", completedMoment: null]).first()
         assertEquals("R — 5 to look at, missing, mismatched and duplicate keys.", beside)
     }
@@ -145,8 +145,8 @@ class RunNotificationVoiceTests {
     @Test
     void injectedPickerControlsLineSelection() {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }
-        assertEquals(RunNotificationVoice.CLEAN_HEADLINES.first(),
-                RunNotificationVoice.pickLine(RunNotificationVoice.CLEAN_HEADLINES, "headline"))
+        assertEquals(VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).first(),
+                RunNotificationVoice.pickLine(VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE), "headline"))
     }
 
     @Test
@@ -159,15 +159,15 @@ class RunNotificationVoiceTests {
         // No seeding: production selection is genuinely random. Sequential result ids under a
         // modulo would march through the pool in order, which reads as more robotic, not less.
         30.times {
-            assertTrue(RunNotificationVoice.CLEAN_HEADLINES
-                    .contains(RunNotificationVoice.pickLine(RunNotificationVoice.CLEAN_HEADLINES, "headline")))
+            assertTrue(VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE)
+                    .contains(RunNotificationVoice.pickLine(VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE), "headline")))
         }
     }
 
     @Test
     void copyCorpusNeverUsesTheBannedAgreeWording() {
         // Project copy rule: systems "line up", they never "agree".
-        (RunNotificationVoice.CLEAN_HEADLINES + RunNotificationVoice.CLEAN_TAILS).each { String line ->
+        (VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE) + VoiceSeed.pool(RunNotificationVoice.CLEAN_TAIL)).each { String line ->
             assertFalse(line.toLowerCase().contains("agree"), "banned wording in copy: ${line}")
         }
     }
@@ -179,7 +179,7 @@ class RunNotificationVoiceTests {
         // as morning in UTC and afternoon in IST.
         ZonedDateTime fridayAfternoonIst = ZonedDateTime.of(
                 2026, 8, 21, 15, 0, 0, 0, ZoneId.of("Asia/Kolkata"))
-        assertTrue(RunNotificationVoice.timeOfDayLine(fridayAfternoonIst).toLowerCase().contains("friday"))
+        assertTrue(VoiceSeed.timeOfDayLine(fridayAfternoonIst).toLowerCase().contains("friday"))
     }
 
     @Test
@@ -187,18 +187,18 @@ class RunNotificationVoiceTests {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }
         ZonedDateTime earlyWednesday = ZonedDateTime.of(
                 2026, 8, 19, 6, 15, 0, 0, ZoneId.of("Asia/Kolkata"))
-        assertNotNull(RunNotificationVoice.timeOfDayLine(earlyWednesday))
+        assertNotNull(VoiceSeed.timeOfDayLine(earlyWednesday))
     }
 
     @Test
     void timeOfDayLineIsNullWithoutAMoment() {
-        assertEquals(null, RunNotificationVoice.timeOfDayLine(null))
+        assertEquals(null, VoiceSeed.timeOfDayLine(null))
     }
 
     @Test
     void cleanRunOmitsTheDetailsBlock() {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }
-        List<String> lines = RunNotificationVoice.renderLines(
+        List<String> lines = VoiceSeed.render(
                 cleanModel() + [runName: "Production Orders Automation"])
         assertFalse(lines.join("\n").contains("*Details*"),
                 "three zeros is noise on a clean run: ${lines}")
@@ -212,7 +212,7 @@ class RunNotificationVoiceTests {
                 [runName: "Production Orders Automation",
                  file1SystemLabel: "HotWax", file2SystemLabel: "Shopify",
                  completedMoment: null]
-        String text = RunNotificationVoice.renderLines(model).join("\n")
+        String text = VoiceSeed.render(model).join("\n")
 
         // onlyInFile1Count is the HotWax-side count, so it is what SHOPIFY is missing.
         assertTrue(text.contains("Missing from Shopify: 39"), text)
@@ -227,7 +227,7 @@ class RunNotificationVoiceTests {
                 [onlyInFile1Count: 39, onlyInFile2Count: 0, ruleDifferenceCount: 0]) +
                 [runName: "R", file1SystemLabel: "A", file2SystemLabel: "B",
                  completedMoment: null]
-        String text = RunNotificationVoice.renderLines(model).join("\n")
+        String text = VoiceSeed.render(model).join("\n")
         // A missing line names a system, so its zero says that side came back complete.
         assertTrue(text.contains("Missing from A: 0"), text)
         assertFalse(text.contains("Mismatches"), text)
@@ -240,7 +240,7 @@ class RunNotificationVoiceTests {
                 [onlyInFile1Count: 1, onlyInFile2Count: 0, ruleDifferenceCount: 0]) +
                 [runName: "R", file1SystemLabel: "A", file2SystemLabel: "B",
                  completedMoment: null]
-        String text = RunNotificationVoice.renderLines(model).join("\n")
+        String text = VoiceSeed.render(model).join("\n")
         assertTrue(text.contains("*Details*"), text)
         assertFalse(text.contains("**Details**"), "double asterisks render literally in Google Chat")
     }
@@ -252,7 +252,7 @@ class RunNotificationVoiceTests {
                 [onlyInFile1Count: 39, onlyInFile2Count: 0, ruleDifferenceCount: 8]) +
                 [runName: "Production Orders Automation", file1SystemLabel: "A",
                  file2SystemLabel: "B", completedMoment: null]
-        assertTrue(RunNotificationVoice.renderLines(model).first().contains("47"))
+        assertTrue(VoiceSeed.render(model).first().contains("47"))
     }
 
     @Test
@@ -262,8 +262,8 @@ class RunNotificationVoiceTests {
                 [onlyInFile1Count: 0, onlyInFile2Count: 0, ruleDifferenceCount: 0, hasWarnings: true]) +
                 [runName: "R", file1SystemLabel: "A", file2SystemLabel: "B",
                  storedStreakDays: 9, completedMoment: null]
-        String text = RunNotificationVoice.renderLines(model).join("\n")
-        RunNotificationVoice.CLEAN_TAILS.each { assertFalse(text.contains(it), text) }
+        String text = VoiceSeed.render(model).join("\n")
+        VoiceSeed.pool(RunNotificationVoice.CLEAN_TAIL).each { assertFalse(text.contains(it), text) }
         assertFalse(text.contains("9 days"), text)
     }
 
@@ -273,7 +273,7 @@ class RunNotificationVoiceTests {
         // The streak is the stored day count, with no ceiling and always in days.
         RunNotificationVoice.resetLinePicker()
         WEEK_OF_RUNS.times {
-            List<String> lines = RunNotificationVoice.renderLines(cleanModel() +
+            List<String> lines = VoiceSeed.render(cleanModel() +
                     [runName: "Daily Order Reconciliation EU", storedStreakDays: 34, completedMoment: null])
             assertEquals(2, lines.size(), lines.toString())
             assertTrue(lines.get(1).contains("34"), lines.toString())
@@ -287,13 +287,13 @@ class RunNotificationVoiceTests {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }
         // Early morning AND a streak: both closers are available, and only the streak may fire.
         ZonedDateTime earlyFriday = ZonedDateTime.of(2026, 8, 21, 5, 30, 0, 0, ZoneId.of("Asia/Kolkata"))
-        List<String> lines = RunNotificationVoice.renderLines(
+        List<String> lines = VoiceSeed.render(
                 cleanModel() + [runName: "Production Orders Automation",
                                 storedStreakDays: 4, completedMoment: earlyFriday])
 
         assertEquals(2, lines.size(), "a clean run carries exactly one closer: ${lines}".toString())
         assertTrue(lines.get(1).contains("4"), lines.toString())
-        RunNotificationVoice.EARLY_MORNING_LINES.each { String timeLine ->
+        VoiceSeed.pool(RunNotificationVoice.TIME_EARLY).each { String timeLine ->
             assertFalse(lines.contains(timeLine), "time closer stacked on the streak: ${lines}".toString())
         }
     }
@@ -302,12 +302,12 @@ class RunNotificationVoiceTests {
     void cleanRunWithoutAStreakFallsBackToTheTimeOfDayCloser() {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }
         ZonedDateTime earlyWednesday = ZonedDateTime.of(2026, 8, 19, 5, 30, 0, 0, ZoneId.of("Asia/Kolkata"))
-        List<String> lines = RunNotificationVoice.renderLines(
+        List<String> lines = VoiceSeed.render(
                 cleanModel() + [runName: "SM Prod Orders Automation",
                                 completedMoment: earlyWednesday])
 
         assertEquals(2, lines.size(), "a clean run carries exactly one closer: ${lines}".toString())
-        assertEquals(RunNotificationVoice.EARLY_MORNING_LINES.first(), lines.get(1))
+        assertEquals(VoiceSeed.pool(RunNotificationVoice.TIME_EARLY).first(), lines.get(1))
     }
 
     @Test
@@ -317,19 +317,19 @@ class RunNotificationVoiceTests {
         // second line on. Three lines of identical rhythm on every clean run is what made the
         // message read as assembled rather than written.
         ZonedDateTime plainWednesday = ZonedDateTime.of(2026, 8, 19, 16, 0, 0, 0, ZoneId.of("Asia/Kolkata"))
-        List<String> lines = RunNotificationVoice.renderLines(
+        List<String> lines = VoiceSeed.render(
                 cleanModel() + [runName: "Production Orders Automation",
                                 completedMoment: plainWednesday])
 
         assertEquals(1, lines.size(), "with no context hook the verdict and tail fuse: ${lines}".toString())
         String only = lines.first()
-        assertTrue(only.startsWith(RunNotificationVoice.CLEAN_HEADLINES.first().replace("{run}", "Production Orders Automation")), only)
-        assertTrue(only.endsWith(RunNotificationVoice.CLEAN_TAILS.first()), only)
+        assertTrue(only.startsWith(VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).first().replace("{run}", "Production Orders Automation")), only)
+        assertTrue(only.endsWith(VoiceSeed.pool(RunNotificationVoice.CLEAN_TAIL).first()), only)
     }
 
     @Test
     void cleanHeadlinesEndWithoutPunctuationSoTheyCanFuse() {
-        RunNotificationVoice.CLEAN_HEADLINES.each { String headline ->
+        VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).each { String headline ->
             assertFalse(headline.endsWith(".") || headline.endsWith("!"),
                     "a headline must fuse with a tail clause, so it carries no terminator: ${headline}".toString())
         }
@@ -339,24 +339,24 @@ class RunNotificationVoiceTests {
     void everyCleanVerdictNamesTheRunExactlyOnceAndTheNameMoves() {
         // DAR-BE-121: twenty messages a day all shaped "<run> — <clause>" read as one message reworded,
         // however deep the pool. The run's name has to move around the sentence, not only the words after it.
-        RunNotificationVoice.CLEAN_HEADLINES.each { String headline ->
+        VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).each { String headline ->
             assertEquals(1, headline.count("{run}"), "a verdict names the run exactly once: ${headline}".toString())
         }
-        int dashed = RunNotificationVoice.CLEAN_HEADLINES.count { it.startsWith("{run} \u2014 ") } as int
-        int nameLater = RunNotificationVoice.CLEAN_HEADLINES.count { !it.startsWith("{run}") } as int
-        assertTrue(dashed * 4 <= RunNotificationVoice.CLEAN_HEADLINES.size(),
-                "the dashed shape is one of several, not the default: ${dashed} of ${RunNotificationVoice.CLEAN_HEADLINES.size()}".toString())
-        assertTrue(nameLater * 3 >= RunNotificationVoice.CLEAN_HEADLINES.size(),
+        int dashed = VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).count { it.startsWith("{run} \u2014 ") } as int
+        int nameLater = VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).count { !it.startsWith("{run}") } as int
+        assertTrue(dashed * 4 <= VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).size(),
+                "the dashed shape is one of several, not the default: ${dashed} of ${VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).size()}".toString())
+        assertTrue(nameLater * 3 >= VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).size(),
                 "at least a third of verdicts put the run's name after the opening: ${nameLater}".toString())
     }
 
     @Test
     void aRenderedCleanVerdictCarriesTheRunsNameAndNoPlaceholder() {
-        RunNotificationVoice.CLEAN_HEADLINES.each { String headline ->
+        VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).each { String headline ->
             RunNotificationVoice.setLinePicker { List<String> pool, String slotName ->
                 slotName == "headline" ? headline : null
             }
-            String text = RunNotificationVoice.renderLines(cleanModel() + [runName: "Daily Return Reconciliation UK",
+            String text = VoiceSeed.render(cleanModel() + [runName: "Daily Return Reconciliation UK",
                     completedMoment: null]).join("\n")
             assertTrue(text.contains("Daily Return Reconciliation UK"), text)
             assertFalse(text.contains("{run}"), text)
@@ -366,7 +366,7 @@ class RunNotificationVoiceTests {
 
     @Test
     void cleanTailsAreGrammaticalContinuationsNotStandaloneSentences() {
-        RunNotificationVoice.CLEAN_TAILS.each { String tail ->
+        VoiceSeed.pool(RunNotificationVoice.CLEAN_TAIL).each { String tail ->
             assertTrue(tail.startsWith(",") || tail.startsWith(";"),
                     "a tail attaches to the verdict; it is not its own sentence: ${tail}".toString())
             // The verdict already spends an em dash between the run name and the headline, so a
@@ -391,7 +391,7 @@ class RunNotificationVoiceTests {
         // again is the synonym collision this restructure exists to remove. Applies to the streak
         // templates too: "clean the whole way through." followed by "That's 4 clean runs in a row"
         // echoes the verdict one line after making it.
-        (allCloserLines() + RunNotificationVoice.CLEAN_TAILS).each { String closer ->
+        (allCloserLines() + VoiceSeed.pool(RunNotificationVoice.CLEAN_TAIL)).each { String closer ->
             assertFalse(closer.toLowerCase().contains("clean"),
                     "the headline already said it was clean: ${closer}".toString())
         }
@@ -421,7 +421,7 @@ class RunNotificationVoiceTests {
         // ("39 went out and never checked in" over "Missing from Shopify: 39"). Prose may name the
         // SHAPE of a run; the Details block owns the arithmetic.
         everyShapeBucket().each { Map bucketCase ->
-            String diagnosis = RunNotificationVoice.renderLines(bucketCase.model as Map).get(1)
+            String diagnosis = VoiceSeed.render(bucketCase.model as Map).get(1)
             assertFalse(diagnosis ==~ /.*\d.*/,
                     "${bucketCase.label} diagnosis repeats a count: ${diagnosis}".toString())
         }
@@ -433,7 +433,7 @@ class RunNotificationVoiceTests {
         // Stacked fragments ("Nothing's missing. They just don't line up.") are the mechanical
         // rhythm that made these read as assembled.
         everyShapeBucket().each { Map bucketCase ->
-            String diagnosis = RunNotificationVoice.renderLines(bucketCase.model as Map).get(1)
+            String diagnosis = VoiceSeed.render(bucketCase.model as Map).get(1)
             assertEquals(1, diagnosis.count("."),
                     "${bucketCase.label} diagnosis is more than one sentence: ${diagnosis}".toString())
         }
@@ -443,21 +443,21 @@ class RunNotificationVoiceTests {
     void oneSidedHeadlineNamesTheSystemMissingTheRecords() {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }
         // onlyInFile1Count 39 means HotWax has them and SHOPIFY does not.
-        String headline = RunNotificationVoice.renderLines(shapeModel(39, 0, 0)).first()
+        String headline = VoiceSeed.render(shapeModel(39, 0, 0)).first()
         assertTrue(headline.contains("39 to look at, all missing from Shopify"), headline)
     }
 
     @Test
     void evenSplitHeadlineNamesTheSplitSoTheDiagnosisNeedNot() {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }
-        String headline = RunNotificationVoice.renderLines(shapeModel(12, 12, 0)).first()
+        String headline = VoiceSeed.render(shapeModel(12, 12, 0)).first()
         assertTrue(headline.contains("24 to look at, near-evenly split"), headline)
     }
 
     @Test
     void valueDriftHeadlineSaysNothingIsActuallyMissing() {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }
-        String headline = RunNotificationVoice.renderLines(shapeModel(0, 0, 8)).first()
+        String headline = VoiceSeed.render(shapeModel(0, 0, 8)).first()
         assertTrue(headline.contains("8 to look at, all value mismatches"), headline)
     }
 
@@ -470,10 +470,10 @@ class RunNotificationVoiceTests {
     // DAR-BE-155 on DAR-BE-210: a typed rule name is said as typed; with no system names the formula stays plain.
     @Test
     void aTypedRuleNameIsNotRewrittenAndNoSystemsKeepThePlainFormula() {
-        List<String> named = RunNotificationVoice.renderLines(shapeModel(0, 0, 1) +
+        List<String> named = VoiceSeed.render(shapeModel(0, 0, 1) +
                 [mismatchFields: [tally("isCompleted = isFulfilled", 1, "Y", "N") + [ruleName: "Fulfillment status"]]])
         assertEquals("On Fulfillment status, HotWax has Y and Shopify has N.", named[1], named.join("\n"))
-        List<String> plain = RunNotificationVoice.renderLines(shapeModel(0, 0, 1) + [file1SystemLabel: null, file2SystemLabel: null] +
+        List<String> plain = VoiceSeed.render(shapeModel(0, 0, 1) + [file1SystemLabel: null, file2SystemLabel: null] +
                 [mismatchFields: [tally("isCompleted = isFulfilled", 1, "Y", "N")]])
         assertEquals("File 1 has Y and File 2 has N.", plain[1], plain.join("\n"))
         assertFalse(plain.join("\n").contains("isCompleted"), plain.join("\n"))
@@ -481,7 +481,7 @@ class RunNotificationVoiceTests {
 
     @Test
     void valueDriftSaysWhatDiffersWhenEveryMismatchAgrees() {
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 1) +
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 1) +
                 [mismatchFields: [tally("isCompleted = isFulfilled", 1, "Y", "N")]])
         assertEquals("HotWax has Y and Shopify has N.", lines[1], lines.join("\n"))
         assertTrue(lines.contains("Field mismatches: 1"), lines.join("\n"))
@@ -489,21 +489,21 @@ class RunNotificationVoiceTests {
 
     @Test
     void valueDriftSaysEveryTimeWhenManyMismatchesAgree() {
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 4) +
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 4) +
                 [mismatchFields: [tally("isCompleted = isFulfilled", 4, "Y", "N")]])
         assertEquals("HotWax has Y and Shopify has N every time.", lines[1], lines.join("\n"))
     }
 
     @Test
     void valueDriftSaysValuesVaryRatherThanGuessingACause() {
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 6) +
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 6) +
                 [mismatchFields: [tally("grand_total = total_amount", 6)]])
         assertEquals("The values differ from record to record.", lines[1], lines.join("\n"))
     }
 
     @Test
     void valueDriftLeadsWithTheBusiestFieldWhenThereAreSeveral() {
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 12) +
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 12) +
                 [mismatchFields: [tally("grand_total = total_amount", 7), tally("isCompleted = isFulfilled", 3, "Y", "N"),
                                   tally("c = d", 1), tally("a = b", 1)]])
         assertEquals("Most are on one field, where the values differ from record to record.", lines[1], lines.join("\n"))
@@ -513,7 +513,7 @@ class RunNotificationVoiceTests {
 
     @Test
     void valueDriftNamesABlankValueInWords() {
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 8) +
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 8) +
                 [mismatchFields: [tally("statusId = status", 5, "", "ORDER_COMPLETED"), tally("isCompleted = isFulfilled", 3, "Y", "N")]])
         assertEquals("Most are on one field: HotWax has nothing and Shopify has ORDER_COMPLETED.", lines[1], lines.join("\n"))
     }
@@ -523,7 +523,7 @@ class RunNotificationVoiceTests {
     @Test
     void valueDriftNeverSpeaksAFreeTextOrMarkupValue() {
         ["jane@example.com", "Jane Smith", "<https://evil.example|click>", "*bold*", "A" * 33].each { String risky ->
-            List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 1) +
+            List<String> lines = VoiceSeed.render(shapeModel(0, 0, 1) +
                     [mismatchFields: [tally("email = email", 1, risky, "ORDER_COMPLETED")]])
             assertEquals("HotWax and Shopify hold different values.", lines[1], lines.join("\n"))
             assertFalse(lines.join("\n").contains(risky), lines.join("\n"))
@@ -532,7 +532,7 @@ class RunNotificationVoiceTests {
 
     @Test
     void valueDriftStripsChatSyntaxFromTheRuleLabel() {
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 1) +
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 1) +
                 [mismatchFields: [tally("<https://evil.example|*status*> = status", 1, "Y", "N")]])
         assertEquals("HotWax has Y and Shopify has N.", lines[1], lines.join("\n"))
         assertFalse(lines.join("\n").contains("evil"), lines.join("\n"))
@@ -540,7 +540,7 @@ class RunNotificationVoiceTests {
 
     @Test
     void valueDriftSpeaksNumbersAndFlags() {
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 1) +
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 1) +
                 [mismatchFields: [tally("grand_total = total_amount", 1, "89.89", "-90.32")]])
         assertEquals("HotWax has 89.89 and Shopify has -90.32.", lines[1], lines.join("\n"))
     }
@@ -554,7 +554,7 @@ class RunNotificationVoiceTests {
     @Test
     void namedRuleIsCalledByItsNameInTheDetailsDiagnosisAndHeadline() {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 14) +
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 14) +
                 [mismatchFields: [ruleTally("Fulfillment Sync", "isFulfilled = isCompleted", 14)]])
         String text = lines.join("\n")
         assertTrue(lines[0].contains("all Fulfillment Sync mismatches"), text)
@@ -567,7 +567,7 @@ class RunNotificationVoiceTests {
 
     @Test
     void eachRuleIsItsOwnRowBusiestFirst() {
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 17) +
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 17) +
                 [mismatchFields: [ruleTally("Transaction Sync", "amount = amount", 3), ruleTally("Fulfillment Sync", "isFulfilled = isCompleted", 14)]])
         assertEquals(["Fulfillment Sync Mismatch: 14", "Transaction Sync Mismatch: 3"],
                 lines.findAll { it.contains(" Mismatch: ") }, lines.join("\n"))
@@ -579,7 +579,7 @@ class RunNotificationVoiceTests {
     // DAR-BE-248: prod read "Shopify isFulfilled = HotWax isCompleted Mismatch: 3"; Aditi: not phrased like this. An unnamed
     // rule's formula is never printed: its mismatches pool into "Field mismatches", beside the named rules' own rows.
     void unnamedRuleNeverPrintsItsFormula() {
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 14) +
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 14) +
                 [mismatchFields: [ruleTally(null, "isFulfilled = isCompleted", 14)]])
         String text = lines.join("\n")
         assertTrue(lines.contains("Field mismatches: 14"), text)
@@ -587,7 +587,7 @@ class RunNotificationVoiceTests {
         assertTrue(lines[0].contains("all value mismatches"), lines[0])
         assertFalse(text.contains("isFulfilled") || text.contains("isCompleted") || text.contains(" = "), text)
 
-        List<String> mixed = RunNotificationVoice.renderLines(shapeModel(0, 0, 17) +
+        List<String> mixed = VoiceSeed.render(shapeModel(0, 0, 17) +
                 [mismatchFields: [ruleTally(null, "grand_total = total_amount", 9), ruleTally("Fulfillment Sync", "isFulfilled = isCompleted", 8)]])
         assertEquals(["Fulfillment Sync Mismatch: 8", "Field mismatches: 9"], mixed.findAll { it.contains("ismatch") && it.contains(": ") }, mixed.join("\n"))
         assertEquals("Most are on one field, where the values differ from record to record.", mixed[1], mixed.join("\n"))
@@ -596,7 +596,7 @@ class RunNotificationVoiceTests {
 
     @Test
     void chatMarkupIsStrippedFromARuleName() {
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 2) +
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 2) +
                 [mismatchFields: [ruleTally("<https://evil.example|*Fulfillment*> ~Sync~ `x`", "a = b", 2)]])
         String text = lines.join("\n")
         assertTrue(lines.contains("https://evil.exampleFulfillment Sync x Mismatch: 2"), text)
@@ -608,7 +608,7 @@ class RunNotificationVoiceTests {
     void mismatchesNoRuleClaimedReadAsOtherAndRulesPastTheCapFold() {
         List<Map> rules = (1..10).collect { int i -> ruleTally("Rule ${i}".toString(), "f${i} = g${i}".toString(), 20 - i) }
         int ruled = (int) rules.sum { it.count }
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, ruled + 4) + [mismatchFields: rules])
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, ruled + 4) + [mismatchFields: rules])
         List<String> rows = lines.findAll { it.contains(" Mismatch: ") }
         assertEquals(RunNotificationVoice.MAX_RULE_LINES, rows.size(), lines.join("\n"))
         assertEquals("Rule 1 Mismatch: 19", rows.first())
@@ -618,23 +618,23 @@ class RunNotificationVoiceTests {
 
     @Test
     void noOtherLineWhenEveryMismatchHasARule() {
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 3) +
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 3) +
                 [mismatchFields: [ruleTally("Transaction Sync", "a = b", 3)]])
         assertFalse(lines.join("\n").contains("Field mismatches"), lines.join("\n"))
     }
 
     @Test
     void mismatchLineIsBareWhenTheRunDidNotSayWhichField() {
-        List<String> lines = RunNotificationVoice.renderLines(shapeModel(0, 0, 8))
+        List<String> lines = VoiceSeed.render(shapeModel(0, 0, 8))
         assertTrue(lines.contains("Field mismatches: 8"), lines.join("\n"))
-        assertTrue(RunNotificationVoice.VALUE_DRIFT_DIAGNOSES.contains(lines[1]), lines.join("\n"))
+        assertTrue(VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_VALUE_DRIFT).contains(lines[1]), lines.join("\n"))
     }
 
     @Test
     void valueDriftDiagnosesNameNoCause() {
         List<String> causeWords = ["refund", "tax", "currency", "timezone", "rounding", "discount", "unit", "shipping",
                                    "price", "amount", "quantit", "address", "status", "decimal", "true or false"]
-        RunNotificationVoice.VALUE_DRIFT_DIAGNOSES.each { String line ->
+        VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_VALUE_DRIFT).each { String line ->
             String lower = line.toLowerCase()
             assertFalse(causeWords.any { lower.contains(it) }, "names a cause the run never saw: ${line}".toString())
         }
@@ -646,10 +646,10 @@ class RunNotificationVoiceTests {
         // MIXED is a catch-all: it covers "both sides missing, lopsided" AND "missing plus value
         // mismatches". One headline for both told the operator the wrong thing about the first,
         // and the old diagnosis printed "0 more don't match on the values" for it.
-        String bothAxes = RunNotificationVoice.renderLines(shapeModel(39, 0, 8)).first()
+        String bothAxes = VoiceSeed.render(shapeModel(39, 0, 8)).first()
         assertTrue(bothAxes.contains("47 to look at, missing and mismatched"), bothAxes)
 
-        String missingOnly = RunNotificationVoice.renderLines(shapeModel(1, 3, 0)).first()
+        String missingOnly = VoiceSeed.render(shapeModel(1, 3, 0)).first()
         assertTrue(missingOnly.contains("4 to look at, missing on both sides"), missingOnly)
     }
 
@@ -660,7 +660,7 @@ class RunNotificationVoiceTests {
                 [onlyInFile1Count: 0, onlyInFile2Count: 0, ruleDifferenceCount: 0, hasWarnings: true]) +
                 [runName: "API Order Sync", file1SystemLabel: "A", file2SystemLabel: "B",
                  completedMoment: null]
-        String headline = RunNotificationVoice.renderLines(model).first()
+        String headline = VoiceSeed.render(model).first()
         assertEquals("API Order Sync finished, but not cleanly.", headline)
     }
 
@@ -679,7 +679,7 @@ class RunNotificationVoiceTests {
                                                    hasWarnings: true]) +
                 [runName: "R", file1SystemLabel: "SHOPIFY", file2SystemLabel: "OMS", completedMoment: null]
         assertEquals(RunNotificationVoice.BUCKET_ISSUES, model.bucket)
-        String text = RunNotificationVoice.renderLines(model).join("\n")
+        String text = VoiceSeed.render(model).join("\n")
         assertTrue(text.contains("Missing from OMS: 1"), text)
         assertTrue(text.contains("Missing from SHOPIFY: 3"), text)
         assertTrue(text.contains("Field mismatches: 2"), text)
@@ -705,36 +705,36 @@ class RunNotificationVoiceTests {
     /** Every pool that can supply the closing line of a clean run. */
     private static List<String> allCloserLines() {
         return StreakMilestoneVoice.STREAK_WITH_NEXT_LINES +
-                RunNotificationVoice.EARLY_MORNING_LINES + RunNotificationVoice.FRIDAY_AFTERNOON_LINES +
-                RunNotificationVoice.MONDAY_MORNING_LINES + RunNotificationVoice.MIDDAY_LINES +
-                RunNotificationVoice.LATE_EVENING_LINES + RunNotificationVoice.WEEKEND_LINES
+                VoiceSeed.pool(RunNotificationVoice.TIME_EARLY) + VoiceSeed.pool(RunNotificationVoice.TIME_FRIDAY) +
+                VoiceSeed.pool(RunNotificationVoice.TIME_MONDAY) + VoiceSeed.pool(RunNotificationVoice.TIME_MIDDAY) +
+                VoiceSeed.pool(RunNotificationVoice.TIME_LATE) + VoiceSeed.pool(RunNotificationVoice.TIME_WEEKEND)
     }
 
     private static List<String> allDiagnosisLines() {
-        return RunNotificationVoice.ONE_SIDED_DIAGNOSES + RunNotificationVoice.EVEN_SPLIT_DIAGNOSES +
-                RunNotificationVoice.VALUE_DRIFT_DIAGNOSES +
-                RunNotificationVoice.MIXED_MISMATCH_DIAGNOSES +
-                RunNotificationVoice.MIXED_MISSING_DIAGNOSES
+        return VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_ONE_SIDED) + VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_EVEN_SPLIT) +
+                VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_VALUE_DRIFT) +
+                VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_MIXED_MISMATCH) +
+                VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_MIXED_MISSING)
     }
 
     private static List<List<String>> everyPool() {
-        return [RunNotificationVoice.CLEAN_HEADLINES, RunNotificationVoice.CLEAN_TAILS,
+        return [VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE), VoiceSeed.pool(RunNotificationVoice.CLEAN_TAIL),
                 StreakMilestoneVoice.STREAK_WITH_NEXT_LINES,
-                RunNotificationVoice.EARLY_MORNING_LINES, RunNotificationVoice.FRIDAY_AFTERNOON_LINES,
-                RunNotificationVoice.MONDAY_MORNING_LINES, RunNotificationVoice.MIDDAY_LINES,
-                RunNotificationVoice.LATE_EVENING_LINES, RunNotificationVoice.WEEKEND_LINES,
-                RunNotificationVoice.ONE_SIDED_DIAGNOSES, RunNotificationVoice.EVEN_SPLIT_DIAGNOSES,
-                RunNotificationVoice.VALUE_DRIFT_DIAGNOSES,
-                RunNotificationVoice.MIXED_MISMATCH_DIAGNOSES,
-                RunNotificationVoice.MIXED_MISSING_DIAGNOSES, RunNotificationVoice.SHAPE_FRAMES]
+                VoiceSeed.pool(RunNotificationVoice.TIME_EARLY), VoiceSeed.pool(RunNotificationVoice.TIME_FRIDAY),
+                VoiceSeed.pool(RunNotificationVoice.TIME_MONDAY), VoiceSeed.pool(RunNotificationVoice.TIME_MIDDAY),
+                VoiceSeed.pool(RunNotificationVoice.TIME_LATE), VoiceSeed.pool(RunNotificationVoice.TIME_WEEKEND),
+                VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_ONE_SIDED), VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_EVEN_SPLIT),
+                VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_VALUE_DRIFT),
+                VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_MIXED_MISMATCH),
+                VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_MIXED_MISSING), VoiceSeed.pool(RunNotificationVoice.SHAPE_FRAME)]
     }
 
     @Test
     void theHeadlinePoolAloneCoversAFullWeekOfCleanRuns() {
         // The headline is the one slot every clean message spends, so it sets the repeat floor for
         // the whole message. One full dealer cycle has to outlast a week on its own.
-        assertTrue(RunNotificationVoice.CLEAN_HEADLINES.size() >= WEEK_OF_RUNS,
-                "headline pool is ${RunNotificationVoice.CLEAN_HEADLINES.size()}, under a week of runs".toString())
+        assertTrue(VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).size() >= WEEK_OF_RUNS,
+                "headline pool is ${VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).size()}, under a week of runs".toString())
     }
 
     @Test
@@ -746,29 +746,29 @@ class RunNotificationVoiceTests {
                 earlyMorning  : 40, fridayAfternoon: 40, mondayMorning: 40,
                 midday        : 40, lateEvening: 40, weekend: 40, shapeFrames: 100]
         Map<String, List<String>> pools = [
-                tails         : RunNotificationVoice.CLEAN_TAILS,
+                tails         : VoiceSeed.pool(RunNotificationVoice.CLEAN_TAIL),
                 streaks       : StreakMilestoneVoice.STREAK_WITH_NEXT_LINES,
-                earlyMorning  : RunNotificationVoice.EARLY_MORNING_LINES,
-                fridayAfternoon: RunNotificationVoice.FRIDAY_AFTERNOON_LINES,
-                mondayMorning : RunNotificationVoice.MONDAY_MORNING_LINES,
-                midday        : RunNotificationVoice.MIDDAY_LINES,
-                lateEvening   : RunNotificationVoice.LATE_EVENING_LINES,
-                weekend       : RunNotificationVoice.WEEKEND_LINES,
-                shapeFrames   : RunNotificationVoice.SHAPE_FRAMES]
+                earlyMorning  : VoiceSeed.pool(RunNotificationVoice.TIME_EARLY),
+                fridayAfternoon: VoiceSeed.pool(RunNotificationVoice.TIME_FRIDAY),
+                mondayMorning : VoiceSeed.pool(RunNotificationVoice.TIME_MONDAY),
+                midday        : VoiceSeed.pool(RunNotificationVoice.TIME_MIDDAY),
+                lateEvening   : VoiceSeed.pool(RunNotificationVoice.TIME_LATE),
+                weekend       : VoiceSeed.pool(RunNotificationVoice.TIME_WEEKEND),
+                shapeFrames   : VoiceSeed.pool(RunNotificationVoice.SHAPE_FRAME)]
         floors.each { String name, Integer floor ->
             assertTrue(pools.get(name).size() >= floor,
                     "${name} pool is ${pools.get(name).size()}, below its floor of ${floor}".toString())
         }
         allDiagnosisLines() // touched so an empty diagnosis pool fails loudly below
-        [RunNotificationVoice.ONE_SIDED_DIAGNOSES, RunNotificationVoice.EVEN_SPLIT_DIAGNOSES,
-         RunNotificationVoice.MIXED_MISMATCH_DIAGNOSES,
-         RunNotificationVoice.MIXED_MISSING_DIAGNOSES].each { List<String> pool ->
+        [VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_ONE_SIDED), VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_EVEN_SPLIT),
+         VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_MIXED_MISMATCH),
+         VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_MIXED_MISSING)].each { List<String> pool ->
             assertTrue(pool.size() >= 40, "diagnosis pool is only ${pool.size()} deep: ${pool}".toString())
         }
         // DAR-BE-155: value drift keeps only lines true of any field (the count line names the field), so a
         // shallower pool, not 40 deep with guesses.
-        assertTrue(RunNotificationVoice.VALUE_DRIFT_DIAGNOSES.size() >= 15,
-                "value-drift pool is only ${RunNotificationVoice.VALUE_DRIFT_DIAGNOSES.size()} deep".toString())
+        assertTrue(VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_VALUE_DRIFT).size() >= 15,
+                "value-drift pool is only ${VoiceSeed.pool(RunNotificationVoice.DIAGNOSIS_VALUE_DRIFT).size()} deep".toString())
     }
 
     @Test
@@ -783,7 +783,7 @@ class RunNotificationVoiceTests {
     @Test
     void theDealerSpendsEveryEntryBeforeReshuffling() {
         RunNotificationVoice.resetLinePicker()
-        List<String> pool = RunNotificationVoice.CLEAN_HEADLINES
+        List<String> pool = VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE)
         List<String> dealt = (1..pool.size()).collect {
             RunNotificationVoice.pickLine(pool, "headline")
         }
@@ -797,7 +797,7 @@ class RunNotificationVoiceTests {
         // A fresh shuffle can otherwise open on the entry the previous cycle closed with, which is
         // the one adjacent repeat a cycle dealer cannot rule out by construction.
         RunNotificationVoice.resetLinePicker()
-        List<String> pool = RunNotificationVoice.CLEAN_TAILS
+        List<String> pool = VoiceSeed.pool(RunNotificationVoice.CLEAN_TAIL)
         List<String> dealt = (1..(pool.size() * 4)).collect {
             RunNotificationVoice.pickLine(pool, "tail")
         }
@@ -815,10 +815,10 @@ class RunNotificationVoiceTests {
         // slot name alone would deal Monday copy into a Saturday message.
         RunNotificationVoice.resetLinePicker()
         20.times {
-            assertTrue(RunNotificationVoice.MIDDAY_LINES.contains(
-                    RunNotificationVoice.pickLine(RunNotificationVoice.MIDDAY_LINES, "timeOfDay")))
-            assertTrue(RunNotificationVoice.WEEKEND_LINES.contains(
-                    RunNotificationVoice.pickLine(RunNotificationVoice.WEEKEND_LINES, "timeOfDay")))
+            assertTrue(VoiceSeed.pool(RunNotificationVoice.TIME_MIDDAY).contains(
+                    RunNotificationVoice.pickLine(VoiceSeed.pool(RunNotificationVoice.TIME_MIDDAY), "timeOfDay")))
+            assertTrue(VoiceSeed.pool(RunNotificationVoice.TIME_WEEKEND).contains(
+                    RunNotificationVoice.pickLine(VoiceSeed.pool(RunNotificationVoice.TIME_WEEKEND), "timeOfDay")))
         }
     }
 
@@ -830,7 +830,7 @@ class RunNotificationVoiceTests {
         ZonedDateTime plainWednesday = ZonedDateTime.of(
                 2026, 8, 19, 16, 0, 0, 0, ZoneId.of("Asia/Kolkata"))
         List<String> rendered = (1..WEEK_OF_RUNS).collect {
-            RunNotificationVoice.renderLines(cleanModel() +
+            VoiceSeed.render(cleanModel() +
                     [runName: "Production Orders Automation", completedMoment: plainWednesday]).join("\n")
         }
         assertEquals(WEEK_OF_RUNS, rendered.toSet().size(),
@@ -843,7 +843,7 @@ class RunNotificationVoiceTests {
         // busy space, neither the verdict nor the streak line may come round twice.
         RunNotificationVoice.resetLinePicker()
         List<List<String>> messages = (1..WEEK_OF_RUNS).collect { int index ->
-            RunNotificationVoice.renderLines(cleanModel() + [runName: "Daily Return Reconciliation UK",
+            VoiceSeed.render(cleanModel() + [runName: "Daily Return Reconciliation UK",
                     storedStreakDays: 6, completedMoment: null])
         }
         [0, 1].each { int line ->
@@ -859,7 +859,7 @@ class RunNotificationVoiceTests {
         // The likeliest real shape: a daily automation that has been clean for a while, so the
         // streak closer wins every time and the message is headline plus streak.
         List<String> rendered = (1..WEEK_OF_RUNS).collect { int index ->
-            RunNotificationVoice.renderLines(cleanModel() +
+            VoiceSeed.render(cleanModel() +
                     [runName: "Production Orders Automation", storedStreakDays: 4,
                      completedMoment: null]).join("\n")
         }
@@ -884,7 +884,7 @@ class RunNotificationVoiceTests {
         everyShapeBucket().each { Map bucketCase ->
             RunNotificationVoice.resetLinePicker()
             Set<String> seen = (1..40).collect {
-                RunNotificationVoice.renderLines(bucketCase.model as Map).get(1)
+                VoiceSeed.render(bucketCase.model as Map).get(1)
             }.toSet()
             assertTrue(seen.size() >= 10,
                     "${bucketCase.label} only ever renders ${seen.size()} diagnosis lines: ${seen}".toString())
@@ -895,7 +895,7 @@ class RunNotificationVoiceTests {
     void noPoolAnywhereUsesTheBannedAgreeWording() {
         // Project copy rule: systems "line up", they never "agree". Checked across the whole corpus
         // rather than the two clean pools, and as a substring so "disagreement" is caught too.
-        (RunNotificationVoice.CLEAN_HEADLINES + RunNotificationVoice.CLEAN_TAILS +
+        (VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE) + VoiceSeed.pool(RunNotificationVoice.CLEAN_TAIL) +
                 allCloserLines() + allDiagnosisLines()).each { String line ->
             assertFalse(line.toLowerCase().contains("agree"), "banned wording in copy: ${line}".toString())
         }
@@ -908,8 +908,8 @@ class RunNotificationVoiceTests {
         // about the reader's day than "midday", which is what it used to be flattened into.
         ZonedDateTime saturdayMidday = ZonedDateTime.of(
                 2026, 8, 22, 12, 0, 0, 0, ZoneId.of("Asia/Kolkata"))
-        assertEquals(RunNotificationVoice.WEEKEND_LINES.first(),
-                RunNotificationVoice.timeOfDayLine(saturdayMidday))
+        assertEquals(VoiceSeed.pool(RunNotificationVoice.TIME_WEEKEND).first(),
+                VoiceSeed.timeOfDayLine(saturdayMidday))
     }
 
     @Test
@@ -917,8 +917,8 @@ class RunNotificationVoiceTests {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }
         ZonedDateTime wednesdayNight = ZonedDateTime.of(
                 2026, 8, 19, 22, 30, 0, 0, ZoneId.of("Asia/Kolkata"))
-        assertEquals(RunNotificationVoice.LATE_EVENING_LINES.first(),
-                RunNotificationVoice.timeOfDayLine(wednesdayNight))
+        assertEquals(VoiceSeed.pool(RunNotificationVoice.TIME_LATE).first(),
+                VoiceSeed.timeOfDayLine(wednesdayNight))
     }
 
     @Test
@@ -927,8 +927,8 @@ class RunNotificationVoiceTests {
         // Saturday 05:30 is both, and "before anyone was at a desk" is the sharper observation.
         ZonedDateTime saturdayDawn = ZonedDateTime.of(
                 2026, 8, 22, 5, 30, 0, 0, ZoneId.of("Asia/Kolkata"))
-        assertEquals(RunNotificationVoice.EARLY_MORNING_LINES.first(),
-                RunNotificationVoice.timeOfDayLine(saturdayDawn))
+        assertEquals(VoiceSeed.pool(RunNotificationVoice.TIME_EARLY).first(),
+                VoiceSeed.timeOfDayLine(saturdayDawn))
     }
 
     @Test
@@ -939,10 +939,10 @@ class RunNotificationVoiceTests {
         RunNotificationVoice.setLinePicker { List<String> pool, String slotName -> pool.first() }
         ZonedDateTime wednesdayLateAfternoon = ZonedDateTime.of(
                 2026, 8, 19, 16, 0, 0, 0, ZoneId.of("Asia/Kolkata"))
-        assertEquals(null, RunNotificationVoice.timeOfDayLine(wednesdayLateAfternoon))
+        assertEquals(null, VoiceSeed.timeOfDayLine(wednesdayLateAfternoon))
         ZonedDateTime tuesdayMidMorning = ZonedDateTime.of(
                 2026, 8, 18, 10, 0, 0, 0, ZoneId.of("Asia/Kolkata"))
-        assertEquals(null, RunNotificationVoice.timeOfDayLine(tuesdayMidMorning))
+        assertEquals(null, VoiceSeed.timeOfDayLine(tuesdayMidMorning))
     }
 
     // -------------------------------------------------------------------------------------
@@ -956,8 +956,8 @@ class RunNotificationVoiceTests {
     // -------------------------------------------------------------------------------------
 
     private static List<String> wholeCorpus() {
-        return RunNotificationVoice.CLEAN_HEADLINES + RunNotificationVoice.CLEAN_TAILS +
-                allCloserLines() + allDiagnosisLines() + RunNotificationVoice.SHAPE_FRAMES
+        return VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE) + VoiceSeed.pool(RunNotificationVoice.CLEAN_TAIL) +
+                allCloserLines() + allDiagnosisLines() + VoiceSeed.pool(RunNotificationVoice.SHAPE_FRAME)
     }
 
     @Test
@@ -1032,9 +1032,9 @@ class RunNotificationVoiceTests {
         // Scoped to the fused one-line form on purpose. Headline and tail land in one sentence,
         // where an echo is glaring; a closer is a separate sentence on its own line, where the same
         // repetition reads as a callback rather than a stumble.
-        RunNotificationVoice.CLEAN_HEADLINES.each { String headline ->
+        VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).each { String headline ->
             Set<String> headlineStems = contentStems(headline)
-            RunNotificationVoice.CLEAN_TAILS.each { String tail ->
+            VoiceSeed.pool(RunNotificationVoice.CLEAN_TAIL).each { String tail ->
                 Collection<String> shared = headlineStems.intersect(contentStems(tail))
                 assertTrue(shared.isEmpty(),
                         "headline and tail echo ${shared}: ${headline}${tail}".toString())
@@ -1048,7 +1048,7 @@ class RunNotificationVoiceTests {
         // and "{n} need a look" both render "1 differences" on a single-difference run — which is
         // the run an operator is most likely to be reading closely, not least.
         List<String> agreementTraps = ["differences", "records", "need ", "are ", "items"]
-        RunNotificationVoice.SHAPE_FRAMES.each { String frame ->
+        VoiceSeed.pool(RunNotificationVoice.SHAPE_FRAME).each { String frame ->
             assertTrue(frame.contains("{n}"), "frame drops the count: ${frame}".toString())
             agreementTraps.each { String trap ->
                 assertFalse(frame.toLowerCase().contains(trap),
@@ -1063,10 +1063,10 @@ class RunNotificationVoiceTests {
         // a tenant working through a recurring one-sided gap got the same headline every day for as
         // long as the problem lasted, which is the reader with the LEAST patience for it.
         RunNotificationVoice.resetLinePicker()
-        Set<String> headlines = (1..RunNotificationVoice.SHAPE_FRAMES.size()).collect {
-            RunNotificationVoice.renderLines(shapeModel(39, 0, 0)).first()
+        Set<String> headlines = (1..VoiceSeed.pool(RunNotificationVoice.SHAPE_FRAME).size()).collect {
+            VoiceSeed.render(shapeModel(39, 0, 0)).first()
         }.toSet()
-        assertEquals(RunNotificationVoice.SHAPE_FRAMES.size(), headlines.size(),
+        assertEquals(VoiceSeed.pool(RunNotificationVoice.SHAPE_FRAME).size(), headlines.size(),
                 "recurring-problem headline still repeats: ${headlines}".toString())
         // The facts inside the frame are NOT variable: every rendering still carries the count and
         // names the system that is short.

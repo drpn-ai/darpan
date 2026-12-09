@@ -79,6 +79,8 @@ class EmailSamples {
     /** DAR-BE-015: chat lines kept as copy (never sent as email); the admin editor previews them through their screen. */
     static final Map<String, Map> CHAT = [
             ErrorNotice: [name: "Daily Order Reconciliation", day: "Nov 26", counts: "HotWax 0, Shopify 0"],
+            // DAR-BE-312: the run chat message's pools; the preview lists each pool's lines with these filled in.
+            RunVoice   : [runName: "Daily Order Sync", count: 7],
     ].asImmutable()
 
     /** screen -> branch name -> how the base sample changes. The first branch of a screen is its default. */

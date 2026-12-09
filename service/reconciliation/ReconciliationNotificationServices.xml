@@ -80,7 +80,9 @@
                     runName: runNameValue, file1SystemLabel: file1SystemLabelValue, file2SystemLabel: file2SystemLabelValue,
                     storedStreakDays: streakFacts.streakDays, badgeLine: streakFacts.badgeLine, questLine: streakFacts.questLine,
                     factLine: streakFacts.factLine, mismatchFields: ruleDifferenceFields,
-                    completedMoment: darpan.reconciliation.notification.TenantNotificationSupport.resolveCompletedMoment(ec, companyUserGroupId, resultIdValue)]"/>
+                    completedMoment: darpan.reconciliation.notification.TenantNotificationSupport.resolveCompletedMoment(ec, companyUserGroupId, resultIdValue),
+                    voicePools: darpan.reconciliation.notification.RunVoiceCopy.pools(ec)]"/>
+            <!-- DAR-BE-312: the pools are data (DARPAN_RUN_VOICE blocks), editable in production; RunVoiceCopy reads them. -->
             <set field="lines" from="darpan.reconciliation.notification.RunNotificationVoice.renderLines(voiceModel)"/>
             <set field="emailLines" from="new ArrayList(lines)"/>
             <!-- The GIF only ever rides on good news. -->

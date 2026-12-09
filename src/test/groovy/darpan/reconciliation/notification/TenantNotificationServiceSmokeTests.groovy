@@ -132,7 +132,7 @@ class TenantNotificationServiceSmokeTests {
                 .call()
 
         String text = result.payload.text as String
-        assertTrue(text.contains(RunNotificationVoice.CLEAN_HEADLINES.first().replace("{run}", "API Order Sync")), text)
+        assertTrue(text.contains(VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).first().replace("{run}", "API Order Sync")), text)
         assertFalse(text.contains("*Details*"), "three zeros is noise on a clean run: ${text}")
         assertFalse(text.contains("Warnings ("), text)
         // The audit sentences stay OUT of the chat body entirely (2026-08-28). They were a second
@@ -317,7 +317,7 @@ class TenantNotificationServiceSmokeTests {
                     .call()
             return result.payload.text as String
         }
-        String clean = RunNotificationVoice.CLEAN_HEADLINES.first().replace("{run}", "Daily Order Reconciliation")
+        String clean = VoiceSeed.pool(RunNotificationVoice.CLEAN_HEADLINE).first().replace("{run}", "Daily Order Reconciliation")
 
         String derived = told([differenceCount: 6, onlyInFile1Count: 0, onlyInFile2Count: 0, ruleDifferenceCount: 0])
         assertFalse(derived.contains(clean), derived)

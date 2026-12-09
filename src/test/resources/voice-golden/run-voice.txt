@@ -1,0 +1,5656 @@
+== clean, tail #0
+Orders Check — every record lined up, nothing to chase.
+== clean, tail #1
+Orders Check — no gaps, no mismatches, nothing owed.
+== clean, tail #2
+Orders Check — both systems came back with the same story; nothing here needs a follow-up.
+== clean, tail #3
+Orders Check — not one record off, so this one's not going in anyone's standup.
+== clean, tail #4
+Orders Check — every row found its pair, and nobody has to be a hero today.
+== clean, tail #5
+Orders Check — zero on all three axes; no thread, no "quick question".
+== clean, tail #6
+Orders Check — nothing fell through, so there's nothing to action.
+== clean, tail #7
+Orders Check — matched end to end; nothing for the exceptions queue.
+== clean, tail #8
+Orders Check — no records adrift, which means nobody has to open a spreadsheet.
+== clean, tail #9
+Orders Check — both sides in step, record for record; no one needs to look at this.
+== clean, tail #10
+Orders Check — the comparison came back empty, and that's the whole report.
+== clean, tail #11
+Orders Check — spotless on both sides; nothing to escalate.
+== clean, tail #12
+Orders Check — matched so completely it's almost suspicious, so the queue stays empty.
+== clean, tail #13
+Orders Check — zero differences, zero excitement; no exceptions, no follow-up, no meeting.
+== clean, tail #14
+Orders Check — a deeply unremarkable match, nothing further.
+== clean, tail #15
+Orders Check — a textbook match; that's the entire finding.
+== clean, tail #16
+Orders Check — not a sliver of daylight, so you can close the tab.
+== clean, tail #17
+Orders Check — the two sides are a carbon copy; nothing worth a second look.
+== clean, tail #18
+Orders Check — both sides brought receipts and they match, and there's nothing sitting behind it.
+== clean, tail #19
+Orders Check — the pipeline understood the assignment; nobody's month-end just got longer.
+== clean, tail #20
+Orders Check came back clean, so nothing lands on anyone's desk.
+== clean, tail #21
+Orders Check lined up end to end; nothing to hand off.
+== clean, tail #22
+Orders Check found nothing to fix, which is the boring outcome you wanted.
+== clean, tail #23
+Orders Check matched every record on both sides; no digging required.
+== clean, tail #24
+Orders Check turned up zero differences, and nobody has to explain anything later.
+== clean, tail #25
+Orders Check ran clean; file it and move on.
+== clean, tail #26
+Orders Check checked out on both sides, so there's no exception list to divide up.
+== clean, tail #27
+Orders Check closed with no gaps at all; nothing to write up.
+== clean, tail #28
+Orders Check balanced to the record; a genuinely uneventful result.
+== clean, tail #29
+Orders Check found every record where it should be, which is the most boring thing you'll read today.
+== clean, tail #30
+Orders Check came through without a single difference; nothing for anyone to be brave about.
+== clean, tail #31
+Orders Check reconciled with nothing left over, so the exceptions queue stays a rumour.
+== clean, tail #32
+Orders Check matched record for record; the spreadsheet stays shut.
+== clean, tail #33
+Orders Check produced an empty list of differences, and the pivot table can stay in its box.
+== clean, tail #34
+Orders Check is fully reconciled; no heroics required.
+== clean, tail #35
+Orders Check gets a clean bill of health, so nobody has to become a detective.
+== clean, tail #36
+Orders Check is all square; the data behaved.
+== clean, tail #37
+Orders Check has nothing waiting for anyone, and the two of them are still on speaking terms.
+== clean, tail #38
+Orders Check finished with nothing missing and nothing mismatched; no plot twist.
+== clean, tail #39
+Orders Check came back without a single gap, so the only action item is nothing.
+== clean, tail #40
+Orders Check: zero missing, zero mismatched; boring, on purpose.
+== clean, tail #41
+Orders Check: no differences, which is exactly as thrilling as it should be.
+== clean, tail #42
+Orders Check: nothing to chase; nobody's afternoon just changed shape.
+== clean, tail #43
+Orders Check: both sides line up, so the war room stays a meeting room.
+== clean, tail #44
+Orders Check: every record accounted for; the numbers are behaving themselves.
+== clean, tail #45
+Orders Check: all clear, and that's the least dramatic outcome available.
+== clean, tail #46
+Orders Check: a full match, so there's no list to hand around.
+== clean, tail #47
+Orders Check: nothing out of place; the exception list stayed empty.
+== clean, tail #48
+Nothing to chase in Orders Check, which nobody will need to follow up.
+== clean, tail #49
+No differences in Orders Check; a quiet one.
+== clean, tail #50
+Every record lined up in Orders Check, and the day continues undisturbed.
+== clean, tail #51
+Clean pass from Orders Check; no drama, no detective work.
+== clean, tail #52
+All square in Orders Check, so nobody's calendar changes.
+== clean, tail #53
+Zero gaps in Orders Check; a run that behaved itself.
+== clean, tail #54
+Not one difference in Orders Check, and there is genuinely nothing else to say.
+== clean, tail #55
+Good news from Orders Check: every record lined up; that's all of it.
+== clean, tail #56
+Both sides line up in Orders Check, so nobody needs paging.
+== clean, tail #57
+Nothing missing and nothing mismatched in Orders Check; nothing to put in a ticket.
+== clean, tail #58
+A clean sheet for Orders Check, and the backlog is unchanged.
+== clean, tail #59
+Clean finish for Orders Check; no reading between the lines required.
+== clean, tail #60
+All present and correct in Orders Check, so today's exception review is going to be short.
+== clean, tail #61
+No loose ends in Orders Check; short and uneventful.
+== clean, tail #62
+Every record accounted for in Orders Check, and nothing here will age badly.
+== clean, tail #63
+Full match in Orders Check; the integration did its job.
+== clean, tail #64
+Zero differences from Orders Check; no one has to play referee.
+== clean, tail #65
+Nothing out of place in Orders Check, and that's a full stop, not a comma.
+== clean, tail #66
+Not a single gap or mismatch in Orders Check, which frees up the rest of the hour.
+== clean, tail #67
+Everything reconciled in Orders Check, and nobody has to go looking.
+== clean, tail #68
+A perfect match on Orders Check; no notes.
+== clean, tail #69
+A tidy one from Orders Check: nothing to fix; nailed it.
+== clean, tail #70
+No surprises in Orders Check: every record lined up; chef's kiss.
+== clean, tail #71
+Both systems tell the same story in Orders Check, and we love to see it.
+== clean, tail #72
+The two sides of Orders Check line up to the last row; hard pass on any follow-up.
+== clean, tail #73
+Every row in Orders Check found its pair; big nothing-to-see-here energy.
+== clean, tail #74
+All records present and matching in Orders Check, TL;DR nothing.
+== clean, tail #75
+Clean bill of health for Orders Check; zero drama, zero notes.
+== clean, tail #76
+All clear on Orders Check, so the inbox can stay as it is.
+== clean, tail #77
+Nothing slipped through in Orders Check; nothing joins the to-do list.
+== clean, tail #78
+Every record made it across in Orders Check, and the coffee can stay warm.
+== clean, tail #79
+Not a thing to fix in Orders Check, and no report needs pulling.
+== clean, tail #80
+There is nothing to look at in Orders Check, so the issue tracker gets a rest.
+== clean, tail #81
+Not one record out of line in Orders Check; the data did exactly what it said it would.
+== clean, tail #82
+Spotless finish from Orders Check, and there's no fire to put out.
+== clean, tail #83
+Nothing adrift in Orders Check; no one has to reopen anything.
+== clean, tail #84
+No gaps and no drift in Orders Check, and the next step is no step.
+== clean, tail #85
+Every value lined up in Orders Check; nothing to untangle.
+== clean, tail #86
+Straight match across the board in Orders Check, so no one has to compose a reply.
+== clean, tail #87
+Both sides of Orders Check came back identical; the rows simply got along.
+== clean, tail #88
+Every last row of Orders Check lined up, and the data kept its side of the deal.
+== clean, tail #89
+The whole of Orders Check matched; nothing is hiding in the details.
+== clean, tail #90
+Your Orders Check came back clean, so no one goes tracing anything.
+== clean, tail #91
+Quiet one from Orders Check: every record lined up; the figures speak for themselves.
+== clean, tail #92
+Not much to say about Orders Check: it matched completely, and the data stays pleasantly dull.
+== clean, tail #93
+Not a lot to add on Orders Check: every record lined up; nobody needs a mop.
+== clean, tail #94
+Fully reconciled: Orders Check, so the checklist has nothing new on it.
+== clean, tail #95
+All clear: Orders Check found nothing missing or mismatched; a non-event, in the best way.
+== clean, tail #96
+Clean run: Orders Check, which leaves everyone's plans intact.
+== clean, tail #97
+Matched in full: Orders Check; the data kept to the script.
+== clean, tail #98
+Bottom line on Orders Check: no differences, and there's no fine print.
+== clean, tail #99
+Verdict on Orders Check: everything lined up; nothing to flag.
+== clean, tail #100
+Done and clean: Orders Check, and there's nothing to sign off on.
+== clean, tail #101
+Nothing to do: Orders Check matched completely; no caveats attached.
+== clean, tail #102
+Zero to chase: Orders Check lined up, so the data can take a bow.
+== clean, tail #103
+One-line update: Orders Check matched every record; the kind of news that fits in one line.
+== clean, tail #104
+Short version: Orders Check came back clean, and no one has to ping a vendor.
+== clean, tail #105
+Status of Orders Check: fully lined up; the data needs no chaperone.
+== clean, tail #106
+Orders Check matched every record it was given, nothing to chase.
+== clean, tail #107
+Orders Check found every pair in one piece, nothing owed.
+== clean, tail #108
+Orders Check lined up row for row; nothing here needs a follow-up.
+== clean, tail #109
+Orders Check came up empty on differences, so this one's not going in anyone's standup.
+== clean, tail #110
+Orders Check reconciled with zero gaps and zero mismatches, and nobody has to be a hero today.
+== clean, tail #111
+Orders Check turned up no missing records and no mismatched values; no thread, no "quick question".
+== clean, tail #112
+Orders Check came back a perfect match, so there's nothing to action.
+== clean, tail #113
+Orders Check has zero differences to show; nothing for the exceptions queue.
+== clean, tail #114
+Orders Check squared up completely, which means nobody has to open a spreadsheet.
+== clean, tail #115
+Orders Check matched even the fussy fields; no one needs to look at this.
+== clean, tail #116
+Orders Check lined up with nothing missing or mismatched, and that's the whole report.
+== clean, tail #117
+Orders Check found both sides in full step; nothing to escalate.
+== clean, tail #118
+Orders Check had no gaps or mismatches on either side, so the queue stays empty.
+== clean, tail #119
+Orders Check matched on every count; no exceptions, no follow-up, no meeting.
+== clean, tail #120
+Orders Check came through with every record paired, nothing further.
+== clean, tail #121
+Orders Check paired off every last record; that's the entire finding.
+== clean, tail #122
+Orders Check matched one for one, so you can close the tab.
+== clean, tail #123
+Orders Check left no record unmatched; nothing worth a second look.
+== clean, tail #124
+Orders Check closed out a full match, and there's nothing sitting behind it.
+== clean, tail #125
+Orders Check found nothing missing or mismatched anywhere; nobody's month-end just got longer.
+== clean, tail #126
+Orders Check matched all the way down, so nothing lands on anyone's desk.
+== clean, tail #127
+Orders Check lined up like it was rehearsed; nothing to hand off.
+== clean, tail #128
+Orders Check — not a cell out of step, which is the boring outcome you wanted.
+== clean, tail #129
+Orders Check — a full set, fully matched; no digging required.
+== clean, tail #130
+Orders Check — matched to the last decimal, and nobody has to explain anything later.
+== clean, tail #131
+Orders Check — both sides tally to the unit; file it and move on.
+== clean, tail #132
+Orders Check — the data lined up without a fuss, so there's no exception list to divide up.
+== clean, tail #133
+Orders Check — every row came home in pairs; nothing to write up.
+== clean, tail #134
+Orders Check — every record had a partner; a genuinely uneventful result.
+== clean, tail #135
+Orders Check — a match from first row to last, which is the most boring thing you'll read today.
+== clean, tail #136
+Orders Check: no record without a match; nothing for anyone to be brave about.
+== clean, tail #137
+Orders Check: no gaps or mismatches found, so the exceptions queue stays a rumour.
+== clean, tail #138
+Orders Check: one hundred percent matched; the spreadsheet stays shut.
+== clean, tail #139
+Orders Check: two ledgers, zero gaps, and the pivot table can stay in its box.
+== clean, tail #140
+Orders Check: the sides line up perfectly; no heroics required.
+== clean, tail #141
+Orders Check: no mismatches and no missing records, so nobody has to become a detective.
+== clean, tail #142
+Orders Check: every field in every row lined up; the data behaved.
+== clean, tail #143
+Orders Check: fully paired up, and the two of them are still on speaking terms.
+== clean, tail #144
+Orders Check: zero unreconciled items; no plot twist.
+== clean, tail #145
+Orders Check: every count is zero, so the only action item is nothing.
+== clean, tail #146
+Orders Check: no daylight on any record; boring, on purpose.
+== clean, tail #147
+Not one record off in Orders Check, which is exactly as thrilling as it should be.
+== clean, tail #148
+Matches all round in Orders Check, with no gaps; nobody's afternoon just changed shape.
+== clean, tail #149
+No gaps or mismatches turned up in Orders Check, so the war room stays a meeting room.
+== clean, tail #150
+Zero missing records and zero mismatches in Orders Check; the numbers are behaving themselves.
+== clean, tail #151
+Pair for pair, Orders Check lined up completely, and that's the least dramatic outcome available.
+== clean, tail #152
+A full match across Orders Check, so there's no list to hand around.
+== clean, tail #153
+The tallies match in Orders Check; the exception list stayed empty.
+== clean, tail #154
+Every pair complete in Orders Check, which nobody will need to follow up.
+== clean, tail #155
+No record left unpaired in Orders Check; a quiet one.
+== clean, tail #156
+The gap count in Orders Check is zero, and the day continues undisturbed.
+== clean, tail #157
+Matched to the final row in Orders Check; no drama, no detective work.
+== clean, tail #158
+Complete match on both sides of Orders Check, so nobody's calendar changes.
+== clean, tail #159
+Not a missing record or a mismatched value in Orders Check; a run that behaved itself.
+== clean, tail #160
+All records paired up in Orders Check, and there is genuinely nothing else to say.
+== clean, tail #161
+Nothing missing or mismatched on either side of Orders Check; that's all of it.
+== clean, tail #162
+A full house of matches in Orders Check, so nobody needs paging.
+== clean, tail #163
+Everything in Orders Check lined up with its twin; nothing to put in a ticket.
+== clean, tail #164
+Gaps found in Orders Check: none, and the backlog is unchanged.
+== clean, tail #165
+Mismatches in Orders Check: zero; no reading between the lines required.
+== clean, tail #166
+Both systems line up completely in Orders Check, so today's exception review is going to be short.
+== clean, tail #167
+In Orders Check, both sides line up to the letter; short and uneventful.
+== clean, tail #168
+In Orders Check, no record went missing and no value drifted, and nothing here will age badly.
+== clean, tail #169
+Across Orders Check, everything matched; the integration did its job.
+== clean, tail #170
+For Orders Check, nothing came up missing or mismatched; no one has to play referee.
+== clean, tail #171
+On Orders Check, both sides came out even, and that's a full stop, not a comma.
+== clean, tail #172
+From Orders Check, a complete match, which frees up the rest of the hour.
+== clean, tail #173
+Gap-free and mismatch-free: Orders Check, and nobody has to go looking.
+== clean, tail #174
+The data in Orders Check lined up neatly; no notes.
+== clean, tail #175
+Each record in Orders Check met its match; nailed it.
+== clean, tail #176
+Each side of Orders Check held the same records; chef's kiss.
+== clean, tail #177
+Same records, same values, both sides of Orders Check, and we love to see it.
+== clean, tail #178
+Two sides, one story, zero gaps in Orders Check; hard pass on any follow-up.
+== clean, tail #179
+A match with no footnotes in Orders Check; big nothing-to-see-here energy.
+== clean, tail #180
+No asterisks on Orders Check: it matched completely, TL;DR nothing.
+== clean, tail #181
+Nothing to reconcile in Orders Check: it already matched; zero drama, zero notes.
+== clean, tail #182
+Zero unmatched rows in Orders Check, so the inbox can stay as it is.
+== clean, tail #183
+Values held steady and nothing went missing in Orders Check; nothing joins the to-do list.
+== clean, tail #184
+All records lined up in Orders Check, no stragglers, and the coffee can stay warm.
+== clean, tail #185
+Not one stray record in Orders Check, and no report needs pulling.
+== clean, tail #186
+Everything matched up in Orders Check, top to bottom, so the issue tracker gets a rest.
+== clean, tail #187
+A perfect pairing for Orders Check; the data did exactly what it said it would.
+== clean, tail #188
+Every record showed up on both sides of Orders Check, and there's no fire to put out.
+== clean, tail #189
+No orphans in Orders Check: every record has a pair; no one has to reopen anything.
+== clean, tail #190
+Zero gaps, zero drift, zero mismatches in Orders Check, and the next step is no step.
+== clean, tail #191
+Zero gaps or mismatches, start to finish: Orders Check; nothing to untangle.
+== clean, tail #192
+No gaps, no mismatches: Orders Check, so no one has to compose a reply.
+== clean, tail #193
+Lined up completely: Orders Check; the rows simply got along.
+== clean, tail #194
+Everything lined up: Orders Check, and the data kept its side of the deal.
+== clean, tail #195
+All paired: Orders Check; nothing is hiding in the details.
+== clean, tail #196
+Clean sweep, no gaps: Orders Check, so no one goes tracing anything.
+== clean, tail #197
+Glad tidings from Orders Check: zero gaps, zero mismatches; the figures speak for themselves.
+== clean, tail #198
+Scoreboard for Orders Check: zero gaps, zero mismatches, and the data stays pleasantly dull.
+== clean, tail #199
+Final tally for Orders Check: every record matched; nobody needs a mop.
+== clean, tail #200
+The word on Orders Check: lined up, so the checklist has nothing new on it.
+== clean, tail #201
+All calm on Orders Check: not a gap or mismatch in sight; a non-event, in the best way.
+== clean, tail #202
+Gap check for Orders Check: no gaps, no mismatches, which leaves everyone's plans intact.
+== clean, tail #203
+Even stevens: Orders Check lined up in full; the data kept to the script.
+== clean, tail #204
+Every record present: Orders Check, and there's no fine print.
+== clean, tail #205
+Match confirmed: Orders Check; nothing to flag.
+== clean, early morning #0
+Orders Check — every record lined up.
+Sorted before the office was even open.
+== clean, early morning #1
+Orders Check — no gaps, no mismatches.
+Done before anyone was at a desk.
+== clean, early morning #2
+Orders Check — both systems came back with the same story.
+Finished while the building was still empty.
+== clean, early morning #3
+Orders Check — not one record off.
+Beat the first coffee to it.
+== clean, early morning #4
+Orders Check — every row found its pair.
+Nothing waiting when people log on.
+== clean, early morning #5
+Orders Check — zero on all three axes.
+Handled before the day started.
+== clean, early morning #6
+Orders Check — nothing fell through.
+The inbox will be quieter than usual.
+== clean, early morning #7
+Orders Check — matched end to end.
+Overnight work, already done.
+== clean, early morning #8
+Orders Check — no records adrift.
+Nobody has to start the day with this.
+== clean, early morning #9
+Orders Check — both sides in step, record for record.
+Wrapped before the first standup.
+== clean, early morning #10
+Orders Check — the comparison came back empty.
+Done while the office was still dark.
+== clean, early morning #11
+Orders Check — spotless on both sides.
+The overnight shift outperformed.
+== clean, early morning #12
+Orders Check — matched so completely it's almost suspicious.
+Whoever scheduled this at dawn was right.
+== clean, early morning #13
+Orders Check — zero differences, zero excitement.
+Finished while the kettle was still cold.
+== clean, early morning #14
+Orders Check — a deeply unremarkable match.
+One fewer thing to be awake for.
+== clean, early morning #15
+Orders Check — a textbook match.
+The early shift did not need you.
+== clean, early morning #16
+Orders Check — not a sliver of daylight.
+Sorted before the traffic started.
+== clean, early morning #17
+Orders Check — the two sides are a carbon copy.
+Finished before the first meeting invite.
+== clean, early morning #18
+Orders Check — both sides brought receipts and they match.
+Nothing here will interrupt breakfast.
+== clean, early morning #19
+Orders Check — the pipeline understood the assignment.
+Already done by the time you read this.
+== clean, early morning #20
+Orders Check came back clean.
+The dawn run went smoothly.
+== clean, early morning #21
+Orders Check lined up end to end.
+Off the list before the day began.
+== clean, early morning #22
+Orders Check found nothing to fix.
+Finished before sunrise.
+== clean, early morning #23
+Orders Check matched every record on both sides.
+Done before the alarms went off.
+== clean, early morning #24
+Orders Check turned up zero differences.
+Wrapped up in the small hours.
+== clean, early morning #25
+Orders Check ran clean.
+The night owls and the early birds can both stand down.
+== clean, early morning #26
+Orders Check checked out on both sides.
+Done at an hour when even the servers are yawning.
+== clean, early morning #27
+Orders Check closed with no gaps at all.
+Done before the commute.
+== clean, early morning #28
+Orders Check balanced to the record.
+Completed before the first email of the day.
+== clean, early morning #29
+Orders Check found every record where it should be.
+The morning starts with one less thing on the list.
+== clean, early morning #30
+Orders Check came through without a single difference.
+Finished long before the working day had any say in it.
+== clean, early morning #31
+Orders Check reconciled with nothing left over.
+Done before the first train.
+== clean, early morning #32
+Orders Check matched record for record.
+The result was in before anyone thought to ask.
+== clean, early morning #33
+Orders Check produced an empty list of differences.
+A pre-dawn result, ready for the first read of the day.
+== clean, early morning #34
+Orders Check is fully reconciled.
+Ran while everyone was asleep.
+== clean, early morning #35
+Orders Check gets a clean bill of health.
+Settled in the quiet hours.
+== clean, early morning #36
+Orders Check is all square.
+The early start paid off without anyone having to make one.
+== clean, early morning #37
+Orders Check has nothing waiting for anyone.
+The morning shift inherits nothing from this.
+== clean, early morning #38
+Orders Check finished with nothing missing and nothing mismatched.
+Squared away before daybreak.
+== clean, early morning #39
+Orders Check came back without a single gap.
+One less thing for the morning handover.
+== clean, early morning #40
+Orders Check: zero missing, zero mismatched.
+Done in the dark, so the daylight is free.
+== clean, early morning #41
+Orders Check: no differences.
+The first look of the day can skip this one.
+== clean, late evening #0
+Orders Check — every record lined up.
+Nothing to keep anyone up.
+== clean, late evening #1
+Orders Check — no gaps, no mismatches.
+Done for the night.
+== clean, late evening #2
+Orders Check — both systems came back with the same story.
+Nobody has to look at this before morning.
+== clean, late evening #3
+Orders Check — not one record off.
+Late, and still nothing outstanding.
+== clean, late evening #4
+Orders Check — every row found its pair.
+Nothing waiting in the morning either.
+== clean, late evening #5
+Orders Check — zero on all three axes.
+The night run behaved.
+== clean, late evening #6
+Orders Check — nothing fell through.
+Nothing to page anyone about.
+== clean, late evening #7
+Orders Check — matched end to end.
+Quiet end to the day.
+== clean, late evening #8
+Orders Check — no records adrift.
+No late-night spreadsheet tonight.
+== clean, late evening #9
+Orders Check — both sides in step, record for record.
+Nothing that needs waking anyone.
+== clean, late evening #10
+Orders Check — the comparison came back empty.
+Whatever you were dreading tonight, it was not this.
+== clean, late evening #11
+Orders Check — spotless on both sides.
+The night shift behaved itself.
+== clean, late evening #12
+Orders Check — matched so completely it's almost suspicious.
+Nothing to dream about.
+== clean, late evening #13
+Orders Check — zero differences, zero excitement.
+One less reason to check your phone.
+== clean, late evening #14
+Orders Check — a deeply unremarkable match.
+The late run finished quietly.
+== clean, late evening #15
+Orders Check — a textbook match.
+Nothing to hand to the morning shift.
+== clean, late evening #16
+Orders Check — not a sliver of daylight.
+The day ends without incident.
+== clean, late evening #17
+Orders Check — the two sides are a carbon copy.
+Nothing here justifies a late night.
+== clean, late evening #18
+Orders Check — both sides brought receipts and they match.
+Everything settled before midnight.
+== clean, late evening #19
+Orders Check — the pipeline understood the assignment.
+No overnight surprises queued up.
+== clean, late evening #20
+Orders Check came back clean.
+The last run of the day behaved.
+== clean, late evening #21
+Orders Check lined up end to end.
+Sleep on it, or do not think about it at all.
+== clean, late evening #22
+Orders Check found nothing to fix.
+The evening stays off the clock.
+== clean, late evening #23
+Orders Check matched every record on both sides.
+Phones can go face down tonight.
+== clean, late evening #24
+Orders Check turned up zero differences.
+Wrapped up as the day wound down.
+== clean, late evening #25
+Orders Check ran clean.
+Tomorrow starts without this on it.
+== clean, late evening #26
+Orders Check checked out on both sides.
+No reason to keep the laptop open.
+== clean, late evening #27
+Orders Check closed with no gaps at all.
+The night is quiet on this front.
+== clean, late evening #28
+Orders Check balanced to the record.
+Done before the lights went out.
+== clean, late evening #29
+Orders Check found every record where it should be.
+The overnight on-call has one less thing to watch.
+== clean, late evening #30
+Orders Check came through without a single difference.
+A late finish that asks nothing of anyone.
+== clean, late evening #31
+Orders Check reconciled with nothing left over.
+Nothing to read again in the morning.
+== clean, late evening #32
+Orders Check matched record for record.
+Close the lid and call it a night.
+== clean, late evening #33
+Orders Check produced an empty list of differences.
+No midnight follow-up required.
+== clean, late evening #34
+Orders Check is fully reconciled.
+Nothing to keep the screen lit past bedtime.
+== clean, late evening #35
+Orders Check gets a clean bill of health.
+Nothing worth a second glance before bed.
+== clean, late evening #36
+Orders Check is all square.
+The night can stay uneventful.
+== clean, late evening #37
+Orders Check has nothing waiting for anyone.
+The evening wind-down continues as planned.
+== clean, late evening #38
+Orders Check finished with nothing missing and nothing mismatched.
+Nothing to text anyone about tonight.
+== clean, late evening #39
+Orders Check came back without a single gap.
+Bedtime is unaffected.
+== clean, late evening #40
+Orders Check: zero missing, zero mismatched.
+A late run, with nothing to say about it.
+== clean, late evening #41
+Orders Check: no differences.
+The evening carries on undisturbed.
+== clean, weekend #0
+Orders Check — every record lined up.
+Nobody's weekend needs interrupting.
+== clean, weekend #1
+Orders Check — no gaps, no mismatches.
+The weekend stays a weekend.
+== clean, weekend #2
+Orders Check — both systems came back with the same story.
+Nothing here worth a weekend message.
+== clean, weekend #3
+Orders Check — not one record off.
+Weekend run, no weekend work.
+== clean, weekend #4
+Orders Check — every row found its pair.
+Nothing that needs anyone on a day off.
+== clean, weekend #5
+Orders Check — zero on all three axes.
+No reason to open a laptop today.
+== clean, weekend #6
+Orders Check — nothing fell through.
+It ran, and nothing came of it.
+== clean, weekend #7
+Orders Check — matched end to end.
+Nothing rolling into Monday.
+== clean, weekend #8
+Orders Check — no records adrift.
+The on-call phone stays quiet.
+== clean, weekend #9
+Orders Check — both sides in step, record for record.
+Nothing here needs a weekend.
+== clean, weekend #10
+Orders Check — the comparison came back empty.
+The weekend remains uninterrupted, as intended.
+== clean, weekend #11
+Orders Check — spotless on both sides.
+Barely worth the notification.
+== clean, weekend #12
+Orders Check — matched so completely it's almost suspicious.
+The on-call rotation stays theoretical.
+== clean, weekend #13
+Orders Check — zero differences, zero excitement.
+Weekend behaviour: exemplary.
+== clean, weekend #14
+Orders Check — a deeply unremarkable match.
+Nothing that needs a Saturday or a Sunday.
+== clean, weekend #15
+Orders Check — a textbook match.
+The weekend carries on without you.
+== clean, weekend #16
+Orders Check — not a sliver of daylight.
+No reason to look at this until Monday.
+== clean, weekend #17
+Orders Check — the two sides are a carbon copy.
+Nothing here is worth a day off.
+== clean, weekend #18
+Orders Check — both sides brought receipts and they match.
+The quiet weekend continues.
+== clean, weekend #19
+Orders Check — the pipeline understood the assignment.
+Nothing to interrupt whatever you are doing.
+== clean, weekend #20
+Orders Check came back clean.
+The weekend remains entirely yours.
+== clean, weekend #21
+Orders Check lined up end to end.
+Filed under: not urgent.
+== clean, weekend #22
+Orders Check found nothing to fix.
+Weekend plans can go ahead as they were.
+== clean, weekend #23
+Orders Check matched every record on both sides.
+The weekend run kept to itself.
+== clean, weekend #24
+Orders Check turned up zero differences.
+Monday can deal with whatever comes next.
+== clean, weekend #25
+Orders Check ran clean.
+No reason to check in from the sofa.
+== clean, weekend #26
+Orders Check checked out on both sides.
+Enjoy the rest of the weekend.
+== clean, weekend #27
+Orders Check closed with no gaps at all.
+Brunch is unaffected.
+== clean, weekend #28
+Orders Check balanced to the record.
+Nothing worth leaving the garden for.
+== clean, weekend #29
+Orders Check found every record where it should be.
+The weekend can carry on at its own pace.
+== clean, weekend #30
+Orders Check came through without a single difference.
+Ran on a day off and stayed out of the way.
+== clean, weekend #31
+Orders Check reconciled with nothing left over.
+Sunday-evening dread gets nothing from this.
+== clean, weekend #32
+Orders Check matched record for record.
+No weekend detour required.
+== clean, weekend #33
+Orders Check produced an empty list of differences.
+Nothing to interrupt the lie-in.
+== clean, weekend #34
+Orders Check is fully reconciled.
+Weekday reliability, weekend hours.
+== clean, weekend #35
+Orders Check gets a clean bill of health.
+The phone can go back in the pocket.
+== clean, weekend #36
+Orders Check is all square.
+The weekend schedule holds.
+== clean, weekend #37
+Orders Check has nothing waiting for anyone.
+Ran while the office was closed, and nothing needs it open.
+== clean, weekend #38
+Orders Check finished with nothing missing and nothing mismatched.
+The errands can come first today.
+== clean, weekend #39
+Orders Check came back without a single gap.
+The weekend has better things to do than this.
+== clean, weekend #40
+Orders Check: zero missing, zero mismatched.
+Nothing here to bother anyone with before the week starts.
+== clean, weekend #41
+Orders Check: no differences.
+The weekend backlog stays empty.
+== clean, friday afternoon #0
+Orders Check — every record lined up.
+Nothing following you into Friday evening.
+== clean, friday afternoon #1
+Orders Check — no gaps, no mismatches.
+Good way to head into the weekend.
+== clean, friday afternoon #2
+Orders Check — both systems came back with the same story.
+Nothing carrying over to Monday.
+== clean, friday afternoon #3
+Orders Check — not one record off.
+The weekend starts unencumbered.
+== clean, friday afternoon #4
+Orders Check — every row found its pair.
+No Sunday-night thought about this one.
+== clean, friday afternoon #5
+Orders Check — zero on all three axes.
+Friday closes out quiet.
+== clean, friday afternoon #6
+Orders Check — nothing fell through.
+Nothing left open going into the weekend.
+== clean, friday afternoon #7
+Orders Check — matched end to end.
+That's the week done on a good note.
+== clean, friday afternoon #8
+Orders Check — no records adrift.
+Nobody's weekend just got interesting.
+== clean, friday afternoon #9
+Orders Check — both sides in step, record for record.
+Shut the laptop.
+== clean, friday afternoon #10
+Orders Check — the comparison came back empty.
+Nothing to bring back on Monday.
+== clean, friday afternoon #11
+Orders Check — spotless on both sides.
+Nothing to ruin a Friday.
+== clean, friday afternoon #12
+Orders Check — matched so completely it's almost suspicious.
+The weekend is yours, uncontested.
+== clean, friday afternoon #13
+Orders Check — zero differences, zero excitement.
+No Friday-evening surprises left in the tank.
+== clean, friday afternoon #14
+Orders Check — a deeply unremarkable match.
+Nothing here will follow you home.
+== clean, friday afternoon #15
+Orders Check — a textbook match.
+Nothing to think about on Sunday night.
+== clean, friday afternoon #16
+Orders Check — not a sliver of daylight.
+Friday earned its reputation today.
+== clean, friday afternoon #17
+Orders Check — the two sides are a carbon copy.
+Nothing tailing you out the door.
+== clean, friday afternoon #18
+Orders Check — both sides brought receipts and they match.
+One less thing between you and the weekend.
+== clean, friday afternoon #19
+Orders Check — the pipeline understood the assignment.
+A quiet way to finish the week.
+== clean, friday afternoon #20
+Orders Check came back clean.
+Nothing left to hand over before Monday.
+== clean, friday afternoon #21
+Orders Check lined up end to end.
+The week signs off without incident.
+== clean, friday afternoon #22
+Orders Check found nothing to fix.
+Friday stays light.
+== clean, friday afternoon #23
+Orders Check matched every record on both sides.
+Nothing to add to the end-of-week list.
+== clean, friday afternoon #24
+Orders Check turned up zero differences.
+The weekly wrap-up just got shorter.
+== clean, friday afternoon #25
+Orders Check ran clean.
+Friday afternoon, and the week is closing tidily.
+== clean, friday afternoon #26
+Orders Check checked out on both sides.
+Nothing to flag in the Friday handover.
+== clean, friday afternoon #27
+Orders Check closed with no gaps at all.
+The last stretch of the week stays quiet.
+== clean, friday afternoon #28
+Orders Check balanced to the record.
+The out-of-office can go on without a caveat.
+== clean, friday afternoon #29
+Orders Check found every record where it should be.
+The weekend can start on time.
+== clean, friday afternoon #30
+Orders Check came through without a single difference.
+Friday afternoon carries on as planned.
+== clean, friday afternoon #31
+Orders Check reconciled with nothing left over.
+Nothing to squeeze in before the week ends.
+== clean, friday afternoon #32
+Orders Check matched record for record.
+Leave on time today.
+== clean, friday afternoon #33
+Orders Check produced an empty list of differences.
+No last-minute Friday scramble.
+== clean, friday afternoon #34
+Orders Check is fully reconciled.
+Nothing for the weekend on-call to inherit.
+== clean, friday afternoon #35
+Orders Check gets a clean bill of health.
+Friday gets to stay Friday.
+== clean, friday afternoon #36
+Orders Check is all square.
+Nothing standing between the team and an early finish.
+== clean, friday afternoon #37
+Orders Check has nothing waiting for anyone.
+Nothing that needs a Friday-afternoon decision.
+== clean, friday afternoon #38
+Orders Check finished with nothing missing and nothing mismatched.
+The Friday status update writes itself.
+== clean, friday afternoon #39
+Orders Check came back without a single gap.
+Friday wins this one.
+== clean, friday afternoon #40
+Orders Check: zero missing, zero mismatched.
+Good news to take into Saturday.
+== clean, friday afternoon #41
+Orders Check: no differences.
+The week's books close without an asterisk.
+== clean, monday morning #0
+Orders Check — every record lined up.
+Nothing waiting for you at the top of the week.
+== clean, monday morning #1
+Orders Check — no gaps, no mismatches.
+Decent way to start the week.
+== clean, monday morning #2
+Orders Check — both systems came back with the same story.
+The week opens with nothing outstanding.
+== clean, monday morning #3
+Orders Check — not one record off.
+No backlog inherited from the weekend.
+== clean, monday morning #4
+Orders Check — every row found its pair.
+Monday starts empty.
+== clean, monday morning #5
+Orders Check — zero on all three axes.
+Nothing from the weekend needs unpicking.
+== clean, monday morning #6
+Orders Check — nothing fell through.
+The week starts one item lighter.
+== clean, monday morning #7
+Orders Check — matched end to end.
+Nothing to triage before the standup.
+== clean, monday morning #8
+Orders Check — no records adrift.
+Good first read of the week.
+== clean, monday morning #9
+Orders Check — both sides in step, record for record.
+Monday, and nothing needs chasing.
+== clean, monday morning #10
+Orders Check — the comparison came back empty.
+Monday could have gone worse.
+== clean, monday morning #11
+Orders Check — spotless on both sides.
+A gentle start, for once.
+== clean, monday morning #12
+Orders Check — matched so completely it's almost suspicious.
+Nothing to sour the first coffee.
+== clean, monday morning #13
+Orders Check — zero differences, zero excitement.
+The week is behaving so far.
+== clean, monday morning #14
+Orders Check — a deeply unremarkable match.
+The week starts on the front foot.
+== clean, monday morning #15
+Orders Check — a textbook match.
+Nothing to spoil a Monday, for once.
+== clean, monday morning #16
+Orders Check — not a sliver of daylight.
+First run of the week, and it behaved.
+== clean, monday morning #17
+Orders Check — the two sides are a carbon copy.
+Monday is off to an uneventful start.
+== clean, monday morning #18
+Orders Check — both sides brought receipts and they match.
+Nothing carried over from Friday.
+== clean, monday morning #19
+Orders Check — the pipeline understood the assignment.
+The week begins with a blank slate.
+== clean, monday morning #20
+Orders Check came back clean.
+No Monday-morning archaeology required.
+== clean, monday morning #21
+Orders Check lined up end to end.
+A calm opening to the week.
+== clean, monday morning #22
+Orders Check found nothing to fix.
+The first standup of the week has one less item.
+== clean, monday morning #23
+Orders Check matched every record on both sides.
+Monday's inbox is a little lighter.
+== clean, monday morning #24
+Orders Check turned up zero differences.
+A quiet start before the week gets busy.
+== clean, monday morning #25
+Orders Check ran clean.
+Monday morning, and one thing is already ticked off.
+== clean, monday morning #26
+Orders Check checked out on both sides.
+The weekly planning can skip this one.
+== clean, monday morning #27
+Orders Check closed with no gaps at all.
+A soft landing into the week.
+== clean, monday morning #28
+Orders Check balanced to the record.
+Monday gets a head start.
+== clean, monday morning #29
+Orders Check found every record where it should be.
+The week begins without a catch-up list.
+== clean, monday morning #30
+Orders Check came through without a single difference.
+Monday's to-do list stays as it was.
+== clean, monday morning #31
+Orders Check reconciled with nothing left over.
+The first hours of the week stay free for other things.
+== clean, monday morning #32
+Orders Check matched record for record.
+Monday is easier than advertised.
+== clean, monday morning #33
+Orders Check produced an empty list of differences.
+The start-of-week review can be brief.
+== clean, monday morning #34
+Orders Check is fully reconciled.
+Nothing for the Monday sync to dwell on.
+== clean, monday morning #35
+Orders Check gets a clean bill of health.
+A good omen for the week, if you believe in those.
+== clean, monday morning #36
+Orders Check is all square.
+Monday morning, and the week already has some momentum.
+== clean, monday morning #37
+Orders Check has nothing waiting for anyone.
+The week's priorities stay where you left them.
+== clean, monday morning #38
+Orders Check finished with nothing missing and nothing mismatched.
+Plenty of Monday left for everything else.
+== clean, monday morning #39
+Orders Check came back without a single gap.
+A Monday that asks nothing of you.
+== clean, monday morning #40
+Orders Check: zero missing, zero mismatched.
+The week is getting off lightly.
+== clean, monday morning #41
+Orders Check: no differences.
+The coffee can be enjoyed rather than gulped.
+== clean, midday #0
+Orders Check — every record lined up.
+Nothing to interrupt the afternoon.
+== clean, midday #1
+Orders Check — no gaps, no mismatches.
+Back to your lunch.
+== clean, midday #2
+Orders Check — both systems came back with the same story.
+The afternoon stays yours.
+== clean, midday #3
+Orders Check — not one record off.
+Nothing landing on the afternoon.
+== clean, midday #4
+Orders Check — every row found its pair.
+Lunch uninterrupted.
+== clean, midday #5
+Orders Check — zero on all three axes.
+Nothing for the afternoon queue.
+== clean, midday #6
+Orders Check — nothing fell through.
+Midday, and nothing needs attention.
+== clean, midday #7
+Orders Check — matched end to end.
+The rest of the day is unaffected.
+== clean, midday #8
+Orders Check — no records adrift.
+No afternoon detour.
+== clean, midday #9
+Orders Check — both sides in step, record for record.
+Carry on with the day.
+== clean, midday #10
+Orders Check — the comparison came back empty.
+Eat your lunch in peace.
+== clean, midday #11
+Orders Check — spotless on both sides.
+The afternoon remains unspoiled.
+== clean, midday #12
+Orders Check — matched so completely it's almost suspicious.
+Nothing to chew on but lunch.
+== clean, midday #13
+Orders Check — zero differences, zero excitement.
+No reason to skip the break.
+== clean, midday #14
+Orders Check — a deeply unremarkable match.
+The afternoon is safe.
+== clean, midday #15
+Orders Check — a textbook match.
+Nothing to spoil the middle of the day.
+== clean, midday #16
+Orders Check — not a sliver of daylight.
+Lunch stays lunch.
+== clean, midday #17
+Orders Check — the two sides are a carbon copy.
+The day carries on unchanged.
+== clean, midday #18
+Orders Check — both sides brought receipts and they match.
+Nothing to think about over coffee.
+== clean, midday #19
+Orders Check — the pipeline understood the assignment.
+The afternoon starts with a clear desk.
+== clean, midday #20
+Orders Check came back clean.
+No midday scramble.
+== clean, midday #21
+Orders Check lined up end to end.
+Nothing here needs your afternoon.
+== clean, midday #22
+Orders Check found nothing to fix.
+Halfway through the day with nothing added to it.
+== clean, midday #23
+Orders Check matched every record on both sides.
+The second half of the day starts on time.
+== clean, midday #24
+Orders Check turned up zero differences.
+Nothing to bring to the post-lunch standup.
+== clean, midday #25
+Orders Check ran clean.
+The sandwich can stay the priority.
+== clean, midday #26
+Orders Check checked out on both sides.
+No reason to eat at your desk.
+== clean, midday #27
+Orders Check closed with no gaps at all.
+Nothing to log before the afternoon meetings.
+== clean, midday #28
+Orders Check balanced to the record.
+The afternoon agenda holds.
+== clean, midday #29
+Orders Check found every record where it should be.
+Nothing to rework after lunch.
+== clean, midday #30
+Orders Check came through without a single difference.
+The lunch break gets to be a break.
+== clean, midday #31
+Orders Check reconciled with nothing left over.
+Nothing to take into the two o'clock.
+== clean, midday #32
+Orders Check matched record for record.
+Plenty of daylight left for other work.
+== clean, midday #33
+Orders Check produced an empty list of differences.
+The post-lunch slump gets no extra help from this.
+== clean, midday #34
+Orders Check is fully reconciled.
+Something easy to read between bites.
+== clean, midday #35
+Orders Check gets a clean bill of health.
+Noon came and went without anything to chase.
+== clean, midday #36
+Orders Check is all square.
+The afternoon can go to the work that was already planned.
+== clean, midday #37
+Orders Check has nothing waiting for anyone.
+Nothing to reshuffle the afternoon around.
+== clean, midday #38
+Orders Check finished with nothing missing and nothing mismatched.
+The midpoint of the day passes quietly.
+== clean, midday #39
+Orders Check came back without a single gap.
+Nothing to prep for the afternoon sync.
+== clean, midday #40
+Orders Check: zero missing, zero mismatched.
+The rest of the working day keeps its shape.
+== clean, midday #41
+Orders Check: no differences.
+Lunch can run long, if it wants to.
+== one sided #0
+Orders Check — 5 to look at, all missing from HotWax.
+That shape usually points at delivery rather than matching.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #1
+Orders Check — 5 to work through, all missing from HotWax.
+One side short and the other whole usually means a feed, not a rule.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #2
+Orders Check — 5 on the list, all missing from HotWax.
+When it all runs one direction, look at what did not arrive before you look at how it matched.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #3
+Orders Check — 5 flagged, all missing from HotWax.
+A one-way gap is usually an ingestion story.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #4
+Orders Check — 5 to reconcile, all missing from HotWax.
+Nothing came back from the other direction, which narrows it to delivery.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #5
+Orders Check — 5 outstanding, all missing from HotWax.
+One-sided gaps rarely start in the comparison itself.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #6
+Orders Check — 5 to chase down, all missing from HotWax.
+A gap that runs one way is almost always about what arrived, not about how it matched.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #7
+Orders Check — 5 to account for, all missing from HotWax.
+Check the extract on the short side before touching the rules.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #8
+Orders Check — 5 needing attention, all missing from HotWax.
+The comparison worked; one of the feeds did not deliver everything.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #9
+Orders Check — 5 to sort out, all missing from HotWax.
+Whole on one side and short on the other is a transport symptom.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #10
+Orders Check — 5 for the exceptions queue, all missing from HotWax.
+Start with the window and the filter on the side that came up short.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #11
+Orders Check — 5 to get through, all missing from HotWax.
+This reads like an upstream gap rather than a matching failure.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #12
+Orders Check — 5 to review, all missing from HotWax.
+A sync that is running behind produces exactly this pattern, so check when the short side last received a batch.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #13
+Orders Check — 5 to trace, all missing from HotWax.
+Look for a status or channel filter on the short side that quietly drops some of what the other side sends.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #14
+Orders Check — 5 to run to ground, all missing from HotWax.
+If the gaps cluster near the end of the window, the records may simply not have crossed over yet.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #15
+Orders Check — 5 to settle, all missing from HotWax.
+A webhook that stopped firing leaves this kind of trail, with older records present and newer ones absent.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #16
+Orders Check — 5 to clear up, all missing from HotWax.
+The extract on the short side may have stopped paging early, which leaves the tail of the data behind.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #17
+Orders Check — 5 to follow up on, all missing from HotWax.
+Check whether the short side excludes test, draft or cancelled records that the other side still carries.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #18
+Orders Check — 5 to dig into, all missing from HotWax.
+A credential or scope change on the short side can cut off part of a feed without raising any error.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #19
+Orders Check — 5 to investigate, all missing from HotWax.
+When one system holds records the other never received, the integration log is a better first stop than the rule set.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #20
+Orders Check — 5 to close out, all missing from HotWax.
+Records created just before the cutoff often land on one side a few minutes after the extract has already run.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #21
+Orders Check — 5 to pick through, all missing from HotWax.
+A store, location or sales channel added recently may not be mapped on the short side yet.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #22
+Orders Check — 5 to untangle, all missing from HotWax.
+If a job on the short side failed and retried, the retry may not have picked up everything the first attempt missed.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #23
+Orders Check — 5 to put right, all missing from HotWax.
+A narrower date window on the short side would produce this shape with nothing actually lost.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #24
+Orders Check — 5 to straighten out, all missing from HotWax.
+Worth checking whether the missing records share a type, a source or a date, since that usually names the cause.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #25
+Orders Check — 5 to tidy up, all missing from HotWax.
+One-directional gaps tend to trace back to a single stage in the pipeline, which makes them easier to pin down than they look.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #26
+Orders Check — 5 to examine, all missing from HotWax.
+The fuller side is the reference here; the question is what stopped the rest from reaching the other one.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #27
+Orders Check — 5 to verify, all missing from HotWax.
+If the same records show up again on the next run, it is a standing filter rather than a delay.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #28
+Orders Check — 5 to inspect, all missing from HotWax.
+Records that never left the source system often sit in a pending or held state that the export skips.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #29
+Orders Check — 5 to triage, all missing from HotWax.
+A changed endpoint or file location can leave one side reading only part of the set.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #30
+Orders Check — 5 to iron out, all missing from HotWax.
+Throttling or rate limits on the short side can cut an extract short without failing the run outright.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #31
+Orders Check — 5 to fix, all missing from HotWax.
+If the gap appeared suddenly, look at what changed in the integration around that time.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #32
+Orders Check — 5 to explain, all missing from HotWax.
+Archived or purged records on the short side can make history look incomplete when nothing went wrong in transit.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #33
+Orders Check — 5 to go over, all missing from HotWax.
+Records from a channel the short side does not ingest will keep landing here until it is mapped.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #34
+Orders Check — 5 to bring into line, all missing from HotWax.
+A queue backlog on the receiving side would explain this, and that kind of backlog usually drains on its own.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #35
+Orders Check — 5 to get to the bottom of, all missing from HotWax.
+Check the error or dead-letter queue on the receiving side, since rejected records often end up there.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #36
+Orders Check — 5 to comb through, all missing from HotWax.
+If a key were wrong, the other side would show gaps too, so this points at delivery.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #37
+Orders Check — 5 to sift through, all missing from HotWax.
+A validation step on the receiving side may be rejecting these records before they are stored.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #38
+Orders Check — 5 to pin down, all missing from HotWax.
+Timezone handling in the short side's date filter can shave records off one end of the window.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #39
+Orders Check — 5 to unpick, all missing from HotWax.
+If the short side imports on a schedule, compare that schedule with when this run started.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #40
+Orders Check — 5 to make sense of, all missing from HotWax.
+Partial imports usually stop at a point in time, so sort the missing records by date and look for the edge.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #41
+Orders Check — 5 to see to, all missing from HotWax.
+Records merged or deleted on the short side after they synced will also surface here.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #42
+Orders Check — 5 to deal with, all missing from HotWax.
+That shape usually points at delivery rather than matching.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #43
+Orders Check — 5 to handle, all missing from HotWax.
+One side short and the other whole usually means a feed, not a rule.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #44
+Orders Check — 5 to tackle, all missing from HotWax.
+When it all runs one direction, look at what did not arrive before you look at how it matched.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #45
+Orders Check — 5 to wrap up, all missing from HotWax.
+A one-way gap is usually an ingestion story.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #46
+Orders Check — 5 to cross-check, all missing from HotWax.
+Nothing came back from the other direction, which narrows it to delivery.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #47
+Orders Check — 5 to walk through, all missing from HotWax.
+One-sided gaps rarely start in the comparison itself.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #48
+Orders Check — 5 to puzzle out, all missing from HotWax.
+A gap that runs one way is almost always about what arrived, not about how it matched.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #49
+Orders Check — 5 to button up, all missing from HotWax.
+Check the extract on the short side before touching the rules.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #50
+Orders Check — 5 to put to bed, all missing from HotWax.
+The comparison worked; one of the feeds did not deliver everything.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #51
+Orders Check — 5 to get across the line, all missing from HotWax.
+Whole on one side and short on the other is a transport symptom.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #52
+Orders Check — 5 to field, all missing from HotWax.
+Start with the window and the filter on the side that came up short.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #53
+Orders Check — 5 to action, all missing from HotWax.
+This reads like an upstream gap rather than a matching failure.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #54
+Orders Check — 5 to reckon with, all missing from HotWax.
+A sync that is running behind produces exactly this pattern, so check when the short side last received a batch.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #55
+Orders Check — 5 to break down, all missing from HotWax.
+Look for a status or channel filter on the short side that quietly drops some of what the other side sends.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #56
+Orders Check — 5 to diagnose, all missing from HotWax.
+If the gaps cluster near the end of the window, the records may simply not have crossed over yet.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #57
+Orders Check — 5 to tease apart, all missing from HotWax.
+A webhook that stopped firing leaves this kind of trail, with older records present and newer ones absent.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #58
+Orders Check — 5 open, all missing from HotWax.
+The extract on the short side may have stopped paging early, which leaves the tail of the data behind.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #59
+Orders Check — 5 unresolved, all missing from HotWax.
+Check whether the short side excludes test, draft or cancelled records that the other side still carries.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #60
+Orders Check — 5 pending, all missing from HotWax.
+A credential or scope change on the short side can cut off part of a feed without raising any error.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #61
+Orders Check — 5 awaiting a look, all missing from HotWax.
+When one system holds records the other never received, the integration log is a better first stop than the rule set.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #62
+Orders Check — 5 in question, all missing from HotWax.
+Records created just before the cutoff often land on one side a few minutes after the extract has already run.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #63
+Orders Check — 5 out of step, all missing from HotWax.
+A store, location or sales channel added recently may not be mapped on the short side yet.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #64
+Orders Check — 5 out of balance, all missing from HotWax.
+If a job on the short side failed and retried, the retry may not have picked up everything the first attempt missed.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #65
+Orders Check — 5 adrift, all missing from HotWax.
+A narrower date window on the short side would produce this shape with nothing actually lost.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #66
+Orders Check — 5 not lining up, all missing from HotWax.
+Worth checking whether the missing records share a type, a source or a date, since that usually names the cause.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #67
+Orders Check — 5 short of a match, all missing from HotWax.
+One-directional gaps tend to trace back to a single stage in the pipeline, which makes them easier to pin down than they look.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #68
+Orders Check — 5 on the slate, all missing from HotWax.
+The fuller side is the reference here; the question is what stopped the rest from reaching the other one.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #69
+Orders Check — 5 in the queue, all missing from HotWax.
+If the same records show up again on the next run, it is a standing filter rather than a delay.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #70
+Orders Check — 5 in the inbox, all missing from HotWax.
+Records that never left the source system often sit in a pending or held state that the export skips.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #71
+Orders Check — 5 on the board, all missing from HotWax.
+A changed endpoint or file location can leave one side reading only part of the set.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #72
+Orders Check — 5 on the radar, all missing from HotWax.
+Throttling or rate limits on the short side can cut an extract short without failing the run outright.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #73
+Orders Check — 5 on the table, all missing from HotWax.
+If the gap appeared suddenly, look at what changed in the integration around that time.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #74
+Orders Check — 5 on deck, all missing from HotWax.
+Archived or purged records on the short side can make history look incomplete when nothing went wrong in transit.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #75
+Orders Check — 5 up next, all missing from HotWax.
+Records from a channel the short side does not ingest will keep landing here until it is mapped.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #76
+Orders Check — 5 in the frame, all missing from HotWax.
+A queue backlog on the receiving side would explain this, and that kind of backlog usually drains on its own.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #77
+Orders Check — 5 in the net, all missing from HotWax.
+Check the error or dead-letter queue on the receiving side, since rejected records often end up there.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #78
+Orders Check — 5 in play, all missing from HotWax.
+If a key were wrong, the other side would show gaps too, so this points at delivery.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #79
+Orders Check — 5 raised, all missing from HotWax.
+A validation step on the receiving side may be rejecting these records before they are stored.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #80
+Orders Check — 5 caught, all missing from HotWax.
+Timezone handling in the short side's date filter can shave records off one end of the window.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #81
+Orders Check — 5 surfaced, all missing from HotWax.
+If the short side imports on a schedule, compare that schedule with when this run started.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #82
+Orders Check — 5 turned up, all missing from HotWax.
+Partial imports usually stop at a point in time, so sort the missing records by date and look for the edge.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #83
+Orders Check — 5 spotted, all missing from HotWax.
+Records merged or deleted on the short side after they synced will also surface here.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #84
+Orders Check — 5 logged, all missing from HotWax.
+That shape usually points at delivery rather than matching.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #85
+Orders Check — 5 picked up by the check, all missing from HotWax.
+One side short and the other whole usually means a feed, not a rule.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #86
+Orders Check — 5 kicked out by the comparison, all missing from HotWax.
+When it all runs one direction, look at what did not arrive before you look at how it matched.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #87
+Orders Check — 5 parked for review, all missing from HotWax.
+A one-way gap is usually an ingestion story.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #88
+Orders Check — 5 worth a look, all missing from HotWax.
+Nothing came back from the other direction, which narrows it to delivery.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #89
+Orders Check — 5 with questions attached, all missing from HotWax.
+One-sided gaps rarely start in the comparison itself.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #90
+Orders Check — 5 for a second pair of eyes, all missing from HotWax.
+A gap that runs one way is almost always about what arrived, not about how it matched.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #91
+Orders Check — 5 carrying a flag, all missing from HotWax.
+Check the extract on the short side before touching the rules.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #92
+Orders Check — 5 in total, all missing from HotWax.
+The comparison worked; one of the feeds did not deliver everything.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #93
+Orders Check — a tally of 5, all missing from HotWax.
+Whole on one side and short on the other is a transport symptom.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #94
+Orders Check — open count at 5, all missing from HotWax.
+Start with the window and the filter on the side that came up short.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #95
+Orders Check — 5 unexplained, all missing from HotWax.
+This reads like an upstream gap rather than a matching failure.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #96
+Orders Check — 5 left over, all missing from HotWax.
+A sync that is running behind produces exactly this pattern, so check when the short side last received a batch.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #97
+Orders Check — 5 at last count, all missing from HotWax.
+Look for a status or channel filter on the short side that quietly drops some of what the other side sends.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #98
+Orders Check — 5 as of this run, all missing from HotWax.
+If the gaps cluster near the end of the window, the records may simply not have crossed over yet.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #99
+Orders Check — 5 from this pass, all missing from HotWax.
+A webhook that stopped firing leaves this kind of trail, with older records present and newer ones absent.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #100
+Orders Check — 5 landed in exceptions, all missing from HotWax.
+The extract on the short side may have stopped paging early, which leaves the tail of the data behind.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== one sided #101
+Orders Check — 5 under the microscope, all missing from HotWax.
+Check whether the short side excludes test, draft or cancelled records that the other side still carries.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+== even split #0
+Orders Check — 10 to look at, near-evenly split.
+Two sides short by nearly the same amount rarely means two separate outages — check the join key before chasing records.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #1
+Orders Check — 10 to work through, near-evenly split.
+Near-equal gaps on both sides is the signature of a key that is not matching, not of records that went missing.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #2
+Orders Check — 10 on the list, near-evenly split.
+Both sides missing about the same amount usually means the same records failing to find each other.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #3
+Orders Check — 10 flagged, near-evenly split.
+Symmetry like that points at the join, not at the data.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #4
+Orders Check — 10 to reconcile, near-evenly split.
+When both sides are short by the same amount, suspect the key before the feed.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #5
+Orders Check — 10 outstanding, near-evenly split.
+That balance is the tell — the records are probably there, under a key that does not line up.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #6
+Orders Check — 10 to chase down, near-evenly split.
+Matched counts on both sides usually means the records exist and the key does not find them.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #7
+Orders Check — 10 to account for, near-evenly split.
+Look at the key format on both sides before you open a single record.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #8
+Orders Check — 10 needing attention, near-evenly split.
+Two mirrored gaps is one problem wearing two hats.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #9
+Orders Check — 10 to sort out, near-evenly split.
+This is the shape a changed identifier makes.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #10
+Orders Check — 10 for the exceptions queue, near-evenly split.
+Before chasing either side, confirm the two keys are built the same way.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #11
+Orders Check — 10 to get through, near-evenly split.
+Equal and opposite gaps rarely have equal and opposite causes.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #12
+Orders Check — 10 to review, near-evenly split.
+A key that gained a prefix, a suffix or leading zeros on one side would leave the same records unpaired in both directions.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #13
+Orders Check — 10 to trace, near-evenly split.
+Compare a handful of keys from each side by eye; a formatting difference usually jumps out quickly.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #14
+Orders Check — 10 to run to ground, near-evenly split.
+Case or whitespace differences in the key are enough to split every affected record into two unpaired halves.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #15
+Orders Check — 10 to settle, near-evenly split.
+If the two date windows are offset, records fall off the start of one and the end of the other in roughly equal measure.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #16
+Orders Check — 10 to clear up, near-evenly split.
+A timezone shift between the two extracts can push the edges of the window apart by a few hours at each end.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #17
+Orders Check — 10 to follow up on, near-evenly split.
+When an identifier is regenerated or renumbered, each old record shows up as missing on one side and its new self on the other.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #18
+Orders Check — 10 to dig into, near-evenly split.
+Read the missing records from each side together; the pairs often turn out to be the same records under different keys.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #19
+Orders Check — 10 to investigate, near-evenly split.
+A join on the wrong field can look perfect for most records and fail symmetrically on the rest.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #20
+Orders Check — 10 to close out, near-evenly split.
+If the source system switched from one id field to another partway through, this is the shape it leaves.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #21
+Orders Check — 10 to pick through, near-evenly split.
+Records that were split or merged in one system will fail to pair in both directions.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #22
+Orders Check — 10 to untangle, near-evenly split.
+A recent change to the key mapping is the first thing worth ruling out here.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #23
+Orders Check — 10 to put right, near-evenly split.
+A composite key with one part formatted differently on each side produces exactly this kind of mirror image.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #24
+Orders Check — 10 to straighten out, near-evenly split.
+Numeric keys stored as text on one side and as numbers on the other can lose leading zeros and break the pairing.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #25
+Orders Check — 10 to tidy up, near-evenly split.
+An external reference that is set in one system but blank in the other fails on both sides of the comparison.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #26
+Orders Check — 10 to examine, near-evenly split.
+Exchanges, replacements and reissued documents often carry a new id on one side and the original on the other.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #27
+Orders Check — 10 to verify, near-evenly split.
+Check whether one side keys on an internal id and the other on an external reference.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #28
+Orders Check — 10 to inspect, near-evenly split.
+A separator change in a composite key, such as a hyphen becoming an underscore, would explain this.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #29
+Orders Check — 10 to triage, near-evenly split.
+Before re-pulling either system, confirm both extracts used the same window boundaries.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #30
+Orders Check — 10 to iron out, near-evenly split.
+Encoding differences, like an accented character or a non-breaking space in the key, can quietly split matching records.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #31
+Orders Check — 10 to fix, near-evenly split.
+When the gaps mirror each other, re-running the feeds rarely helps, because nothing is actually lost in transit.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #32
+Orders Check — 10 to explain, near-evenly split.
+A rule that normalises the key on one side but not the other produces this pattern after any format change.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #33
+Orders Check — 10 to go over, near-evenly split.
+If the comparison recently switched to a different key field, this is the expected side effect until both sides use it.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #34
+Orders Check — 10 to bring into line, near-evenly split.
+Records that moved between stores, locations or accounts may carry a different key on each side.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #35
+Orders Check — 10 to get to the bottom of, near-evenly split.
+Look for a record in each list with the same amount and date; that pair usually reveals the key problem.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #36
+Orders Check — 10 to comb through, near-evenly split.
+Truncation of long keys on one side would leave the same records unpaired in both lists.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #37
+Orders Check — 10 to sift through, near-evenly split.
+A key that embeds a date or version stamp stops pairing the moment either side updates it.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #38
+Orders Check — 10 to pin down, near-evenly split.
+If the same records appear on both lists every run, the key is wrong; if the lists change each run, the windows are.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #39
+Orders Check — 10 to unpick, near-evenly split.
+Duplicate keys on one side can steal a pairing and leave a twin unpaired on each side.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #40
+Orders Check — 10 to make sense of, near-evenly split.
+Comparing the earliest and latest timestamps in each extract shows quickly whether the windows line up.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #41
+Orders Check — 10 to see to, near-evenly split.
+A change in which date field drives the window, such as created versus updated, shifts records across both edges.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #42
+Orders Check — 10 to deal with, near-evenly split.
+Two sides short by nearly the same amount rarely means two separate outages — check the join key before chasing records.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #43
+Orders Check — 10 to handle, near-evenly split.
+Near-equal gaps on both sides is the signature of a key that is not matching, not of records that went missing.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #44
+Orders Check — 10 to tackle, near-evenly split.
+Both sides missing about the same amount usually means the same records failing to find each other.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #45
+Orders Check — 10 to wrap up, near-evenly split.
+Symmetry like that points at the join, not at the data.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #46
+Orders Check — 10 to cross-check, near-evenly split.
+When both sides are short by the same amount, suspect the key before the feed.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #47
+Orders Check — 10 to walk through, near-evenly split.
+That balance is the tell — the records are probably there, under a key that does not line up.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #48
+Orders Check — 10 to puzzle out, near-evenly split.
+Matched counts on both sides usually means the records exist and the key does not find them.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #49
+Orders Check — 10 to button up, near-evenly split.
+Look at the key format on both sides before you open a single record.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #50
+Orders Check — 10 to put to bed, near-evenly split.
+Two mirrored gaps is one problem wearing two hats.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #51
+Orders Check — 10 to get across the line, near-evenly split.
+This is the shape a changed identifier makes.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #52
+Orders Check — 10 to field, near-evenly split.
+Before chasing either side, confirm the two keys are built the same way.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #53
+Orders Check — 10 to action, near-evenly split.
+Equal and opposite gaps rarely have equal and opposite causes.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #54
+Orders Check — 10 to reckon with, near-evenly split.
+A key that gained a prefix, a suffix or leading zeros on one side would leave the same records unpaired in both directions.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #55
+Orders Check — 10 to break down, near-evenly split.
+Compare a handful of keys from each side by eye; a formatting difference usually jumps out quickly.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #56
+Orders Check — 10 to diagnose, near-evenly split.
+Case or whitespace differences in the key are enough to split every affected record into two unpaired halves.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #57
+Orders Check — 10 to tease apart, near-evenly split.
+If the two date windows are offset, records fall off the start of one and the end of the other in roughly equal measure.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #58
+Orders Check — 10 open, near-evenly split.
+A timezone shift between the two extracts can push the edges of the window apart by a few hours at each end.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #59
+Orders Check — 10 unresolved, near-evenly split.
+When an identifier is regenerated or renumbered, each old record shows up as missing on one side and its new self on the other.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #60
+Orders Check — 10 pending, near-evenly split.
+Read the missing records from each side together; the pairs often turn out to be the same records under different keys.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #61
+Orders Check — 10 awaiting a look, near-evenly split.
+A join on the wrong field can look perfect for most records and fail symmetrically on the rest.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #62
+Orders Check — 10 in question, near-evenly split.
+If the source system switched from one id field to another partway through, this is the shape it leaves.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #63
+Orders Check — 10 out of step, near-evenly split.
+Records that were split or merged in one system will fail to pair in both directions.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #64
+Orders Check — 10 out of balance, near-evenly split.
+A recent change to the key mapping is the first thing worth ruling out here.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #65
+Orders Check — 10 adrift, near-evenly split.
+A composite key with one part formatted differently on each side produces exactly this kind of mirror image.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #66
+Orders Check — 10 not lining up, near-evenly split.
+Numeric keys stored as text on one side and as numbers on the other can lose leading zeros and break the pairing.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #67
+Orders Check — 10 short of a match, near-evenly split.
+An external reference that is set in one system but blank in the other fails on both sides of the comparison.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #68
+Orders Check — 10 on the slate, near-evenly split.
+Exchanges, replacements and reissued documents often carry a new id on one side and the original on the other.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #69
+Orders Check — 10 in the queue, near-evenly split.
+Check whether one side keys on an internal id and the other on an external reference.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #70
+Orders Check — 10 in the inbox, near-evenly split.
+A separator change in a composite key, such as a hyphen becoming an underscore, would explain this.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #71
+Orders Check — 10 on the board, near-evenly split.
+Before re-pulling either system, confirm both extracts used the same window boundaries.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #72
+Orders Check — 10 on the radar, near-evenly split.
+Encoding differences, like an accented character or a non-breaking space in the key, can quietly split matching records.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #73
+Orders Check — 10 on the table, near-evenly split.
+When the gaps mirror each other, re-running the feeds rarely helps, because nothing is actually lost in transit.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #74
+Orders Check — 10 on deck, near-evenly split.
+A rule that normalises the key on one side but not the other produces this pattern after any format change.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #75
+Orders Check — 10 up next, near-evenly split.
+If the comparison recently switched to a different key field, this is the expected side effect until both sides use it.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #76
+Orders Check — 10 in the frame, near-evenly split.
+Records that moved between stores, locations or accounts may carry a different key on each side.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #77
+Orders Check — 10 in the net, near-evenly split.
+Look for a record in each list with the same amount and date; that pair usually reveals the key problem.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #78
+Orders Check — 10 in play, near-evenly split.
+Truncation of long keys on one side would leave the same records unpaired in both lists.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #79
+Orders Check — 10 raised, near-evenly split.
+A key that embeds a date or version stamp stops pairing the moment either side updates it.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #80
+Orders Check — 10 caught, near-evenly split.
+If the same records appear on both lists every run, the key is wrong; if the lists change each run, the windows are.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #81
+Orders Check — 10 surfaced, near-evenly split.
+Duplicate keys on one side can steal a pairing and leave a twin unpaired on each side.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #82
+Orders Check — 10 turned up, near-evenly split.
+Comparing the earliest and latest timestamps in each extract shows quickly whether the windows line up.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #83
+Orders Check — 10 spotted, near-evenly split.
+A change in which date field drives the window, such as created versus updated, shifts records across both edges.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #84
+Orders Check — 10 logged, near-evenly split.
+Two sides short by nearly the same amount rarely means two separate outages — check the join key before chasing records.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #85
+Orders Check — 10 picked up by the check, near-evenly split.
+Near-equal gaps on both sides is the signature of a key that is not matching, not of records that went missing.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #86
+Orders Check — 10 kicked out by the comparison, near-evenly split.
+Both sides missing about the same amount usually means the same records failing to find each other.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #87
+Orders Check — 10 parked for review, near-evenly split.
+Symmetry like that points at the join, not at the data.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #88
+Orders Check — 10 worth a look, near-evenly split.
+When both sides are short by the same amount, suspect the key before the feed.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #89
+Orders Check — 10 with questions attached, near-evenly split.
+That balance is the tell — the records are probably there, under a key that does not line up.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #90
+Orders Check — 10 for a second pair of eyes, near-evenly split.
+Matched counts on both sides usually means the records exist and the key does not find them.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #91
+Orders Check — 10 carrying a flag, near-evenly split.
+Look at the key format on both sides before you open a single record.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #92
+Orders Check — 10 in total, near-evenly split.
+Two mirrored gaps is one problem wearing two hats.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #93
+Orders Check — a tally of 10, near-evenly split.
+This is the shape a changed identifier makes.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #94
+Orders Check — open count at 10, near-evenly split.
+Before chasing either side, confirm the two keys are built the same way.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #95
+Orders Check — 10 unexplained, near-evenly split.
+Equal and opposite gaps rarely have equal and opposite causes.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #96
+Orders Check — 10 left over, near-evenly split.
+A key that gained a prefix, a suffix or leading zeros on one side would leave the same records unpaired in both directions.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #97
+Orders Check — 10 at last count, near-evenly split.
+Compare a handful of keys from each side by eye; a formatting difference usually jumps out quickly.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #98
+Orders Check — 10 as of this run, near-evenly split.
+Case or whitespace differences in the key are enough to split every affected record into two unpaired halves.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #99
+Orders Check — 10 from this pass, near-evenly split.
+If the two date windows are offset, records fall off the start of one and the end of the other in roughly equal measure.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #100
+Orders Check — 10 landed in exceptions, near-evenly split.
+A timezone shift between the two extracts can push the edges of the window apart by a few hours at each end.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== even split #101
+Orders Check — 10 under the microscope, near-evenly split.
+When an identifier is regenerated or renumbered, each old record shows up as missing on one side and its new self on the other.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 5
+== value drift #0
+Orders Check — 3 to look at, all value mismatches.
+Both sides hold every record; they just don't line up on what's inside them.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #1
+Orders Check — 3 to work through, all value mismatches.
+Nothing is missing anywhere; the difference is entirely inside the records.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #2
+Orders Check — 3 on the list, all value mismatches.
+Every record arrived on both sides, but the contents drifted.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #3
+Orders Check — 3 flagged, all value mismatches.
+This is a values problem, not a delivery problem.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #4
+Orders Check — 3 to reconcile, all value mismatches.
+The records found each other and then failed to match on the fields.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #5
+Orders Check — 3 outstanding, all value mismatches.
+Both sides are complete; the fields are where they part ways.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #6
+Orders Check — 3 to chase down, all value mismatches.
+Presence is fine everywhere; it is the contents that have moved apart.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #7
+Orders Check — 3 to account for, all value mismatches.
+Look at the comparison rules and the field mapping, not at the extracts.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #8
+Orders Check — 3 needing attention, all value mismatches.
+Delivery worked perfectly; the fields are what parted company.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #9
+Orders Check — 3 to sort out, all value mismatches.
+The pairing is correct, so the question is which field moved.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #10
+Orders Check — 3 for the exceptions queue, all value mismatches.
+Nothing needs re-fetching; something needs re-checking.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #11
+Orders Check — 3 to get through, all value mismatches.
+If the mismatches all sit on one field, the mapping for that field is the place to start.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #12
+Orders Check — 3 to review, all value mismatches.
+Edits made after the last sync read as mismatches until the next sync carries them over.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #13
+Orders Check — 3 to trace, all value mismatches.
+Check whether a field was recently renamed or remapped, since the comparison may now be reading a different column.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #14
+Orders Check — 3 to run to ground, all value mismatches.
+If the mismatches started on a specific date, a configuration change around then is the likeliest cause.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #15
+Orders Check — 3 to settle, all value mismatches.
+Look at a few mismatches side by side; drift from formatting looks very different from drift from real changes.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #16
+Orders Check — 3 to clear up, all value mismatches.
+If the mismatched values look newer on one side, that side is ahead and the other usually catches up.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #17
+Orders Check — 3 to follow up on, all value mismatches.
+A field that one side overwrites on every sync and the other keeps as entered will drift whenever it is edited.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #18
+Orders Check — 3 to dig into, all value mismatches.
+Both sides hold every record; they just don't line up on what's inside them.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #19
+Orders Check — 3 to investigate, all value mismatches.
+Nothing is missing anywhere; the difference is entirely inside the records.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #20
+Orders Check — 3 to close out, all value mismatches.
+Every record arrived on both sides, but the contents drifted.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #21
+Orders Check — 3 to pick through, all value mismatches.
+This is a values problem, not a delivery problem.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #22
+Orders Check — 3 to untangle, all value mismatches.
+The records found each other and then failed to match on the fields.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #23
+Orders Check — 3 to put right, all value mismatches.
+Both sides are complete; the fields are where they part ways.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #24
+Orders Check — 3 to straighten out, all value mismatches.
+Presence is fine everywhere; it is the contents that have moved apart.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #25
+Orders Check — 3 to tidy up, all value mismatches.
+Look at the comparison rules and the field mapping, not at the extracts.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #26
+Orders Check — 3 to examine, all value mismatches.
+Delivery worked perfectly; the fields are what parted company.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #27
+Orders Check — 3 to verify, all value mismatches.
+The pairing is correct, so the question is which field moved.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #28
+Orders Check — 3 to inspect, all value mismatches.
+Nothing needs re-fetching; something needs re-checking.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #29
+Orders Check — 3 to triage, all value mismatches.
+If the mismatches all sit on one field, the mapping for that field is the place to start.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #30
+Orders Check — 3 to iron out, all value mismatches.
+Edits made after the last sync read as mismatches until the next sync carries them over.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #31
+Orders Check — 3 to fix, all value mismatches.
+Check whether a field was recently renamed or remapped, since the comparison may now be reading a different column.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #32
+Orders Check — 3 to explain, all value mismatches.
+If the mismatches started on a specific date, a configuration change around then is the likeliest cause.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #33
+Orders Check — 3 to go over, all value mismatches.
+Look at a few mismatches side by side; drift from formatting looks very different from drift from real changes.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #34
+Orders Check — 3 to bring into line, all value mismatches.
+If the mismatched values look newer on one side, that side is ahead and the other usually catches up.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #35
+Orders Check — 3 to get to the bottom of, all value mismatches.
+A field that one side overwrites on every sync and the other keeps as entered will drift whenever it is edited.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #36
+Orders Check — 3 to comb through, all value mismatches.
+Both sides hold every record; they just don't line up on what's inside them.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #37
+Orders Check — 3 to sift through, all value mismatches.
+Nothing is missing anywhere; the difference is entirely inside the records.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #38
+Orders Check — 3 to pin down, all value mismatches.
+Every record arrived on both sides, but the contents drifted.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #39
+Orders Check — 3 to unpick, all value mismatches.
+This is a values problem, not a delivery problem.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #40
+Orders Check — 3 to make sense of, all value mismatches.
+The records found each other and then failed to match on the fields.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #41
+Orders Check — 3 to see to, all value mismatches.
+Both sides are complete; the fields are where they part ways.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #42
+Orders Check — 3 to deal with, all value mismatches.
+Presence is fine everywhere; it is the contents that have moved apart.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #43
+Orders Check — 3 to handle, all value mismatches.
+Look at the comparison rules and the field mapping, not at the extracts.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #44
+Orders Check — 3 to tackle, all value mismatches.
+Delivery worked perfectly; the fields are what parted company.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #45
+Orders Check — 3 to wrap up, all value mismatches.
+The pairing is correct, so the question is which field moved.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #46
+Orders Check — 3 to cross-check, all value mismatches.
+Nothing needs re-fetching; something needs re-checking.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #47
+Orders Check — 3 to walk through, all value mismatches.
+If the mismatches all sit on one field, the mapping for that field is the place to start.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #48
+Orders Check — 3 to puzzle out, all value mismatches.
+Edits made after the last sync read as mismatches until the next sync carries them over.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #49
+Orders Check — 3 to button up, all value mismatches.
+Check whether a field was recently renamed or remapped, since the comparison may now be reading a different column.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #50
+Orders Check — 3 to put to bed, all value mismatches.
+If the mismatches started on a specific date, a configuration change around then is the likeliest cause.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #51
+Orders Check — 3 to get across the line, all value mismatches.
+Look at a few mismatches side by side; drift from formatting looks very different from drift from real changes.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #52
+Orders Check — 3 to field, all value mismatches.
+If the mismatched values look newer on one side, that side is ahead and the other usually catches up.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #53
+Orders Check — 3 to action, all value mismatches.
+A field that one side overwrites on every sync and the other keeps as entered will drift whenever it is edited.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #54
+Orders Check — 3 to reckon with, all value mismatches.
+Both sides hold every record; they just don't line up on what's inside them.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #55
+Orders Check — 3 to break down, all value mismatches.
+Nothing is missing anywhere; the difference is entirely inside the records.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #56
+Orders Check — 3 to diagnose, all value mismatches.
+Every record arrived on both sides, but the contents drifted.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #57
+Orders Check — 3 to tease apart, all value mismatches.
+This is a values problem, not a delivery problem.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #58
+Orders Check — 3 open, all value mismatches.
+The records found each other and then failed to match on the fields.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #59
+Orders Check — 3 unresolved, all value mismatches.
+Both sides are complete; the fields are where they part ways.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #60
+Orders Check — 3 pending, all value mismatches.
+Presence is fine everywhere; it is the contents that have moved apart.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #61
+Orders Check — 3 awaiting a look, all value mismatches.
+Look at the comparison rules and the field mapping, not at the extracts.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #62
+Orders Check — 3 in question, all value mismatches.
+Delivery worked perfectly; the fields are what parted company.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #63
+Orders Check — 3 out of step, all value mismatches.
+The pairing is correct, so the question is which field moved.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #64
+Orders Check — 3 out of balance, all value mismatches.
+Nothing needs re-fetching; something needs re-checking.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #65
+Orders Check — 3 adrift, all value mismatches.
+If the mismatches all sit on one field, the mapping for that field is the place to start.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #66
+Orders Check — 3 not lining up, all value mismatches.
+Edits made after the last sync read as mismatches until the next sync carries them over.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #67
+Orders Check — 3 short of a match, all value mismatches.
+Check whether a field was recently renamed or remapped, since the comparison may now be reading a different column.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #68
+Orders Check — 3 on the slate, all value mismatches.
+If the mismatches started on a specific date, a configuration change around then is the likeliest cause.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #69
+Orders Check — 3 in the queue, all value mismatches.
+Look at a few mismatches side by side; drift from formatting looks very different from drift from real changes.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #70
+Orders Check — 3 in the inbox, all value mismatches.
+If the mismatched values look newer on one side, that side is ahead and the other usually catches up.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #71
+Orders Check — 3 on the board, all value mismatches.
+A field that one side overwrites on every sync and the other keeps as entered will drift whenever it is edited.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #72
+Orders Check — 3 on the radar, all value mismatches.
+Both sides hold every record; they just don't line up on what's inside them.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #73
+Orders Check — 3 on the table, all value mismatches.
+Nothing is missing anywhere; the difference is entirely inside the records.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #74
+Orders Check — 3 on deck, all value mismatches.
+Every record arrived on both sides, but the contents drifted.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #75
+Orders Check — 3 up next, all value mismatches.
+This is a values problem, not a delivery problem.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #76
+Orders Check — 3 in the frame, all value mismatches.
+The records found each other and then failed to match on the fields.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #77
+Orders Check — 3 in the net, all value mismatches.
+Both sides are complete; the fields are where they part ways.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #78
+Orders Check — 3 in play, all value mismatches.
+Presence is fine everywhere; it is the contents that have moved apart.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #79
+Orders Check — 3 raised, all value mismatches.
+Look at the comparison rules and the field mapping, not at the extracts.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #80
+Orders Check — 3 caught, all value mismatches.
+Delivery worked perfectly; the fields are what parted company.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #81
+Orders Check — 3 surfaced, all value mismatches.
+The pairing is correct, so the question is which field moved.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #82
+Orders Check — 3 turned up, all value mismatches.
+Nothing needs re-fetching; something needs re-checking.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #83
+Orders Check — 3 spotted, all value mismatches.
+If the mismatches all sit on one field, the mapping for that field is the place to start.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #84
+Orders Check — 3 logged, all value mismatches.
+Edits made after the last sync read as mismatches until the next sync carries them over.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #85
+Orders Check — 3 picked up by the check, all value mismatches.
+Check whether a field was recently renamed or remapped, since the comparison may now be reading a different column.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #86
+Orders Check — 3 kicked out by the comparison, all value mismatches.
+If the mismatches started on a specific date, a configuration change around then is the likeliest cause.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #87
+Orders Check — 3 parked for review, all value mismatches.
+Look at a few mismatches side by side; drift from formatting looks very different from drift from real changes.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #88
+Orders Check — 3 worth a look, all value mismatches.
+If the mismatched values look newer on one side, that side is ahead and the other usually catches up.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #89
+Orders Check — 3 with questions attached, all value mismatches.
+A field that one side overwrites on every sync and the other keeps as entered will drift whenever it is edited.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #90
+Orders Check — 3 for a second pair of eyes, all value mismatches.
+Both sides hold every record; they just don't line up on what's inside them.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #91
+Orders Check — 3 carrying a flag, all value mismatches.
+Nothing is missing anywhere; the difference is entirely inside the records.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #92
+Orders Check — 3 in total, all value mismatches.
+Every record arrived on both sides, but the contents drifted.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #93
+Orders Check — a tally of 3, all value mismatches.
+This is a values problem, not a delivery problem.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #94
+Orders Check — open count at 3, all value mismatches.
+The records found each other and then failed to match on the fields.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #95
+Orders Check — 3 unexplained, all value mismatches.
+Both sides are complete; the fields are where they part ways.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #96
+Orders Check — 3 left over, all value mismatches.
+Presence is fine everywhere; it is the contents that have moved apart.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #97
+Orders Check — 3 at last count, all value mismatches.
+Look at the comparison rules and the field mapping, not at the extracts.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #98
+Orders Check — 3 as of this run, all value mismatches.
+Delivery worked perfectly; the fields are what parted company.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #99
+Orders Check — 3 from this pass, all value mismatches.
+The pairing is correct, so the question is which field moved.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #100
+Orders Check — 3 landed in exceptions, all value mismatches.
+Nothing needs re-fetching; something needs re-checking.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== value drift #101
+Orders Check — 3 under the microscope, all value mismatches.
+If the mismatches all sit on one field, the mapping for that field is the place to start.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Field mismatches: 3
+== mixed, mismatches #0
+Orders Check — 7 to look at, missing and mismatched.
+Those are usually two different causes — worth splitting before you start.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #1
+Orders Check — 7 to work through, missing and mismatched.
+Missing records and drifted values rarely share a root cause, so treat them as two lists.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #2
+Orders Check — 7 on the list, missing and mismatched.
+Two problems in one run — separate them before you start pulling threads.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #3
+Orders Check — 7 flagged, missing and mismatched.
+Splitting the missing from the mismatched will usually halve the work.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #4
+Orders Check — 7 to reconcile, missing and mismatched.
+One of these is a delivery question and the other is a field question.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #5
+Orders Check — 7 outstanding, missing and mismatched.
+Work them separately; they almost never resolve together.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #6
+Orders Check — 7 to chase down, missing and mismatched.
+Two failure modes in one run, and they almost never share a fix.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #7
+Orders Check — 7 to account for, missing and mismatched.
+Take the missing records first; the mismatches will be easier afterwards.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #8
+Orders Check — 7 needing attention, missing and mismatched.
+One list is about delivery and the other is about fields, so split them now.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #9
+Orders Check — 7 to sort out, missing and mismatched.
+Treating these as one pile is how a half-hour becomes an afternoon.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #10
+Orders Check — 7 for the exceptions queue, missing and mismatched.
+The two counts below are separate investigations.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #11
+Orders Check — 7 to get through, missing and mismatched.
+Fix the gaps first, then see how many mismatches survive.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #12
+Orders Check — 7 to review, missing and mismatched.
+A sync that is running behind explains both at once: the newest records have not arrived and recent edits have not been applied.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #13
+Orders Check — 7 to trace, missing and mismatched.
+If the mismatched records and the missing ones fall in the same date range, a single delayed job is the likeliest cause.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #14
+Orders Check — 7 to run to ground, missing and mismatched.
+Check whether the mismatches sit on recently edited records, since those often travel with the same lag as the gaps.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #15
+Orders Check — 7 to settle, missing and mismatched.
+A field mapping change can break some pairings outright and alter values on the records that still pair.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #16
+Orders Check — 7 to clear up, missing and mismatched.
+When the gaps run one way and the mismatches cluster on one field, the two are most likely unrelated.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #17
+Orders Check — 7 to follow up on, missing and mismatched.
+See whether the missing records and the mismatched ones share a source, a store or a channel.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #18
+Orders Check — 7 to dig into, missing and mismatched.
+A partially completed import can leave some records absent and others half-written with stale values.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #19
+Orders Check — 7 to investigate, missing and mismatched.
+If a rule changed recently, the mismatches may be new while the gaps are an older, separate story.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #20
+Orders Check — 7 to close out, missing and mismatched.
+Mismatches on status fields alongside missing records often mean one side is mid-update.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #21
+Orders Check — 7 to pick through, missing and mismatched.
+Records that failed validation on one side may be missing outright or stored with defaults in place of real values.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #22
+Orders Check — 7 to untangle, missing and mismatched.
+A timezone mismatch can move records out of one side's window and shift the date fields on the rest.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #23
+Orders Check — 7 to put right, missing and mismatched.
+Sorting both lists by date usually shows quickly whether they come from the same incident.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #24
+Orders Check — 7 to straighten out, missing and mismatched.
+A key change that only reached part of the data can leave some records unpaired and others paired with the wrong counterpart.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #25
+Orders Check — 7 to tidy up, missing and mismatched.
+Duplicate records on one side can produce both a gap and a mismatch from the same underlying entry.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #26
+Orders Check — 7 to examine, missing and mismatched.
+When both kinds appear right after an integration change, that change is the first place to look.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #27
+Orders Check — 7 to verify, missing and mismatched.
+Mismatched amounts next to missing records can mean adjustments were posted as new records on one side.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #28
+Orders Check — 7 to inspect, missing and mismatched.
+A cancelled or reversed transaction can vanish from one side while its counterpart on the other side changes value.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #29
+Orders Check — 7 to triage, missing and mismatched.
+If the missing records are all recent and the mismatches are all older, they are almost certainly separate issues.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #30
+Orders Check — 7 to iron out, missing and mismatched.
+A rate limit or timeout during the extract can drop some records and return cached copies of others.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #31
+Orders Check — 7 to fix, missing and mismatched.
+Split or merged records produce both symptoms, since part of the record pairs and part has nothing to pair with.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #32
+Orders Check — 7 to explain, missing and mismatched.
+Mismatches on records near the window edge may simply be records caught halfway through an update.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #33
+Orders Check — 7 to go over, missing and mismatched.
+Lines added after the sync show up as gaps while edited lines on the same documents show up as mismatches.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #34
+Orders Check — 7 to bring into line, missing and mismatched.
+If either system was restored from a backup, older values and missing recent records would appear together.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #35
+Orders Check — 7 to get to the bottom of, missing and mismatched.
+Exchanges and replacements often create one record with no counterpart and another whose amount no longer matches.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #36
+Orders Check — 7 to comb through, missing and mismatched.
+Both symptoms on the same records point at one cause, and on different records they point at two.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #37
+Orders Check — 7 to sift through, missing and mismatched.
+A one-off backfill on one side can bring in records the other lacks and overwrite values the other still holds.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #38
+Orders Check — 7 to pin down, missing and mismatched.
+Compare the newest mismatch with the newest gap; if their timestamps are close, they likely share a cause.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #39
+Orders Check — 7 to unpick, missing and mismatched.
+Anything that resolves on the next run was timing, and anything that stays is configuration.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #40
+Orders Check — 7 to make sense of, missing and mismatched.
+A sync that writes headers and lines in separate passes can leave some documents missing and others with incomplete totals.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #41
+Orders Check — 7 to see to, missing and mismatched.
+Pending or held records are a common thread, missing where they are skipped and mismatched on status where both sides carry them.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #42
+Orders Check — 7 to deal with, missing and mismatched.
+Those are usually two different causes — worth splitting before you start.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #43
+Orders Check — 7 to handle, missing and mismatched.
+Missing records and drifted values rarely share a root cause, so treat them as two lists.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #44
+Orders Check — 7 to tackle, missing and mismatched.
+Two problems in one run — separate them before you start pulling threads.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #45
+Orders Check — 7 to wrap up, missing and mismatched.
+Splitting the missing from the mismatched will usually halve the work.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #46
+Orders Check — 7 to cross-check, missing and mismatched.
+One of these is a delivery question and the other is a field question.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #47
+Orders Check — 7 to walk through, missing and mismatched.
+Work them separately; they almost never resolve together.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #48
+Orders Check — 7 to puzzle out, missing and mismatched.
+Two failure modes in one run, and they almost never share a fix.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #49
+Orders Check — 7 to button up, missing and mismatched.
+Take the missing records first; the mismatches will be easier afterwards.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #50
+Orders Check — 7 to put to bed, missing and mismatched.
+One list is about delivery and the other is about fields, so split them now.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #51
+Orders Check — 7 to get across the line, missing and mismatched.
+Treating these as one pile is how a half-hour becomes an afternoon.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #52
+Orders Check — 7 to field, missing and mismatched.
+The two counts below are separate investigations.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #53
+Orders Check — 7 to action, missing and mismatched.
+Fix the gaps first, then see how many mismatches survive.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #54
+Orders Check — 7 to reckon with, missing and mismatched.
+A sync that is running behind explains both at once: the newest records have not arrived and recent edits have not been applied.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #55
+Orders Check — 7 to break down, missing and mismatched.
+If the mismatched records and the missing ones fall in the same date range, a single delayed job is the likeliest cause.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #56
+Orders Check — 7 to diagnose, missing and mismatched.
+Check whether the mismatches sit on recently edited records, since those often travel with the same lag as the gaps.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #57
+Orders Check — 7 to tease apart, missing and mismatched.
+A field mapping change can break some pairings outright and alter values on the records that still pair.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #58
+Orders Check — 7 open, missing and mismatched.
+When the gaps run one way and the mismatches cluster on one field, the two are most likely unrelated.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #59
+Orders Check — 7 unresolved, missing and mismatched.
+See whether the missing records and the mismatched ones share a source, a store or a channel.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #60
+Orders Check — 7 pending, missing and mismatched.
+A partially completed import can leave some records absent and others half-written with stale values.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #61
+Orders Check — 7 awaiting a look, missing and mismatched.
+If a rule changed recently, the mismatches may be new while the gaps are an older, separate story.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #62
+Orders Check — 7 in question, missing and mismatched.
+Mismatches on status fields alongside missing records often mean one side is mid-update.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #63
+Orders Check — 7 out of step, missing and mismatched.
+Records that failed validation on one side may be missing outright or stored with defaults in place of real values.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #64
+Orders Check — 7 out of balance, missing and mismatched.
+A timezone mismatch can move records out of one side's window and shift the date fields on the rest.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #65
+Orders Check — 7 adrift, missing and mismatched.
+Sorting both lists by date usually shows quickly whether they come from the same incident.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #66
+Orders Check — 7 not lining up, missing and mismatched.
+A key change that only reached part of the data can leave some records unpaired and others paired with the wrong counterpart.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #67
+Orders Check — 7 short of a match, missing and mismatched.
+Duplicate records on one side can produce both a gap and a mismatch from the same underlying entry.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #68
+Orders Check — 7 on the slate, missing and mismatched.
+When both kinds appear right after an integration change, that change is the first place to look.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #69
+Orders Check — 7 in the queue, missing and mismatched.
+Mismatched amounts next to missing records can mean adjustments were posted as new records on one side.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #70
+Orders Check — 7 in the inbox, missing and mismatched.
+A cancelled or reversed transaction can vanish from one side while its counterpart on the other side changes value.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #71
+Orders Check — 7 on the board, missing and mismatched.
+If the missing records are all recent and the mismatches are all older, they are almost certainly separate issues.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #72
+Orders Check — 7 on the radar, missing and mismatched.
+A rate limit or timeout during the extract can drop some records and return cached copies of others.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #73
+Orders Check — 7 on the table, missing and mismatched.
+Split or merged records produce both symptoms, since part of the record pairs and part has nothing to pair with.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #74
+Orders Check — 7 on deck, missing and mismatched.
+Mismatches on records near the window edge may simply be records caught halfway through an update.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #75
+Orders Check — 7 up next, missing and mismatched.
+Lines added after the sync show up as gaps while edited lines on the same documents show up as mismatches.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #76
+Orders Check — 7 in the frame, missing and mismatched.
+If either system was restored from a backup, older values and missing recent records would appear together.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #77
+Orders Check — 7 in the net, missing and mismatched.
+Exchanges and replacements often create one record with no counterpart and another whose amount no longer matches.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #78
+Orders Check — 7 in play, missing and mismatched.
+Both symptoms on the same records point at one cause, and on different records they point at two.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #79
+Orders Check — 7 raised, missing and mismatched.
+A one-off backfill on one side can bring in records the other lacks and overwrite values the other still holds.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #80
+Orders Check — 7 caught, missing and mismatched.
+Compare the newest mismatch with the newest gap; if their timestamps are close, they likely share a cause.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #81
+Orders Check — 7 surfaced, missing and mismatched.
+Anything that resolves on the next run was timing, and anything that stays is configuration.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #82
+Orders Check — 7 turned up, missing and mismatched.
+A sync that writes headers and lines in separate passes can leave some documents missing and others with incomplete totals.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #83
+Orders Check — 7 spotted, missing and mismatched.
+Pending or held records are a common thread, missing where they are skipped and mismatched on status where both sides carry them.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #84
+Orders Check — 7 logged, missing and mismatched.
+Those are usually two different causes — worth splitting before you start.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #85
+Orders Check — 7 picked up by the check, missing and mismatched.
+Missing records and drifted values rarely share a root cause, so treat them as two lists.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #86
+Orders Check — 7 kicked out by the comparison, missing and mismatched.
+Two problems in one run — separate them before you start pulling threads.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #87
+Orders Check — 7 parked for review, missing and mismatched.
+Splitting the missing from the mismatched will usually halve the work.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #88
+Orders Check — 7 worth a look, missing and mismatched.
+One of these is a delivery question and the other is a field question.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #89
+Orders Check — 7 with questions attached, missing and mismatched.
+Work them separately; they almost never resolve together.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #90
+Orders Check — 7 for a second pair of eyes, missing and mismatched.
+Two failure modes in one run, and they almost never share a fix.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #91
+Orders Check — 7 carrying a flag, missing and mismatched.
+Take the missing records first; the mismatches will be easier afterwards.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #92
+Orders Check — 7 in total, missing and mismatched.
+One list is about delivery and the other is about fields, so split them now.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #93
+Orders Check — a tally of 7, missing and mismatched.
+Treating these as one pile is how a half-hour becomes an afternoon.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #94
+Orders Check — open count at 7, missing and mismatched.
+The two counts below are separate investigations.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #95
+Orders Check — 7 unexplained, missing and mismatched.
+Fix the gaps first, then see how many mismatches survive.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #96
+Orders Check — 7 left over, missing and mismatched.
+A sync that is running behind explains both at once: the newest records have not arrived and recent edits have not been applied.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #97
+Orders Check — 7 at last count, missing and mismatched.
+If the mismatched records and the missing ones fall in the same date range, a single delayed job is the likeliest cause.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #98
+Orders Check — 7 as of this run, missing and mismatched.
+Check whether the mismatches sit on recently edited records, since those often travel with the same lag as the gaps.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #99
+Orders Check — 7 from this pass, missing and mismatched.
+A field mapping change can break some pairings outright and alter values on the records that still pair.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #100
+Orders Check — 7 landed in exceptions, missing and mismatched.
+When the gaps run one way and the mismatches cluster on one field, the two are most likely unrelated.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, mismatches #101
+Orders Check — 7 under the microscope, missing and mismatched.
+See whether the missing records and the mismatched ones share a source, a store or a channel.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 0
+Field mismatches: 2
+== mixed, missing #0
+Orders Check — 6 to look at, missing on both sides.
+Both directions, but lopsided, which is likelier to be two separate gaps than one.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #1
+Orders Check — 6 to work through, missing on both sides.
+Uneven gaps on both sides usually means two causes rather than one shared key problem.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #2
+Orders Check — 6 on the list, missing on both sides.
+Both sides are short, but not equally, so a single key fault is unlikely.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #3
+Orders Check — 6 flagged, missing on both sides.
+The imbalance argues against one common cause.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #4
+Orders Check — 6 to reconcile, missing on both sides.
+Two directions and two different sizes usually means two different stories.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #5
+Orders Check — 6 outstanding, missing on both sides.
+Lopsided both ways rarely reduces to a single explanation.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #6
+Orders Check — 6 to chase down, missing on both sides.
+Both sides short by different amounts points at two independent gaps.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #7
+Orders Check — 6 to account for, missing on both sides.
+If it were the key, the two numbers would be much closer together.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #8
+Orders Check — 6 needing attention, missing on both sides.
+Unequal gaps in both directions usually means two feeds, two problems.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #9
+Orders Check — 6 to sort out, missing on both sides.
+The asymmetry is the useful part here.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #10
+Orders Check — 6 for the exceptions queue, missing on both sides.
+Check each direction separately; they are unlikely to resolve together.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #11
+Orders Check — 6 to get through, missing on both sides.
+Two different sizes usually means two different windows.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #12
+Orders Check — 6 to review, missing on both sides.
+A sync lag on one side combined with a filter on the other is the most common way to end up with this shape.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #13
+Orders Check — 6 to trace, missing on both sides.
+Start with the larger direction, since that is where a feed or filter problem is most likely to be hiding.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #14
+Orders Check — 6 to run to ground, missing on both sides.
+The smaller direction may be ordinary timing at the window edges, with the real gap sitting in the larger one.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #15
+Orders Check — 6 to settle, missing on both sides.
+If the two extracts cover windows of different lengths, the side with the longer window carries the extra records.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #16
+Orders Check — 6 to clear up, missing on both sides.
+Check whether the records missing from each side have different sources, types or channels, since that usually separates the causes.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #17
+Orders Check — 6 to follow up on, missing on both sides.
+Records created close to extract time can be missing from whichever system was read first.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #18
+Orders Check — 6 to dig into, missing on both sides.
+A key fault and a feed gap can overlap, with a mild key issue behind the smaller direction and an outage behind the larger.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #19
+Orders Check — 6 to investigate, missing on both sides.
+Records deleted on one side after they synced appear as gaps even though the feed did its job.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #20
+Orders Check — 6 to close out, missing on both sides.
+A one-off import into one system can leave it holding records the other never received.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #21
+Orders Check — 6 to pick through, missing on both sides.
+If the smaller gap repeats from run to run while the larger one changes, they have different causes.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #22
+Orders Check — 6 to untangle, missing on both sides.
+A store, channel or location that only one side covers adds records to one direction only.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #23
+Orders Check — 6 to put right, missing on both sides.
+Records rejected by validation tend to differ between the two systems, which produces uneven gaps in both directions.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #24
+Orders Check — 6 to straighten out, missing on both sides.
+Re-running the extract for the larger direction first will show how much of the gap is just timing.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #25
+Orders Check — 6 to tidy up, missing on both sides.
+Check whether either side was paused or rate-limited during the extract window.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #26
+Orders Check — 6 to examine, missing on both sides.
+Cancellations handled differently by each system can remove records from one side while new ones are still arriving on the other.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #27
+Orders Check — 6 to verify, missing on both sides.
+Look at the dates on each list separately; a gap clustered at one end of the window usually means a timing difference.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #28
+Orders Check — 6 to inspect, missing on both sides.
+Draft or test records that one system holds and the other ignores often make up the smaller direction.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #29
+Orders Check — 6 to triage, missing on both sides.
+Records that move between accounts or locations may drop out of one side's scope while appearing in the other's.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #30
+Orders Check — 6 to iron out, missing on both sides.
+A backlog on the receiving queue and a cleanup job on the sending side can create gaps running in opposite directions.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #31
+Orders Check — 6 to fix, missing on both sides.
+The oldest missing record in each direction often shows when each gap began.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #32
+Orders Check — 6 to explain, missing on both sides.
+If the larger gap appeared suddenly, the cause is probably a recent change; a steady small gap is usually long-standing.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #33
+Orders Check — 6 to go over, missing on both sides.
+A system that batches its exports will look short at one point in its cycle and complete at another.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #34
+Orders Check — 6 to bring into line, missing on both sides.
+Manual entries made directly in one system often explain the smaller direction, since they bypass the integration.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #35
+Orders Check — 6 to get to the bottom of, missing on both sides.
+A sync that only carries records forward from a set date will leave older history missing on the receiving side.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #36
+Orders Check — 6 to comb through, missing on both sides.
+Records that changed status after the extract can fall out of one side's filter while staying in the other's.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #37
+Orders Check — 6 to sift through, missing on both sides.
+Different retention periods on the two systems make older records disappear from one side first.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #38
+Orders Check — 6 to pin down, missing on both sides.
+Returns and exchanges are often recorded on different schedules, which can open gaps of different sizes in each direction.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #39
+Orders Check — 6 to unpick, missing on both sides.
+A record type that one system splits apart and the other keeps whole will leave unpaired records in both directions.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #40
+Orders Check — 6 to make sense of, missing on both sides.
+If the smaller direction is made up of very recent records, it will probably resolve itself by the next run.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #41
+Orders Check — 6 to see to, missing on both sides.
+Check whether either integration has a page or batch limit that was reached during this window.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #42
+Orders Check — 6 to deal with, missing on both sides.
+Both directions, but lopsided, which is likelier to be two separate gaps than one.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #43
+Orders Check — 6 to handle, missing on both sides.
+Uneven gaps on both sides usually means two causes rather than one shared key problem.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #44
+Orders Check — 6 to tackle, missing on both sides.
+Both sides are short, but not equally, so a single key fault is unlikely.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #45
+Orders Check — 6 to wrap up, missing on both sides.
+The imbalance argues against one common cause.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #46
+Orders Check — 6 to cross-check, missing on both sides.
+Two directions and two different sizes usually means two different stories.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #47
+Orders Check — 6 to walk through, missing on both sides.
+Lopsided both ways rarely reduces to a single explanation.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #48
+Orders Check — 6 to puzzle out, missing on both sides.
+Both sides short by different amounts points at two independent gaps.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #49
+Orders Check — 6 to button up, missing on both sides.
+If it were the key, the two numbers would be much closer together.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #50
+Orders Check — 6 to put to bed, missing on both sides.
+Unequal gaps in both directions usually means two feeds, two problems.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #51
+Orders Check — 6 to get across the line, missing on both sides.
+The asymmetry is the useful part here.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #52
+Orders Check — 6 to field, missing on both sides.
+Check each direction separately; they are unlikely to resolve together.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #53
+Orders Check — 6 to action, missing on both sides.
+Two different sizes usually means two different windows.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #54
+Orders Check — 6 to reckon with, missing on both sides.
+A sync lag on one side combined with a filter on the other is the most common way to end up with this shape.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #55
+Orders Check — 6 to break down, missing on both sides.
+Start with the larger direction, since that is where a feed or filter problem is most likely to be hiding.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #56
+Orders Check — 6 to diagnose, missing on both sides.
+The smaller direction may be ordinary timing at the window edges, with the real gap sitting in the larger one.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #57
+Orders Check — 6 to tease apart, missing on both sides.
+If the two extracts cover windows of different lengths, the side with the longer window carries the extra records.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #58
+Orders Check — 6 open, missing on both sides.
+Check whether the records missing from each side have different sources, types or channels, since that usually separates the causes.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #59
+Orders Check — 6 unresolved, missing on both sides.
+Records created close to extract time can be missing from whichever system was read first.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #60
+Orders Check — 6 pending, missing on both sides.
+A key fault and a feed gap can overlap, with a mild key issue behind the smaller direction and an outage behind the larger.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #61
+Orders Check — 6 awaiting a look, missing on both sides.
+Records deleted on one side after they synced appear as gaps even though the feed did its job.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #62
+Orders Check — 6 in question, missing on both sides.
+A one-off import into one system can leave it holding records the other never received.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #63
+Orders Check — 6 out of step, missing on both sides.
+If the smaller gap repeats from run to run while the larger one changes, they have different causes.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #64
+Orders Check — 6 out of balance, missing on both sides.
+A store, channel or location that only one side covers adds records to one direction only.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #65
+Orders Check — 6 adrift, missing on both sides.
+Records rejected by validation tend to differ between the two systems, which produces uneven gaps in both directions.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #66
+Orders Check — 6 not lining up, missing on both sides.
+Re-running the extract for the larger direction first will show how much of the gap is just timing.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #67
+Orders Check — 6 short of a match, missing on both sides.
+Check whether either side was paused or rate-limited during the extract window.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #68
+Orders Check — 6 on the slate, missing on both sides.
+Cancellations handled differently by each system can remove records from one side while new ones are still arriving on the other.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #69
+Orders Check — 6 in the queue, missing on both sides.
+Look at the dates on each list separately; a gap clustered at one end of the window usually means a timing difference.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #70
+Orders Check — 6 in the inbox, missing on both sides.
+Draft or test records that one system holds and the other ignores often make up the smaller direction.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #71
+Orders Check — 6 on the board, missing on both sides.
+Records that move between accounts or locations may drop out of one side's scope while appearing in the other's.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #72
+Orders Check — 6 on the radar, missing on both sides.
+A backlog on the receiving queue and a cleanup job on the sending side can create gaps running in opposite directions.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #73
+Orders Check — 6 on the table, missing on both sides.
+The oldest missing record in each direction often shows when each gap began.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #74
+Orders Check — 6 on deck, missing on both sides.
+If the larger gap appeared suddenly, the cause is probably a recent change; a steady small gap is usually long-standing.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #75
+Orders Check — 6 up next, missing on both sides.
+A system that batches its exports will look short at one point in its cycle and complete at another.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #76
+Orders Check — 6 in the frame, missing on both sides.
+Manual entries made directly in one system often explain the smaller direction, since they bypass the integration.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #77
+Orders Check — 6 in the net, missing on both sides.
+A sync that only carries records forward from a set date will leave older history missing on the receiving side.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #78
+Orders Check — 6 in play, missing on both sides.
+Records that changed status after the extract can fall out of one side's filter while staying in the other's.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #79
+Orders Check — 6 raised, missing on both sides.
+Different retention periods on the two systems make older records disappear from one side first.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #80
+Orders Check — 6 caught, missing on both sides.
+Returns and exchanges are often recorded on different schedules, which can open gaps of different sizes in each direction.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #81
+Orders Check — 6 surfaced, missing on both sides.
+A record type that one system splits apart and the other keeps whole will leave unpaired records in both directions.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #82
+Orders Check — 6 turned up, missing on both sides.
+If the smaller direction is made up of very recent records, it will probably resolve itself by the next run.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #83
+Orders Check — 6 spotted, missing on both sides.
+Check whether either integration has a page or batch limit that was reached during this window.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #84
+Orders Check — 6 logged, missing on both sides.
+Both directions, but lopsided, which is likelier to be two separate gaps than one.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #85
+Orders Check — 6 picked up by the check, missing on both sides.
+Uneven gaps on both sides usually means two causes rather than one shared key problem.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #86
+Orders Check — 6 kicked out by the comparison, missing on both sides.
+Both sides are short, but not equally, so a single key fault is unlikely.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #87
+Orders Check — 6 parked for review, missing on both sides.
+The imbalance argues against one common cause.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #88
+Orders Check — 6 worth a look, missing on both sides.
+Two directions and two different sizes usually means two different stories.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #89
+Orders Check — 6 with questions attached, missing on both sides.
+Lopsided both ways rarely reduces to a single explanation.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #90
+Orders Check — 6 for a second pair of eyes, missing on both sides.
+Both sides short by different amounts points at two independent gaps.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #91
+Orders Check — 6 carrying a flag, missing on both sides.
+If it were the key, the two numbers would be much closer together.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #92
+Orders Check — 6 in total, missing on both sides.
+Unequal gaps in both directions usually means two feeds, two problems.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #93
+Orders Check — a tally of 6, missing on both sides.
+The asymmetry is the useful part here.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #94
+Orders Check — open count at 6, missing on both sides.
+Check each direction separately; they are unlikely to resolve together.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #95
+Orders Check — 6 unexplained, missing on both sides.
+Two different sizes usually means two different windows.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #96
+Orders Check — 6 left over, missing on both sides.
+A sync lag on one side combined with a filter on the other is the most common way to end up with this shape.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #97
+Orders Check — 6 at last count, missing on both sides.
+Start with the larger direction, since that is where a feed or filter problem is most likely to be hiding.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #98
+Orders Check — 6 as of this run, missing on both sides.
+The smaller direction may be ordinary timing at the window edges, with the real gap sitting in the larger one.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #99
+Orders Check — 6 from this pass, missing on both sides.
+If the two extracts cover windows of different lengths, the side with the longer window carries the extra records.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #100
+Orders Check — 6 landed in exceptions, missing on both sides.
+Check whether the records missing from each side have different sources, types or channels, since that usually separates the causes.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== mixed, missing #101
+Orders Check — 6 under the microscope, missing on both sides.
+Records created close to extract time can be missing from whichever system was read first.
+
+*Details*
+Missing from HotWax: 5
+Missing from Shopify: 1
+== duplicates #0
+Orders Check — 2 to look at, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #1
+Orders Check — 2 to work through, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #2
+Orders Check — 2 on the list, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #3
+Orders Check — 2 flagged, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #4
+Orders Check — 2 to reconcile, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #5
+Orders Check — 2 outstanding, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #6
+Orders Check — 2 to chase down, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #7
+Orders Check — 2 to account for, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #8
+Orders Check — 2 needing attention, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #9
+Orders Check — 2 to sort out, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #10
+Orders Check — 2 for the exceptions queue, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #11
+Orders Check — 2 to get through, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #12
+Orders Check — 2 to review, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #13
+Orders Check — 2 to trace, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #14
+Orders Check — 2 to run to ground, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #15
+Orders Check — 2 to settle, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #16
+Orders Check — 2 to clear up, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #17
+Orders Check — 2 to follow up on, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #18
+Orders Check — 2 to dig into, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #19
+Orders Check — 2 to investigate, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #20
+Orders Check — 2 to close out, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #21
+Orders Check — 2 to pick through, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #22
+Orders Check — 2 to untangle, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #23
+Orders Check — 2 to put right, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #24
+Orders Check — 2 to straighten out, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #25
+Orders Check — 2 to tidy up, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #26
+Orders Check — 2 to examine, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #27
+Orders Check — 2 to verify, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #28
+Orders Check — 2 to inspect, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #29
+Orders Check — 2 to triage, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #30
+Orders Check — 2 to iron out, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #31
+Orders Check — 2 to fix, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #32
+Orders Check — 2 to explain, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #33
+Orders Check — 2 to go over, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #34
+Orders Check — 2 to bring into line, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #35
+Orders Check — 2 to get to the bottom of, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #36
+Orders Check — 2 to comb through, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #37
+Orders Check — 2 to sift through, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #38
+Orders Check — 2 to pin down, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #39
+Orders Check — 2 to unpick, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #40
+Orders Check — 2 to make sense of, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #41
+Orders Check — 2 to see to, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #42
+Orders Check — 2 to deal with, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #43
+Orders Check — 2 to handle, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #44
+Orders Check — 2 to tackle, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #45
+Orders Check — 2 to wrap up, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #46
+Orders Check — 2 to cross-check, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #47
+Orders Check — 2 to walk through, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #48
+Orders Check — 2 to puzzle out, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #49
+Orders Check — 2 to button up, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #50
+Orders Check — 2 to put to bed, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #51
+Orders Check — 2 to get across the line, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #52
+Orders Check — 2 to field, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #53
+Orders Check — 2 to action, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #54
+Orders Check — 2 to reckon with, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #55
+Orders Check — 2 to break down, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #56
+Orders Check — 2 to diagnose, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #57
+Orders Check — 2 to tease apart, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #58
+Orders Check — 2 open, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #59
+Orders Check — 2 unresolved, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #60
+Orders Check — 2 pending, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #61
+Orders Check — 2 awaiting a look, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #62
+Orders Check — 2 in question, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #63
+Orders Check — 2 out of step, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #64
+Orders Check — 2 out of balance, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #65
+Orders Check — 2 adrift, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #66
+Orders Check — 2 not lining up, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #67
+Orders Check — 2 short of a match, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #68
+Orders Check — 2 on the slate, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #69
+Orders Check — 2 in the queue, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #70
+Orders Check — 2 in the inbox, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #71
+Orders Check — 2 on the board, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #72
+Orders Check — 2 on the radar, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #73
+Orders Check — 2 on the table, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #74
+Orders Check — 2 on deck, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #75
+Orders Check — 2 up next, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #76
+Orders Check — 2 in the frame, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #77
+Orders Check — 2 in the net, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #78
+Orders Check — 2 in play, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #79
+Orders Check — 2 raised, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #80
+Orders Check — 2 caught, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #81
+Orders Check — 2 surfaced, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #82
+Orders Check — 2 turned up, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #83
+Orders Check — 2 spotted, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #84
+Orders Check — 2 logged, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #85
+Orders Check — 2 picked up by the check, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #86
+Orders Check — 2 kicked out by the comparison, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #87
+Orders Check — 2 parked for review, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #88
+Orders Check — 2 worth a look, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #89
+Orders Check — 2 with questions attached, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #90
+Orders Check — 2 for a second pair of eyes, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #91
+Orders Check — 2 carrying a flag, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #92
+Orders Check — 2 in total, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #93
+Orders Check — a tally of 2, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #94
+Orders Check — open count at 2, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #95
+Orders Check — 2 unexplained, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #96
+Orders Check — 2 left over, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #97
+Orders Check — 2 at last count, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #98
+Orders Check — 2 as of this run, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #99
+Orders Check — 2 from this pass, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #100
+Orders Check — 2 landed in exceptions, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2
+== duplicates #101
+Orders Check — 2 under the microscope, all duplicate keys.
+
+*Details*
+Missing from HotWax: 0
+Missing from Shopify: 0
+Duplicate keys: 2

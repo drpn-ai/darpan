@@ -147,9 +147,8 @@ class KeepStepSupport {
         Map part = (sparkWrites || ownedBefore != null) ? extractorPart(extract, ownedBefore) : null
         try {
             if (sparkWrites) summary.put(EXTRACTOR_SIDE_FILE, [total: part?.total ?: 0, kept: part?.kept ?: 0, truncated: part?.truncated == true])
-            // DAR-BE-418: the file records the extract it describes; the summary the run reports (its result) does not carry it
-            long records = ((summary.get("keptCount") ?: 0L) as long) + ((summary.get("setAsideCount") ?: 0L) as long)
-            KeepArtifacts.writeSummary(extract, summary + [(KeepArtifacts.IDENTITY): KeepArtifacts.identityOf(extract, records)])
+            // DAR-BE-418: the file records the extract it describes (writeSummary stamps it); the summary the run reports does not
+            KeepArtifacts.writeSummary(extract, summary)
             if (!sparkWrites && ownedBefore == null) return
             rewriteSideFile(extract, part, sparkWrites ? setAsideCollector(extract, summary) : null)
         } finally {

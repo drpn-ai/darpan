@@ -805,8 +805,7 @@ class JudgeReplayTests {
         }
         KeepArtifacts.rowsFile(extract).withWriter("UTF-8") { w -> (0..cap).each { int i -> w << i << "\tA:1\n" } }
         // DAR-BE-418: rows apply only beside a summary for this extract, as a Keep writes them
-        KeepArtifacts.writeSummary(extract, [rules: [], configuredExclusions: [], keptCount: 0, setAsideCount: cap + 1,
-                (KeepArtifacts.IDENTITY): KeepArtifacts.identityOf(extract, cap + 1)])
+        KeepArtifacts.writeSummary(extract, [rules: [], configuredExclusions: [], keptCount: 0, setAsideCount: cap + 1])
         List<String> warnings = []
         Map read = JudgeReplaySupport.sidePresence(extract, [keyFields: ["id"], keyReliable: true], true, "file2", null, warnings)
         assertEquals(cap, read.records.size())

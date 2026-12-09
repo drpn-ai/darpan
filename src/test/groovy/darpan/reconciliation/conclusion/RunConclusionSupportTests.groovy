@@ -596,6 +596,8 @@ class RunConclusionSupportTests {
         // An extractor that no longer filters writes zero counts; the summary still says one record was set aside.
         ns.text = JsonOutput.toJson([records: [[orderId: "M6", orderLineId: "01"], [orderId: "M7", orderLineId: "01"]],
                                      metadata: [configuredExclusions: [[sequenceNum: 1, excludedCount: 0, fieldAbsentCount: 0]]]])
+        // DAR-BE-418: the summary describes the extract as landed (its identity), so it is written again over the new text
+        KeepArtifacts.writeSummary(ns, parse(KeepArtifacts.keepFile(ns)))
         RunConclusionSupport.concludeRun(args(doc, NEVER_REACHED_RULES, ns))
         assertEquals("UNEXPLAINED", onlyConclusion(doc).code)
         assertEquals("UNKNOWN", ((List) onlyConclusion(doc).systems).find { it.side == "FILE_2" }.presence)
@@ -607,6 +609,7 @@ class RunConclusionSupportTests {
         File ns = keepExtract("ns.json", [[orderId: "M6", orderLineId: "01"]], [], [])
         ns.text = JsonOutput.toJson([records: [[orderId: "M6", orderLineId: "01"]],
                                      metadata: [configuredExclusions: [[sequenceNum: 1, excludedCount: 4, fieldAbsentCount: 0]]]])
+        KeepArtifacts.writeSummary(ns, parse(KeepArtifacts.keepFile(ns)))
         RunConclusionSupport.concludeRun(args(doc, NEVER_REACHED_RULES, ns))
         assertEquals("CONC_NEVER_REACHED_NS", onlyConclusion(doc).code)
     }

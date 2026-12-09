@@ -36,11 +36,6 @@ class KeepArtifacts {
     static final String ROWS_SUFFIX = ".set-aside.rows"
     /** The summary key holding the extract's identity: [records, bytes, sha256]. */
     static final String IDENTITY = "extractIdentity"
-    /**
-     * DAR-BE-418 (Aditi 2026-11-29 10:04): a summary written before identities were recorded is accepted, and logged, for one
-     * release; after it, such a summary is stale like a mismatched one. Flipping this to false is a DAR-REL-007 box.
-     */
-    static final boolean ACCEPT_UNIDENTIFIED = true
 
     private static final Logger logger = LoggerFactory.getLogger(KeepArtifacts.class)
 
@@ -52,11 +47,19 @@ class KeepArtifacts {
         return new File(extract.getParentFile(), baseName(extract) + ROWS_SUFFIX)
     }
 
+    /**
+     * Writes the summary beside the extract, stamped with the extract's identity (DAR-BE-418): its record count (the summary's
+     * kept plus set-aside counts), byte size and SHA-256. No summary is written without one, so forExtract can answer for
+     * exactly the file it was computed over. The extract must exist.
+     */
     static void writeSummary(File extract, Map summary) {
         File target = keepFile(extract)
+        long records = ((summary.get("keptCount") ?: 0L) as long) + ((summary.get("setAsideCount") ?: 0L) as long)
+        Map stamped = new LinkedHashMap(summary)
+        stamped.put(IDENTITY, identityOf(extract, records))
         File work = File.createTempFile("keep-", ".partial", extract.getParentFile())
         try {
-            work.setText(JsonOutput.toJson(summary), "UTF-8")
+            work.setText(JsonOutput.toJson(stamped), "UTF-8")
             Files.move(work.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } finally {
             work.delete()
@@ -157,7 +160,8 @@ class KeepArtifacts {
     /**
      * DAR-BE-418. The Keep summary beside the extract, only while the extract is the file it was computed over (same byte size,
      * same SHA-256); null when there is none or it describes another extract (one read again under the same name), which is
-     * logged. A summary from before identities were recorded is answered while ACCEPT_UNIDENTIFIED holds, and logged.
+     * logged. A summary with no identity (written before DAR-BE-418, darpan 3.6.1) is stale too: it was accepted for one
+     * release only (Aditi 2026-11-29 10:04) and is ignored since 3.8.0.
      */
     static Map forExtract(File extract) {
         if (extract == null) return null
@@ -166,10 +170,6 @@ class KeepArtifacts {
         if (summary == null) return null
         Map identity = summary.get(IDENTITY) as Map
         if (identity == null) {
-            if (ACCEPT_UNIDENTIFIED) {
-                logger.warn("Keep artifact {} records no extract identity (written before DAR-BE-418): accepted for this release only", file.name)
-                return summary
-            }
             logger.warn("Keep artifact {} records no extract identity: ignored as stale, so every record of {} reads as kept", file.name, extract.name)
             return null
         }
@@ -275,8 +275,10 @@ class KeepArtifacts {
 
     /**
      * DAR-OPS-029 S05 (OC10). Rows are written from this extract's own records, so one past its last record means the rows file
-     * was written for another extract (one read again under the same name, beside a stale artifact). Which records it sets aside
-     * here would be a guess, so the read fails loudly instead of skipping whatever records the numbers land on.
+     * was written for another extract. Which records it sets aside here would be a guess, so the read fails loudly instead of
+     * skipping whatever records the numbers land on. Since DAR-BE-418 only a summary matching the extract lets rows be read, but
+     * the rows and the summary are two writes (rows first): a Keep that dies between them over a re-read extract, followed by a
+     * read that lands the earlier bytes again, leaves a matching summary beside the newer extract's rows. Kept for that.
      */
     private static IllegalStateException pastLastRecord(File extract, long row, long records) {
         return new IllegalStateException(("Keep's set-aside rows for ${extract.name} name row ${row}, but the extract has ${records} " +

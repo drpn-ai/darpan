@@ -10,6 +10,7 @@ import darpan.facade.reconciliation.DiffDocumentStreamSupport
 import darpan.reconciliation.conclusion.ConclusionCatalogSupport
 import darpan.reconciliation.conclusion.ConclusionTreeSupport
 import darpan.reconciliation.conclusion.RunConclusionAuthoringSupport
+import darpan.reconciliation.conclusion.RunConclusionSupport
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import org.slf4j.Logger
@@ -112,12 +113,19 @@ class RunTriageSupport {
         Map<String, List<Map>> lookalikes = new LinkedHashMap<>()
         Map<String, List<Map>> borrowed = new LinkedHashMap<>()
         Map<String, Set<String>> buckets = new LinkedHashMap<>()
-        DiffDocumentStreamSupport.DiffRowScan done = DiffDocumentStreamSupport.forEachRow(doc) { Map row ->
+        // DAR-OPS-037: a result row names no bucket; it is read as the conclude step reads it, from the row's diffType and the
+        // document's side labels, and a one-system document (no second label) holds findings.
+        Map labels = [:]
+        Closure<String> bucketOf = { Map row ->
+            if (!labels.file2) return "FINDING"
+            return RunConclusionSupport.bucketOf(row, (String) labels.file1, (String) labels.file2)
+        }
+        DiffDocumentStreamSupport.DiffRowScan done = DiffDocumentStreamSupport.forEachRow(doc, { Map row ->
             String key = normalize(row.get("primaryId"))
             Map conclusion = row.get("conclusion") instanceof Map ? (Map) row.get("conclusion") : [:]
             String code = normalize(conclusion.code)
             if (!key || !code) return
-            String bucket = normalize(row.get("bucket"))
+            String bucket = bucketOf(row)
             if (code == ConclusionTreeSupport.UNEXPLAINED) {
                 unexplained << [recordKey: key, dataHash: dataHash(row), bucket: bucket]
                 if (viewKeys?.contains(key)) views.put(key, view(row))
@@ -133,7 +141,10 @@ class RunTriageSupport {
             if (!lookalikes.containsKey(code) && lookalikes.size() >= MAX_LOOKALIKE_CODES) return
             List<Map> like = lookalikes.computeIfAbsent(code) { [] }
             if (like.size() < LOOKALIKES_PER_CODE) like << view(row)
-        }
+        }, { DiffDocumentStreamSupport.DiffRowScan header ->
+            labels.file1 = normalize(header.metadata?.file1Label)
+            labels.file2 = normalize(header.metadata?.file2Label)
+        })
         if (!done.headerFound || !done.closed) throw new IllegalStateException("the result document is cut off")
         Map out = [unexplained: unexplained]
         if (viewKeys != null) {

@@ -144,13 +144,35 @@ class RunTriageSupportTests {
         assertEquals("status IN a, b", widened.conditions[0].checkLabel)
     }
 
-    private static Map row(String key, String code, Map record) {
-        return [primaryId: key, bucket: "MISSING_FROM_FILE_2", data: JsonOutput.toJson(record), conclusion: [code: code, label: code]]
+    // DAR-OPS-037: rows as a result document writes them. A row carries no bucket of its own (the old fixture's bucket field
+    // let every row reach the model with a null bucket); its bucket is read from its diffType and the document's labels.
+    @Test
+    void aRowsBucketIsReadAsTheConcludeStepReadsIt() {
+        File twoSided = document([
+                row("2001", "UNEXPLAINED", [totalPrice: "5.00"]),
+                [primaryId: "2002", diffType: "FIELD_MISMATCH", field: "total", file1Value: "5.00", file2Value: "4.00",
+                 conclusion: [code: "UNEXPLAINED", label: "Unexplained"]],
+                [primaryId: "2003", diffType: "MISSING_IN_FILE_1", presentIn: "NetSuite SuiteQL", missingIn: "Shopify",
+                 data: '{"tranId":"SO1"}', conclusion: [code: "UNEXPLAINED", label: "Unexplained"]]])
+        File oneSided = document([[primaryId: "3001", data: '{"status":"open"}', conclusion: [code: "UNEXPLAINED", label: "Unexplained"]]],
+                [file1Label: "NetSuite SuiteQL"])
+        try {
+            assertEquals(["MISSING_FROM_FILE_2", "RULE", "MISSING_FROM_FILE_1"], RunTriageSupport.scan(twoSided, null, null).unexplained*.bucket)
+            assertEquals(["FINDING"], RunTriageSupport.scan(oneSided, null, null).unexplained*.bucket, "a one-system run's rows are findings")
+        } finally {
+            twoSided.delete(); oneSided.delete()
+        }
     }
 
-    private static File document(List<Map> rows) {
+    private static Map row(String key, String code, Map record) {
+        return [primaryId: key, diffType: "MISSING_IN_FILE_2", presentIn: "Shopify", missingIn: "NetSuite SuiteQL",
+                data: JsonOutput.toJson(record), conclusion: [code: code, label: code]]
+    }
+
+    private static File document(List<Map> rows, Map metadata = [file1Label: "Shopify", file2Label: "NetSuite SuiteQL"]) {
         File f = File.createTempFile("run-triage-", ".json")
-        f.setText('{\n"metadata":{},\n"summary":{},\n"differences":[\n' + rows.collect { JsonOutput.toJson(it) }.join(",\n") + "\n]\n}\n", "UTF-8")
+        f.setText('{\n"metadata":' + JsonOutput.toJson(metadata) + ',\n"summary":{},\n"differences":[\n' +
+                rows.collect { JsonOutput.toJson(it) }.join(",\n") + "\n]\n}\n", "UTF-8")
         return f
     }
 }

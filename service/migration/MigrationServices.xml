@@ -507,4 +507,27 @@
             <set field="errors" from="ec.message.errors ?: []"/>
         </actions>
     </service>
+
+    <service verb="migrate" noun="RunResultRemovedFiles" authenticate="false" allow-remote="false">
+        <description>One-time, re-runnable (DAR-BE-385): marks resultRemovedDate on the run rows whose result file the purge or a
+            delete already removed (darpan.migration.RunResultRemovedFiles), so the run list, paged in the database, leaves them out
+            as the file walk did. Live rows and bare legacy file names are left alone and counted. The dry run counts per tenant.
+            Idempotent. Not remote.</description>
+        <in-parameters>
+            <parameter name="dryRun" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+            <parameter name="rowsUpdated" type="Integer"/>
+        </out-parameters>
+        <actions>
+            <set field="result" from="darpan.migration.RunResultRemovedFiles.run(ec, dryRun as boolean)"/>
+            <set field="rowsUpdated" from="(dryRun ? result.wouldMark : result.marked)" type="Integer"/>
+            <set field="messages" from="result.messages"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="errors" from="ec.message.errors ?: []"/>
+        </actions>
+    </service>
 </services>

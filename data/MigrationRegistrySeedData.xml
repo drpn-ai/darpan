@@ -206,4 +206,16 @@
                 stays. The dry run lists each copy with its twin: read it on UAT, prod and SM first. Idempotent. Ships disabled
                 (a seed load keeps it so): dry-run it, then enable and run it on Aditi's go."/>
 
+    <darpan.migration.DarpanMigration migrationId="RUN_RESULT_REMOVED_FILES" componentName="darpan"
+            serviceName="migration.MigrationServices.migrate#RunResultRemovedFiles"
+            sequenceNum="300" supportsDryRun="Y" enabled="N"
+            description="Mark the run rows whose result file is already gone (DAR-BE-385). The result purge (darpan.purge.generatedOutput.days)
+                and single deletes removed result files but kept their rows; the run list left those rows out only because it walked
+                the files. The list now pages run rows in the database and leaves out a row with resultRemovedDate, which the purge
+                and the delete set from this release on; this marks the older rows. Until it runs, recent results and run history
+                also show those older runs, with no result. A row is marked only when its result path is under the data manager and
+                no file is there; live rows and bare legacy file names are left alone and counted. The dry run counts per tenant and
+                changes nothing: read it on UAT, prod and SM first. Idempotent. Ships disabled (a seed load keeps it so): dry-run it,
+                then enable and run it on Aditi's go, right after the release that carries resultRemovedDate."/>
+
 </entity-facade-xml>

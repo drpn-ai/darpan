@@ -194,6 +194,9 @@
             <description>Set when an operator asks to stop this run; the run loop checks it at stage boundaries and extract-progress ticks, then ends the run AUT_STAT_CANCELLED.</description>
         </field>
         <field name="cancelRequestedByUserId" type="id"/>
+        <field name="resultRemovedDate" type="date-time">
+            <description>DAR-BE-385: when the run's result file was deleted (the result purge or a single delete). The run list, paged in the database, leaves a marked row out, as it left out a row whose file was gone when it walked the files. Rows from before the field were marked by the RUN_RESULT_REMOVED_FILES migration.</description>
+        </field>
 
         <relationship type="one" related="darpan.reconciliation.ReconciliationRun" fk-name="RECRES_RUN">
             <key-map field-name="reconciliationRunId"/>

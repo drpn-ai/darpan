@@ -361,17 +361,71 @@ class ReconciliationOutputSupport {
         }
     }
 
+    /** DAR-BE-385: the statuses a run row with no result file is listed in (a failed run made none; a live one has none yet). */
+    static final List<String> LISTED_WITHOUT_FILE_STATUSES = [STATUS_PENDING, STATUS_RUNNING, STATUS_FAILED]
+
+    /**
+     * DAR-BE-385: the tenant's run rows, newest first, paged in the database; a result header is read only for a row the page
+     * returns. A row is listed when it names a result file the purge or a delete has not removed (resultRemovedDate), or when it
+     * has no file and is live or failed. The order is the row's start, then its id: neither ever changes, so a run that lands
+     * between two page reads only moves rows down, never skips one. A search ({@code query}) still walks the files: its fields
+     * come from the result headers ({@link #listGeneratedOutputsByWalk}).
+     */
     static Map<String, Object> listGeneratedOutputs(def ec, Object savedRunId, Object reconciliationMappingId,
             Object query, Object pageIndex, Object pageSize) {
         int page = boundedInt(pageIndex, 0, 0, Integer.MAX_VALUE)
         int size = boundedInt(pageSize, 20, 1, 200)
         String savedRunIdFilter = normalize(savedRunId ?: reconciliationMappingId)
         String search = normalizeLower(query)
+        if (search) return listGeneratedOutputsByWalk(ec, savedRunIdFilter, search, page, size)
 
-        // DAR-BE-146: a result document runs to GBs, so it is read only for a row this page returns.
-        // Before paging, one is read only to answer a search, or for a flat legacy output: a run row or a
-        // run folder already names the saved run, and listGeneratedOutputFiles filtered both by it.
-        List<Map<String, Object>> rows = (listGeneratedOutputFiles(ec, savedRunIdFilter) ?: [])
+        def countFinder = listedRunRowsFinder(ec, savedRunIdFilter)
+        long total = countFinder != null ? (countFinder.count() as long) : 0L
+        long offset = (long) page * size   // a page index near Integer.MAX_VALUE would overflow an int offset
+        List<Map<String, Object>> pageRows = offset < total ? ((listedRunRowsFinder(ec, savedRunIdFilter)
+                .orderBy("-createdDate").orderBy("-reconciliationRunResultId")
+                .offset((int) offset).limit(size).list() ?: []) as List) : []
+
+        Map<String, Object> envelope = FacadeSupport.envelope(ec)
+        return envelope + [
+                generatedOutputs: pageRows.collect { runResult -> describeListedOutput(ec, runRowOutput(ec, runResult)) },
+                pagination      : PaginationSupport.pagination(page, size, (int) Math.min(total, (long) Integer.MAX_VALUE)),
+        ]
+    }
+
+    /** The run rows the list shows, in the tenant scope (default-deny with no active tenant); null with no entity facade. */
+    protected static def listedRunRowsFinder(def ec, String savedRunIdFilter) {
+        def finder = TenantScopedFinder.findTenantScoped(ec, DarpanEntityConstants.RECONCILIATION_RUN_RESULT)
+        if (finder == null) return null
+        finder.useCache(false)
+        def conditions = ec.entity.conditionFactory
+        if (savedRunIdFilter) {
+            finder.condition(conditions.makeCondition(["savedRunId", "reconciliationMappingId", "ruleSetId"].collect { String field ->
+                conditions.makeCondition(field, EntityCondition.EQUALS, savedRunIdFilter)
+            }, EntityCondition.OR))
+        }
+        finder.condition("resultRemovedDate", null)
+        finder.condition(conditions.makeCondition([
+                conditions.makeCondition("resultDataManagerPath", EntityCondition.NOT_EQUAL, null),
+                conditions.makeCondition("statusEnumId", EntityCondition.IN, LISTED_WITHOUT_FILE_STATUSES),
+        ], EntityCondition.OR))
+        return finder
+    }
+
+    /** A page row as the descriptor builder takes it: its result file resolved (a stat), never read. */
+    private static Map<String, Object> runRowOutput(def ec, def runResult) {
+        String fileName = DataManagerSupport.relativeStamp(ec, runResult.resultDataManagerPath)
+        File file = fileName ? OutputPathSupport.resolveGeneratedOutputFile(ec, fileName) : null
+        boolean present = file != null && file.exists() && file.isFile()
+        return [file: present ? file : null, fileName: present ? fileName : "", runResult: runResult] as Map<String, Object>
+    }
+
+    /**
+     * Today's list by the walk (DAR-BE-146 / DAR-BE-385 step 1): every result file the tenant may see, from its rows and its run
+     * folders, each walked file ownership-checked, newest first by file time. The search path, whose fields live in the headers.
+     */
+    protected static List<Map<String, Object>> listAccessibleOutputFiles(def ec, String savedRunIdFilter) {
+        return (listGeneratedOutputFiles(ec, savedRunIdFilter) ?: [])
                 .findAll { Map<String, Object> outputFile ->
                     // DAR-BE-385: a file the tenant's own run row names is the tenant's (the row came through the tenant
                     // scope), so only a walked file, which no own row names, runs the global ownership check.
@@ -379,6 +433,11 @@ class ReconciliationOutputSupport {
                             outputFile.file != null && canAccessGeneratedOutputFile(ec, (File) outputFile.file, outputFile.fileName)
                 }
                 .sort { Map left, Map right -> Long.compare(OutputDescriptorSupport.outputRowSortTime(right), OutputDescriptorSupport.outputRowSortTime(left)) }
+    }
+
+    protected static Map<String, Object> listGeneratedOutputsByWalk(def ec, String savedRunIdFilter, String search, int page, int size) {
+        // DAR-BE-146: a result document runs to GBs, so it is read only to answer a search or for a row this page returns.
+        List<Map<String, Object>> rows = listAccessibleOutputFiles(ec, savedRunIdFilter)
         if (search || savedRunIdFilter) {
             rows = rows.findAll { Map<String, Object> outputFile ->
                 boolean runNamed = outputFile.runResult != null || OutputPathSupport.extractRunFolderToken(outputFile.fileName as String)
@@ -391,6 +450,49 @@ class ReconciliationOutputSupport {
                 generatedOutputs: PaginationSupport.pageRows(rows, page, size).collect { Map<String, Object> outputFile -> describeListedOutput(ec, outputFile) },
                 pagination      : PaginationSupport.pagination(page, size, rows.size()),
         ]
+    }
+
+    /**
+     * DAR-BE-385: every result file of one saved run the tenant may delete, by the walk: its rows' files and the files in its
+     * run folder no row names (the database list leaves those out). delete#SavedRun deletes each through
+     * delete#GeneratedOutputFile, which checks ownership again.
+     */
+    static List<String> savedRunResultFileNames(def ec, String savedRunId) {
+        if (!normalize(savedRunId)) return []
+        return listAccessibleOutputFiles(ec, normalize(savedRunId)).findAll { it.file != null }.collect { it.fileName as String }
+    }
+
+    /**
+     * DAR-BE-385: marks the run rows that name these result files as removed (resultRemovedDate), so the list stops showing them.
+     * The purge marks every tenant's rows ({@code tenantUserGroupId} null); a single delete marks the active tenant's. A row
+     * already marked keeps its date. Returns the rows marked.
+     */
+    static long markResultsRemoved(def ec, Collection<String> fileNames, String tenantUserGroupId) {
+        Set<String> candidates = [] as LinkedHashSet
+        (fileNames ?: []).each { String name ->
+            String relative = DataManagerSupport.relativeStamp(ec, name)
+            if (!relative) return
+            if (relative.contains("/")) candidates.addAll(OutputPathSupport.dataManagerPathCandidates(ec, relative))
+            else candidates.add(relative)
+        }
+        if (!candidates) return 0L
+        Timestamp now = ec.user.nowTimestamp as Timestamp
+        Closure<Long> mark = { ->
+            long marked = 0L
+            (candidates as List<String>).collate(500).each { List<String> batch ->
+                def finder = tenantUserGroupId ?
+                        TenantScopedFinder.findTenantScoped(ec, DarpanEntityConstants.RECONCILIATION_RUN_RESULT) :
+                        TenantScopedFinder.findGlobalUnscoped(ec, DarpanEntityConstants.RECONCILIATION_RUN_RESULT,
+                                "result purge: every tenant's run rows naming a deleted result file are marked removed")
+                if (finder == null) return
+                if (tenantUserGroupId) finder.condition("companyUserGroupId", tenantUserGroupId)
+                marked += (finder.condition("resultDataManagerPath", "in", batch).condition("resultRemovedDate", null)
+                        .updateAll([resultRemovedDate: now]) ?: 0) as long
+            }
+            return marked
+        }
+        // Both callers run outside a transaction (transaction="ignore"); the marks commit together.
+        return (ec.transaction ? ec.transaction.runUseOrBegin(60, "Error marking removed run results", mark) : mark.call()) as long
     }
 
     /** A listed output's descriptor, built once per list: the only place the list reads a result document. */
@@ -695,6 +797,7 @@ class ReconciliationOutputSupport {
         boolean deletedOk = targetFile.delete()
         if (deletedOk) {
             logger.info("Deleted generated reconciliation output ${fileNameToDelete}")
+            markResultsRemoved(ec, [fileNameToDelete], normalize(TenantAccessSupport.currentActiveTenantUserGroupId(ec)) ?: TenantScopedFinder.NO_ACTIVE_TENANT_SENTINEL)
         } else {
             logger.warn("Failed to delete generated reconciliation output ${fileNameToDelete}")
         }
@@ -808,6 +911,7 @@ class ReconciliationOutputSupport {
         int deletedRows = 0
         int retained = 0
         List<Map> failed = []
+        List<String> deletedFileNames = []
 
         def scanOutputFile = { String fileName, long lastModified, Closure<Boolean> deleteFile ->
             if (!fileName) return
@@ -847,7 +951,12 @@ class ReconciliationOutputSupport {
         }
         def scanFile = { File file ->
             if (!file.isFile()) return
-            scanOutputFile(file.name, file.lastModified()) { -> file.delete() }
+            scanOutputFile(file.name, file.lastModified()) { ->
+                String relative = DataManagerSupport.relativeDataManagerPath(ec, file)
+                boolean deletedOk = file.delete()
+                if (deletedOk && relative) deletedFileNames.add(relative)
+                return deletedOk
+            }
         }
 
         if (outputDirRef != null && outputDirRef.getExists()) {
@@ -862,7 +971,9 @@ class ReconciliationOutputSupport {
             }
         }
 
-        String statusMessage = "Purge complete. Scanned=${scanned}, Deleted=${deletedRows}, Retained=${retained}, Failed=${failed.size()}"
+        // DAR-BE-385: the rows of the deleted results are marked removed, so the list (paged in the database) stops showing them.
+        long markedRows = markResultsRemoved(ec, deletedFileNames, null)
+        String statusMessage = "Purge complete. Scanned=${scanned}, Deleted=${deletedRows}, Retained=${retained}, Failed=${failed.size()}, RunRowsMarkedRemoved=${markedRows}"
         if (failed) {
             logger.warn("Reconciliation purge completed with failures: ${statusMessage}")
         } else {

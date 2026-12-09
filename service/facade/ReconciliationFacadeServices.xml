@@ -1361,20 +1361,11 @@
             </if>
 
             <if condition="!ec.message.hasError()">
-                <!-- Every page, collected before any file goes (a delete would shift the pages): list#GeneratedOutputs
-                     returns at most 200 rows, and every run row of this run is deleted below, so an output left on a later
-                     page would stay on disk with nothing that lists it. -->
-                <set field="generatedOutputsToDelete" from="[]"/>
-                <set field="outputPageIndex" from="0"/>
-                <set field="outputPageCount" from="1"/>
-                <while condition="outputPageIndex &lt; outputPageCount">
-                    <service-call name="facade.ReconciliationFacadeServices.list#GeneratedOutputs"
-                            in-map="[savedRunId: savedRunIdValue, pageIndex: outputPageIndex, pageSize: 200]"
-                            out-map="generatedOutputList"/>
-                    <set field="ignoreOutputsAdd" from="generatedOutputsToDelete.addAll(generatedOutputList.generatedOutputs ?: [])"/>
-                    <set field="outputPageCount" from="(generatedOutputList.pagination?.pageCount ?: 1) as int"/>
-                    <set field="outputPageIndex" from="outputPageIndex + 1"/>
-                </while>
+                <!-- DAR-BE-385: every result file of the run, by the walk: its rows' files and the files in its run folder no row
+                     names. list#GeneratedOutputs pages run rows in the database and leaves those out, and every run row of this
+                     run is deleted below, so a file left out here would stay on disk with nothing that lists it. Each delete
+                     checks ownership again. -->
+                <set field="generatedOutputsToDelete" from="darpan.facade.reconciliation.ReconciliationOutputSupport.savedRunResultFileNames(ec, savedRunIdValue).collect { [fileName: it] }"/>
                 <iterate list="generatedOutputsToDelete" entry="generatedOutput">
                     <if condition="generatedOutput.fileName">
                         <service-call name="reconciliation.ReconciliationGenericServices.delete#GeneratedOutputFile"

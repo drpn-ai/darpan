@@ -29,6 +29,15 @@ class ValueSupportTests {
     }
 
     @Test
+    void stringifyNeverWritesOutAZeroOrDecimalWithAHugeScale() {
+        // Security review 2026-12-09: of() strips 0E-999999999 to 0 and passed the bound, then the ORIGINAL scale was
+        // written out (a billion zeros). The value written is the bounded one.
+        assertEquals("0", ValueSupport.stringify(new BigDecimal("0E-40")))
+        assertEquals("0", ValueSupport.stringify(new BigDecimal("0E-999999999")))
+        assertEquals("1.5", ValueSupport.stringify(new BigDecimal("1.50000000000000000000000000000")))
+    }
+
+    @Test
     void zoneOrUtcReadsAStoredZoneIdAndFallsBackToUtc() {
         assertEquals(ZoneId.of("Asia/Kolkata"), ValueSupport.zoneOrUtc(" Asia/Kolkata "))
         assertEquals(ZoneId.of("UTC"), ValueSupport.zoneOrUtc(null))

@@ -59,10 +59,15 @@ class ValueSupport {
 
     /**
      * value's text. DAR-BE-416: a decimal is written plain with its scale as written (1.25E+7 is 12500000, 96.90 stays
-     * 96.90), unless it is too large to write out (BoundedDecimal, OC242), which keeps its own short text.
+     * 96.90), unless it is too large to write out (BoundedDecimal, OC242), which keeps its own short text. What is written
+     * is BoundedDecimal.exact's value, never the raw one: 0E-999999999 bounds as 0, and its own scale would write a billion
+     * zeros.
      */
     static String stringify(Object value) {
-        if (value instanceof BigDecimal && BoundedDecimal.of(value) != null) return ((BigDecimal) value).toPlainString()
+        if (value instanceof BigDecimal) {
+            BigDecimal bounded = BoundedDecimal.exact(value)
+            if (bounded != null) return bounded.toPlainString()
+        }
         return value == null ? null : value.toString()
     }
 

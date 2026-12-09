@@ -16,12 +16,14 @@ import java.sql.Connection
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertNull
+import static org.junit.jupiter.api.Assertions.assertTrue
 
 /**
  * DAR-BE-385: resultRemovedDate arrives on an existing MySQL ReconciliationRunResult table through Moqui's add-missing,
  * nullable; RUN_RESULT_REMOVED_FILES marks only the rows whose result file is gone, inside the caller's (Bitronix XA)
  * transaction as run#PendingMigrations runs it, and a second run marks nothing; the purge's mark and the list's query
- * (IS NULL, IS NOT NULL OR IN, newest first, paged) run on MySQL.
+ * (IS NULL, IS NOT NULL OR IN, newest first, paged) run on MySQL; its report tells a present RECRES_TENANT_CREATED from a
+ * missing one.
  */
 @Tag("mysql")
 class RunResultRemovedFilesMoquiMysqlTests {
@@ -46,6 +48,7 @@ class RunResultRemovedFilesMoquiMysqlTests {
             def meta = ((EntityFacadeImpl) ec.entity).getEntityDbMeta()
             meta.forceCheckTableRuntime(ed)
             meta.checkTableStartup(ed)
+            meta.createIndexes(ed, true, null)   // only the missing ones: the index test drops RECRES_TENANT_CREATED
             withConnection { Connection con ->
                 con.createStatement().execute("DELETE FROM ${ed.getFullTableName()} WHERE ${ed.getColumnName('reconciliationRunResultId')} " +
                         "IN ('BE385_GONE', 'BE385_HERE', 'BE385_PURGED')")
@@ -97,6 +100,18 @@ class RunResultRemovedFilesMoquiMysqlTests {
         assertNull(row(IDS[1]).resultRemovedDate, "a file that is there stays listed")
         assertNotNull(row(IDS[2]).resultRemovedDate)
         assertEquals(0, migrate(false).rowsUpdated, "a second run marks nothing")
+
+        // The report reads the list's index through JDBC metadata, inside the migration's transaction.
+        String present = "Index RECRES_TENANT_CREATED (companyUserGroupId, createdDate): present"
+        assertTrue(dry.messages.contains(present), "${dry.messages}")
+        withConnection { Connection con -> con.createStatement().execute("DROP INDEX RECRES_TENANT_CREATED ON ${table}") }
+        try {
+            assertTrue(migrate(true).messages.any { it.startsWith("Index RECRES_TENANT_CREATED (companyUserGroupId, createdDate): MISSING") },
+                    "a table built before the index is reported")
+        } finally {
+            meta.createIndexes(ed, true, null)
+        }
+        assertTrue(migrate(true).messages.contains(present))
 
         // The list's query is valid SQL on MySQL (no active tenant here: the sentinel tenant, so no row).
         assertEquals(0L, ReconciliationOutputSupport.listedRunRowsFinder(ec, "RS_BE385").count())

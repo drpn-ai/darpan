@@ -27,7 +27,9 @@ class RunResultRemovedFilesTests {
             file.parentFile.mkdirs()
             file.text = "{}"
         }
-        Map r = [reconciliationRunResultId: id, companyUserGroupId: tenant, statusEnumId: status, resultDataManagerPath: path]
+        String runFolder = path?.startsWith("reconciliation-runs/") ? path.tokenize("/")[1] : null
+        Map r = [reconciliationRunResultId: id, companyUserGroupId: tenant, statusEnumId: status, resultDataManagerPath: path,
+                 savedRunId: runFolder]
         rows.add(r)
         return r
     }
@@ -50,6 +52,12 @@ class RunResultRemovedFilesTests {
         row("NO_PATH", "GORJANA", "AUT_STAT_FAILED", null, false)
         Map already = row("ALREADY", "GORJANA", "AUT_STAT_SUCCESS", "reconciliation-runs/RS_G/20261001-000000000/RS_G_result.json", false)
         already.resultRemovedDate = Timestamp.valueOf("2026-12-01 00:00:00")
+    }
+
+    void file(String path) {
+        File f = new File(root, path)
+        f.parentFile.mkdirs()
+        f.text = "{}"
     }
 
     Map<String, Object> marks() { rows.collectEntries { [(it.reconciliationRunResultId): it.resultRemovedDate] } }
@@ -95,5 +103,35 @@ class RunResultRemovedFilesTests {
         assertEquals(0L, again.marked)
         assertEquals(0, again.wouldMark)
         assertNotNull(marks().GONE_G)
+    }
+
+    @Test
+    void theReportCountsResultFilesNoRunRowNamesByTheirFoldersOwner() {
+        fixture()
+        file("reconciliation-runs/RS_G/20261102-000000000/RS_G_result.json")        // GORJANA's run, but no row names it
+        file("reconciliation-runs/RS_GONE/20261102-000000000/RS_GONE_result.json")  // no run row for this run at all
+        file("reconciliation-runs/RS_G/20261102-000000000/orders.csv")              // an input, not a result
+        file("reconciliation-runs/RS_G/20261001-000000000/RS_G_result.json")        // its row is already marked removed: named
+
+        Map result = RunResultRemovedFiles.run(ec(), true)
+
+        assertEquals(2, result.orphans, "${result.messages}")
+        assertEquals(["(no run row for this run)": 1, GORJANA: 1], result.orphansPerOwner)
+        assertTrue(result.messages.any { it.startsWith("Result files no run row names: 2") }, "${result.messages}")
+        assertEquals(2, result.wouldMark, "the walk counts and marks nothing")
+        Map ran = RunResultRemovedFiles.run(ec(), false)
+        assertEquals(2, ran.orphans, "a real run counts the same files and deletes none")
+        assertEquals(2, marks().values().count { it == NOW }, "and marks only the rows whose file is gone")
+    }
+
+    @Test
+    void theReportSaysWhenTheTenantListIndexCannotBeChecked() {
+        fixture()
+
+        Map result = RunResultRemovedFiles.run(ec(), true)
+
+        assertTrue(result.messages.any { it.startsWith("Index RECRES_TENANT_CREATED (companyUserGroupId, createdDate): could not check") },
+                "${result.messages}")
+        assertEquals(2, result.wouldMark, "the run goes on without it")
     }
 }

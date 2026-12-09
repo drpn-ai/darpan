@@ -1,5 +1,7 @@
 package darpan.audit
 
+import darpan.reconciliation.core.ReconciliationServices
+
 import darpan.reconciliation.automation.AutomationNoDataJudge
 import darpan.reconciliation.support.SharedMoqui
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
@@ -611,6 +613,21 @@ class AuditAutomationSmokeTests {
         Map run = checkRun("2026-09-25")
         assertEquals(["AUDCS_NOT_RUN", AuditAutomationSupport.FINDINGS_NOT_RECORDED_REASON], [run?.statusEnumId, run?.reason])
         assertEquals("AUDFS_OPEN", finding("T1").stateEnumId)
+    }
+
+    // DRP-228: a record keyed on more than one field (compare_id joined by U+001F) closes like any other: the finding and the
+    // compare's examined keys hold the same joined key, so the next morning that judges it clean closes it.
+    @Test
+    void aFindingOnACompositeKeyClosesWhenTheRecordIsExaminedClean() {
+        String key = "C1" + ReconciliationServices.COMPOSITE_KEY_DELIMITER + "LINE-A"
+        AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-09-26", [key], []), omsSource, nsSource,
+                [recordCount: 1], [recordCount: 1], [diffLocation: diff("c1", [row("MISSING_IN_FILE_2", key, "missing in NetSuite")])], null)
+        assertEquals("AUDFS_OPEN", finding(key).stateEnumId)
+
+        AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-09-27", [key], [key]), omsSource, nsSource,
+                [recordCount: 1], [recordCount: 1], [diffLocation: diff("c2", [])], null)
+        assertEquals("AUDCS_RAN", checkRun("2026-09-27").statusEnumId)
+        assertEquals("AUDFS_FIXED", finding(key).stateEnumId, "examined and not reported: clean, so it closes")
     }
 
     // DAR-OPS-029 S11 (H4): anything that fails after the health was written as ran (here the diff cannot be read at all)

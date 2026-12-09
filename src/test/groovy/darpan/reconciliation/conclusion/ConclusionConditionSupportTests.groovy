@@ -225,6 +225,20 @@ class ConclusionConditionSupportTests {
         assertEquals([null], ConclusionConditionSupport.valuesAt(order, "orderTypeId"), "valuesAt reads it as blank, unchanged")
     }
 
+    // DAR-BE-349. OPERATORS is what a hint may name: every one is judged, nothing else is.
+    @Test
+    void everyListedOperatorIsJudgedAndAnUnlistedOneIsRefused() {
+        ConclusionConditionSupport.OPERATORS.each { String op ->
+            ConclusionConditionSupport.check(cond(fieldExpression: "a", operator: op, conditionValues: ["1"]), [record: [a: "1"]], 0L)
+        }
+        try {
+            ConclusionConditionSupport.check(cond(fieldExpression: "a", operator: "EXPLODE"), [record: [a: "1"]])
+            assert false: "an operator not listed is refused"
+        } catch (IllegalArgumentException expected) {
+            assertFalse(ConclusionConditionSupport.OPERATORS.contains("EXPLODE"))
+        }
+    }
+
     @Test
     void pathPresentRefusesAPathValuesAtCannotRead() {
         try {

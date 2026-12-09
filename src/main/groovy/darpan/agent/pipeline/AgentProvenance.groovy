@@ -38,6 +38,11 @@ class AgentProvenance {
             freeTextIds(out, (String) after.get("text"))
         } else if (kind == "STATEMENT_EDIT") {
             if (after.get("text") != null) freeTextIds(out, (String) after.get("text"))
+            // DAR-BE-349: a hint's words are free text too.
+            ((List<Map>) (darpan.audit.AuditHints.validate(after.get("hints")).hints ?: [])).each { Map h ->
+                freeTextIds(out, h.label as String)
+                if (h.why != null) freeTextIds(out, h.why as String)
+            }
         } else if (kind == "ADD_CHECK") {
             out.add((String) after.get("savedRunId")); out.add((String) after.get("statementCode"))
             freeTextIds(out, (String) after.get("label"))
@@ -126,14 +131,19 @@ class AgentProvenance {
                 break
             case "STATEMENT_EDIT":
                 // DAR-BE-242: new wording, on/off, or both.
-                keys(after, ["text", "active", "priority"], "after")
+                keys(after, ["text", "active", "priority", "hints"], "after")
                 str(after, "text", false, "after")
                 if (after.get("text") != null) freeText(after, "text", "after")
                 if (after.get("active") != null && !(after.get("active") instanceof Boolean)) throw new IllegalArgumentException("after.active must be true or false")
                 // DAR-BE-348: priority is a level (null clears it); the key being there is what sets it.
                 level(after)
-                if (after.get("text") == null && after.get("active") == null && !after.containsKey("priority"))
-                    throw new IllegalArgumentException("after needs a text, active or priority")
+                // DAR-BE-349: hints are checked as the settings save checks them (null or [] clears them); the key being there sets them.
+                if (after.containsKey("hints")) {
+                    List<String> hintErrors = (List<String>) darpan.audit.AuditHints.validate(after.get("hints")).errors
+                    if (hintErrors) throw new IllegalArgumentException(hintErrors.join(" "))
+                }
+                if (after.get("text") == null && after.get("active") == null && !after.containsKey("priority") && !after.containsKey("hints"))
+                    throw new IllegalArgumentException("after needs a text, active, priority or hints")
                 break
             case "REASON_PRIORITY":
                 // DAR-BE-348: the reason's own level; null (the key given, no value) deletes it, and it takes the statement's.

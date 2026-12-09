@@ -92,6 +92,99 @@ class AuditHintsTests {
         assertEquals([id: "ok", label: "Fine", why: null, problem: null, passed: true], h.ok, "one broken hint leaves the others judged")
     }
 
+    // ------------------------------------------------------------------ writing hints (validate)
+
+    private static List<String> errorsOf(Object hints) { (List<String>) AuditHints.validate(hints).errors }
+
+    private static Map hint(Map overrides = [:]) {
+        return [id: "opp", label: "Has a payment preference", system: "OMS", path: "paymentPreferences.paymentMethodTypeId",
+                op: "NOT_BLANK"] + overrides
+    }
+
+    @Test
+    void validHintsAreStoredTrimmedWithTheSystemsReportKeyAndAListOrItsJsonBothRead() {
+        List given = [hint(id: " opp ", label: " Has a payment preference ", system: "oms", why: "No OPP, no sync"),
+                      [id: "fulfilled", label: "Fulfilled in HotWax", system: "OMS", path: "items.statusId", op: "IN",
+                       value: ["ITEM_COMPLETED", " ITEM_APPROVED "], match: "ALL"],
+                      [id: "billed", label: "Billed in NetSuite", system: "NETSUITE", path: "status", op: "IN", value: "Billed"]]
+        Map out = AuditHints.validate(given)
+        assertEquals([], out.errors)
+        assertEquals([[id: "opp", label: "Has a payment preference", why: "No OPP, no sync", system: "OMS",
+                       path: "paymentPreferences.paymentMethodTypeId", op: "NOT_BLANK"],
+                      [id: "fulfilled", label: "Fulfilled in HotWax", system: "OMS", path: "items.statusId", op: "IN",
+                       value: ["ITEM_COMPLETED", "ITEM_APPROVED"], match: "all"],
+                      [id: "billed", label: "Billed in NetSuite", system: "NetSuite", path: "status", op: "IN", value: ["Billed"]]],
+                out.hints)
+        assertEquals(out.hints, new groovy.json.JsonSlurper().parseText(out.hintsJson as String), "hintsJson is the stored form")
+        assertEquals(out.hints, AuditHints.validate(groovy.json.JsonOutput.toJson(given)).hints, "the JSON text reads the same")
+        assertEquals(out.hints, AuditHints.validate(out.hintsJson).hints, "the stored form validates to itself")
+    }
+
+    @Test
+    void anEmptyValueClearsTheHints() {
+        [null, "", "  ", "[]", []].each { Object empty ->
+            assertEquals([hints: null, hintsJson: null, errors: []], AuditHints.validate(empty), "${empty}")
+        }
+    }
+
+    @Test
+    void theHintsMustBeAJsonListOfObjects() {
+        assertTrue(errorsOf('{"id": "opp"}')[0].contains("a list"), errorsOf('{"id": "opp"}')[0])
+        assertTrue(errorsOf("[not json")[0].contains("JSON"), errorsOf("[not json")[0])
+        assertEquals(["Hint 2 is not an object."], errorsOf([hint(), "opp"]))
+        assertTrue(errorsOf(42)[0].contains("a list"), "a number is not a list")
+    }
+
+    @Test
+    void everyHintNeedsAnIdALabelAPathAnOpAndASystemAndTheErrorNamesIt() {
+        assertEquals(["Hint 1 needs an id."], errorsOf([hint(id: " ")]))
+        assertEquals(['Hint "opp" needs a label.'], errorsOf([hint(label: null)]))
+        assertEquals(['Hint "opp" needs a path.'], errorsOf([hint(path: "")]))
+        assertEquals(['Hint "opp" needs an op.'], errorsOf([hint(op: null)]))
+        assertEquals(['Hint "opp" needs a system: OMS, NetSuite or Shopify.'], errorsOf([hint(system: null)]))
+        assertEquals(["Hint 2 needs an id.", 'Hint "b" needs a path.'], errorsOf([hint(), hint(id: null), hint(id: "b", path: null)]),
+                "every bad entry is named, the good one is not")
+    }
+
+    @Test
+    void theOpIsAConclusionOperatorAndTheSystemOneDarpanReads() {
+        String op = errorsOf([hint(op: "EXPLODE")])[0]
+        assertTrue(op.startsWith('Hint "opp": op EXPLODE is not one of '), op)
+        assertTrue(op.contains("NOT_BLANK"), "the message lists the operators: ${op}")
+        assertEquals([], errorsOf([hint(op: "not_blank")]), "an op in any case")
+        assertEquals(['Hint "opp": system Magento is not OMS, NetSuite or Shopify.'], errorsOf([hint(system: "Magento")]))
+    }
+
+    @Test
+    void thePathIsAFieldExpressionAndTheValueFitsTheOp() {
+        assertEquals(['Hint "opp": path a..b is not a field expression Darpan reads.'], errorsOf([hint(path: "a..b")]))
+        assertEquals(['Hint "opp": IN needs at least one value.'], errorsOf([hint(op: "IN")]))
+        assertEquals(['Hint "opp": IN needs at least one value.'], errorsOf([hint(op: "IN", value: [" "])]))
+        assertEquals(['Hint "opp": GT needs one number as its value.'], errorsOf([hint(op: "GT", value: "lots")]))
+        assertEquals(['Hint "opp": WITHIN_HOURS needs one number as its value.'], errorsOf([hint(op: "WITHIN_HOURS", value: ["4", "8"])]))
+        assertEquals([], errorsOf([hint(op: "GT", value: 5)]), "a number")
+        assertEquals(['Hint "opp": NOT_BLANK takes no value.'], errorsOf([hint(value: "x")]))
+        assertEquals(['Hint "opp": a value is text or a number, not [a:1].'], errorsOf([hint(op: "IN", value: [[a: 1]])]))
+    }
+
+    @Test
+    void idsAreUniqueMatchIsAnyOrAllAndAnUnknownFieldIsRefused() {
+        assertEquals(['Hint 2: id "opp" is already used by hint 1.'], errorsOf([hint(), hint(label: "Again")]))
+        assertEquals(['Hint "opp": match must be any or all, not most.'], errorsOf([hint(match: "most")]))
+        assertEquals([], errorsOf([hint(match: "Any")]))
+        assertEquals(['Hint "opp" has a field Darpan does not read: values (it reads id, label, why, system, path, op, value, match).'],
+                errorsOf([hint(values: ["x"])]))
+    }
+
+    @Test
+    void theHintsAreCappedInCountAndSize() {
+        List twentyOne = (1..21).collect { int n -> hint(id: "h${n}".toString()) }
+        assertEquals(["A statement takes at most 20 hints; this has 21."], errorsOf(twentyOne))
+        assertEquals([], errorsOf(twentyOne.take(20)))
+        String longWhy = "x" * 9000
+        assertEquals(["The hints are 9,138 characters stored; at most 8,000 fit."], errorsOf([hint(why: longWhy)]))
+    }
+
     @Test
     void withinHoursIsMeasuredFromTheGivenInstant() {
         long asOf = java.time.Instant.parse("2026-12-01T12:00:00Z").toEpochMilli()

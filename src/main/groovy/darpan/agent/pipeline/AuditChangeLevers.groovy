@@ -1,5 +1,6 @@
 package darpan.agent.pipeline
 
+import darpan.audit.AuditHints
 import darpan.audit.AuditPriority
 import darpan.audit.AuditCheckAutomation
 import darpan.audit.AuditSchedule
@@ -183,6 +184,8 @@ class AuditChangeLevers {
                 [id: st.statementCode, text: st.statementText, active: (st.isActive ?: "Y") != "N",
                  // DAR-BE-348: the statement's own level code; null is unset (it reads P2), which a revert puts back as unset.
                  priority: st.priorityEnumId ? levelCodes.get(st.priorityEnumId as String) : null,
+                 // DAR-BE-349: the statement's hints as stored; null is none, which a revert puts back as none.
+                 hints: AuditSettingsSupport.hintsOf(st.hintsJson) ?: null,
                  checks: ec.entity.find("darpan.audit.AuditStatementCheck").condition("companyUserGroupId", tenantId)
                          .condition("statementId", st.statementId).useCache(false).count(),
                  findings: ec.entity.find("darpan.audit.AuditFinding").condition("companyUserGroupId", tenantId)
@@ -426,13 +429,17 @@ class AuditChangeLevers {
                 // DAR-BE-348: a level (null clears it; unset reads P2, so setting P2 on an unset statement is no change).
                 boolean levelChanged = after.containsKey("priority") &&
                         ((after.priority ?: AuditPriority.DEFAULT_LEVEL) != (statement.priority ?: AuditPriority.DEFAULT_LEVEL))
-                if (text == statement.text && active == (statement.active as boolean) && !levelChanged)
+                // DAR-BE-349: hints in their stored form (null clears them), compared with the statement's.
+                List hints = after.containsKey("hints") ? (List) AuditHints.validate(after.hints).hints : null
+                boolean hintsChanged = after.containsKey("hints") && hints != statement.hints
+                if (text == statement.text && active == (statement.active as boolean) && !levelChanged && !hintsChanged)
                     throw new IllegalArgumentException(NO_CHANGE_STATEMENT_EDIT_MESSAGE)
                 if (all.any { Map st -> st.id != statement.id && (st.text as String)?.trim()?.equalsIgnoreCase(text) })
                     throw new IllegalArgumentException(DUPLICATE_STATEMENT_TEXT_MESSAGE)
                 statement.text = text
                 statement.active = active
                 if (levelChanged) statement.priority = after.priority
+                if (hintsChanged) statement.hints = hints
                 break
             case "REASON_PRIORITY":
                 // DAR-BE-348: the reason's own level over its statement's; null deletes it. A reason that cannot take one is refused.
@@ -498,7 +505,7 @@ class AuditChangeLevers {
                 return [id: checkCode, check: addedCheck == null ? null : pick(addedCheck, ["id", "savedRunId"])]
             case "STATEMENT_EDIT":
                 Map edited = ((List<Map>) state.statements).find { Map st -> st.id == target.statementCode }
-                return [statement: edited == null ? null : pick(edited, ["id", "text", "active", "priority"])]
+                return [statement: edited == null ? null : pick(edited, ["id", "text", "active", "priority", "hints"])]
             case "REASON_PRIORITY": return [priority: ((Map) state.reason).priority]
             default:
                 List<Map> nodes = (List<Map>) state.conclusions
@@ -574,6 +581,7 @@ class AuditChangeLevers {
                 now.text = was.text
                 now.active = was.active
                 if (was.containsKey("priority")) now.priority = was.priority
+                if (was.containsKey("hints")) now.hints = was.hints
                 break
             case "REASON_PRIORITY":
                 ((Map) state.reason).priority = lever.priority
@@ -664,7 +672,8 @@ class AuditChangeLevers {
                         .condition("auditId", audit.auditId).condition("statementCode", target.statementCode).useCache(false).list().find()
                 if (row == null) { ec.message.addError("Statement ${target.statementCode} was not found.".toString()); break }
                 ec.service.sync().name("facade.AuditFacadeServices.save#AuditSettings").parameters([audit: state.audit,
-                        statements: [[id: row.statementId, text: edited.text, active: edited.active, priority: edited.priority]]]).call()
+                        statements: [[id: row.statementId, text: edited.text, active: edited.active, priority: edited.priority,
+                                      hints: edited.hints]]]).call()
                 break
             case "REASON_PRIORITY":
                 // The save checks the level and the reason again and writes through set#AuditReasonPriority (null deletes the override).

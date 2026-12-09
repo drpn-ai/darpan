@@ -21,6 +21,10 @@ package darpan.reconciliation.conclusion
  */
 class ConclusionConditionSupport {
 
+    /** DAR-BE-349. Every operator holds() judges; anything else is refused. A hint may name these and nothing else. */
+    static final List<String> OPERATORS = ["IN", "NOT_IN", "STARTS_WITH_ANY", "NOT_STARTS_WITH_ANY", "GT_ZERO", "GT", "LT",
+                                           "WITHIN_HOURS", "BLANK", "NOT_BLANK"].asImmutable()
+
     /** @return [passed: boolean, value: String] — value is what the condition read. */
     static Map check(Map condition, Map side, Long asOfMillis = null) {
         boolean firstField = "FIRST_FIELD" == text(condition.get("keyScope"))

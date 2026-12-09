@@ -83,6 +83,8 @@ class AuditSettingsSupport {
                     [id    : st.statementId, code: st.statementCode, text: st.statementText, active: (st.isActive ?: "Y") != "N",
                      // DAR-BE-348: a statement with no level reads P2.
                      priority: ((Map) levels.statementLevels)[st.statementId as String] ?: AuditPriority.DEFAULT_LEVEL,
+                     // DAR-BE-349: the statement's hints as stored; [] when it has none.
+                     hints: hintsOf(st.hintsJson),
                      checks: checksByStatement[st.statementId as String].collect { Map c ->
                          [id: c.checkCode, label: c.label, savedRunId: c.savedRunId, runName: c.savedRunId ? runNames[c.savedRunId as String] : null] +
                                  causesOthersExpect(ec, gaps.get(c.savedRunId as String), checkCodesByRun)
@@ -94,7 +96,8 @@ class AuditSettingsSupport {
     }
 
     /**
-     * Applies what changed. name: blank is ignored. statements: [{id, text, active, priority}], each of this audit. schedule:
+     * Applies what changed. name: blank is ignored. statements: [{id, text, active, priority, hints}], each of this audit;
+     * hints (DAR-BE-349) is a list or its JSON text, checked by AuditHints.validate, and an empty one clears them. schedule:
      * {active, time HH:mm, timeZone}, written to every automation the audit's checks run through (made first if missing).
      * runEmail (DAR-BE-207): {active, alsoSendTo, chatSpaceId}, any left out unchanged; null changes nothing.
      * reasons (DAR-BE-348): [{statement (its id), conclusion, priority}]. A priority is a level's code (P0, P1, P2, KNOWN); null
@@ -110,6 +113,13 @@ class AuditSettingsSupport {
             if (!ours.contains(change.id as String)) ec.message.addError("Statement ${change.id} is not part of audit ${audit.auditCode}.")
             else if (change.containsKey("text") && !normalize(change.text)) ec.message.addError("Statement ${change.id} needs its text.")
             else if (normalize(change.priority) && !levelIds[normalize(change.priority)]) ec.message.addError(notALevel(change.priority))
+            else if (change.containsKey("hints")) {
+                // DAR-BE-349: checked whole before anything is written; each fault names its hint.
+                String code = statements.find { it.statementId == change.id }?.statementCode
+                ((List<String>) AuditHints.validate(change.hints).errors).each { String e ->
+                    ec.message.addError("Statement ${code}, ${e.substring(0, 1).toLowerCase(Locale.ROOT)}${e.substring(1)}".toString())
+                }
+            }
         }
         (reasonChanges ?: []).each { Map change ->
             String statementId = normalize(change.statement), conclusion = normalize(change.conclusion), level = normalize(change.priority)
@@ -151,6 +161,7 @@ class AuditSettingsSupport {
             def row = rows(ec, "darpan.audit.AuditStatement", tenantId).condition("statementId", change.id).list().find()
             if (change.containsKey("text")) row.set("statementText", normalize(change.text))
             if (change.containsKey("active")) row.set("isActive", change.active in [true, "true", "Y"] ? "Y" : "N")
+            if (change.containsKey("hints")) row.set("hintsJson", AuditHints.validate(change.hints).hintsJson)
             row.update()
         }
         (statementChanges ?: []).findAll { it.containsKey("priority") }.each { Map change ->
@@ -171,6 +182,21 @@ class AuditSettingsSupport {
             AuditSchedule.applySchedule(ec, tenantId, stamped, now)
         }
         if (runEmail != null) AuditRunUpdateSupport.saveRunEmail(ec, tenantId, audit.auditId as String, runEmail)
+    }
+
+    /**
+     * DAR-BE-349. A statement's stored hints as a list, as stored (a save checks them; one loaded by hand shows as it is, so it
+     * can be fixed); [] when it has none or the text is not a JSON list.
+     */
+    static List hintsOf(Object hintsJson) {
+        String text = hintsJson?.toString()?.trim()
+        if (!text) return []
+        try {
+            Object parsed = new groovy.json.JsonSlurper().parseText(text)
+            return parsed instanceof List ? (List) parsed : []
+        } catch (groovy.json.JsonException ignored) {
+            return []
+        }
     }
 
     static final String CLOSES_ALL = "all", CLOSES_SOME = "some", CLOSES_NONE = "none"

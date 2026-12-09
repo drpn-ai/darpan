@@ -398,6 +398,51 @@ class AuditSetupLeverSmokeTests {
         assertEquals(["check-1", "check-2"], checkCodes())
     }
 
+    // ------------------------------------------------------------------ hints (DAR-BE-349)
+
+    @Test
+    void "statementEditSetsHints through the settings save, and revert puts back the hints it had, none included"() {
+        Map was = statementRow("R1")
+        Map target = [auditId: "month-close", statementCode: "R1"]
+        List<Map> hints = [[id: "opp", label: "Has a payment preference", system: "OMS", path: "paymentPreferences.paymentMethodTypeId",
+                            op: "NOT_BLANK"]]
+        Closure<Object> stored = { -> statementRow("R1").hintsJson ? new groovy.json.JsonSlurper().parseText(statementRow("R1").hintsJson as String) : null }
+        try {
+            asSystem(ec) { ec.entity.find("darpan.audit.AuditStatement").condition("statementId", was.statementId).one().set("hintsJson", null).update() }
+            // none -> one hint (hints alone are a whole proposal), reverted to none
+            Map p = propose("STATEMENT_EDIT", target, [hints: hints])
+            assertEquals("PLANNED", p.status, p.statusMessage as String)
+            assertEquals("DISPLAY_ONLY", p.backtest.reason, "a hint closes and opens no finding")
+            assertNull(stored(), "planning writes nothing")
+            applyPlanned(p)
+            assertEquals(hints, stored())
+            assertEquals(was.statementText, statementRow("R1").statementText, "the wording stays")
+            applyRevert(p)
+            assertNull(stored(), "none stays none")
+
+            // two hints, then cleared with null, and the revert gives them back
+            List<Map> two = hints + [[id: "done", label: "Fulfilled in HotWax", system: "OMS", path: "items.statusId", op: "IN",
+                                      value: ["ITEM_COMPLETED"]]]
+            applyPlanned(propose("STATEMENT_EDIT", target, [hints: two]))
+            Map c = propose("STATEMENT_EDIT", target, [hints: null])
+            assertEquals("PLANNED", c.status, c.statusMessage as String)
+            applyPlanned(c)
+            assertNull(stored())
+            applyRevert(c)
+            assertEquals(two, stored())
+
+            // the same hints are no change; a bad hint is refused by name and writes nothing
+            assertEquals("INVALID", propose("STATEMENT_EDIT", target, [hints: two]).status)
+            Map bad = propose("STATEMENT_EDIT", target, [hints: [two[0] + [op: "EXPLODE"]]])
+            assertTrue(bad.hadError as boolean)
+            assertTrue((bad.errorText as String).contains('Hint "opp": op EXPLODE is not one of'), bad.errorText as String)
+            assertEquals(two, stored())
+        } finally {
+            asSystem(ec) { ec.entity.find("darpan.audit.AuditStatement").condition("statementId", was.statementId).one()
+                    .set("hintsJson", was.hintsJson).update() }
+        }
+    }
+
     // ------------------------------------------------------------------ priorities (DAR-BE-348)
 
     @Test

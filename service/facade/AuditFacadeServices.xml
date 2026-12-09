@@ -482,7 +482,7 @@
                 day play can record today), schedule: {active, time HH:mm,
                 timeZone, mixed (some check's automation is off the audit's schedule; saving puts it on), automations,
                 checksWithoutRun}, statements: [{id, code, text, active, priority (P0, P1, P2 or KNOWN; a statement with no level
-                reads P2), checks: [{id, label, savedRunId, runName}], reasons (DAR-BE-348: the conclusions its checks' runs can
+                reads P2), hints (DAR-BE-349: as stored, [] when none), checks: [{id, label, savedRunId, runName}], reasons (DAR-BE-348: the conclusions its checks' runs can
                 reach, hidden ones left out, and any it holds a level for): [{conclusion (enumId), label, priority (its own level,
                 or null: the statement's), closes (all: expected on every check that reaches it, so it closes every finding and
                 takes no level; some; none), closesOn, checks (how many of the statement's checks reach it)}]}],
@@ -663,15 +663,17 @@
     </service>
 
     <service verb="save" noun="AuditSettings" allow-remote="true" authenticate="true">
-        <description>Changes an audit's name, statements (text, on/off, priority), reasons' priorities and its daily schedule, which is the audit's own and
+        <description>Changes an audit's name, statements (text, on/off, priority, hints), reasons' priorities and its daily schedule, which is the audit's own and
             is written to the automation of every check it runs (DAR-BE-199). A check whose run has no automation gets one,
             on that schedule, when the schedule is saved. Answers the settings as saved.</description>
         <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
         <in-parameters>
             <parameter name="audit" required="true"><description>The audit's code.</description></parameter>
             <parameter name="name"><description>New name; blank keeps it.</description></parameter>
-            <parameter name="statements" type="List"><description>[{id, text, active, priority}], only those that changed, a field
-                left out keeps its value. priority: P0, P1, P2 or KNOWN; null clears it (reads P2).</description>
+            <parameter name="statements" type="List"><description>[{id, text, active, priority, hints}], only those that changed, a field
+                left out keeps its value. priority: P0, P1, P2 or KNOWN; null clears it (reads P2). hints (DAR-BE-349): a list of
+                {id, label, why?, system (OMS, NetSuite or Shopify), path, op (a conclusion operator), value?, match? (any or all)},
+                or its JSON text, at most 20 with unique ids; null or [] clears them. A bad hint refuses the save and is named.</description>
                 <parameter name="statement" type="Map"/></parameter>
             <parameter name="reasons" type="List"><description>DAR-BE-348. [{statement (its id), conclusion (enumId), priority}]: a
                 reason's own level, P0, P1, P2 or KNOWN; null deletes it, and the reason takes the statement's. A reason that

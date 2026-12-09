@@ -779,6 +779,86 @@ class AuditSettingsSmokeTests {
         assertEquals(["AUDP_KNOWN"], reasonRows(OTHER, theirs, "TSET_C_SOME")*.priorityEnumId, "their override is not cleared")
     }
 
+    // DAR-BE-349. A statement's hints: saved checked and trimmed, listed with the statement, cleared by an empty value; a bad
+    // one is refused by name and nothing is written.
+    @Test
+    @Order(75)
+    void saveSetsChecksAndClearsAStatementsHints() {
+        String mine = "${MINE}_R1".toString()
+        List<Map> hints = [[id: "opp", label: " Has a payment preference ", why: "No OPP, no sync", system: "oms",
+                            path: "paymentPreferences.paymentMethodTypeId", op: "NOT_BLANK"],
+                           [id: "done", label: "Fulfilled in HotWax", system: "OMS", path: "items.statusId", op: "IN", value: "ITEM_COMPLETED"]]
+        List<Map> stored = [[id: "opp", label: "Has a payment preference", why: "No OPP, no sync", system: "OMS",
+                             path: "paymentPreferences.paymentMethodTypeId", op: "NOT_BLANK"],
+                            [id: "done", label: "Fulfilled in HotWax", system: "OMS", path: "items.statusId", op: "IN", value: ["ITEM_COMPLETED"]]]
+        try {
+            Map saved = facade("save#AuditSettings", [audit: "system-health", statements: [[id: mine, hints: hints]]])
+            assertFalse(saved.hadError as boolean, saved.errorText as String)
+            assertEquals(stored, new groovy.json.JsonSlurper().parseText(row("darpan.audit.AuditStatement", "statementId", mine).hintsJson as String))
+            Map r1 = ((List<Map>) saved.settings.statements).find { it.id == mine }
+            assertEquals(stored, r1.hints, "the settings list them as stored")
+            assertEquals([], ((List<Map>) saved.settings.statements).find { it.code == "R2" }.hints, "a statement with none")
+
+            String nameBefore = row("darpan.audit.Audit", "auditId", "${MINE}_SH").auditName
+            Map bad = facade("save#AuditSettings", [audit: "system-health", name: "Renamed",
+                    statements: [[id: mine, hints: [hints[0] + [op: "EXPLODE"], hints[1] + [id: "opp"]]]]])
+            assertTrue(bad.hadError as boolean)
+            assertTrue((bad.errorText as String).contains('Statement R1, hint "opp": op EXPLODE is not one of'), bad.errorText as String)
+            assertTrue((bad.errorText as String).contains('Statement R1, hint 2: id "opp" is already used by hint 1.'), bad.errorText as String)
+            assertEquals(stored, new groovy.json.JsonSlurper().parseText(row("darpan.audit.AuditStatement", "statementId", mine).hintsJson as String),
+                    "a refused save writes nothing")
+            assertEquals(nameBefore, row("darpan.audit.Audit", "auditId", "${MINE}_SH").auditName, "not even the name")
+
+            Map asText = facade("save#AuditSettings", [audit: "system-health", statements: [[id: mine, hints: groovy.json.JsonOutput.toJson(hints.take(1))]]])
+            assertFalse(asText.hadError as boolean, asText.errorText as String)
+            assertEquals(stored.take(1), ((List<Map>) asText.settings.statements).find { it.id == mine }.hints, "JSON text saves the same")
+
+            Map other = facade("save#AuditSettings", [audit: "system-health", statements: [[id: mine, text: "${row("darpan.audit.AuditStatement", "statementId", mine).statementText}"]]])
+            assertFalse(other.hadError as boolean, other.errorText as String)
+            assertEquals(stored.take(1), ((List<Map>) other.settings.statements).find { it.id == mine }.hints, "a save without hints keeps them")
+
+            [null, []].each { Object empty ->
+                facade("save#AuditSettings", [audit: "system-health", statements: [[id: mine, hints: hints]]])
+                Map cleared = facade("save#AuditSettings", [audit: "system-health", statements: [[id: mine, hints: empty]]])
+                assertFalse(cleared.hadError as boolean, cleared.errorText as String)
+                assertNull(row("darpan.audit.AuditStatement", "statementId", mine).hintsJson, "${empty} clears")
+                assertEquals([], ((List<Map>) cleared.settings.statements).find { it.id == mine }.hints)
+            }
+        } finally {
+            asSystemSet("darpan.audit.AuditStatement", "statementId", mine, [hintsJson: null])
+        }
+    }
+
+    @Test
+    @Order(76)
+    void anotherTenantsStatementHintsAreNeitherWrittenNorShown() {
+        String theirs = "${OTHER}_R1".toString(), mine = "${MINE}_R1".toString()
+        String theirHints = '[{"id":"secret","label":"Their own hint","system":"OMS","path":"statusId","op":"NOT_BLANK"}]'
+        try {
+            asSystemSet("darpan.audit.AuditStatement", "statementId", theirs, [hintsJson: theirHints])
+            Map write = facade("save#AuditSettings", [audit: "system-health", statements: [[id: theirs, hints: []]]])
+            assertTrue(write.hadError as boolean)
+            assertTrue((write.errorText as String).contains("is not part of audit system-health"), write.errorText as String)
+            assertEquals(theirHints, row("darpan.audit.AuditStatement", "statementId", theirs).hintsJson, "their hints stay")
+
+            Map settings = (Map) facade("get#AuditSettings", [audit: "system-health"]).settings
+            assertEquals([mine, "${MINE}_R2".toString()], ((List<Map>) settings.statements)*.id.findAll { it in [mine, "${MINE}_R2".toString()] })
+            assertFalse(groovy.json.JsonOutput.toJson(settings).contains("secret"), "nothing of the other tenant's hints is read")
+            assertTrue(facade("get#AuditSettings", [audit: "other-only"]).hadError as boolean, "their audit is not found")
+        } finally {
+            asSystemSet("darpan.audit.AuditStatement", "statementId", theirs, [hintsJson: null])
+        }
+    }
+
+    private void asSystemSet(String entityName, String pkField, String pk, Map fields) {
+        boolean wasDisabled = ec.artifactExecution.disableAuthz()
+        try {
+            ec.entity.find(entityName).condition(pkField, pk).one().setAll(fields).update()
+        } finally {
+            if (!wasDisabled) ec.artifactExecution.enableAuthz()
+        }
+    }
+
     private Map call(String service, Map params) {
         Map out = ec.service.sync().name(service).parameters(params).call() ?: [:]
         Map result = out + [hadError: ec.message.hasError(), errorText: ec.message.errorsString]

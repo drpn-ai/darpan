@@ -88,19 +88,28 @@ class ResultStreamParityTests {
     }
 
     /**
-     * DAR-BE-450: the whole-document reader predates acknowledgement, so the page is compared without it; with no
-     * acknowledgements given, every row reads not acknowledged and every record counts as open.
+     * DAR-BE-450 and DAR-BE-427: the whole-document reader predates acknowledgement and expected rows, so the page is
+     * compared without them. With no acknowledgements given, every row reads not acknowledged and every record counts as
+     * open; with no conclusion marking a row counted false (none in these fixtures), every row reads not expected and the
+     * expected facet is 0 (DRP-230).
      */
     private static Map withoutAcknowledgement(Map page, boolean facets, String where) {
         Map copy = new LinkedHashMap(page)
         List<Map> rows = ((List<Map>) copy.differences).collect { Map row ->
             assertEquals(false, row.acknowledged, where)
-            Map r = new LinkedHashMap(row); r.remove('acknowledged'); r
+            assertEquals(false, row.expected, where)
+            Map r = new LinkedHashMap(row); r.remove('acknowledged'); r.remove('expected'); r
         }
         copy.differences = rows
         Map counts = (Map) copy.remove('stateCounts')
-        if (facets) assertEquals([open: copy.totalDifferences, acknowledged: 0, all: copy.totalDifferences], counts, where)
-        else assertNull(counts, where)
+        Object expectedCount = copy.remove('expectedCount')
+        if (facets) {
+            assertEquals([open: copy.totalDifferences, acknowledged: 0, all: copy.totalDifferences], counts, where)
+            assertEquals(0, expectedCount, where)
+        } else {
+            assertNull(counts, where)
+            assertNull(expectedCount, where)
+        }
         return copy
     }
 

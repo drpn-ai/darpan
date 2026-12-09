@@ -17,6 +17,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue
  */
 class OutboundHttpPolicyTests {
 
+    // DAR-BE-083 (a): the check vets a bare host. A port, a path or a scheme hid the host from it (127.0.0.1:22 is no IP
+    // literal and fails DNS, which is allowed) while the poller stripped them and connected to loopback.
+    @Test
+    void anSftpHostWithAPortAPathOrASchemeIsRefused() {
+        for (String host in ["127.0.0.1:22", "sftp://localhost", "localhost/upload", "sftp.example.com:2222",
+                             "sftp://sftp.example.com", "files.example.com/in", "//127.0.0.1"]) {
+            def r = OutboundHttpPolicy.validateSftpHost(host)
+            assertFalse(r.ok, "${host} must be refused")
+            assertTrue(r.error.contains("port") || r.error.contains("scheme") || r.error.contains("path"), "${host}: ${r.error}")
+        }
+        for (String host in ["fd12::1", "[fd12::1]", "10.0.0.5", "gorjana.sftp.test"]) {
+            assertTrue(OutboundHttpPolicy.validateSftpHost(host).ok, "${host} stays allowed")
+        }
+    }
+
     // ---- validateSftpHost: dangerous targets are REJECTED -----------------------------------------
 
     @Test

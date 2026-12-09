@@ -153,6 +153,12 @@ class OutboundHttpPolicy {
         if (trimmed =~ /[\x00-\x1f\x7f\s]/) {
             return ValidationResult.failure("Host contains illegal whitespace or control characters.")
         }
+        // DAR-BE-083 (a): vet the bare host only. A port, path or scheme hid it from this check (127.0.0.1:22 is no IP literal
+        // and fails DNS, which is allowed) while the poller stripped them and connected to the host underneath. An IPv6
+        // literal keeps its colons.
+        if (trimmed.contains("/") || (trimmed.contains(":") && !(parseIpLiteral(trimmed) instanceof Inet6Address))) {
+            return ValidationResult.failure("Host must be a host name or IP address only: no scheme, port or path (the port has its own field).")
+        }
         String hostLower = trimmed.toLowerCase(Locale.ROOT)
         // Reuse the cloud-metadata / loopback hostname blocklist (localhost, metadata.* names).
         if (BLOCKED_HOSTNAMES.contains(hostLower)) {

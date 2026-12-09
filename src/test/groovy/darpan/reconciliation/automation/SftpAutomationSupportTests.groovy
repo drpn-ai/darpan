@@ -30,6 +30,25 @@ class SftpAutomationSupportTests {
         System.setProperty(TenantNotificationSupport.APP_BASE_URL_PROPERTY, "https://hotwax-darpan-dev.web.app")
     }
 
+    // DAR-BE-083 (a): every SFTP connection re-checks its host when it is made, not only when the server was saved: a row
+    // saved before the check, or a name that now resolves to loopback, is refused before any client exists.
+    @Test
+    void aConnectionReChecksItsHostBeforeAnyClientIsMade() {
+        List<String> made = []
+        SftpAutomationSupport.setClientFactory { String host, String user, Integer port -> made << host; [host: host] }
+        try {
+            for (String host in ["127.0.0.1", "169.254.169.254", "localhost", "::1"]) {
+                def e = assertThrows(IllegalArgumentException) { SftpAutomationSupport.createClient(host, "u", 22) }
+                assertTrue(e.message.startsWith("SFTP host is not allowed"), e.message)
+            }
+            assertEquals([], made, "no client for a refused host")
+            assertEquals("gorjana.sftp.test", SftpAutomationSupport.createClient("gorjana.sftp.test", "u", 22).host)
+            assertEquals(["gorjana.sftp.test"], made)
+        } finally {
+            SftpAutomationSupport.setClientFactory(null)
+        }
+    }
+
     @AfterAll
     static void restoreAppBaseUrl() {
         if (priorAppBaseUrl == null) System.clearProperty(TenantNotificationSupport.APP_BASE_URL_PROPERTY)

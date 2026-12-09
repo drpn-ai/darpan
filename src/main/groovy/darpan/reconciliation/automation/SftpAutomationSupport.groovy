@@ -96,6 +96,10 @@ class SftpAutomationSupport {
     }
 
     static Object createClient(String host, String user, Integer port) {
+        // DAR-BE-083 (a): re-checked at every connection, not only when the server was saved: a row saved before the
+        // check, or a name that resolves to loopback or metadata today, never gets a client.
+        def hostCheck = darpan.facade.common.OutboundHttpPolicy.validateSftpHost(host)
+        if (!hostCheck.ok) throw new IllegalArgumentException("SFTP host is not allowed: ${hostCheck.error}".toString())
         return clientFactory.call(host, user, port)
     }
 

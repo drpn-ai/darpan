@@ -5147,13 +5147,20 @@ class AutomationExecutionSupportTests {
         assertEquals(AutomationExecutionSupport.STATUS_PENDING, stored.statusEnumId)
     }
 
+    /** The fake datamanager root: real and empty, so a diff the compare names but never wrote is simply not there. */
+    private static final File FAKE_DATAMANAGER = java.nio.file.Files.createTempDirectory("aes-fake-datamanager").toFile().tap { deleteOnExit() }
+
     private static FakeEc fakeEc() {
         FakeEc ec = new FakeEc(
                 entity: new FakeEntityFacade(),
                 service: new FakeServiceFacade(),
                 transaction: new FakeTransactionFacade(),
                 message: new FakeMessageFacade(),
-                resource: new Expando(properties: [:]),
+                // A real-shaped resource facade: the datamanager resolves, and a diff the compare named but never wrote is not
+                // there. Without it the verify passes threw on resolving the diff and read as "could not start" gaps, so every
+                // run read PARTIAL (DAR-BE-415).
+                resource: new Expando(properties: [:], getLocationReference: { String location ->
+                    new Expando(getFile: { -> location == "runtime://datamanager" ? FAKE_DATAMANAGER : null }) }),
                 user: new Expando(nowTimestamp: NOW, userId: "tester"),
         )
         ec.service.ec = ec

@@ -2705,6 +2705,7 @@ SERVICE get GeneratedOutputDifferences
   IN:
     buckets : String
     conclusionCode : String
+    expected : String
     fileName : String [required]
     includeFacets : Boolean
     pageIndex : Integer
@@ -2726,6 +2727,7 @@ SERVICE get GeneratedOutputDifferences
     differences : List
     errors : List
     errors.error : String
+    expectedCount : Integer
     messages : List
     messages.message : String
     metadata : Map
@@ -2928,7 +2930,8 @@ SERVICE list AutomationSourceOptions
   type        : inline
   authenticate: true
   allow-remote: true
-  IN: (none)
+  IN:
+    automationId : String
   OUT:
     errors : List
     errors.error : String

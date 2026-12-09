@@ -107,6 +107,24 @@ class AgentProvenanceTests {
         assertThrows(IllegalArgumentException) { AgentProvenance.identifiersOf("STATEMENT_EDIT", [text: "x", category: "returns"]) }
     }
 
+    // DAR-BE-349 (security review): a hint's values are compared with record fields, so like a conclusion row's check values
+    // each is an identifier that needs provenance, numbers included; a value or path with an invisible character is refused.
+    @Test
+    void "STATEMENT_EDIT hint values are identifiers that need provenance, and must be canonical"() {
+        Map hint = [id: "memo", label: "Credit memo is posted", system: "NetSuite", path: "status", op: "IN", value: ["Posted", "SO-12"]]
+        assertEquals(["Posted", "SO-12"] as Set, AgentProvenance.identifiersOf("STATEMENT_EDIT", [hints: [hint]]))
+        assertEquals(["48"] as Set, AgentProvenance.identifiersOf("STATEMENT_EDIT",
+                [hints: [hint + [op: "WITHIN_HOURS", path: "createdDate", value: ["48"]]]]), "a number too")
+        assertEquals([] as Set, AgentProvenance.identifiersOf("STATEMENT_EDIT", [hints: [hint + [op: "NOT_BLANK", value: null]]]))
+        assertEquals([] as Set, AgentProvenance.identifiersOf("STATEMENT_EDIT", [hints: null]), "clearing names nothing")
+        Map r = AgentProvenance.check("STATEMENT_EDIT", [hints: [hint]], ["only posted ones count"], [:], [] as Set)
+        assertEquals("BLOCKED", r.status)
+        assertEquals(["Posted", "SO-12"], r.blockedIds, "a value the person never typed blocks the draft")
+        assertEquals("PASS", AgentProvenance.check("STATEMENT_EDIT", [hints: [hint]], ["Posted or SO-12"], [:], [] as Set).status)
+        assertThrows(IllegalArgumentException) { AgentProvenance.identifiersOf("STATEMENT_EDIT", [hints: [hint + [value: ["Pos${ZW}ted".toString()]]]]) }
+        assertThrows(IllegalArgumentException) { AgentProvenance.identifiersOf("STATEMENT_EDIT", [hints: [hint + [path: "sta${ZW}tus".toString()]]]) }
+    }
+
     /** DRP-176: a check is drafted with the owner the person named; an owner with a digit or symbol needs provenance like any id. */
     @Test
     void "ADD_CHECK takes an optional fix owner, a non-word owner needs provenance, and another key is still refused"() {

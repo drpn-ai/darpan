@@ -420,9 +420,14 @@ class AuditSetupLeverSmokeTests {
             applyRevert(p)
             assertNull(stored(), "none stays none")
 
+            // a value it compares with is an identifier: one nobody typed blocks the draft (security review)
+            Map typedBy = propose("STATEMENT_EDIT", target, [hints: hints + [[id: "done", label: "Fulfilled in HotWax", system: "OMS",
+                                                                             path: "items.statusId", op: "IN", value: ["ITEM_COMPLETED"]]]])
+            assertEquals("BLOCKED", typedBy.provenanceStatus, typedBy.statusMessage as String)
+            assertNull(stored(), "a blocked draft writes nothing")
+
             // two hints, then cleared with null, and the revert gives them back
-            List<Map> two = hints + [[id: "done", label: "Fulfilled in HotWax", system: "OMS", path: "items.statusId", op: "IN",
-                                      value: ["ITEM_COMPLETED"]]]
+            List<Map> two = hints + [[id: "done", label: "Fulfilled in HotWax", system: "OMS", path: "items.statusId", op: "NOT_BLANK"]]
             applyPlanned(propose("STATEMENT_EDIT", target, [hints: two]))
             Map c = propose("STATEMENT_EDIT", target, [hints: null])
             assertEquals("PLANNED", c.status, c.statusMessage as String)

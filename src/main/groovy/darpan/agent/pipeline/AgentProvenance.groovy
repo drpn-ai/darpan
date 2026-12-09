@@ -38,10 +38,12 @@ class AgentProvenance {
             freeTextIds(out, (String) after.get("text"))
         } else if (kind == "STATEMENT_EDIT") {
             if (after.get("text") != null) freeTextIds(out, (String) after.get("text"))
-            // DAR-BE-349: a hint's words are free text too.
+            // DAR-BE-349: a hint's words are free text too, and the values it compares with are identifiers, as a conclusion
+            // row's check values are (the stored form, so the value checked is the value saved).
             ((List<Map>) (darpan.audit.AuditHints.validate(after.get("hints")).hints ?: [])).each { Map h ->
                 freeTextIds(out, h.label as String)
                 if (h.why != null) freeTextIds(out, h.why as String)
+                (h.value instanceof List ? (List) h.value : (h.value == null ? [] : [h.value])).each { Object v -> out.add(v.toString()) }
             }
         } else if (kind == "ADD_CHECK") {
             out.add((String) after.get("savedRunId")); out.add((String) after.get("statementCode"))
@@ -139,8 +141,17 @@ class AgentProvenance {
                 level(after)
                 // DAR-BE-349: hints are checked as the settings save checks them (null or [] clears them); the key being there sets them.
                 if (after.containsKey("hints")) {
-                    List<String> hintErrors = (List<String>) darpan.audit.AuditHints.validate(after.get("hints")).errors
+                    Map checked = darpan.audit.AuditHints.validate(after.get("hints"))
+                    List<String> hintErrors = (List<String>) checked.errors
                     if (hintErrors) throw new IllegalArgumentException(hintErrors.join(" "))
+                    // Its path and values in normalized form, as a conclusion row's field and check values must be.
+                    ((List<Map>) (checked.hints ?: [])).eachWithIndex { Map h, int i ->
+                        String where = "after.hints[${i}]".toString()
+                        canonical(h.path as String, "${where}.path".toString(), true)
+                        (h.value instanceof List ? (List) h.value : (h.value == null ? [] : [h.value])).each { Object v ->
+                            canonical(v.toString(), "${where}.value".toString(), true)
+                        }
+                    }
                 }
                 if (after.get("text") == null && after.get("active") == null && !after.containsKey("priority") && !after.containsKey("hints"))
                     throw new IllegalArgumentException("after needs a text, active, priority or hints")

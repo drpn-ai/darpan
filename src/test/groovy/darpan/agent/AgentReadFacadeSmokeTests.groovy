@@ -1,5 +1,7 @@
 package darpan.agent
 
+import darpan.audit.AuditLedgerTestCalls
+
 import darpan.knowledge.KnowledgeSupport
 import darpan.reconciliation.support.SharedMoqui
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
@@ -95,9 +97,9 @@ class AgentReadFacadeSmokeTests {
 
     private String morning(String tenant, List<String> invoices) {
         Map base = [companyUserGroupId: tenant, checkId: "${tenant}_INV".toString(), reportDate: Date.valueOf("2026-10-08")]
-        ec.service.sync().name("${LEDGER}.record#CheckRun").parameters(base + [automationExecutionId: "${tenant}_EX".toString(), sourceReads: [[systemEnumId: "NETSUITE_SUITEQL",
+        AuditLedgerTestCalls.run(ec, base + [automationExecutionId: "${tenant}_EX".toString(), sourceReads: [[systemEnumId: "NETSUITE_SUITEQL",
                 statusEnumId: "AUDSR_COMPLETE", recordCount: 10L, readStamp: new java.sql.Timestamp(System.currentTimeMillis())]]]).call()
-        ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters(base + [findings: invoices.collect { String inv -> [statementCode: "R2",
+        AuditLedgerTestCalls.findings(ec, base + [findings: invoices.collect { String inv -> [statementCode: "R2",
                 recordKey: inv, headline: (inv == "INV-1" ? "Ann Lee ann@example.com 415-555-0132 has no Etail id" : "Invoice ${inv} has no Etail id").toString(),
                 checks: [[label: "Customer on invoice", passed: false, value: "Ann Lee, ann@example.com, 415-555-0132"]],
                 records: [[systemEnumId: "NETSUITE_SUITEQL", recordType: "invoice", recordId: inv,

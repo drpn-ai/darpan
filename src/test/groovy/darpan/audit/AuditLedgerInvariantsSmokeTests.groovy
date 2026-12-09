@@ -104,7 +104,7 @@ class AuditLedgerInvariantsSmokeTests {
         String id = (record("TLINV_OFF", "2026-10-07", [finding("R5", "OFF-1")]).findingIds as List)[0]
         insert("darpan.audit.AuditStatement", row("TLINV_OFF_R5", "darpan.audit.AuditStatement", "statementId") + [isActive: "N"])
 
-        Map out = ec.service.sync().name("${SVC}.close#ResolvedFindings").parameters([companyUserGroupId: TENANT,
+        Map out = AuditLedgerTestCalls.close(ec, [companyUserGroupId: TENANT,
                 checkId: "TLINV_OFF", reportDate: Date.valueOf("2026-10-08"), checkStamp: Timestamp.valueOf("2026-10-08 06:12:00"),
                 checkStatusEnumId: "AUDCS_RAN", examinedRecordKeys: ["OFF-1"], reportedFindingIds: []]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
@@ -341,7 +341,7 @@ class AuditLedgerInvariantsSmokeTests {
     }
 
     private Map record(String checkId, String day, List findings, Map extra = [:]) {
-        Map out = ec.service.sync().name("${SVC}.record#CheckFindings").parameters([companyUserGroupId: TENANT, checkId: checkId,
+        Map out = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: TENANT, checkId: checkId,
                 reportDate: Date.valueOf(day), checkStamp: Timestamp.valueOf("${day} 06:10:00"), findings: findings] + extra).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         return out
@@ -353,7 +353,7 @@ class AuditLedgerInvariantsSmokeTests {
     }
 
     private Map close(String day, String status, List<String> examined) {
-        Map out = ec.service.sync().name("${SVC}.close#ResolvedFindings").parameters([companyUserGroupId: TENANT, checkId: CHECK,
+        Map out = AuditLedgerTestCalls.close(ec, [companyUserGroupId: TENANT, checkId: CHECK,
                 reportDate: Date.valueOf(day), checkStamp: Timestamp.valueOf("${day} 06:12:00"), checkStatusEnumId: status,
                 examinedRecordKeys: examined, reportedFindingIds: []]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
@@ -361,7 +361,7 @@ class AuditLedgerInvariantsSmokeTests {
     }
 
     private Map closeWith(String day, Map keys) {
-        Map out = ec.service.sync().name("${SVC}.close#ResolvedFindings").parameters([companyUserGroupId: TENANT, checkId: CHECK,
+        Map out = AuditLedgerTestCalls.close(ec, [companyUserGroupId: TENANT, checkId: CHECK,
                 reportDate: Date.valueOf(day), checkStamp: Timestamp.valueOf("${day} 18:00:00"), checkStatusEnumId: "AUDCS_RAN"] + keys).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         return out
@@ -392,13 +392,13 @@ class AuditLedgerInvariantsSmokeTests {
     }
 
     private Map checkRun(String day, List reads, Map extra = [:]) {
-        Map out = ec.service.sync().name("${SVC}.record#CheckRun").parameters(base(day) + [sourceReads: reads] + extra).call()
+        Map out = AuditLedgerTestCalls.run(ec, base(day) + [sourceReads: reads] + extra).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         return out
     }
 
     private void callExpectingError(String service, Map parameters, String expected) {
-        ec.service.sync().name("${SVC}.${service}").parameters(parameters).call()
+        AuditLedgerTestCalls.legacy(ec, service, parameters).call()
         assertTrue(ec.message.hasError(), "expected ${service} to be refused (${expected})")
         String errors = ec.message.errorsString
         ec.message.clearErrors()

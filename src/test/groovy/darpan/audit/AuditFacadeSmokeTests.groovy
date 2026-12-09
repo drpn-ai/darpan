@@ -87,9 +87,9 @@ class AuditFacadeSmokeTests {
 
     private String morning(String tenant, String invoice) {
         Map base = [companyUserGroupId: tenant, checkId: "${tenant}_INV".toString(), reportDate: Date.valueOf("2026-10-08")]
-        ec.service.sync().name("${LEDGER}.record#CheckRun").parameters(base + [automationExecutionId: "${tenant}_EX".toString(), sourceReads: [[systemEnumId: "NETSUITE_SUITEQL",
+        AuditLedgerTestCalls.run(ec, base + [automationExecutionId: "${tenant}_EX".toString(), sourceReads: [[systemEnumId: "NETSUITE_SUITEQL",
                 statusEnumId: "AUDSR_COMPLETE", recordCount: 10L, readStamp: new java.sql.Timestamp(System.currentTimeMillis())]]]).call()
-        Map found = ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters(base + [findings: [[statementCode: "R2",
+        Map found = AuditLedgerTestCalls.findings(ec, base + [findings: [[statementCode: "R2",
                 recordKey: invoice, headline: "Invoice ${invoice} has no Etail id".toString(),
                 records: [[systemEnumId: "NETSUITE_SUITEQL", recordType: "invoice", recordId: invoice]]]]]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
@@ -206,7 +206,7 @@ class AuditFacadeSmokeTests {
             [statementCode: "R7", recordKey: item, headline: "Item ${item} is not billed".toString(),
              records: [[systemEnumId: "OMS_RETURNS_GQL", recordType: "orderItem", recordId: item]]]
         }
-        Map found = ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: MINE,
+        Map found = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: MINE,
                 checkId: "${MINE}_BYO_C".toString(), reportDate: Date.valueOf("2026-10-08"),
                 findings: [line("M7/01"), line("M9/01"), line("M9/02")]]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
@@ -271,7 +271,7 @@ class AuditFacadeSmokeTests {
             if (!wasDisabled) ec.artifactExecution.enableAuthz()
         }
         [["R41", 60], ["R42", 5]].each { List st ->
-            ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: MINE,
+            AuditLedgerTestCalls.findings(ec, [companyUserGroupId: MINE,
                     checkId: "${MINE}_${st[0]}_C".toString(), reportDate: Date.valueOf("2026-10-08"),
                     findings: (1..(st[1] as int)).collect { int n -> [statementCode: st[0], recordKey: "${st[0]}-${n}".toString(),
                             headline: "Order ${st[0]}-${n} is wrong".toString(),

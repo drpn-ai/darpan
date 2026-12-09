@@ -155,27 +155,37 @@ class AuditHandOffSupport {
         covered.groupBy { it.fromCheckId as String }.each { String fromCheckId, List rows -> closeKept(ec, tenantId, fromCheckId, day, rows) }
         kept.groupBy { it.fromCheckId as String }.each { String fromCheckId, List rows ->
             List<Map> findings = rows.collect { (Map) ((Map) new JsonSlurper().parseText(it.findingJson as String)).finding }
-            ledger(ec, "${LEDGER}.record#CheckFindings", [companyUserGroupId: tenantId, checkId: fromCheckId, reportDate: day,
-                    period: rows[0].period, checkStamp: now(), findings: findings])
+            // DAR-BE-401: run-less, under the owner's status; no scope, so nothing closes.
+            ledger(ec, "${LEDGER}.record#CheckOutcome", [companyUserGroupId: tenantId, checkId: fromCheckId, reportDate: day,
+                    period: rows[0].period, checkStamp: now(), checkStatusEnumId: checkStatusEnumId,
+                    verdicts: [statements: findings.groupBy { it.statementCode as String }.collect { String statementCode, List<Map> broken ->
+                        [statementCode: statementCode, broken: broken] }]])
             logger.info("Audit check ${code} could not examine ${rows.size()} record(s) handed to it on ${day}: kept by check ${fromCheckId}")
         }
         if (toAsk) ask(ec, tenantId, code, day, window.auditPeriod as String, toAsk)
         return [covered: covered.size(), kept: kept.size(), asked: toAsk.size()]
     }
 
-    /** A finding this guard kept for a row the owner now covers closes, with the hand-off as its reason. */
+    /**
+     * A finding this guard kept for a row the owner now covers closes, with the hand-off as its reason. DAR-BE-401: only the
+     * handing statement's finding: the handing check's other statements said nothing about the row, so theirs stay open.
+     */
     private static void closeKept(def ec, String tenantId, String fromCheckId, Date day, List rows) {
         List<String> keys = rows*.recordKey.collect { it as String }
         long open = find(ec, tenantId, "darpan.audit.AuditFinding").condition("checkId", fromCheckId)
                 .condition("recordKey", EntityCondition.IN, keys).condition("stateEnumId", "AUDFS_OPEN").count()
         if (open == 0) return
-        Map<String, Map> explanations = rows.collectEntries { def row ->
-            Map handedAs = (Map) ((Map) new JsonSlurper().parseText(row.findingJson as String)).handedAs
-            [(row.recordKey as String): handedAs ?: [:]]
+        Map<String, Map<String, Map>> reasonsByCode = [:]
+        rows.each { def row ->
+            Map json = (Map) new JsonSlurper().parseText(row.findingJson as String)
+            String code = ((Map) json.finding)?.statementCode as String
+            if (code) reasonsByCode.computeIfAbsent(code) { [:] }.put(row.recordKey as String, (Map) json.handedAs ?: [:])
         }
-        ledger(ec, "${LEDGER}.close#ResolvedFindings", [companyUserGroupId: tenantId, checkId: fromCheckId, reportDate: day,
-                period: rows[0].period, checkStamp: now(), checkStatusEnumId: "AUDCS_RAN", examinedRecordKeys: keys,
-                reportedFindingIds: [], unjudgedStatementIds: [], explanations: explanations])
+        if (!reasonsByCode) return
+        ledger(ec, "${LEDGER}.record#CheckOutcome", [companyUserGroupId: tenantId, checkId: fromCheckId, reportDate: day,
+                period: rows[0].period, checkStamp: now(), checkStatusEnumId: "AUDCS_RAN",
+                verdicts: [scope: keys, statements: reasonsByCode.collect { String code, Map<String, Map> reasons ->
+                    [statementCode: code, cleanReasons: reasons] }]])
     }
 
     /**

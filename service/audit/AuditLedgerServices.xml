@@ -2,7 +2,7 @@
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/service-definition-3.xsd">
 
-    <!-- DAR-BE-089. The findings ledger's two writers. Only a scheduled check calls them: the external API has no
+    <!-- DAR-BE-089, DAR-BE-401. The findings ledger's one writer, record#CheckOutcome. Only a scheduled check calls it: the external API has no
          mutations, so nothing an agent does can found, keep or close a finding.
 
          Tenant. A scheduled run executes as _NA_ with authz disabled and no active tenant in the user context
@@ -12,20 +12,34 @@
          (Moqui drops non-PK conditions on a one() by PK). authenticate="false" and allow-remote="false" as
          sweep#RuleChildTenantStamps: internal only, and no disable-authz site is added.
 
-         Call order for one check on one morning: record#CheckFindings with what the check reported, then
-         close#ResolvedFindings with every record key the check looked at. Closing reads "not reported this
-         morning" as lastSeenDate before reportDate, so it must run after recording. -->
+         One call per check per morning (or verify, or hand-off): the run, what broke and what was judged clean
+         together, in one transaction. Nothing closes by inference from what a caller left out (S13 RD1). -->
 
-    <service verb="record" noun="CheckFindings" authenticate="false" allow-remote="false" transaction-timeout="600">
-        <description>Writes one check's reported findings for one morning. A record seen for the first time becomes
-            a new finding (event found), open from its first morning: a finding is only open or fixed (DAR-BE-206; a
-            grace is an expected conclusion rule, not a state). A known open finding seen on a later morning is
-            stillOpen, and a fixed one reported again is reopened with its first-found day kept. A second call on the
-            same morning refreshes the evidence and writes no event, so a rerun never double-counts. Records and
-            evidence checks are replaced, so
-            they always show the latest read. Each record's systemEnumId is stored as its ROOT system, never the
-            endpoint. Every finding is validated before anything is written. Its transaction may run 10 minutes
-            (DRP-170): a big check's findings outran the 60 s default and every write of the morning was refused.</description>
+    <service verb="record" noun="CheckOutcome" authenticate="false" allow-remote="false" transaction-timeout="600">
+        <description>DAR-BE-401 (S13 RD1). The ledger's one writer: how one check ran on one morning (its run row and source
+            reads), the findings it broke, and the findings it judged clean, in ONE transaction, so a refused or failed write
+            leaves no run, no finding and no close (H4), and nothing is inferred from what a caller forgot to pass.
+
+            Status. With run: derived from sourceReads and notRunReason (AuditCheckStatus.derive, the one rule): every read
+            complete ran; any read partial or failed beside one that read, partial; notRunReason, no read, or every read failed
+            (OC103), not run. A second outcome the same morning replaces the run's status and reads. Without run (a verify,
+            DAR-BE-123, or a hand-off, DAR-BE-444 d): no run row is written, so neither the check's health nor its incremental
+            read moves; the status is checkStatusEnumId when given, else derived from sourceReads. Not run writes the run and
+            nothing else. Partial records what it broke and closes nothing: a record missing from a partial read is no evidence
+            it was fixed (DAR-BE-124). Ran closes.
+
+            Broken. A record seen for the first time becomes a new finding (event found), open from its first morning; a known
+            open finding seen on a later morning is stillOpen; a fixed one reported again reopens with its first-found day kept;
+            a second outcome the same morning refreshes the evidence and writes no event. Records and evidence checks are
+            replaced, so they always show the latest read; each record's systemEnumId is stored as its ROOT system. An open
+            finding left under a statement the check no longer tests moves to the one reporting it (DAR-BE-254). Every finding
+            is validated before anything is written. The transaction may run 10 minutes (DRP-170).
+
+            Clean. An open finding closes only when its own statement has a verdict that judged it (and is not turned off,
+            DAR-UI-063), its record is in scope, and the record is neither broken nor absent for that statement
+            (AuditVerdicts.isClean). A statement with no verdict closes nothing. A reason given for a record lands only on its own
+            statement's finding, on the close, and on a fixed one closed with no reason yet (DAR-BE-120). A close for a morning
+            before the finding's last sighting writes that morning's fixed row only (OC74).</description>
         <in-parameters>
             <parameter name="companyUserGroupId" required="true"/>
             <parameter name="checkId" required="true"/>
@@ -35,22 +49,40 @@
             <parameter name="period">
                 <description>DAR-BE-091. The period whose run this is, e.g. 2026-10. Blank:
                     the report day's own period. A past period is refused.</description></parameter>
-            <parameter name="findings" type="List">
-                <description>One Map per (statement, record): statementCode, recordKey, headline (all required);
-                    ruleText, expectedAmount, actualAmount, currencyUomId, expectedSource, actualSource,
-                    conclusionEnumId, diagnosisText; claimRuleSetId, claimRuleId, causeRuleSetId, causeRuleId (DAR-BE-318:
-                    the rules that judged it; blank when not given); records [{systemEnumId, recordType, recordId, internalId, recordStatus}];
-                    conclusionBorrowed (Y: the run row's cause was borrowed from a linked record's finding, DAR-OPS-034; internal,
-                    never shown); checks [{label, passed (Boolean), value}]; orderLinesOmitted {systemEnumId: count above 0} (DAR-OPS-029 S13:
-                    the order's lines the check left out; an endpoint counts toward its root system; absent or empty: none).</description></parameter>
+            <parameter name="run" type="Map">
+                <description>Given: a run row is written. Keys, each optional: windowFromDate and windowThruDate (Date; blank, the
+                    period's first day and reportDate or a past period's last day), runStamp (Timestamp; blank, checkStamp),
+                    automationExecutionId (DAR-UI-072, the execution that read this run). Absent: a verify or a hand-off.</description></parameter>
+            <parameter name="sourceReads" type="List">
+                <description>One Map per extract: systemEnumId (an endpoint or a root system), statusEnumId
+                    (AUDSR_COMPLETE / AUDSR_PARTIAL / AUDSR_FAILED), recordCount, readStamp, reason; and, for the read
+                    report (DAR-BE-320), sourceConfigId, windowFromDate, windowThruDate, callsJson, lookupJson, sharedReadFrom (DRP-184: a copy of a shared read).</description></parameter>
+            <parameter name="notRunReason">
+                <description>Set when the check did not run (no saved run configured, the run errored before
+                    reading). The check is notRun and any reads are kept for the record.</description></parameter>
+            <parameter name="checkStatusEnumId">
+                <description>Without run only: the status the caller already holds (a hand-off settles under its owner's
+                    run). Refused beside run, whose status is always derived from its reads.</description></parameter>
+            <parameter name="verdicts" type="Map">
+                <description>AuditVerdicts: scope (every record key the run read and judged at all), absentKeys (keys no
+                    statement could judge), statements [{statementCode, judged (default true), broken (findings, as below),
+                    absentKeys, cleanReasons {recordKey: {conclusionEnumId, diagnosisText, headline}}}]. A finding: statementCode
+                    (its entry's), recordKey, headline (both required); ruleText, expectedAmount, actualAmount, currencyUomId,
+                    expectedSource, actualSource, conclusionEnumId, diagnosisText; claimRuleSetId, claimRuleId, causeRuleSetId,
+                    causeRuleId (DAR-BE-318: the rules that judged it); records [{systemEnumId, recordType, recordId,
+                    internalId, recordStatus, sourceConfigId, recordData}]; conclusionBorrowed (Y: the run row's cause was borrowed
+                    from a linked record's finding, DAR-OPS-034; internal, never shown); checks [{label, passed (Boolean), value}];
+                    orderLinesOmitted {systemEnumId: count above 0} (DAR-OPS-029 S13). Absent: nothing is found or closed.</description></parameter>
             <parameter name="outsideRules" type="Map">
-                <description>DAR-OPS-029 D11. The run's rows no statement owns: {count (Integer, the true total), rows
-                    [{recordKey, diffType, bucket, note, records (AuditFindingRecord-shaped: systemEnumId, recordType, recordId,
-                    internalId, recordStatus, recordData; systemEnumId is stored as its ROOT system)}]}. Kept on this morning's AuditCheckRun, first 200 rows;
-                    count below the number of rows is refused. Absent: left as record#CheckRun cleared it (null). No check
-                    run that morning (a verify): not kept.</description></parameter>
+                <description>DAR-OPS-029 D11, with run only. The run's rows no statement owns: {count (Integer, the true total), rows
+                    [{recordKey, diffType, bucket, note, records (AuditFindingRecord-shaped; systemEnumId stored as its ROOT
+                    system)}]}. Kept on this run, first 200 rows; count below the number of rows is refused.</description></parameter>
         </in-parameters>
         <out-parameters>
+            <parameter name="checkRunId"/>
+            <parameter name="period"/>
+            <parameter name="checkStatusEnumId"/>
+            <parameter name="reason"/>
             <parameter name="findingIds" type="List"/>
             <parameter name="foundCount" type="Integer"/>
             <parameter name="stillOpenCount" type="Integer"/>
@@ -58,6 +90,12 @@
             <parameter name="refreshedCount" type="Integer"/>
             <parameter name="backdatedCount" type="Integer"><description>OC74. Sightings on a morning before the finding's
                 latest check event: history written, state and evidence left with the later morning.</description></parameter>
+            <parameter name="closedFindingIds" type="List"/>
+            <parameter name="closedCount" type="Integer"/>
+            <parameter name="unclosableCount" type="Integer"><description>DAR-BE-444 (a). With run: open findings of the period
+                neither this run nor the period's previous complete one read again (a read filter the check's tree does not
+                test keeps the record out, or it is gone from the source); kept on the run.</description></parameter>
+            <parameter name="skippedReason"/>
         </out-parameters>
         <actions>
             <service-call name="audit.AuditLedgerServices.get#TenantCheck" in-map="[companyUserGroupId:companyUserGroupId, checkId:checkId]" out-map="tenantCheck"/>
@@ -67,7 +105,13 @@
                 <return error="true" message="Audit check ${checkId}: ${runWindow.error}"/></if>
             <set field="period" from="runWindow.period"/>
             <set field="statementIdByCode" from="tenantCheck.statementIdByCode"/>
-            <set field="findings" from="findings ?: []"/>
+            <set field="findingIds" from="[]"/>
+            <set field="closedFindingIds" from="[]"/>
+            <set field="closedCount" from="0" type="Integer"/>
+            <set field="verdictIndex" from="darpan.audit.AuditVerdicts.index(verdicts, statementIdByCode, tenantCheck.inactiveStatementIds)"/>
+            <if condition="verdictIndex.error">
+                <return error="true" message="Audit check ${checkId}: ${verdictIndex.error}"/></if>
+            <set field="findings" from="darpan.audit.AuditVerdicts.brokenFindings(verdicts)"/>
 
             <!-- Validate everything first: a bad row writes nothing. -->
             <set field="omittedJsonByFinding" from="new IdentityHashMap()"/>
@@ -103,11 +147,141 @@
                         <return error="true" message="Finding ${f.recordKey}: orderLinesOmitted takes a count above 0 per known system (${omittedBad})"/></if>
                 </if>
             </iterate>
-            <if condition="outsideRules != null">
+            <if condition="run != null &amp;&amp; outsideRules != null">
                 <set field="outsideCount" from="outsideRules.count instanceof Number ? (outsideRules.count as Long) : null"/>
                 <set field="outsideRows" from="outsideRules.rows instanceof List ? outsideRules.rows : (outsideRules.rows == null ? [] : null)"/>
                 <if condition="outsideCount == null || outsideCount &lt; 0 || outsideRows == null || outsideCount &lt; outsideRows.size()">
                     <return error="true" message="Check ${checkId}: outsideRules needs a count of at least its rows and a list of rows"/></if>
+            </if>
+
+            <!-- The status, validated before anything is written: a bad read writes nothing. -->
+            <if condition="run != null">
+                <if condition="checkStatusEnumId">
+                    <return error="true" message="Audit check ${checkId}: a run's status is derived from its reads, never given"/></if>
+                <set field="windowFromDate" from="run.windowFromDate ?: java.sql.Date.valueOf(runWindow.from)"/>
+                <set field="windowThruDate" from="run.windowThruDate ?: java.sql.Date.valueOf(runWindow.thru)"/>
+                <if condition="windowFromDate &gt; windowThruDate">
+                    <return error="true" message="Audit check ${checkId}: window ${windowFromDate} to ${windowThruDate} runs backwards"/></if>
+                <set field="runStamp" from="run.runStamp ?: checkStamp"/>
+                <set field="automationExecutionId" from="run.automationExecutionId"/>
+            </if>
+            <set field="sourceReads" from="sourceReads ?: []"/>
+            <if condition="run != null || !checkStatusEnumId">
+                <set field="systemEnums" from="[:]"/>
+                <iterate list="sourceReads" entry="sr">
+                    <entity-find-one entity-name="moqui.basic.Enumeration" value-field="systemEnum" cache="true">
+                        <field-map field-name="enumId" from="sr.systemEnumId"/></entity-find-one>
+                    <script>systemEnums.put(sr.systemEnumId as String, systemEnum)</script>
+                </iterate>
+                <set field="derived" from="darpan.audit.AuditCheckStatus.derive(sourceReads, notRunReason, systemEnums, checkId)"/>
+                <if condition="derived.error"><return error="true" message="${derived.error}"/></if>
+                <set field="checkStatusEnumId" from="derived.checkStatusEnumId"/>
+                <set field="reason" from="derived.reason"/>
+                <else>
+                    <if condition="!(checkStatusEnumId in ['AUDCS_RAN', 'AUDCS_PARTIAL', 'AUDCS_NOT_RUN'])">
+                        <return error="true" message="Audit check ${checkId}: ${checkStatusEnumId} is not a check status"/></if>
+                </else>
+            </if>
+
+            <if condition="run != null">
+                <!-- DAR-BE-444 (a): open findings this run did not read again, nor the period's previous complete one. One miss is
+                     not counted: a read dated on a column that moves loses a record changed after its window's end and has it
+                     back the next morning (gorjana R8, F-218287). Read before anything closes. -->
+                <set field="unclosableCount" from="null"/>
+                <if condition="checkStatusEnumId != 'AUDCS_NOT_RUN' &amp;&amp; verdicts != null">
+                    <set field="unclosableCount" from="0" type="Integer"/>
+                    <entity-find entity-name="darpan.audit.AuditCheckRun" list="previousRuns" limit="1">
+                        <econdition field-name="companyUserGroupId"/>
+                        <econdition field-name="checkId"/>
+                        <econdition field-name="period"/>
+                        <econdition field-name="statusEnumId" value="AUDCS_RAN"/>
+                        <econdition field-name="reportDate" operator="less" from="reportDate"/>
+                        <select-field field-name="reportDate"/>
+                        <order-by field-name="-reportDate"/>
+                    </entity-find>
+                    <if condition="previousRuns">
+                        <entity-find entity-name="darpan.audit.AuditFinding" list="staleOpen">
+                            <econdition field-name="companyUserGroupId"/>
+                            <econdition field-name="checkId"/>
+                            <econdition field-name="period"/>
+                            <econdition field-name="stateEnumId" value="AUDFS_OPEN"/>
+                            <econdition field-name="lastSeenDate" operator="less" from="previousRuns[0].reportDate"/>
+                            <select-field field-name="recordKey"/>
+                        </entity-find>
+                        <set field="seenKeys" from="darpan.audit.AuditVerdicts.seenKeys(verdictIndex)"/>
+                        <set field="missedKeys" from="staleOpen*.recordKey.collect { it as String }.unique().findAll { !seenKeys.contains(it) }"/>
+                        <set field="unclosableCount" from="missedKeys.size()" type="Integer"/>
+                        <if condition="missedKeys">
+                            <log level="warn" message="Audit check ${tenantCheck.check?.checkCode ?: checkId} (${period}): ${missedKeys.size()} open finding(s) not in this morning's read nor the one before, so they cannot close (e.g. ${missedKeys.take(3).join(', ')})"/></if>
+                    </if>
+                </if>
+                <set field="outsideCount" from="outsideRules != null ? outsideCount : null"/>
+                <set field="outsideJson" from="null"/>
+                <if condition="outsideRules != null">
+                    <!-- Records read like AuditFindingRecord: the ROOT system, never the endpoint. -->
+                    <script><![CDATA[
+                        def rootOf = { String id ->
+                            def e = ec.entity.find("moqui.basic.Enumeration").condition("enumId", id).useCache(true).one()
+                            e?.enumTypeId == "DarpanSystemSource" ? (e.parentEnumId ?: e.enumId) : id
+                        }
+                        outsideJson = groovy.json.JsonOutput.toJson(outsideRows.take(200).collect { row ->
+                            (row instanceof Map && row.get("records") instanceof List) ? row + [records: row.get("records").collect { r ->
+                                (r instanceof Map && r.get("systemEnumId")) ? r + [systemEnumId: rootOf(r.get("systemEnumId") as String)] : r }] : row
+                        })
+                    ]]></script>
+                </if>
+
+            <entity-find entity-name="darpan.audit.AuditCheckRun" list="existingRuns" for-update="true">
+                <econdition field-name="companyUserGroupId"/>
+                <econdition field-name="checkId"/>
+                <econdition field-name="period"/>
+                <econdition field-name="reportDate"/>
+            </entity-find>
+            <if condition="existingRuns">
+                <set field="checkRun" from="existingRuns[0]"/>
+                <entity-delete-by-condition entity-name="darpan.audit.AuditSourceRead">
+                    <econdition field-name="checkRunId" from="checkRun.checkRunId"/>
+                    <econdition field-name="companyUserGroupId"/></entity-delete-by-condition>
+                <else>
+                    <entity-make-value value-field="checkRun" entity-name="darpan.audit.AuditCheckRun"/>
+                    <entity-sequenced-id-primary value-field="checkRun"/>
+                    <set field="checkRun.companyUserGroupId" from="companyUserGroupId"/>
+                    <set field="checkRun.checkId" from="checkId"/>
+                    <set field="checkRun.reportDate" from="reportDate"/>
+                    <set field="checkRun.period" from="period"/>
+                </else>
+            </if>
+            <set field="checkRun.windowFromDate" from="windowFromDate"/>
+            <set field="checkRun.windowThruDate" from="windowThruDate"/>
+            <set field="checkRun.statusEnumId" from="checkStatusEnumId"/>
+            <set field="checkRun.reason" from="reason"/>
+            <set field="checkRun.runStamp" from="runStamp"/>
+            <set field="checkRun.automationExecutionId" from="automationExecutionId"/>
+            <set field="checkRun.unclosableCount" from="unclosableCount"/>
+            <!-- D11: this run's rows no statement owns; a rerun never shows the last run's rows. -->
+            <set field="checkRun.outsideRulesCount" from="outsideCount"/>
+            <set field="checkRun.outsideRulesJson" from="outsideJson"/>
+            <entity-create value-field="checkRun" or-update="true"/>
+            <set field="checkRunId" from="checkRun.checkRunId"/>
+
+            <set field="readSeq" from="0"/>
+            <iterate list="sourceReads" entry="sr">
+                <set field="readSeq" from="readSeq + 1"/>
+                <entity-find-one entity-name="moqui.basic.Enumeration" value-field="systemEnum" cache="true">
+                    <field-map field-name="enumId" from="sr.systemEnumId"/></entity-find-one>
+                <entity-make-value value-field="sourceRead" entity-name="darpan.audit.AuditSourceRead"
+                        map="[checkRunId:checkRunId, readSeqId:String.format('%02d', readSeq), companyUserGroupId:companyUserGroupId,
+                              systemEnumId:(systemEnum.parentEnumId ?: systemEnum.enumId), endpointEnumId:systemEnum.enumId,
+                              statusEnumId:sr.statusEnumId, recordCount:(sr.recordCount != null ? sr.recordCount as Long : null),
+                              readStamp:sr.readStamp, reason:sr.reason, sourceConfigId:sr.sourceConfigId,
+                              windowFromDate:sr.windowFromDate, windowThruDate:sr.windowThruDate,
+                              callsJson:sr.callsJson, lookupJson:sr.lookupJson, sharedReadFrom:sr.sharedReadFrom]"/>
+                <entity-create value-field="sourceRead"/>
+            </iterate>
+            </if>
+            <if condition="checkStatusEnumId == 'AUDCS_NOT_RUN'">
+                <set field="skippedReason" value="Check ${checkId} status is ${checkStatusEnumId}: it did not run, so nothing is found or closed."/>
+                <return/>
             </if>
 
             <set field="findingIds" from="[]"/>
@@ -321,105 +495,29 @@
                 <script>findingIds.add(finding.findingId)</script>
             </iterate>
 
-            <if condition="outsideRules != null">
-                <entity-find entity-name="darpan.audit.AuditCheckRun" list="morningRuns" for-update="true">
-                    <econdition field-name="companyUserGroupId"/>
-                    <econdition field-name="checkId"/>
-                    <econdition field-name="period"/>
-                    <econdition field-name="reportDate"/>
-                </entity-find>
-                <if condition="morningRuns">
-                    <set field="morningRun" from="morningRuns[0]"/>
-                    <set field="morningRun.outsideRulesCount" from="outsideCount"/>
-                    <!-- Records read like AuditFindingRecord: the ROOT system, never the endpoint. -->
-                    <script><![CDATA[
-                        def rootOf = { String id ->
-                            def e = ec.entity.find("moqui.basic.Enumeration").condition("enumId", id).useCache(true).one()
-                            e?.enumTypeId == "DarpanSystemSource" ? (e.parentEnumId ?: e.enumId) : id
-                        }
-                        keptRows = outsideRows.take(200).collect { row ->
-                            (row instanceof Map && row.get("records") instanceof List) ? row + [records: row.get("records").collect { r ->
-                                (r instanceof Map && r.get("systemEnumId")) ? r + [systemEnumId: rootOf(r.get("systemEnumId") as String)] : r }] : row
-                        }
-                    ]]></script>
-                    <set field="morningRun.outsideRulesJson" from="groovy.json.JsonOutput.toJson(keptRows)"/>
-                    <entity-update value-field="morningRun"/>
-                </if>
-            </if>
-        </actions>
-    </service>
 
-    <service verb="close" noun="ResolvedFindings" authenticate="false" allow-remote="false">
-        <description>Marks fixed every open finding of one check whose record the check looked at this
-            morning (examinedRecordKeys) and did not report (lastSeenDate before reportDate). Runs only when the check
-            ran over complete reads: a partial or not-run check closes NOTHING, because a record missing from a
-            partial read is not evidence that it was fixed. In v1 only a scheduled check closes a finding.</description>
-        <in-parameters>
-            <parameter name="companyUserGroupId" required="true"/>
-            <parameter name="checkId" required="true"/>
-            <parameter name="reportDate" type="Date" required="true"/>
-            <parameter name="checkStamp" type="Timestamp" default="ec.user.nowTimestamp"/>
-            <parameter name="period">
-                <description>DAR-BE-091. The period whose run this is, e.g. 2026-10. Blank:
-                    the report day's own period. A past period is refused.</description></parameter>
-            <parameter name="checkStatusEnumId" required="true">
-                <description>AuditCheckStatus of this morning's check; only AUDCS_RAN closes anything.</description></parameter>
-            <parameter name="examinedRecordKeys" type="List">
-                <description>Every record key the check looked at this morning, reported or not.</description></parameter>
-            <parameter name="reportedFindingIds" type="List">
-                <description>DAR-BE-118, DAR-OPS-029 S13. The findingIds record#CheckFindings returned for this run. Given: a
-                    finding closes when this run examined its record and did not report that finding, so a later run the
-                    same morning closes what an earlier one raised, and a record still broken under one statement closes its
-                    fixed finding under another. Absent: "not reported" is read as lastSeenDate before reportDate.</description></parameter>
-            <parameter name="unjudgedStatementIds" type="List">
-                <description>DAR-OPS-029 S13. Statements this run could not judge, for any reason the caller knows (e.g. a link
-                    naming a rule the run no longer has): their open findings are left open. Turned-off statements are added
-                    here by the ledger itself.</description></parameter>
-            <parameter name="explanations" type="Map">
-                <description>DAR-BE-118. recordKey -> {conclusionEnumId, diagnosisText, headline}: why this run did not report
-                    it (a conclusion the statement does not count). The closed finding keeps it.</description></parameter>
-        </in-parameters>
-        <out-parameters>
-            <parameter name="closedFindingIds" type="List"/>
-            <parameter name="closedCount" type="Integer"/>
-            <parameter name="skippedReason"/>
-        </out-parameters>
-        <actions>
-            <service-call name="audit.AuditLedgerServices.get#TenantCheck" in-map="[companyUserGroupId:companyUserGroupId, checkId:checkId]"
-                    out-map="tenantCheck"/>
-            <if condition="ec.message.hasError()"><return/></if>
-            <set field="runWindow" from="darpan.audit.AuditPeriods.resolveCheckRun(ec, companyUserGroupId, tenantCheck.auditIds, reportDate.toLocalDate(), period)"/>
-            <if condition="runWindow.error">
-                <return error="true" message="Audit check ${checkId}: ${runWindow.error}"/></if>
-            <set field="period" from="runWindow.period"/>
-            <set field="closedFindingIds" from="[]"/>
-            <set field="closedCount" from="0" type="Integer"/>
+            <!-- Clean: only a run over complete reads closes, and only what its own statement judged clean. -->
             <if condition="checkStatusEnumId != 'AUDCS_RAN'">
                 <set field="skippedReason" value="Check ${checkId} status is ${checkStatusEnumId}; only a check that ran over complete reads closes findings."/>
                 <return/>
             </if>
-            <set field="examined" from="new HashSet((examinedRecordKeys ?: [])*.toString())"/>
-            <set field="reportedIds" from="reportedFindingIds != null ? new HashSet(reportedFindingIds*.toString()) : null"/>
-            <!-- A statement this run did not judge (turned off, DAR-UI-063, or named by the caller) had no chance to report its
-                 findings, so none of them reads as fixed. -->
-            <set field="unjudged" from="((tenantCheck.inactiveStatementIds ?: []) + (unjudgedStatementIds ?: []))*.toString().unique()"/>
+            <set field="judgedStatementIds" from="darpan.audit.AuditVerdicts.judgedStatementIds(verdictIndex)"/>
+            <if condition="verdicts == null || !judgedStatementIds"><return/></if>
             <entity-find entity-name="darpan.audit.AuditFinding" list="candidates" for-update="true">
                 <econdition field-name="companyUserGroupId"/>
                 <econdition field-name="checkId"/>
                 <econdition field-name="period"/>
                 <econdition field-name="stateEnumId" value="AUDFS_OPEN"/>
-                <econdition field-name="statementId" operator="not-in" from="unjudged" ignore="!unjudged"/>
-                <econdition field-name="lastSeenDate" operator="less" from="reportDate"
-                        ignore="reportedIds != null"/>
+                <econdition field-name="statementId" operator="in" from="judgedStatementIds"/>
                 <order-by field-name="findingId"/>
             </entity-find>
             <iterate list="candidates" entry="finding">
-                <set field="notReported" from="reportedIds == null || !reportedIds.contains(finding.findingId)"/>
+                <if condition="!darpan.audit.AuditVerdicts.isClean(verdictIndex, finding.statementId, finding.recordKey)"><continue/></if>
                 <!-- OC74: a close for a morning before the finding's last sighting writes that morning's fixed row only (when
                      it was not fixed that morning already); the later sighting keeps it open. -->
                 <set field="backdated" from="reportDate &lt; finding.lastSeenDate || (reportDate == finding.lastSeenDate
                         &amp;&amp; finding.lastCheckedStamp != null &amp;&amp; checkStamp &lt; finding.lastCheckedStamp)"/>
-                <if condition="backdated &amp;&amp; examined.contains(finding.recordKey) &amp;&amp; notReported">
+                <if condition="backdated">
                     <service-call name="audit.AuditLedgerServices.get#FindingCheckHistory" out-map="history"
                             in-map="[companyUserGroupId:companyUserGroupId, findingId:finding.findingId, asOfDate:reportDate]"/>
                     <if condition="history.stateAsOf == 'OPEN'">
@@ -429,40 +527,39 @@
                     </if>
                     <continue/>
                 </if>
-                <if condition="examined.contains(finding.recordKey) &amp;&amp; notReported">
-                    <set field="why" from="explanations?.get(finding.recordKey)"/>
-                    <if condition="why">
-                        <set field="finding.conclusionEnumId" from="why.conclusionEnumId"/>
-                        <set field="finding.diagnosisText" from="why.diagnosisText"/>
-                        <set field="finding.headline" from="why.headline ?: finding.headline"/>
-                    </if>
-                    <set field="finding.stateEnumId" value="AUDFS_FIXED"/>
-                    <set field="finding.closedStamp" from="checkStamp"/>
-                    <set field="finding.closedByTypeEnumId" value="AUDAT_CHECK"/>
-                    <set field="finding.closedById" from="checkId"/>
-                    <set field="finding.lastCheckedStamp" from="checkStamp"/>
-                    <entity-update value-field="finding"/>
-                    <service-call name="audit.AuditLedgerServices.create#FindingEvent"
-                            in-map="[companyUserGroupId:companyUserGroupId, findingId:finding.findingId, checkId:checkId,
-                                     eventTypeEnumId:'AUDFE_FIXED', eventStamp:checkStamp, eventDate:reportDate]"/>
-                    <script>closedFindingIds.add(finding.findingId)</script>
-                    <set field="closedCount" from="closedCount + 1"/>
+                <set field="why" from="darpan.audit.AuditVerdicts.reasonFor(verdictIndex, finding.statementId, finding.recordKey)"/>
+                <if condition="why">
+                    <set field="finding.conclusionEnumId" from="why.conclusionEnumId"/>
+                    <set field="finding.diagnosisText" from="why.diagnosisText"/>
+                    <set field="finding.headline" from="why.headline ?: finding.headline"/>
                 </if>
+                <set field="finding.stateEnumId" value="AUDFS_FIXED"/>
+                <set field="finding.closedStamp" from="checkStamp"/>
+                <set field="finding.closedByTypeEnumId" value="AUDAT_CHECK"/>
+                <set field="finding.closedById" from="checkId"/>
+                <set field="finding.lastCheckedStamp" from="checkStamp"/>
+                <entity-update value-field="finding"/>
+                <service-call name="audit.AuditLedgerServices.create#FindingEvent"
+                        in-map="[companyUserGroupId:companyUserGroupId, findingId:finding.findingId, checkId:checkId,
+                                 eventTypeEnumId:'AUDFE_FIXED', eventStamp:checkStamp, eventDate:reportDate]"/>
+                <script>closedFindingIds.add(finding.findingId)</script>
+                <set field="closedCount" from="closedCount + 1"/>
             </iterate>
-            <!-- DAR-BE-120: a finding already closed with no reason (closed before its cause was known) takes the reason
-                 this run names for its record; its state, close stamp and events are left as they are. DAR-BE-294: matched
-                 in memory, not by naming every explained key in the query: a run can explain 100k+ records (gorjana R10
-                 reads every NetSuite line), while a check's reasonless closed findings in one period are few. -->
-            <if condition="explanations">
+            <!-- DAR-BE-120: a finding already closed with no reason (closed before its cause was known) takes the reason this
+                 run names for its record under its own statement; its state, close stamp and events are left as they are.
+                 DAR-BE-294: matched in memory; the producer sends reasons only for records with such a finding. -->
+            <set field="reasonStatementIds" from="verdictIndex.byStatementId.findAll { it.value.cleanReasons }.keySet()"/>
+            <if condition="reasonStatementIds">
                 <entity-find entity-name="darpan.audit.AuditFinding" list="unexplained" for-update="true">
                     <econdition field-name="companyUserGroupId"/>
                     <econdition field-name="checkId"/>
                     <econdition field-name="period"/>
                     <econdition field-name="stateEnumId" value="AUDFS_FIXED"/>
                     <econdition field-name="conclusionEnumId" operator="is-null"/>
+                    <econdition field-name="statementId" operator="in" from="reasonStatementIds"/>
                 </entity-find>
                 <iterate list="unexplained" entry="finding">
-                    <set field="why" from="explanations.get(finding.recordKey)"/>
+                    <set field="why" from="darpan.audit.AuditVerdicts.reasonFor(verdictIndex, finding.statementId, finding.recordKey)"/>
                     <if condition="why">
                         <set field="finding.conclusionEnumId" from="why.conclusionEnumId"/>
                         <set field="finding.diagnosisText" from="why.diagnosisText"/>
@@ -471,123 +568,6 @@
                     </if>
                 </iterate>
             </if>
-        </actions>
-    </service>
-
-    <service verb="record" noun="CheckRun" authenticate="false" allow-remote="false">
-        <description>DAR-BE-090 / DAR-BE-091. Records how one check ran on one morning, over which window, with one source
-            read per extract, and the check's
-            status derived from them. Every read complete: ran. Any read partial or failed while another read something:
-            partial, with each bad read named in the reason. notRunReason given, no reads at all, or every read failed
-            (OC103): notRun. The returned checkStatusEnumId is
-            what close#ResolvedFindings must be given, so a partial read can never close a finding. A second call the
-            same morning replaces the first run's status and reads.</description>
-        <in-parameters>
-            <parameter name="companyUserGroupId" required="true"/>
-            <parameter name="checkId" required="true"/>
-            <parameter name="reportDate" type="Date" required="true"/>
-            <parameter name="period">
-                <description>DAR-BE-091. The period whose run this is, e.g. 2026-10. Blank:
-                    the report day's own period. A past period is refused.</description></parameter>
-            <parameter name="windowFromDate" type="Date">
-                <description>First day the window covered. Blank: the period's first day (the 1st for a monthly audit), so
-                    the run re-examines every open finding of the period.</description></parameter>
-            <parameter name="windowThruDate" type="Date">
-                <description>Last day the window covered, inclusive. Blank: reportDate, or a past period's last day.</description></parameter>
-            <parameter name="runStamp" type="Timestamp" default="ec.user.nowTimestamp"/>
-            <parameter name="notRunReason">
-                <description>Set when the check did not run (no saved run configured, the run errored before
-                    reading). The check is notRun and any reads are kept for the record.</description></parameter>
-            <parameter name="sourceReads" type="List">
-                <description>One Map per extract: systemEnumId (an endpoint or a root system), statusEnumId
-                    (AUDSR_COMPLETE / AUDSR_PARTIAL / AUDSR_FAILED), recordCount, readStamp, reason; and, for the read
-                    report (DAR-BE-320), sourceConfigId, windowFromDate, windowThruDate, callsJson, lookupJson, sharedReadFrom (DRP-184: a copy of a shared read).</description></parameter>
-            <parameter name="automationExecutionId">
-                <description>DAR-UI-072. The automation execution that read this run, kept so its extracts can be handed out.</description></parameter>
-            <parameter name="unclosableCount" type="Integer">
-                <description>DAR-BE-444 (a). Open findings of the period the run did not read again; the read report flags a
-                    complete run with any.</description></parameter>
-        </in-parameters>
-        <out-parameters>
-            <parameter name="checkRunId"/>
-            <parameter name="period"/>
-            <parameter name="checkStatusEnumId"/>
-            <parameter name="reason"/>
-        </out-parameters>
-        <actions>
-            <service-call name="audit.AuditLedgerServices.get#TenantCheck" in-map="[companyUserGroupId:companyUserGroupId, checkId:checkId]"
-                    out-map="tenantCheck"/>
-            <if condition="ec.message.hasError()"><return/></if>
-            <set field="sourceReads" from="sourceReads ?: []"/>
-            <set field="runWindow" from="darpan.audit.AuditPeriods.resolveCheckRun(ec, companyUserGroupId, tenantCheck.auditIds, reportDate.toLocalDate(), period)"/>
-            <if condition="runWindow.error">
-                <return error="true" message="Audit check ${checkId}: ${runWindow.error}"/></if>
-            <set field="period" from="runWindow.period"/>
-            <set field="windowFromDate" from="windowFromDate ?: java.sql.Date.valueOf(runWindow.from)"/>
-            <set field="windowThruDate" from="windowThruDate ?: java.sql.Date.valueOf(runWindow.thru)"/>
-            <if condition="windowFromDate &gt; windowThruDate">
-                <return error="true" message="Audit check ${checkId}: window ${windowFromDate} to ${windowThruDate} runs backwards"/></if>
-
-            <!-- Validate first: a bad read writes nothing. The status rule is AuditCheckStatus.derive, the one a verify
-                 answers too (S99-066); OC103: every read failed is a check that did not run, so nothing is filed or closed. -->
-            <set field="systemEnums" from="[:]"/>
-            <iterate list="sourceReads" entry="sr">
-                <entity-find-one entity-name="moqui.basic.Enumeration" value-field="systemEnum" cache="true">
-                    <field-map field-name="enumId" from="sr.systemEnumId"/></entity-find-one>
-                <script>systemEnums.put(sr.systemEnumId as String, systemEnum)</script>
-            </iterate>
-            <set field="derived" from="darpan.audit.AuditCheckStatus.derive(sourceReads, notRunReason, systemEnums, checkId)"/>
-            <if condition="derived.error"><return error="true" message="${derived.error}"/></if>
-            <set field="checkStatusEnumId" from="derived.checkStatusEnumId"/>
-            <set field="reason" from="derived.reason"/>
-
-            <entity-find entity-name="darpan.audit.AuditCheckRun" list="existingRuns" for-update="true">
-                <econdition field-name="companyUserGroupId"/>
-                <econdition field-name="checkId"/>
-                <econdition field-name="period"/>
-                <econdition field-name="reportDate"/>
-            </entity-find>
-            <if condition="existingRuns">
-                <set field="checkRun" from="existingRuns[0]"/>
-                <entity-delete-by-condition entity-name="darpan.audit.AuditSourceRead">
-                    <econdition field-name="checkRunId" from="checkRun.checkRunId"/>
-                    <econdition field-name="companyUserGroupId"/></entity-delete-by-condition>
-                <else>
-                    <entity-make-value value-field="checkRun" entity-name="darpan.audit.AuditCheckRun"/>
-                    <entity-sequenced-id-primary value-field="checkRun"/>
-                    <set field="checkRun.companyUserGroupId" from="companyUserGroupId"/>
-                    <set field="checkRun.checkId" from="checkId"/>
-                    <set field="checkRun.reportDate" from="reportDate"/>
-                    <set field="checkRun.period" from="period"/>
-                </else>
-            </if>
-            <set field="checkRun.windowFromDate" from="windowFromDate"/>
-            <set field="checkRun.windowThruDate" from="windowThruDate"/>
-            <set field="checkRun.statusEnumId" from="checkStatusEnumId"/>
-            <set field="checkRun.reason" from="reason"/>
-            <set field="checkRun.runStamp" from="runStamp"/>
-            <set field="checkRun.automationExecutionId" from="automationExecutionId"/>
-            <set field="checkRun.unclosableCount" from="unclosableCount"/>
-            <!-- D11: record#CheckFindings sets these for this run; a rerun never shows the last run's rows. -->
-            <set field="checkRun.outsideRulesCount" from="null"/>
-            <set field="checkRun.outsideRulesJson" from="null"/>
-            <entity-create value-field="checkRun" or-update="true"/>
-            <set field="checkRunId" from="checkRun.checkRunId"/>
-
-            <set field="readSeq" from="0"/>
-            <iterate list="sourceReads" entry="sr">
-                <set field="readSeq" from="readSeq + 1"/>
-                <entity-find-one entity-name="moqui.basic.Enumeration" value-field="systemEnum" cache="true">
-                    <field-map field-name="enumId" from="sr.systemEnumId"/></entity-find-one>
-                <entity-make-value value-field="sourceRead" entity-name="darpan.audit.AuditSourceRead"
-                        map="[checkRunId:checkRunId, readSeqId:String.format('%02d', readSeq), companyUserGroupId:companyUserGroupId,
-                              systemEnumId:(systemEnum.parentEnumId ?: systemEnum.enumId), endpointEnumId:systemEnum.enumId,
-                              statusEnumId:sr.statusEnumId, recordCount:(sr.recordCount != null ? sr.recordCount as Long : null),
-                              readStamp:sr.readStamp, reason:sr.reason, sourceConfigId:sr.sourceConfigId,
-                              windowFromDate:sr.windowFromDate, windowThruDate:sr.windowThruDate,
-                              callsJson:sr.callsJson, lookupJson:sr.lookupJson, sharedReadFrom:sr.sharedReadFrom]"/>
-                <entity-create value-field="sourceRead"/>
-            </iterate>
         </actions>
     </service>
 
@@ -667,7 +647,7 @@
     </service>
 
     <service verb="create" noun="FindingEvent" authenticate="false" allow-remote="false">
-        <description>Appends one history row, by the scheduled check. record#CheckFindings writes its morning event in line
+        <description>Appends one history row, by the scheduled check. record#CheckOutcome writes its morning event in line
             the same way (DRP-171): change both together.</description>
         <in-parameters>
             <parameter name="companyUserGroupId" required="true"/>

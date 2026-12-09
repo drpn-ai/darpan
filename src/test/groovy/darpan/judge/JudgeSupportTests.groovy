@@ -1,5 +1,7 @@
 package darpan.judge
 
+import darpan.audit.AuditLedgerTestCalls
+
 import darpan.reconciliation.support.SharedMoqui
 import darpan.facade.common.TenantAccessSupport
 import darpan.reconciliation.support.ReconciliationSmokeTestSupport
@@ -347,15 +349,16 @@ class JudgeSupportTests {
     @Test
     void judgedFindingsRecordWithTheirLineage() {
         List<Map> findings = judged().findings
-        Map out = ec.service.sync().name("audit.AuditLedgerServices.record#CheckFindings").parameters([companyUserGroupId: A,
+        Map out = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: A,
                 checkId: checkA, reportDate: Date.valueOf("2026-10-07"), checkStamp: Timestamp.valueOf("2026-10-07 06:10:00"),
                 findings: findings]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         assertEquals(3, out.foundCount)
+        // DAR-BE-401: the ledger answers statement by statement, so each saved finding is matched to its own by content.
         List saved = (out.findingIds as List).collect { rows("darpan.audit.AuditFinding", [findingId: it])[0] }
-        assertEquals(findings.collect { [it.recordKey, it.claimRuleSetId, it.claimRuleId, it.causeRuleSetId, it.causeRuleId] },
-                saved.collect { [it.recordKey, it.claimRuleSetId, it.claimRuleId, it.causeRuleSetId, it.causeRuleId] })
-        assertEquals(["The order is still open", "The amount is too small", "The order is still open"], saved*.headline)
+        Closure lineage = { [it.recordKey, it.claimRuleSetId, it.claimRuleId, it.causeRuleSetId, it.causeRuleId, it.headline].collect { v -> v as String } }
+        assertEquals(findings.collect(lineage).sort { it.toString() }, saved.collect(lineage).sort { it.toString() })
+        assertEquals(["The amount is too small", "The order is still open", "The order is still open"], saved*.headline.sort())
     }
 
     // ---------------------------------------------------------------------------------------

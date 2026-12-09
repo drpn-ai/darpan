@@ -44,6 +44,27 @@ class VerificationGapsTests {
         assertThrows(IllegalStateException) { VerificationGaps.retryOnce { throw new IllegalStateException("down") } }
     }
 
+    /** DAR-BE-401 (Q1, Aditi 2026-12-09): a gap that names its rows keeps only those open; the read itself stays complete. */
+    @Test
+    void aGapThatNamesItsRowsIsKeptApartFromOneThatCannot() {
+        Map result = [:]
+        VerificationGaps.notePass(result, "FILE_1", [unchecked: [], uncheckedRows: [[reason: "could not look up 2 order(s).", rowIds: ["R1", "R2"]]]])
+        VerificationGaps.notePass(result, null, [uncheckedRows: [[reason: "could not look up 1 order(s).", rowIds: ["R3"]]]])
+        assertTrue(VerificationGaps.reasonsFor(result, "FILE_1").isEmpty(), "no gap that closes nothing")
+        assertEquals(["could not look up 2 order(s).", "could not look up 1 order(s)."], VerificationGaps.rowReasonsFor(result, "FILE_1"))
+        assertEquals(["could not look up 1 order(s)."], VerificationGaps.rowReasonsFor(result, "FILE_2"))
+        assertEquals(["R1", "R2", "R3"] as Set, VerificationGaps.uncheckedRowIds(result))
+    }
+
+    @Test
+    void aGapNamingNoRowsIsAGapForTheWholeSide() {
+        Map result = [:]
+        VerificationGaps.notePass(result, "FILE_1", [uncheckedRows: [[reason: "could not look up 0 order(s).", rowIds: []]]])
+        assertEquals(["could not look up 0 order(s)."], VerificationGaps.reasonsFor(result, "FILE_1"))
+        assertTrue(VerificationGaps.uncheckedRowIds(result).isEmpty())
+        assertTrue(VerificationGaps.uncheckedRowIds(null).isEmpty())
+    }
+
     @Test
     void aGapIsKeptPerSideAndAGapOnNoSideIsEverySides() {
         Map result = [:]

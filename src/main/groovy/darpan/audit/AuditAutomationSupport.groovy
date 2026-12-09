@@ -28,8 +28,8 @@ import static darpan.reconciliation.automation.AutomationRuntimeSupport.truncate
 
 /**
  * DAR-BE-092. The scheduled side of an audit run: an automation that runs an audit's checks (AuditCheck.automationId)
- * reads the audit's windows instead of its own, and after each window writes the ledger: health (record#CheckRun),
- * then findings (record#CheckFindings), then closings (close#ResolvedFindings), in that order.
+ * reads the audit's windows instead of its own, and after each window writes the ledger: one record#CheckOutcome per check
+ * (DAR-BE-401), its health, findings and closings in one transaction.
  *
  * Windows: the run the audit owes that morning (audit.AuditReportServices.get#AuditWindow): the current period to
  * date. "On the 14th it reconciles 1-14."
@@ -398,6 +398,8 @@ class AuditAutomationSupport {
             // Shopify vs HotWax window (189k keys, two checks) held a worker thread for minutes after the run succeeded.
             Set<String> examined = new LinkedHashSet<String>(readKeys(window.auditFile1KeysOut as String))
             examined.addAll(readKeys(window.auditFile2KeysOut as String))
+            // DAR-BE-401 (Q1): rows a verify pass named as unchecked are absent from every check's verdicts.
+            Set<String> passUnchecked = darpan.facade.reconciliation.VerificationGaps.uncheckedRowIds(reconcileResult)
             checks.each { Map check ->
                 // F-E5 (Aditi 2026-11-28): a replay never overwrites what a later run of the check already recorded.
                 if (replayedFrom && laterRunRecorded(ec, tenantId, [check.checkId as String], replayReadAt, replayedFrom)) {
@@ -410,7 +412,7 @@ class AuditAutomationSupport {
                     Set<String> unjudged = unjudgedKeys(ec, automation, check, window, diff, file1Source, file2Source)
                     List<String> judged = unjudged ? examined.findAll { !unjudged.contains(it) } as List<String> : new ArrayList<String>(examined)
                     recordCheck(ec, tenantId, check, window, reads, notRunReason, diff, file1Source, file2Source,
-                            judged, now, unjudged, automationExecutionId, sideConfigIds,
+                            judged, now, unjudged, automationExecutionId, sideConfigIds, passUnchecked,
                             (Collection<String>) reconcileResult?.get(BORROWED_KEYS))
                 } catch (Exception e) {
                     logger.error("Audit ledger write failed for check ${check.checkId} window ${window.auditPeriod}: ${sanitizeErrorDetail(e)}")
@@ -479,74 +481,49 @@ class AuditAutomationSupport {
     private static void recordCheck(def ec, String tenantId, Map check, Map window, List<Map> reads, String notRunReason,
                                     File diff, def file1Source, def file2Source, List<String> examined, Timestamp now,
                                     Set<String> unjudged, String automationExecutionId, Map<String, String> sideConfigIds = null,
-                                    Collection<String> borrowedKeys = null) {
+                                    Set<String> passUnchecked = null, Collection<String> borrowedKeys = null) {
         Map base = [companyUserGroupId: tenantId, checkId: check.checkId, reportDate: window.auditReportDate,
-                    period: window.auditPeriod]
+                    period: window.auditPeriod, checkStamp: now, sourceReads: reads]
         // DAR-UI-063. Played days keep their own dates; the morning run's are the period to date (the ledger's default).
         Map dates = window.auditWindowFromDate ? [windowFromDate: window.auditWindowFromDate, windowThruDate: window.auditWindowThruDate] : [:]
-        // DAR-BE-123: a verify writes no check run: it moves neither the check's health nor its incremental read. As
-        // record#CheckRun would, a read not complete makes it partial, which closes nothing (DAR-BE-124).
-        Map runParams = base + dates + [runStamp: now, sourceReads: reads, automationExecutionId: automationExecutionId]
-        // DAR-BE-444 (a): open findings this morning did not read again can never close; the run keeps how many.
-        if (!window.auditVerifyKeys && !notRunReason && diff != null && examined != null) {
-            runParams.unclosableCount = unclosableCount(ec, tenantId, check, window.auditPeriod as String, window.auditReportDate, examined, unjudged)
+        // DAR-BE-123: a verify writes no check run: it moves neither the check's health nor its incremental read.
+        boolean verify = window.auditVerifyKeys as boolean
+        Map run = verify ? null : dates + [runStamp: now, automationExecutionId: automationExecutionId]
+        // The status the ledger will derive, read first: a check that did not run judges nothing (and hands nothing off).
+        if (verifyStatus(ec, reads, notRunReason) == null) {
+            if (!verify) call(ec, "${LEDGER}.record#CheckOutcome", base + [run: run, notRunReason: notRunReason])
+            return
         }
-        Map run = !window.auditVerifyKeys ? call(ec, "${LEDGER}.record#CheckRun", runParams + [notRunReason: notRunReason]) :
-                verifyStatus(ec, reads, notRunReason)
-        if (run == null || run.checkStatusEnumId == "AUDCS_NOT_RUN") return
-        Map<String, Map> explained = [:]
-        Set<String> unjudgedStatementIds = new LinkedHashSet<String>()
+        Map verdicts = null
         Map outsideRules = [count: 0, rows: []]
-        List<Map> findings = null
-        Map recorded = null
         String notRecordedReason = FINDINGS_NOT_RECORDED_REASON
-        // DAR-BE-444 (d): rows this check's tree hands to another check, and what the hand-off guard answers for them.
-        List<Map> handOffs = []
-        Map handed = [kept: [], held: [] as Set]
-        // From here the check's health reads ran (or partial): any failure to judge or record its findings restates it.
+        boolean judged = diff == null
         try {
-            findings = diff != null ? findingsFrom(ec, tenantId, check, diff, file1Source, file2Source, explained, sideConfigIds,
-                    unjudgedStatementIds, outsideRules, unjudged, handOffs).findAll { !unjudged.contains(it.recordKey as String) } : []
-            markBorrowed(findings, borrowedKeys)
-            // A row its owner cannot examine stays this check's finding; one it may still judge is left out of this close.
-            try {
-                handed = AuditHandOffSupport.handOff(ec, tenantId, check, window,
-                        handOffs.findAll { !unjudged.contains(((Map) it.finding).recordKey as String) }, examined)
-            } catch (Exception e) {
-                logger.error("Audit check ${check.checkId} (${window.auditPeriod}): hand-offs not stored: ${sanitizeErrorDetail(e)}")
-                ec.message.clearErrors()
+            if (diff != null) {
+                verdicts = verdictsFrom(ec, tenantId, check, window, diff, file1Source, file2Source, examined, unjudged,
+                        sideConfigIds, outsideRules, passUnchecked, borrowedKeys)
+                judged = true
             }
-            findings = findings + ((handed.kept ?: []) as List<Map>)
-            // D11: the outside-rules group rides with the findings; the ledger stores it on the morning's run (S13).
-            // A verify writes no run, so it never replaces the morning run's group.
-            recorded = call(ec, "${LEDGER}.record#CheckFindings", base + [checkStamp: now, findings: findings] +
-                    (window.auditVerifyKeys ? [:] : [outsideRules: outsideRules]))
         } catch (IncompleteResultException e) {
             logger.error("Audit check ${check.checkId} (${window.auditPeriod}): ${e.message} Nothing judged.")
             notRecordedReason = truncate(e.message, REASON_MAX)
-            recorded = null
         } catch (Exception e) {
             logger.error("Audit findings for check ${check.checkId} (${window.auditPeriod}) not recorded: ${sanitizeErrorDetail(e)}")
             ec.message.clearErrors()
-            recorded = null
         }
+        // DAR-BE-401: the run, what broke and what is clean, in one transaction. A verify's outsideRules never replaces the
+        // morning run's group (D11): it has no run to keep them on.
+        Map recorded = judged ? call(ec, "${LEDGER}.record#CheckOutcome", base + [run: run, verdicts: verdicts] +
+                (verify ? [:] : [outsideRules: outsideRules])) : null
         if (recorded == null) {
-            // The check's health is already written as ran (or partial): restate it as not run, so a morning whose findings
-            // were lost never reads as a clean one. A verify wrote no health, so there is nothing to restate.
-            if (!window.auditVerifyKeys) call(ec, "${LEDGER}.record#CheckRun", runParams + [notRunReason: notRecordedReason])
+            // Nothing was written: a morning whose findings were not judged or not recorded reads as not run, never as a
+            // clean one. A verify writes no health, so there is nothing to restate.
+            if (!verify) call(ec, "${LEDGER}.record#CheckOutcome", base + [run: run, notRunReason: notRecordedReason])
             return
         }
-        // DAR-BE-118: closes what THIS run examined and did not report, so a later run the same morning closes too. OC33 (S13):
-        // by finding, not by record (a record still breaking one statement never keeps another's fixed finding open), and
-        // never a statement this run did not judge.
-        call(ec, "${LEDGER}.close#ResolvedFindings", base + [checkStamp: now, checkStatusEnumId: run.checkStatusEnumId,
-                                                            examinedRecordKeys: handed.held ? examined.findAll { !((Set) handed.held).contains(it) } : examined,
-                                                            reportedFindingIds: (recorded.findingIds ?: []) as List,
-                                                            unjudgedStatementIds: unjudgedStatementIds as List,
-                                                            explanations: explained])
         // DAR-BE-444 (d): as an owner, settle what other checks handed it for this day against what it examined.
         try {
-            AuditHandOffSupport.settle(ec, tenantId, check, window, examined, run.checkStatusEnumId as String)
+            AuditHandOffSupport.settle(ec, tenantId, check, window, examined, recorded.checkStatusEnumId as String)
         } catch (Exception e) {
             logger.error("Audit check ${check.checkId} (${window.auditPeriod}): hand-offs to it not settled: ${sanitizeErrorDetail(e)}")
             ec.message.clearErrors()
@@ -554,41 +531,67 @@ class AuditAutomationSupport {
     }
 
     /**
-     * DAR-BE-444 (a). A complete morning reads every open finding of its period again (by key when it reads recent days,
-     * DAR-BE-119), so an open finding whose record is in neither the examined keys nor the deliberately unjudged ones, and
-     * that the period's previous complete morning did not see either (lastSeenDate before it), is one this check can never
-     * close: a read filter its tree does not test keeps the record out (gorjana R12, 21,987 orders), or the record is gone
-     * from the source. One miss is not counted: a read dated on a column that moves loses a record changed after its
-     * window's end and has it back the next morning (gorjana R8 on lastmodifieddate, F-218287, 2026-12-05). Logged with a
-     * few keys; the read report flags it.
+     * DAR-BE-401 (S13 RD1). What this run says about each (statement, record), for record#CheckOutcome: the scope it examined;
+     * absent keys no statement can judge (DAR-BE-116 old-side rows, rows a hand-off holds for their owner, rows a verify pass
+     * could not check, DAR-BE-447 4); per judged statement the findings it broke and the reasons it gives for records it does
+     * not count (only for records with an open finding, or a fixed one with no reason yet, DAR-BE-294); a statement it does
+     * not judge (turned off, a link to rules the run no longer has, OC33) is named so, and closes nothing.
      */
-    static int unclosableCount(def ec, String tenantId, Map check, String period, Object reportDate, Collection<String> examined,
-                               Set<String> unjudged) {
-        Date before = previousCompleteMorning(ec, tenantId, check, period, reportDate)
-        if (before == null) return 0
-        Set<String> seen = new HashSet<String>(examined ?: [])
-        if (unjudged) seen.addAll(unjudged)
-        List<String> missed = tenantRows(ec, "darpan.audit.AuditFinding", tenantId).condition("checkId", check.checkId)
-                .condition("period", period).condition("stateEnumId", "AUDFS_OPEN")
-                .condition("lastSeenDate", EntityCondition.LESS_THAN, before).selectField("recordKey").list()
-                *.recordKey.collect { it as String }.unique().findAll { !seen.contains(it) }
-        if (missed) logger.warn("Audit check ${check.checkCode} (${period}): ${missed.size()} open finding(s) not in this morning's read " +
-                "nor the one before, so they cannot close (e.g. ${missed.take(3).join(', ')})")
-        return missed.size()
-    }
-
-    /** DAR-BE-444 (a). The report day of the check's latest complete run of the period before reportDate; null when none. */
-    private static Date previousCompleteMorning(def ec, String tenantId, Map check, String period, Object reportDate) {
-        if (reportDate == null) return null
-        Date today = reportDate instanceof Date ? (Date) reportDate : Date.valueOf(reportDate.toString())
-        return tenantRows(ec, "darpan.audit.AuditCheckRun", tenantId).condition("checkId", check.checkId).condition("period", period)
-                .condition("statusEnumId", "AUDCS_RAN").condition("reportDate", EntityCondition.LESS_THAN, today)
-                .selectField("reportDate").orderBy("-reportDate").limit(1).list().find()?.reportDate as Date
+    static Map verdictsFrom(def ec, String tenantId, Map check, Map window, File diff, def file1Source, def file2Source,
+                            Collection<String> examined, Set<String> unjudged, Map<String, String> sideConfigIds, Map outsideRules,
+                            Set<String> passUnchecked = null, Collection<String> borrowedKeys = null) {
+        Map<String, Map<String, Map>> explained = [:]
+        Set<String> unjudgedStatementIds = new LinkedHashSet<String>()
+        Set<String> judgedCodes = new LinkedHashSet<String>()
+        Set<String> absent = new LinkedHashSet<String>(unjudged ?: [])
+        // DAR-BE-444 (d): rows this check's tree hands to another check, and what the hand-off guard answers for them.
+        List<Map> handOffs = []
+        Map handed = [kept: [], held: [] as Set]
+        List<Map> findings = findingsFrom(ec, tenantId, check, diff, file1Source, file2Source, explained, sideConfigIds,
+                unjudgedStatementIds, outsideRules, absent, handOffs, judgedCodes, reasonsWanted(ec, tenantId, check, window))
+                .findAll { !absent.contains(it.recordKey as String) }
+        markBorrowed(findings, borrowedKeys)
+        // A row its owner cannot examine stays this check's finding; one it may still judge is left out of this close.
+        try {
+            handed = AuditHandOffSupport.handOff(ec, tenantId, check, window,
+                    handOffs.findAll { !absent.contains(((Map) it.finding).recordKey as String) }, examined)
+        } catch (Exception e) {
+            logger.error("Audit check ${check.checkId} (${window.auditPeriod}): hand-offs not stored: ${sanitizeErrorDetail(e)}")
+            ec.message.clearErrors()
+        }
+        findings = findings + ((handed.kept ?: []) as List<Map>)
+        absent.addAll((handed.held ?: []) as Set<String>)
+        // Rows a verify pass could not check keep their findings open; what they reported is still recorded.
+        absent.addAll(passUnchecked ?: [])
+        Map<String, List<Map>> brokenByCode = findings.groupBy { it.statementCode as String }
+        List<Map> statements = judgedCodes.collect { String code ->
+            [statementCode: code, broken: brokenByCode.get(code) ?: [], cleanReasons: explained.get(code) ?: [:]]
+        } as List<Map>
+        // A kept hand-off finding under a statement this run does not judge is still recorded; it closes nothing there.
+        brokenByCode.findAll { !judgedCodes.contains(it.key) }.each { String code, List<Map> broken ->
+            statements << [statementCode: code, broken: broken]
+        }
+        return [scope: new LinkedHashSet<String>((examined ?: []) as Collection<String>), absentKeys: absent, statements: statements]
     }
 
     /**
-     * DAR-BE-123. A verify's status as record#CheckRun derives it (AuditCheckStatus, S99-066), without writing a run: null
-     * where record#CheckRun would write not run or refuse the reads; else [checkStatusEnumId], ran or partial.
+     * DAR-BE-294, DAR-BE-401. The record keys whose reason the ledger can use: the check's open findings of the period (a close
+     * keeps the reason) and its fixed ones with no reason yet (DAR-BE-120). A few hundred, where a run explains 100k+ records.
+     */
+    static Set<String> reasonsWanted(def ec, String tenantId, Map check, Map window) {
+        Set<String> wanted = new HashSet<String>()
+        ["AUDFS_OPEN", "AUDFS_FIXED"].each { String state ->
+            def find = tenantRows(ec, "darpan.audit.AuditFinding", tenantId).condition("checkId", check.checkId)
+                    .condition("period", window.auditPeriod).condition("stateEnumId", state)
+            if (state == "AUDFS_FIXED") find.condition("conclusionEnumId", EntityCondition.IS_NULL, null)
+            find.selectField("recordKey").list().each { wanted.add(it.recordKey as String) }
+        }
+        return wanted
+    }
+
+    /**
+     * DAR-BE-123. The status record#CheckOutcome will derive (AuditCheckStatus, S99-066), read before judging anything: null
+     * where it would be not run or the reads refused; else [checkStatusEnumId], ran or partial.
      */
     static Map verifyStatus(def ec, List<Map> reads, String notRunReason) {
         Map<String, Map> systems = (reads ?: []).collectEntries { Map r ->
@@ -636,7 +639,7 @@ class AuditAutomationSupport {
         return out ?: [:]
     }
 
-    /** One read per side, as record#CheckRun takes them; context.readStamps (side -> when it was read) for a replay, else now. */
+    /** One read per side, as record#CheckOutcome takes them; context.readStamps (side -> when it was read) for a replay, else now. */
     static List<Map> sourceReads(def file1Source, def file2Source, Map file1Result, Map file2Result, Throwable failure,
                                  Timestamp now, Map context = null) {
         String why = failure ? truncate(sanitizeErrorMessage(failure), REASON_MAX) : null
@@ -646,10 +649,12 @@ class AuditAutomationSupport {
         Map stamps = (Map) (context?.readStamps ?: [:])
         Map reconcile = (Map) context?.reconcileResult
         reads << readOf(system1, file1Result, (Timestamp) stamps.get("FILE_1") ?: now, why,
-                darpan.facade.reconciliation.VerificationGaps.reasonsFor(reconcile, "FILE_1")) + readStats("FILE_1", file1Result, context)
+                darpan.facade.reconciliation.VerificationGaps.reasonsFor(reconcile, "FILE_1"),
+                darpan.facade.reconciliation.VerificationGaps.rowReasonsFor(reconcile, "FILE_1")) + readStats("FILE_1", file1Result, context)
         reads << readOf(system2, file2Result, (Timestamp) stamps.get("FILE_2") ?: now,
                 file1Result == null && failure ? "Not read: the ${system1} read failed first.".toString() : why,
-                darpan.facade.reconciliation.VerificationGaps.reasonsFor(reconcile, "FILE_2")) + readStats("FILE_2", file2Result, context)
+                darpan.facade.reconciliation.VerificationGaps.reasonsFor(reconcile, "FILE_2"),
+                darpan.facade.reconciliation.VerificationGaps.rowReasonsFor(reconcile, "FILE_2")) + readStats("FILE_2", file2Result, context)
         return reads.findAll { it.systemEnumId }
     }
 
@@ -680,7 +685,8 @@ class AuditAutomationSupport {
         return out
     }
 
-    private static Map readOf(String systemEnumId, Map result, Timestamp readAt, String failureReason, List<String> unchecked = []) {
+    private static Map readOf(String systemEnumId, Map result, Timestamp readAt, String failureReason, List<String> unchecked = [],
+                              List<String> uncheckedRows = []) {
         if (result == null) {
             return [systemEnumId: systemEnumId, statusEnumId: "AUDSR_FAILED", recordCount: null, readStamp: null,
                     reason: failureReason ?: "The read did not finish."]
@@ -689,9 +695,13 @@ class AuditAutomationSupport {
         // and the board says why, where a log line used to be all there was. DAR-BE-447 (4): so is a side a verify pass
         // left unchecked (a lookup that failed twice, a sweep that could not finish).
         List<String> why = ([normalize(result.recheckFailure)] + (unchecked ?: [])).findAll { it } as List<String>
+        // DAR-BE-401 (Q1, Aditi 2026-12-09): a pass that named the rows it could not check leaves the read complete; those
+        // rows are absent from the verdicts, so only their findings stay open. The read says so.
+        List<String> named = (uncheckedRows ?: []).findAll { it } as List<String>
+        List<String> said = why + (named ? named + ["Those records stay open."] : [])
         return [systemEnumId: systemEnumId, statusEnumId: why ? "AUDSR_PARTIAL" : "AUDSR_COMPLETE",
                 recordCount: result.recordCount != null ? (result.recordCount as Long) : null, readStamp: readAt,
-                reason: why ? truncate(why.join(" "), REASON_MAX) : null]
+                reason: said ? truncate(said.join(" "), REASON_MAX) : null]
     }
 
     /**
@@ -715,16 +725,17 @@ class AuditAutomationSupport {
      * The check's findings in one diff document: a row breaks a statement when its type is in the link's diffTypes
      * (blank: any), the rule that raised it is in the link's ruleIds (blank: any; DAR-BE-095) and its cause is not
      * expected (DAR-BE-196: the run marks conclusion.expected; Unexplained counts unless its run marked it, DAR-BE-198). One finding per statement and
-     * record; the row's record lives on the side(s) its type names. `explained` gets recordKey -> {conclusionEnumId,
+     * record; the row's record lives on the side(s) its type names. `explained` gets statementCode -> recordKey -> {conclusionEnumId,
      * diagnosisText, headline} for each row of a linked diff type whose cause is expected (DAR-BE-118), kept on the closed
      * finding. Whether a link counts a row is countsRow (D11). unjudgedStatementIds gets the statements this run cannot judge
      * (OC33); outsideRules gets {count, rows ≤ OUTSIDE_RULES_ROWS} of the Unexplained rows no link owns (D11), leaving out
      * unjudgedKeys. A result file that cannot be read whole throws IncompleteResultException (OC47).
      */
     static List<Map> findingsFrom(def ec, String tenantId, Map check, File diff, def file1Source, def file2Source,
-                                  Map<String, Map> explained, Map<String, String> sideConfigIds = null,
+                                  Map<String, Map<String, Map>> explained, Map<String, String> sideConfigIds = null,
                                   Set<String> unjudgedStatementIds = null, Map outsideRules = null,
-                                  Set<String> unjudgedKeys = null, List<Map> handOffs = null) {
+                                  Set<String> unjudgedKeys = null, List<Map> handOffs = null,
+                                  Set<String> judgedStatementCodes = null, Set<String> wantReasons = null) {
         List<Map> links = tenantRows(ec, "darpan.audit.AuditStatementCheck", tenantId).condition("checkId", check.checkId)
                 .orderBy("sequenceNum").list()*.getMap()
         // DAR-UI-063. A statement turned off records no findings, so this run does not judge it (OC33: it closes nothing).
@@ -743,6 +754,8 @@ class AuditAutomationSupport {
         unjudgedStatementIds?.addAll(dangling.collect { it.statementId as String })
         links = (links - dangling).collect { Map link -> link + [ruleIds: AuditAutomationSupport.ruleIdsWithNames(link.ruleIds as String, ruleNames)] }
         Map<String, String> codeById = statementRows.collectEntries { [(it.statementId): it.statementCode] }
+        // DAR-BE-401: the statements this run judges, so the ledger closes only theirs.
+        judgedStatementCodes?.addAll(links.collect { codeById.get(it.statementId as String) }.findAll { it } as List<String>)
         Map<String, Map> byKey = new LinkedHashMap<>()
         // DAR-OPS-029 S11 (H5): two rows for one statement and record (rule rows of one key under a link that takes any rule,
         // duplicates) keep the row that ranks first by its content, not whichever the compare happened to write first.
@@ -792,12 +805,16 @@ class AuditAutomationSupport {
                 }
                 // Qualified: from a closure nested in a closure, Groovy resolves a bare static call through the outer
                 // closure's metaclass and fails with "argument type mismatch".
-                if (expected && row.id && AuditAutomationSupport.matchesDiffType(link.diffTypes as String, type) &&
-                        AuditAutomationSupport.keeps(keptRank, "explained|${row.id}".toString(), rank)) {
-                    explained.put(row.id as String, [conclusionEnumId: AuditAutomationSupport.conclusionEnumId(ec, code),
-                            diagnosisText: row.conclusionLabel,
-                            headline: AuditAutomationSupport.headline(check, row, AuditAutomationSupport.recordsOf(check, row, file1Source, file2Source),
-                                    causeHeadline)])
+                // DAR-BE-401: a reason is the statement's own, and built only for a record the ledger can use it on.
+                String reasonCode = codeById.get(link.statementId as String)
+                if (expected && row.id && reasonCode && (wantReasons == null || wantReasons.contains(row.id as String)) &&
+                        AuditAutomationSupport.matchesDiffType(link.diffTypes as String, type) &&
+                        AuditAutomationSupport.keeps(keptRank, "explained|${reasonCode}|${row.id}".toString(), rank)) {
+                    AuditVerdicts.keepReason(explained, wantReasons, reasonCode, row.id as String) {
+                        [conclusionEnumId: AuditAutomationSupport.conclusionEnumId(ec, code), diagnosisText: row.conclusionLabel,
+                         headline: AuditAutomationSupport.headline(check, row, AuditAutomationSupport.recordsOf(check, row, file1Source, file2Source),
+                                 causeHeadline)]
+                    }
                 }
                 if (!AuditAutomationSupport.countsRow(link, type, ruleId, expected, code, targeted)) {
                     // Taken by type and rule but not owned: an Unexplained row in a bucket the tree never targets (D11).

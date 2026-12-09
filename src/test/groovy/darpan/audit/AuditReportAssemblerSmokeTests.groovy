@@ -149,12 +149,12 @@ class AuditReportAssemblerSmokeTests {
         record(RET, "2026-10-09", "06:11:00", [memo])
         assertEquals(0, close(RET, "2026-10-09", "06:11:00", run.checkStatusEnumId as String, ["M258615", "RX-1"]).closedCount)
 
-        opsFinding = (ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: GORJANA, checkId: "TREP_OPS",
+        opsFinding = (AuditLedgerTestCalls.findings(ec, [companyUserGroupId: GORJANA, checkId: "TREP_OPS",
                 reportDate: Date.valueOf("2026-10-08"), checkStamp: at("2026-10-08", "06:01:00"),
                 findings: [[statementCode: "D1", recordKey: "ORD-9", headline: "Order ORD-9 is not released"]]]).call().findingIds as List)[0]
         noErrors()
 
-        Map kfound = ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: KREWE, checkId: "TREP_K",
+        Map kfound = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: KREWE, checkId: "TREP_K",
                 reportDate: Date.valueOf("2026-10-08"), findings: [[statementCode: "R4", recordKey: "K-1", headline: "krewe finding"]]]).call()
         noErrors()
         kreweFinding = (kfound.findingIds as List)[0]
@@ -343,7 +343,7 @@ class AuditReportAssemblerSmokeTests {
              conclusionEnumId: cause, records: [[systemEnumId: "OMS_RETURNS_GQL", recordType: "orderItem", recordId: item, recordStatus: "Completed"],
                                                 [systemEnumId: "NETSUITE_SUITEQL", recordType: "salesOrder", recordId: "SO7331269"]]]
         }
-        Map found = ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: TRUN, checkId: "TREP_T",
+        Map found = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: TRUN, checkId: "TREP_T",
                 reportDate: Date.valueOf("2026-10-22"), checkStamp: at("2026-10-22", "07:27:00"),
                 findings: [line("M1168785/01", "TREP_CONC_BACKORDERED"), line("M1168785/02", "TREP_CONC_HELD"),
                            line("M1168785/03", "TREP_CONC_HELD"), line("M1167646/01", null)]]).call()
@@ -381,7 +381,7 @@ class AuditReportAssemblerSmokeTests {
         link(TRUN, "TREP_C4", "TREP_S4", 1)
         link(TRUN, "TREP_C8", "TREP_S8", 1)
         Closure<List> recordFindings = { String checkId, List findings ->
-            List ids = ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: TRUN, checkId: checkId,
+            List ids = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: TRUN, checkId: checkId,
                     reportDate: Date.valueOf("2026-10-22"), checkStamp: at("2026-10-22", "07:30:00"), findings: findings]).call().findingIds as List
             noErrors()
             return ids
@@ -443,7 +443,7 @@ class AuditReportAssemblerSmokeTests {
         link(TRUN, "TREP_CC4", "TREP_CAP4", 1)
         link(TRUN, "TREP_CC8", "TREP_CAP8", 1)
         Closure record = { String checkId, List findings ->
-            ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: TRUN, checkId: checkId,
+            AuditLedgerTestCalls.findings(ec, [companyUserGroupId: TRUN, checkId: checkId,
                     reportDate: Date.valueOf("2026-10-22"), checkStamp: at("2026-10-22", "07:30:00"), findings: findings]).call()
             noErrors()
         }
@@ -482,7 +482,7 @@ class AuditReportAssemblerSmokeTests {
         statement("TUNC", "TUNC_AUDIT", "TUNC_S1", "S1", "AUDSW_FIRM", "AUDSW_FIRM", 1, "off-enum S1")
         insert("darpan.audit.AuditCheck", [checkId: "TUNC_C", companyUserGroupId: "TUNC", checkCode: "off-enum-check", label: "off enum"])
         link("TUNC", "TUNC_C", "TUNC_S1", 1)
-        String id = (ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: "TUNC", checkId: "TUNC_C",
+        String id = (AuditLedgerTestCalls.findings(ec, [companyUserGroupId: "TUNC", checkId: "TUNC_C",
                 reportDate: Date.valueOf("2026-10-08"), findings: [[statementCode: "S1", recordKey: "U-1", headline: "U-1 is off"]]]).call()
                 .findingIds as List)[0]
         noErrors()
@@ -519,8 +519,8 @@ class AuditReportAssemblerSmokeTests {
         }
         Closure run = { String checkId, Map outsideRules ->
             Map base = [companyUserGroupId: "TOUT", checkId: checkId, reportDate: Date.valueOf("2026-10-08")]
-            ec.service.sync().name("${LEDGER}.record#CheckRun").parameters(base + [sourceReads: [read("OMS", "AUDSR_COMPLETE", 5, null)]]).call()
-            ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters(base + [findings: [], outsideRules: outsideRules]).call()
+            AuditLedgerTestCalls.run(ec, base + [sourceReads: [read("OMS", "AUDSR_COMPLETE", 5, null)]]).call()
+            AuditLedgerTestCalls.findings(ec, base + [findings: [], outsideRules: outsideRules]).call()
             noErrors()
         }
         // A: three outside the rules, two kept (as if past the cap). B: a run that had none. C: no run that morning.
@@ -839,7 +839,7 @@ class AuditReportAssemblerSmokeTests {
                 windowFromDate: java.sql.Timestamp.valueOf("2026-11-12 08:00:00"), windowThruDate: java.sql.Timestamp.valueOf("2026-11-16 08:00:00"),
                 callsJson: '{"graphql":14,"bulkStarts":1,"bulkPolls":12,"downloads":1}',
                 lookupJson: '{"candidates":3,"checkedAgainst":790,"maxSharePercent":5,"lookedUp":3,"found":2}']
-        Map ok = ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: TRUN, checkId: "TREP_T",
+        Map ok = AuditLedgerTestCalls.run(ec, [companyUserGroupId: TRUN, checkId: "TREP_T",
                 reportDate: Date.valueOf("2026-11-15"), period: "2026-11", sourceReads: [stats]]).call()
         noErrors()
         Map row = ec.entity.find("darpan.audit.AuditSourceRead").condition("checkRunId", ok.checkRunId).useCache(false).one().getMap()
@@ -866,9 +866,9 @@ class AuditReportAssemblerSmokeTests {
                     callsJson: "{\"graphql\":${calls},\"bulkStarts\":1}".toString()]
         }
         ["2026-11-10": "2026-11-01", "2026-11-11": "2026-11-07"].each { String day, String from ->
-            ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: TRUN, checkId: "TREP_RR1",
+            AuditLedgerTestCalls.run(ec, [companyUserGroupId: TRUN, checkId: "TREP_RR1",
                     reportDate: Date.valueOf(day), period: "2026-11", sourceReads: [shop(from, 10L)]]).call()
-            ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: TRUN, checkId: "TREP_RR2",
+            AuditLedgerTestCalls.run(ec, [companyUserGroupId: TRUN, checkId: "TREP_RR2",
                     reportDate: Date.valueOf(day), period: "2026-11", sourceReads: [shop("2026-11-01", 12L)]]).call()
             noErrors()
         }
@@ -888,18 +888,18 @@ class AuditReportAssemblerSmokeTests {
 
     @Test
     void aCheckServingAuditsOfTwoPeriodsMustBeGivenItsWindow() {
-        ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: TRUN, checkId: "TREP_T2",
+        AuditLedgerTestCalls.run(ec, [companyUserGroupId: TRUN, checkId: "TREP_T2",
                 reportDate: Date.valueOf("2026-11-14"), sourceReads: [read("OMS", "AUDSR_COMPLETE", 1, null)]]).call()
         assertTrue(ec.message.errorsString.contains("serves audits of 2 kinds of period; pass the period"), ec.message.errorsString)
         ec.message.clearErrors()
-        Map ok = ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: TRUN, checkId: "TREP_T2",
+        Map ok = AuditLedgerTestCalls.run(ec, [companyUserGroupId: TRUN, checkId: "TREP_T2",
                 reportDate: Date.valueOf("2026-11-14"), period: "2026-11",
                 sourceReads: [read("OMS", "AUDSR_COMPLETE", 1, null)]]).call()
         noErrors()
         assertEquals(["AUDCS_RAN", "2026-11"], [ok.checkStatusEnumId, ok.period])
         Map stored = ec.entity.find("darpan.audit.AuditCheckRun").condition("checkRunId", ok.checkRunId).useCache(false).one().getMap()
         assertEquals([Date.valueOf("2026-11-01"), Date.valueOf("2026-11-14")], [stored.windowFromDate, stored.windowThruDate])
-        ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: TRUN, checkId: "TREP_T",
+        AuditLedgerTestCalls.run(ec, [companyUserGroupId: TRUN, checkId: "TREP_T",
                 reportDate: Date.valueOf("2026-11-14"), windowFromDate: Date.valueOf("2026-11-20"), sourceReads: []]).call()
         assertTrue(ec.message.errorsString.contains("runs backwards"), ec.message.errorsString)
         ec.message.clearErrors()
@@ -913,7 +913,7 @@ class AuditReportAssemblerSmokeTests {
                 .findingIds as List)[0]
 
         // Dec 1: October is two months gone, its run is refused (DAR-BE-178: only the period just ended still records).
-        ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: GORJANA, checkId: RET,
+        AuditLedgerTestCalls.run(ec, [companyUserGroupId: GORJANA, checkId: RET,
                 reportDate: Date.valueOf("2026-12-01"), period: "2026-10", sourceReads: []]).call()
         assertTrue(ec.message.errorsString.contains("Period 2026-10 ended on 2026-10-31"), ec.message.errorsString)
         ec.message.clearErrors()
@@ -1001,7 +1001,7 @@ class AuditReportAssemblerSmokeTests {
 
         assertEquals(["AUDCS_NOT_RUN", "The check recorded no source read."],
                 checkRun(TRUN, "TREP_T", "2026-11-03", "06:00:00", []).subMap(["checkStatusEnumId", "reason"]).values() as List)
-        Map notRun = ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: TRUN, checkId: "TREP_T",
+        Map notRun = AuditLedgerTestCalls.run(ec, [companyUserGroupId: TRUN, checkId: "TREP_T",
                 reportDate: Date.valueOf("2026-11-04"), notRunReason: "No saved run is configured for this check.",
                 sourceReads: [read("OMS", "AUDSR_COMPLETE", 5, null)]]).call()
         noErrors()
@@ -1023,15 +1023,15 @@ class AuditReportAssemblerSmokeTests {
 
     @Test
     void aBadReadOrAnotherTenantsCheckWritesNothing() {
-        ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: TRUN, checkId: "TREP_T",
+        AuditLedgerTestCalls.run(ec, [companyUserGroupId: TRUN, checkId: "TREP_T",
                 reportDate: Date.valueOf("2026-11-20"), sourceReads: [read("OMS", "COMPLETE", 1, "06:00:00")]]).call()
         assertTrue(ec.message.errorsString.contains("is not an AuditSourceRead status"), ec.message.errorsString)
         ec.message.clearErrors()
-        ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: TRUN, checkId: "TREP_T",
+        AuditLedgerTestCalls.run(ec, [companyUserGroupId: TRUN, checkId: "TREP_T",
                 reportDate: Date.valueOf("2026-11-20"), sourceReads: [read("NOT_A_SYSTEM", "AUDSR_COMPLETE", 1, "06:00:00")]]).call()
         assertTrue(ec.message.errorsString.contains("Unknown system NOT_A_SYSTEM"), ec.message.errorsString)
         ec.message.clearErrors()
-        ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: TRUN, checkId: RET,
+        AuditLedgerTestCalls.run(ec, [companyUserGroupId: TRUN, checkId: RET,
                 reportDate: Date.valueOf("2026-11-20"), sourceReads: []]).call()
         assertTrue(ec.message.errorsString.contains("does not belong to tenant TRUN"), ec.message.errorsString)
         ec.message.clearErrors()
@@ -1138,7 +1138,7 @@ class AuditReportAssemblerSmokeTests {
     }
 
     private Map checkRunFor(String checkId, String day, String period, List reads) {
-        Map out = ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: GORJANA, checkId: checkId,
+        Map out = AuditLedgerTestCalls.run(ec, [companyUserGroupId: GORJANA, checkId: checkId,
                 reportDate: Date.valueOf(day), period: period, runStamp: at(day, "06:10:00"), sourceReads: reads.collect { Map r ->
                     r.findAll { it.key != "time" } + [readStamp: r.time ? at(day, r.time as String) : null] }]).call()
         noErrors()
@@ -1146,7 +1146,7 @@ class AuditReportAssemblerSmokeTests {
     }
 
     private Map recordFor(String checkId, String day, String period, List findings) {
-        Map out = ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: GORJANA, checkId: checkId,
+        Map out = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: GORJANA, checkId: checkId,
                 reportDate: Date.valueOf(day), period: period, checkStamp: at(day, "06:10:00"), findings: findings]).call()
         noErrors()
         return out
@@ -1166,7 +1166,7 @@ class AuditReportAssemblerSmokeTests {
     }
 
     private Map checkRun(String tenant, String checkId, String day, String time, List reads) {
-        Map out = ec.service.sync().name("${LEDGER}.record#CheckRun").parameters([companyUserGroupId: tenant, checkId: checkId,
+        Map out = AuditLedgerTestCalls.run(ec, [companyUserGroupId: tenant, checkId: checkId,
                 reportDate: Date.valueOf(day), runStamp: at(day, time), sourceReads: reads.collect { Map r ->
                     r.findAll { it.key != "time" } + [readStamp: r.time ? at(day, r.time as String) : null] }]).call()
         noErrors()
@@ -1178,14 +1178,14 @@ class AuditReportAssemblerSmokeTests {
     }
 
     private Map record(String checkId, String day, String time, List findings) {
-        Map out = ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: GORJANA, checkId: checkId,
+        Map out = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: GORJANA, checkId: checkId,
                 reportDate: Date.valueOf(day), checkStamp: at(day, time), findings: findings]).call()
         noErrors()
         return out
     }
 
     private Map close(String checkId, String day, String time, String status, List<String> examined) {
-        Map out = ec.service.sync().name("${LEDGER}.close#ResolvedFindings").parameters([companyUserGroupId: GORJANA, checkId: checkId,
+        Map out = AuditLedgerTestCalls.close(ec, [companyUserGroupId: GORJANA, checkId: checkId,
                 reportDate: Date.valueOf(day), checkStamp: at(day, time), checkStatusEnumId: status, examinedRecordKeys: examined]).call()
         noErrors()
         return out
@@ -1249,7 +1249,7 @@ class AuditReportAssemblerSmokeTests {
     }
 
     private List<String> priorityFindings(String tenant, String checkId, List findings) {
-        List ids = ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: tenant, checkId: checkId,
+        List ids = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: tenant, checkId: checkId,
                 reportDate: Date.valueOf("2026-10-22"), checkStamp: at("2026-10-22", "07:00:00"), findings: findings]).call().findingIds as List
         noErrors()
         return ids as List<String>
@@ -1517,7 +1517,7 @@ class AuditReportAssemblerSmokeTests {
         statement(ACK, auditId, "${auditId}_S1".toString(), "S1", "AUDC_ORDERS", "AUDSW_FIRM", 1, "${name} S1".toString())
         insert("darpan.audit.AuditCheck", [checkId: "${auditId}_C".toString(), companyUserGroupId: ACK, checkCode: "${name}-check".toString(), label: name])
         link(ACK, "${auditId}_C".toString(), "${auditId}_S1".toString(), 1)
-        List ids = ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: ACK, checkId: "${auditId}_C".toString(),
+        List ids = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: ACK, checkId: "${auditId}_C".toString(),
                 reportDate: Date.valueOf("2026-10-21"), checkStamp: at("2026-10-21", "08:00:00"),
                 findings: (1..3).collect { lone("AK-${name}-${it}".toString(), null) }]).call().findingIds as List
         noErrors()

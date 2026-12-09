@@ -576,7 +576,10 @@ class ReturnPresenceVerificationSupportTests {
         assertFalse(((List) result.warnings).any { it.toString().contains("OMS unreachable") }, "${result.warnings}")
         assertTrue(((List) result.warnings).any { it.toString().contains("Cancellation-refund lookup failed") }, "${result.warnings}")
         assertTrue(((List) result.failureDetails).any { it.toString().contains("OMS unreachable") }, "${result.failureDetails}")
-        assertEquals(["The return presence check could not look up 1 order(s) in HotWax OMS."], result.unchecked)
+        // DAR-BE-401 (Q1, Aditi 2026-12-09): the rows it could not check are named, so only they stay open.
+        assertEquals([], result.unchecked)
+        assertEquals([[reason: "The return presence check could not look up 1 order(s) in HotWax OMS.", rowIds: ["954742210691"]]],
+                result.uncheckedRows)
     }
 
     @Test
@@ -646,7 +649,10 @@ class ReturnPresenceVerificationSupportTests {
         assertTrue(((List) result.warnings).any { it.toString().contains("did not complete") }, "${result.warnings}")
         assertFalse(((List) result.warnings).any { it.toString().contains("boom") }, "${result.warnings}")
         assertTrue(((List) result.failureDetails).any { it.toString().contains("boom") }, "${result.failureDetails}")
-        assertEquals(["The return presence check could not look up 100 order(s) in HotWax OMS."], result.unchecked)
+        // DAR-BE-401 (Q1): only the failed chunk's rows are named; the 50 the other chunk checked can close.
+        assertEquals([], result.unchecked)
+        assertEquals([[reason: "The return presence check could not look up 100 order(s) in HotWax OMS.",
+                       rowIds: (1..100).collect { "refund-${it}".toString() }]], result.uncheckedRows)
         assertEquals(100, ((List) parseDocument(diff).differences).size())
     }
 
@@ -1110,7 +1116,9 @@ class ReturnPresenceVerificationSupportTests {
         assertTrue(((List) result.warnings).any { it.toString().contains("Order-line pairing lookup did not complete") }, "${result.warnings}")
         assertTrue(((List) result.failureDetails).any { it.toString().contains("THROTTLED") }, "${result.failureDetails}")
         assertEquals(2, lineLookupCalls.size(), "asked once more before it is left unchecked")
-        assertEquals(["The return presence check could not look up 1 order(s) in HotWax OMS."], result.unchecked)
+        assertEquals([], result.unchecked)
+        assertEquals([[reason: "The return presence check could not look up 1 order(s) in HotWax OMS.", rowIds: ["1113004081283"]]],
+                result.uncheckedRows)
     }
 
     @Test

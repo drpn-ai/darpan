@@ -441,7 +441,16 @@ class ReturnPresenceVerificationSupport {
             }
         }
 
-        if (uncheckedOrders) unchecked.add("The return presence check could not look up ${uncheckedOrders.size()} order(s) in ${omsSideLabel}.".toString())
+        // DAR-BE-401 (Q1, Aditi 2026-12-09): the rows of the orders it could not look up are named, so only they stay open.
+        List<Map<String, Object>> uncheckedRows = []
+        if (uncheckedOrders) {
+            Set<String> rowIds = new LinkedHashSet<String>()
+            uncheckedOrders.each { String orderId -> rowIds.addAll(candidateRowIdsByOrderId.get(orderId) ?: []) }
+            lineCandidates.findAll { uncheckedOrders.contains(it.orderId as String) }.each { rowIds.add(it.rowId as String) }
+            String reason = "The return presence check could not look up ${uncheckedOrders.size()} order(s) in ${omsSideLabel}.".toString()
+            if (rowIds) uncheckedRows.add([reason: reason, rowIds: new ArrayList<String>(rowIds)] as Map<String, Object>)
+            else unchecked.add(reason)
+        }
         int removedCount = (removeIdsBySide.values()*.size().sum() ?: 0) as int
         String auditNote = buildAuditNote(pendingCount, preWindowCount, graceHours, cancelledRefundCount, siblingReturnCount,
                 cancelledItemCount, linePairedCount)
@@ -449,7 +458,8 @@ class ReturnPresenceVerificationSupport {
             return [performed: true, rewritten: false, pendingCount: 0, preWindowSuppressedCount: 0,
                     malformedCount: malformedCount, removedCount: 0, removedMissingInFile1: 0, removedMissingInFile2: 0,
                     cancelledRefundSuppressedCount: 0, siblingReturnSuppressedCount: 0, cancelledItemSuppressedCount: 0,
-                    linePairedCount: 0, warnings: warnings, auditNote: auditNote, failureDetails: failureDetails, unchecked: unchecked] as Map<String, Object>
+                    linePairedCount: 0, warnings: warnings, auditNote: auditNote, failureDetails: failureDetails, unchecked: unchecked,
+                    uncheckedRows: uncheckedRows] as Map<String, Object>
         }
 
         // Pass 2 — remove by side; the counts are the rows actually removed, so a repeated id counts every row (S20 F6).
@@ -466,7 +476,8 @@ class ReturnPresenceVerificationSupport {
                 siblingReturnSuppressedCount: siblingReturnCount,
                 cancelledItemSuppressedCount: cancelledItemCount,
                 linePairedCount: linePairedCount,
-                warnings: warnings, auditNote: auditNote, failureDetails: failureDetails, keptByBucket: keptByBucket, unchecked: unchecked] as Map<String, Object>
+                warnings: warnings, auditNote: auditNote, failureDetails: failureDetails, keptByBucket: keptByBucket, unchecked: unchecked,
+                uncheckedRows: uncheckedRows] as Map<String, Object>
     }
 
     /**

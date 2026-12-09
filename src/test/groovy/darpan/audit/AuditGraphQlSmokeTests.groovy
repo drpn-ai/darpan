@@ -78,9 +78,9 @@ class AuditGraphQlSmokeTests {
         insert("darpan.audit.AuditStatementCheck", [checkId: "${A}_RET".toString(), statementId: "${A}_R8".toString(),
                 companyUserGroupId: A, sequenceNum: 1L])
         Map base = [companyUserGroupId: A, checkId: "${A}_RET".toString(), reportDate: Date.valueOf("2026-10-09")]
-        ec.service.sync().name("${LEDGER}.record#CheckRun").parameters(base + [sourceReads: [[systemEnumId: "OMS_RETURNS_GQL",
+        AuditLedgerTestCalls.run(ec, base + [sourceReads: [[systemEnumId: "OMS_RETURNS_GQL",
                 statusEnumId: "AUDSR_COMPLETE", recordCount: 412L, readStamp: new java.sql.Timestamp(System.currentTimeMillis())]]]).call()
-        ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters(base + [findings: ["M258615", "M258616"].collect {
+        AuditLedgerTestCalls.findings(ec, base + [findings: ["M258615", "M258616"].collect {
             [statementCode: "R8", recordKey: it, headline: "Return ${it} has no credit memo".toString(),
              records: [[systemEnumId: "OMS_RETURNS_GQL", recordType: "return", recordId: it, recordStatus: "Completed"]]] }]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
@@ -89,9 +89,9 @@ class AuditGraphQlSmokeTests {
     /** One morning's run of the invoice check for a tenant, finding one invoice; answers its finding id. */
     private String morning(String tenant, String invoice) {
         Map base = [companyUserGroupId: tenant, checkId: "${tenant}_INV".toString(), reportDate: Date.valueOf("2026-10-08")]
-        Map run = ec.service.sync().name("${LEDGER}.record#CheckRun").parameters(base + [sourceReads: [[systemEnumId: "NETSUITE_SUITEQL",
+        Map run = AuditLedgerTestCalls.run(ec, base + [sourceReads: [[systemEnumId: "NETSUITE_SUITEQL",
                 statusEnumId: "AUDSR_COMPLETE", recordCount: 3311L, readStamp: new java.sql.Timestamp(System.currentTimeMillis())]]]).call()
-        Map found = ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters(base + [findings: [[statementCode: "R2",
+        Map found = AuditLedgerTestCalls.findings(ec, base + [findings: [[statementCode: "R2",
                 recordKey: invoice, headline: "Invoice ${invoice} has no Etail id".toString(),
                 records: [[systemEnumId: "NETSUITE_SUITEQL", recordType: "invoice", recordId: invoice, internalId: "51000940"]]]]]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)

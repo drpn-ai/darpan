@@ -15,6 +15,11 @@ class VerificationGaps {
 
     /** The compare result's key: side (FILE_1 / FILE_2, or ANY for every side) to the neutral reasons it was left unchecked. */
     static final String KEY = "uncheckedBySide"
+    /**
+     * DAR-BE-401 (Q1, Aditi 2026-12-09). The compare result's key for gaps that name their rows: side to [reasons, rowIds].
+     * Those rows are absent from the run's verdicts (their findings stay open, the rest close); the read stays complete.
+     */
+    static final String ROWS_KEY = "uncheckedRowsBySide"
     private static final String ANY = "ANY"
 
     /** The attempt's answer, tried once more when the first try threw or did not answer ok; the second try's throw is the caller's. */
@@ -52,10 +57,51 @@ class VerificationGaps {
         }
     }
 
-    /** A pass's own unchecked reasons (its result's `unchecked`), on the side it looked up. */
+    /**
+     * A pass's own unchecked reasons, on the side it looked up: `unchecked` (it cannot say which rows) and `uncheckedRows`
+     * ([reason, rowIds], DAR-BE-401: only those rows stay open).
+     */
     static void notePass(Map compareResult, String side, Map verification) {
         Object reasons = verification?.get("unchecked")
         if (reasons instanceof List) ((List) reasons).each { note(compareResult, side, it as String) }
+        Object rows = verification?.get("uncheckedRows")
+        if (rows instanceof List) ((List) rows).each { Object gap ->
+            if (gap instanceof Map) noteRows(compareResult, side, ((Map) gap).get("reason") as String, (Collection) ((Map) gap).get("rowIds"))
+        }
+    }
+
+    /** DAR-BE-401. A gap naming the rows it left unchecked; naming none, it is a gap for the whole side (note). */
+    static void noteRows(Map compareResult, String side, String reason, Collection rowIds) {
+        if (compareResult == null || !reason) return
+        List<String> ids = (rowIds ?: []).collect { it?.toString()?.trim() }.findAll { it } as List<String>
+        if (!ids) { note(compareResult, side, reason); return }
+        Map<String, Map> gaps = compareResult.get(ROWS_KEY) instanceof Map ? (Map<String, Map>) compareResult.get(ROWS_KEY) : [:]
+        Map gap = gaps.computeIfAbsent(side?.trim() ?: ANY) { [reasons: [], rowIds: []] }
+        if (!((List) gap.reasons).contains(reason)) ((List) gap.reasons).add(reason)
+        ids.each { if (!((List) gap.rowIds).contains(it)) ((List) gap.rowIds).add(it) }
+        compareResult.put(ROWS_KEY, gaps)
+    }
+
+    /** DAR-BE-401. The reasons side's named rows were left unchecked: its own, then those that named no side. */
+    static List<String> rowReasonsFor(Map compareResult, String side) {
+        Object gaps = compareResult?.get(ROWS_KEY)
+        if (!(gaps instanceof Map)) return []
+        List<String> out = []
+        [side, ANY].each { String key ->
+            Object gap = ((Map) gaps).get(key)
+            if (gap instanceof Map) ((List) (((Map) gap).get("reasons") ?: [])).each { if (!out.contains(it as String)) out.add(it as String) }
+        }
+        return out
+    }
+
+    /** DAR-BE-401. Every row a pass named as unchecked, on any side: absent from the run's verdicts. */
+    static Set<String> uncheckedRowIds(Map compareResult) {
+        Object gaps = compareResult?.get(ROWS_KEY)
+        Set<String> out = new LinkedHashSet<String>()
+        if (gaps instanceof Map) ((Map) gaps).values().each { Object gap ->
+            if (gap instanceof Map) ((List) (((Map) gap).get("rowIds") ?: [])).each { out.add(it as String) }
+        }
+        return out
     }
 
     /** The reasons side's records were left unchecked: its own, then those that named no side. */

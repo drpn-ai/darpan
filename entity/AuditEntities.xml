@@ -277,7 +277,7 @@
     </entity>
     <!-- DAR-BE-089. The findings ledger: one row per record that breaks one statement, kept across mornings
          so a finding has a first-found day, a still-open count and a fixed day. Written only by the scheduled
-         checks (record#CheckFindings, close#ResolvedFindings); the external API reads it and never writes. The
+         checks (record#CheckOutcome, DAR-BE-401); the external API reads it and never writes. The
          four children carry the tenant like their parent so the filter applies to each directly. -->
     <entity entity-name="AuditFinding" package="darpan.audit" use="transactional" sequence-primary-prefix="F-">
         <description>One record that breaks one statement, as found by one check. Identity is (tenant, check, statement,
@@ -556,7 +556,7 @@
 
     <!-- DAR-BE-090. Check health: one row per check per morning, and one row per source read under it, so the
          report can say whether this morning's checks can be trusted. The check's status is derived from its reads
-         when the run is recorded (record#CheckRun) and is what close#ResolvedFindings is given. "compared" counts
+         when the run is recorded (record#CheckOutcome), and only a run that ran closes anything. "compared" counts
          and the statements a bad read affects are not stored: they come from the reads' recordCount and the
          statement-to-check join. -->
     <entity entity-name="AuditCheckRun" package="darpan.audit" use="transactional">
@@ -595,8 +595,8 @@
         </field>
         <field name="outsideRulesCount" type="number-integer">
             <description>DAR-OPS-029 D11. How many rows of the check's run no statement owns ("Not covered by any rule"), shown,
-                never dropped. Null: the run predates it, or its caller sent none; 0: the run had none. Cleared by every
-                record#CheckRun and set by record#CheckFindings.</description>
+                never dropped. Null: the run predates it, or its caller sent none; 0: the run had none. Set by every
+                record#CheckOutcome with a run.</description>
         </field>
         <field name="unclosableCount" type="number-integer">
             <description>DAR-BE-444 (a). Open findings of the period this complete morning did not read again, nor the

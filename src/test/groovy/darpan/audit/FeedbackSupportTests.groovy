@@ -95,7 +95,7 @@ class FeedbackSupportTests {
             [statementCode: "R1", recordKey: item, headline: "Order ${item} is not billed".toString(), conclusionEnumId: causes[item],
              records: [[systemEnumId: "OMS_RETURNS_GQL", recordType: "orderItem", recordId: item]]]
         }
-        Map out = ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: tenant,
+        Map out = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: tenant,
                 checkId: "${tenant}_TFB_C1".toString(), reportDate: Date.valueOf("2026-11-20"), findings: findings]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         return keys.withIndex().collectEntries { k, i -> [(k): (out.findingIds as List)[i]] } as Map<String, String>

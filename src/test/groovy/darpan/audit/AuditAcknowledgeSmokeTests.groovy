@@ -91,7 +91,7 @@ class AuditAcknowledgeSmokeTests {
             [statementCode: statementCode, recordKey: inv, headline: "Invoice ${inv} is wrong".toString(),
              records: [[systemEnumId: "NETSUITE_SUITEQL", recordType: "invoice", recordId: inv]]]
         }
-        Map out = ec.service.sync().name("${LEDGER}.record#CheckFindings").parameters([companyUserGroupId: tenant,
+        Map out = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: tenant,
                 checkId: "${tenant}_ACK_C${statementCode}".toString(), reportDate: Date.valueOf("2026-10-08"), findings: findings]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         Map<String, String> byKey = [items, invoices].flatten().withIndex().collectEntries { k, i -> [(k): (out.findingIds as List)[i]] }

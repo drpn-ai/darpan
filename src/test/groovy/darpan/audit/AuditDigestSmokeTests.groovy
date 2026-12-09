@@ -225,7 +225,8 @@ class AuditDigestSmokeTests {
     }
 
     private Map call(String name, Map params) {
-        Map out = ec.service.sync().name(name).parameters(params).call()
+        def ledger = AuditLedgerTestCalls.legacy(ec, name, params)
+        Map out = ledger != null ? ledger.call() : ec.service.sync().name(name).parameters(params).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         return out
     }

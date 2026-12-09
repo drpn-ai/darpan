@@ -9,7 +9,7 @@ import org.slf4j.LoggerFactory
  *  1. Must hold (firstMatchOnly N): every outcome of kind JOK_FINDING it gives for a pair is one failed promise.
  *  2. Explains (firstMatchOnly Y): run on the same fact plus claim = the promise's outcome id. The first match by priority
  *     is the cause; nothing matching is the decision's UNEXPLAINED outcome. A JOK_HIDDEN cause drops the finding.
- * One finding per failed promise per pair, in record#CheckFindings' shape, naming the rule that found the promise and the
+ * One finding per failed promise per pair, in record#CheckOutcome's finding shape, naming the rule that found the promise and the
  * rule that explained it.
  *
  * Runs on the request thread as the tenant user with authz ON (rulings P2-7, P2-9): every read is the tenant's, so another

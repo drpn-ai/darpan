@@ -58,13 +58,13 @@ class AuditCheckRunOutsideRulesMysqlTests {
         assertEquals("longtext", columnType("darpan.audit.AuditCheckRun", "OUTSIDE_RULES_JSON"), "added at startup as LONGTEXT, not VARCHAR(4095)")
 
         Map base = [companyUserGroupId: TENANT, checkId: CHECK, reportDate: Date.valueOf("2026-10-14")]
-        ec.service.sync().name("${SVC}.record#CheckRun").parameters(base + [sourceReads: [[systemEnumId: "OMS_RETURNS_GQL",
+        AuditLedgerTestCalls.run(ec, base + [sourceReads: [[systemEnumId: "OMS_RETURNS_GQL",
                 statusEnumId: "AUDSR_COMPLETE", recordCount: 250]]]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         List rows = (1..200).collect { [recordKey: "ORDER-${it}".toString(), diffType: "FIELD_MISMATCH", bucket: "RULE",
                 note: "No statement owns this row: the rule that raised it is not linked to any statement.",
                 records: [[systemEnumId: "OMS", recordType: "orderItem", recordId: "ORDER-${it}-1".toString()]]] }
-        ec.service.sync().name("${SVC}.record#CheckFindings").parameters(base + [findings: [],
+        AuditLedgerTestCalls.findings(ec, base + [findings: [],
                 outsideRules: [count: 250, rows: rows]]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
 
@@ -82,7 +82,7 @@ class AuditCheckRunOutsideRulesMysqlTests {
         List roots = ec.entity.find("moqui.basic.Enumeration").condition("enumTypeId", "DarpanSystemSource")
                 .condition("parentEnumId", null).disableAuthz().list()*.enumId
         Map omitted = roots.collectEntries { [(it): Long.MAX_VALUE] }
-        Map out = ec.service.sync().name("${SVC}.record#CheckFindings").parameters([companyUserGroupId: TENANT, checkId: CHECK,
+        Map out = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: TENANT, checkId: CHECK,
                 reportDate: Date.valueOf("2026-10-15"), findings: [[statementCode: "R4", recordKey: "OLO-${RUN}".toString(),
                 headline: "Lines left out", orderLinesOmitted: omitted,
                 records: [[systemEnumId: "OMS", recordType: "order", recordId: "OLO-1"]]]]]).call()

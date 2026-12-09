@@ -134,7 +134,7 @@ class AuditLedgerBackdatedPlaySmokeTests {
     // -----------------------------------------------------------------------------------------
 
     private Map record(String day, String recordKey, String headline, Map extra = [:]) {
-        Map out = ec.service.sync().name("${SVC}.record#CheckFindings").parameters([companyUserGroupId: TENANT, checkId: CHECK,
+        Map out = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: TENANT, checkId: CHECK,
                 reportDate: Date.valueOf(day), period: "2026-10", checkStamp: nextStamp(),
                 findings: [[statementCode: "R4", recordKey: recordKey, headline: headline,
                             records: [[systemEnumId: "OMS_RETURNS_GQL", recordType: "return", recordId: recordKey]]] + extra]]).call()
@@ -143,7 +143,7 @@ class AuditLedgerBackdatedPlaySmokeTests {
     }
 
     private Map close(String day, List<String> examined, List reported = []) {
-        Map out = ec.service.sync().name("${SVC}.close#ResolvedFindings").parameters([companyUserGroupId: TENANT, checkId: CHECK,
+        Map out = AuditLedgerTestCalls.close(ec, [companyUserGroupId: TENANT, checkId: CHECK,
                 reportDate: Date.valueOf(day), period: "2026-10", checkStamp: nextStamp(),
                 checkStatusEnumId: "AUDCS_RAN", examinedRecordKeys: examined, reportedFindingIds: reported]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)

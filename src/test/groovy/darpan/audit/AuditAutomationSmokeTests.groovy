@@ -446,7 +446,7 @@ class AuditAutomationSmokeTests {
         assertNull(finding("L1").orderLinesOmittedJson, "none left off this time")
     }
 
-    // DAR-OPS-029 S11 (OC103 on the verify path). record#CheckRun calls a check whose every read failed not run (S13
+    // DAR-OPS-029 S11 (OC103 on the verify path). record#CheckOutcome calls a check whose every read failed not run (S13
     // 2ec02a18); a verify writes no run, so verifyStatus must say the same, or the verify goes on to judge an empty read.
     @Test
     void aVerifyWhoseEveryReadFailedDidNotRun() {
@@ -562,8 +562,8 @@ class AuditAutomationSmokeTests {
         assertEquals("AUDFS_OPEN", finding("U1").stateEnumId, "nothing was judged, so nothing is fixed")
     }
 
-    // DAR-OPS-029 S11: the health is written before the findings. When the ledger refuses the findings (a deadlock, a bad
-    // row), the morning must not read as ran with none: the check is restated as not run and nothing closes.
+    // DAR-OPS-029 S11, DAR-BE-401: the health, findings and closes are one write. When the ledger refuses it (a deadlock, a
+    // bad row), the morning must not read as ran with none: it is written as not run and nothing closes.
     @Test
     void aCheckWhoseFindingsAreRefusedReadsAsNotRunAndClosesNothing() {
         AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-09-22", ["R1"], []), omsSource, nsSource,
@@ -574,7 +574,7 @@ class AuditAutomationSmokeTests {
         List<String> asked = []
         AuditAutomationSupport.ledger = { def e, String name, Map params ->
             asked << name.tokenize(".").last()
-            if (name.endsWith("record#CheckFindings")) { e.message.addError("Deadlock found when trying to get lock"); return null }
+            if (params.verdicts != null) { e.message.addError("Deadlock found when trying to get lock"); return null }
             return real.call(e, name, params)
         }
         try {
@@ -584,8 +584,7 @@ class AuditAutomationSmokeTests {
             AuditAutomationSupport.resetForTests()
         }
         assertFalse(ec.message.hasError(), ec.message.errorsString)
-        assertEquals(["record#CheckRun", "record#CheckFindings", "record#CheckRun"], asked,
-                "health, the refused findings, health restated; no close#ResolvedFindings")
+        assertEquals(["record#CheckOutcome", "record#CheckOutcome"], asked, "the refused outcome, then the run alone as not run")
         Map run = checkRun("2026-09-23")
         assertEquals(["AUDCS_NOT_RUN", AuditAutomationSupport.FINDINGS_NOT_RECORDED_REASON], [run.statusEnumId, run.reason])
         assertEquals("AUDFS_OPEN", finding("R1").stateEnumId, "R1 was examined and not reported, but nothing was recorded: it stays open")
@@ -760,7 +759,7 @@ class AuditAutomationSmokeTests {
         assertFalse(AuditAutomationSupport.namesNoRuleOfTheRun(null, [:]), "a blank ruleIds takes any rule")
 
         // QA: through the close. RGONE's open finding on G2 stays open on a run that examined G2 and reported nothing for it.
-        ec.service.sync().name("audit.AuditLedgerServices.record#CheckFindings").parameters([companyUserGroupId: TENANT, checkId: "TAUTO_GONE",
+        AuditLedgerTestCalls.findings(ec, [companyUserGroupId: TENANT, checkId: "TAUTO_GONE",
                 reportDate: Date.valueOf("2026-09-09"), period: "2026-09", findings: [[statementCode: "RGONE", recordKey: "G2", headline: "G2"]]]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         Map gone = ec.entity.find("darpan.audit.AuditCheck").condition("checkId", "TAUTO_GONE").useCache(false).one().getMap()
@@ -818,11 +817,12 @@ class AuditAutomationSmokeTests {
                           row("FIELD_MISMATCH", "M3", "status differs", "CONC_Y"),
                           row("FIELD_MISMATCH", "M4", "status differs", "CONC_X", true)]
         Map check = ec.entity.find("darpan.audit.AuditCheck").condition("checkId", "TAUTO_448C").useCache(false).one().getMap()
-        Map<String, Map> explained = [:]
+        Map<String, Map<String, Map>> explained = [:]
         List<Map> found = AuditAutomationSupport.findingsFrom(ec, TENANT, check, new File(diff("h448", rows)), omsSource, nsSource, explained)
         assertEquals([M1: "Shopify order M1 was cancelled; HotWax shows it completed", M2: "Order M2 differs", M3: "Order M3 differs"],
                 found.collectEntries { [(it.recordKey): it.headline] }, "a cause with no headline, or one that cannot fill, keeps the check's")
-        assertEquals("Shopify order M4 was cancelled; HotWax shows it completed", explained.M4?.headline)
+        // DAR-BE-401: a reason is its statement's own.
+        assertEquals("Shopify order M4 was cancelled; HotWax shows it completed", explained.values().find { it.M4 }?.M4?.headline)
     }
 
     // D11 (Aditi 2026-11-28, "U1, but show the rest"), in R8's shape (2026-11-06: 25k Unexplained). A statement whose link takes

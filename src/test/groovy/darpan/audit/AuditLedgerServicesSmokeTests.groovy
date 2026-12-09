@@ -164,7 +164,7 @@ class AuditLedgerServicesSmokeTests {
                                            description: "Lost warranty, credited in NetSuite"])
         List sameIds = record(CHECK, "2026-10-07", [finding("R4", "SAME-1"), finding("R4", "SAME-2")]).findingIds as List
         String id = sameIds[0]
-        Map out = ec.service.sync().name("${SVC}.close#ResolvedFindings").parameters([companyUserGroupId: GORJANA, checkId: CHECK,
+        Map out = AuditLedgerTestCalls.close(ec, [companyUserGroupId: GORJANA, checkId: CHECK,
                 reportDate: Date.valueOf("2026-10-07"), checkStamp: Timestamp.valueOf("2026-10-07 18:30:00"), checkStatusEnumId: "AUDCS_RAN",
                 examinedRecordKeys: ["SAME-1", "SAME-2"], reportedFindingIds: [sameIds[1]],
                 explanations: ["SAME-1": [conclusionEnumId: "CONC_TEST_EXPLAINED", diagnosisText: "Lost warranty, credited in NetSuite",
@@ -179,7 +179,7 @@ class AuditLedgerServicesSmokeTests {
         String bare = (record(CHECK, "2026-10-08", [finding("R4", "SAME-3")]).findingIds as List)[0]
         close(CHECK, "2026-10-09", "AUDCS_RAN", ["SAME-3"])
         Timestamp closedAt = row(bare).closedStamp as Timestamp
-        ec.service.sync().name("${SVC}.close#ResolvedFindings").parameters([companyUserGroupId: GORJANA, checkId: CHECK,
+        AuditLedgerTestCalls.close(ec, [companyUserGroupId: GORJANA, checkId: CHECK,
                 reportDate: Date.valueOf("2026-10-10"), checkStamp: Timestamp.valueOf("2026-10-10 06:12:00"), checkStatusEnumId: "AUDCS_RAN",
                 examinedRecordKeys: ["SAME-3"], reportedFindingIds: [],
                 explanations: ["SAME-3": [conclusionEnumId: "CONC_TEST_EXPLAINED", diagnosisText: "Lost warranty, credited in NetSuite"]]]).call()
@@ -202,7 +202,7 @@ class AuditLedgerServicesSmokeTests {
         Map explanations = (1..120000).collectEntries { ["LINE-${it}".toString(), why] }
         explanations["BIG-OPEN"] = why
         explanations["BIG-BARE"] = why
-        Map out = ec.service.sync().name("${SVC}.close#ResolvedFindings").parameters([companyUserGroupId: GORJANA, checkId: CHECK,
+        Map out = AuditLedgerTestCalls.close(ec, [companyUserGroupId: GORJANA, checkId: CHECK,
                 reportDate: Date.valueOf("2026-11-17"), checkStamp: Timestamp.valueOf("2026-11-17 09:30:00"), checkStatusEnumId: "AUDCS_RAN",
                 examinedRecordKeys: explanations.keySet() as List, reportedFindingIds: [], explanations: explanations]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
@@ -278,13 +278,14 @@ class AuditLedgerServicesSmokeTests {
         List ids = out.findingIds as List
         assertEquals([2, 1, 1, 0], [out.foundCount, out.stillOpenCount, out.refreshedCount, out.reopenedCount + out.backdatedCount],
                 "two found, the old one still open, and the second BATCH-1 refreshes the first")
-        assertEquals(ids[0], ids[3], "a record reported twice in one call is one finding")
+        // DAR-BE-401: findings come back statement by statement (R4's three, then R9's).
+        assertEquals(ids[0], ids[2], "a record reported twice in one call is one finding")
         assertEquals(old, ids[1])
         assertEquals(["OLD-B"], records(old)*.recordId, "the old read's records are replaced")
         assertEquals(["one", "two"], ec.entity.find("darpan.audit.AuditFindingCondition").condition("findingId", old)
                 .orderBy("sequenceNum").useCache(false).list()*.label)
         assertEquals(["Read again", "BATCH-1 again"], [row(old).headline, row(ids[0] as String).headline])
-        assertEquals([["BATCH-1"], ["BATCH-2"]], [records(ids[0] as String)*.recordId, records(ids[2] as String)*.recordId])
+        assertEquals([["BATCH-1"], ["BATCH-2"]], [records(ids[0] as String)*.recordId, records(ids[3] as String)*.recordId])
         long eventsAfterMorning = ec.entity.find("darpan.audit.AuditFindingEvent").condition("findingId", EntityCondition.IN, ids.toUnique()).count()
         assertEquals(3L + 1L, eventsAfterMorning, "found x2, stillOpen x1, plus the old one's found on the 14th")
 
@@ -350,7 +351,7 @@ class AuditLedgerServicesSmokeTests {
 
     @Test
     void anotherTenantsCheckIsRefusedByBothWriters() {
-        ec.service.sync().name("${SVC}.record#CheckFindings").parameters([companyUserGroupId: KREWE, checkId: CHECK,
+        AuditLedgerTestCalls.findings(ec, [companyUserGroupId: KREWE, checkId: CHECK,
                 reportDate: Date.valueOf("2026-10-07"), findings: [finding("R4", "FOREIGN-1")]]).call()
         assertTrue(ec.message.hasError(), "KREWE must not write findings under GORJANA's check")
         assertTrue(ec.message.errorsString.contains("does not belong to tenant KREWE"), ec.message.errorsString)
@@ -360,7 +361,7 @@ class AuditLedgerServicesSmokeTests {
         // Its own key (the class's rule): GORJANA's open finding FOREIGN-2 survives KREWE's close.
         record(CHECK, "2026-10-07", [finding("R4", "FOREIGN-2")])
         String foreignId = ec.entity.find("darpan.audit.AuditFinding").condition("recordKey", "FOREIGN-2").useCache(false).one().findingId
-        ec.service.sync().name("${SVC}.close#ResolvedFindings").parameters([companyUserGroupId: KREWE, checkId: CHECK,
+        AuditLedgerTestCalls.close(ec, [companyUserGroupId: KREWE, checkId: CHECK,
                 reportDate: Date.valueOf("2026-10-08"), checkStatusEnumId: "AUDCS_RAN", examinedRecordKeys: ["FOREIGN-2"]]).call()
         assertTrue(ec.message.hasError(), "KREWE must not close GORJANA's findings")
         assertTrue(ec.message.errorsString.contains("does not belong"), ec.message.errorsString)
@@ -400,14 +401,14 @@ class AuditLedgerServicesSmokeTests {
     }
 
     private Map record(String checkId, String day, List findings) {
-        Map out = ec.service.sync().name("${SVC}.record#CheckFindings").parameters([companyUserGroupId: GORJANA, checkId: checkId,
+        Map out = AuditLedgerTestCalls.findings(ec, [companyUserGroupId: GORJANA, checkId: checkId,
                 reportDate: Date.valueOf(day), checkStamp: Timestamp.valueOf("${day} 06:10:00"), findings: findings]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         return out
     }
 
     private Map recordExpectingError(String checkId, List findings) {
-        ec.service.sync().name("${SVC}.record#CheckFindings").parameters([companyUserGroupId: GORJANA, checkId: checkId,
+        AuditLedgerTestCalls.findings(ec, [companyUserGroupId: GORJANA, checkId: checkId,
                 reportDate: Date.valueOf("2026-10-07"), findings: findings]).call()
         assertTrue(ec.message.hasError(), "expected the call to be refused")
         String error = ec.message.errorsString
@@ -416,7 +417,7 @@ class AuditLedgerServicesSmokeTests {
     }
 
     private Map close(String checkId, String day, String status, List<String> examined) {
-        Map out = ec.service.sync().name("${SVC}.close#ResolvedFindings").parameters([companyUserGroupId: GORJANA, checkId: checkId,
+        Map out = AuditLedgerTestCalls.close(ec, [companyUserGroupId: GORJANA, checkId: checkId,
                 reportDate: Date.valueOf(day), checkStamp: Timestamp.valueOf("${day} 06:12:00"), checkStatusEnumId: status,
                 examinedRecordKeys: examined]).call()
         assertFalse(ec.message.hasError(), ec.message.errorsString)

@@ -65,6 +65,8 @@ class RunNotificationVoice {
                                         int missingFromFile2Count, int mismatchCount, int duplicateCount) {
         // A run whose rules failed never reaches the voice: every caller sends it down the error path (DAR-BE-015/362).
         if (counts.get("hasWarnings") == true) return BUCKET_ISSUES
+        // DAR-BE-415: a run that left records unchecked never reads clean; the why goes to Darpan's alerts room, not here
+        if (counts.get("partial") == true) return BUCKET_ISSUES
 
         int missingTotal = missingFromFile1Count + missingFromFile2Count
         // OC54: a run with repeated keys is never clean; alone they are their own shape, beside anything else they are mixed.

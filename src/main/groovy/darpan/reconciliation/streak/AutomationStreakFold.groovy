@@ -53,6 +53,7 @@ class AutomationStreakFold {
     static final Duration OVERDUE_GRACE = Duration.ofHours(6)
 
     private static final String STATUS_SUCCESS = "AUT_STAT_SUCCESS"
+    private static final String STATUS_PARTIAL = "AUT_STAT_PARTIAL"
     private static final Set<String> UNFINISHED = ["AUT_STAT_PENDING", "AUT_STAT_RUNNING"] as Set<String>
 
     /**
@@ -65,7 +66,8 @@ class AutomationStreakFold {
         List<String> statuses = executions.collect { ((it.statusEnumId)?.toString()?.trim()) ?: "" }
         // A slot is not finished until every window is: a pending retry can still change its answer.
         if (statuses.any { UNFINISHED.contains(it) }) return [outcome: PENDING]
-        String failedStatus = statuses.find { it != STATUS_SUCCESS }
+        // DAR-BE-415 (Aditi 2026-12-09): a partial day does not break a clean streak; the alerts room reports it as an error
+        String failedStatus = statuses.find { it != STATUS_SUCCESS && it != STATUS_PARTIAL }
         if (failedStatus) return [outcome: BROKEN, reason: failedStatus]
         if (executions.any { it.differenceCount == null }) return [outcome: BROKEN, reason: REASON_UNCOUNTED]
         if (executions.any { toLong(it.differenceCount) != 0L }) return [outcome: BROKEN, reason: REASON_DIFFERENCES]

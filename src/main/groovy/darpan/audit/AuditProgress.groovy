@@ -68,7 +68,7 @@ class AuditProgress {
                     // DAR-BE-350. This automation's own last success is the reads' baseline (another automation on the
                     // same saved run, or a manual run, reads with other filters).
                     String previousRunResultId = AuditSettingsSupport.rows(ec, "darpan.reconciliation.ReconciliationAutomationExecution", tenantId)
-                            .condition("automationId", automationId).condition("statusEnumId", AutomationExecutionSupport.STATUS_SUCCEEDED)
+                            .condition("automationId", automationId).condition("statusEnumId", EntityCondition.IN, RunObservability.FINISHED_STATUSES as List)
                             .condition("reconciliationRunResultId", EntityCondition.NOT_EQUAL, null)
                             .orderBy("-completedDate").limit(1).list().find()?.get("reconciliationRunResultId") as String
                     entry += [elapsedMs: started ? now.time - started.time : null, usualDurationMs: usual,
@@ -108,7 +108,7 @@ class AuditProgress {
         Map<String, Object> expectedByStage = previousRunResultId ? AuditSettingsSupport.rows(ec, "darpan.reconciliation.ReconciliationRunStep", tenantId)
                 .condition("reconciliationRunResultId", previousRunResultId)
                 .condition("stageCode", EntityCondition.IN, sideOfStage.keySet() as List)
-                .condition("statusEnumId", RunObservability.STATUS_SUCCESS).orderBy("startedDate").list()
+                .condition("statusEnumId", EntityCondition.IN, RunObservability.FINISHED_STATUSES as List).orderBy("startedDate").list()
                 // DAR-BE-394: qualified, and no inline cast. Groovy 5.0.3 fails a bare static call from a closure with an
                 // inline-cast null ("argument type mismatch"); a read that never heartbeats keeps no metricsJson, which took
                 // down get#AuditProgress and, through idle(), send#AuditRunUpdate whenever such an automation was mid-run.
@@ -138,5 +138,5 @@ class AuditProgress {
     }
 
     private static final Map<String, String> STEP_STATUS =[(RunObservability.STATUS_RUNNING): "running",
-            (RunObservability.STATUS_SUCCESS): "done", (RunObservability.STATUS_FAILED): "failed"].asImmutable()
+            (RunObservability.STATUS_SUCCESS): "done", (RunObservability.STATUS_PARTIAL): "partial", (RunObservability.STATUS_FAILED): "failed"].asImmutable()
 }

@@ -382,10 +382,15 @@ class RunVerificationSupport {
         if (verification.lookupFailed && !sideNamed) VerificationGaps.note(serviceResult, null, "The missing-record lookup could not finish.")
         // verifiedSystems names the sides this pass actually rechecked — several passes share the
         // VERIFY stage code, so without it a run that ran two of them shows two identical rows.
-        RunObservability.endStep(ec, verifyStep,
-                verification.lookupFailed ? RunObservability.STATUS_FAILED : RunObservability.STATUS_SUCCESS,
+        // DAR-BE-415: a side left unchecked, or a lookup that failed while the run went on, makes the step PARTIAL (never
+        // SUCCESS, and no longer a FAILED step inside a finished run); the step says why.
+        String verifyStatus = PartialRunSupport.passStatus(sideNamed, verification.lookupFailed == true)
+        String verifyWhy = verification.lookupFailed && verification.warnings ? verification.warnings.first().toString() :
+                verifyStatus == RunObservability.STATUS_PARTIAL ? (VerificationGaps.reasonsFor(serviceResult, "FILE_1") +
+                        VerificationGaps.reasonsFor(serviceResult, "FILE_2")).find { it } : null
+        RunObservability.endStep(ec, verifyStep, verifyStatus,
                 [recordCount : verification.checkedCount ?: 0,
-                 errorMessage: verification.lookupFailed && verification.warnings ? verification.warnings.first().toString() : null,
+                 errorMessage: verifyWhy,
                  metricsJson : JsonOutput.toJson([verifiedSystems: prepared.get("verifiedLabels"),
                                                   checkedCount   : verification.checkedCount ?: 0,
                                                   removedCount   : verification.removedCount ?: 0])])
@@ -465,12 +470,14 @@ class RunVerificationSupport {
         if (verification.lookupFailed && !verification.unchecked) verification.unchecked = ["The exchange presence check could not finish."]
         String omsFileSide = normalize(prepared.omsFileSide)
         VerificationGaps.notePass(serviceResult, omsFileSide == "FILE_1" ? "FILE_2" : omsFileSide == "FILE_2" ? "FILE_1" : null, verification)
-        RunObservability.endStep(ec, exchangeStep,
-                verification.lookupFailed ? RunObservability.STATUS_FAILED : RunObservability.STATUS_SUCCESS,
+        // DAR-BE-415: what it left unchecked, or a failure the run went on past, makes the step PARTIAL
+        boolean exchangeUnchecked = (verification.unchecked ?: []) as boolean
+        RunObservability.endStep(ec, exchangeStep, PartialRunSupport.passStatus(exchangeUnchecked, verification.lookupFailed == true),
                 [recordCount : verification.sweepExchangeCount ?: 0,
                  // the run's own timeline keeps the raw first error: the app page, never a chat room
                  errorMessage: verification.lookupFailed ? (checkErrors ? checkErrors.first() :
-                         (verification.warnings ? verification.warnings.first().toString() : null)) : null,
+                         (verification.warnings ? verification.warnings.first().toString() : null)) :
+                         exchangeUnchecked ? ((List) verification.unchecked).first()?.toString() : null,
                  metricsJson : JsonOutput.toJson(exchangePairMetrics(verification, (String) prepared.omsLabel, (String) prepared.shopifyLabel))])
         return true
     }
@@ -521,11 +528,13 @@ class RunVerificationSupport {
         applyVerificationOutcome(serviceResult, verification, missingInFile1, missingInFile2, args?.get("runResultId") as String)
         // DAR-BE-447 (4): its lookups read the OMS, so a gap is the OMS side's.
         VerificationGaps.notePass(serviceResult, normalize(prepared.omsFileSide), verification)
-        RunObservability.endStep(ec, returnsStep,
-                checkFailed ? RunObservability.STATUS_FAILED : RunObservability.STATUS_SUCCESS,
+        // DAR-BE-415: what it left unchecked, or a failure the run went on past, makes the step PARTIAL
+        boolean returnsUnchecked = (verification.unchecked ?: []) as boolean
+        RunObservability.endStep(ec, returnsStep, PartialRunSupport.passStatus(returnsUnchecked, checkFailed),
                 [recordCount : (verification.removedCount ?: 0),
                  // the run's own timeline keeps the raw first error: the app page, never a chat room
-                 errorMessage: checkFailed && checkErrors ? checkErrors.first() : null,
+                 errorMessage: checkFailed && checkErrors ? checkErrors.first() :
+                         returnsUnchecked ? ((List) verification.unchecked).first()?.toString() : null,
                  metricsJson : JsonOutput.toJson(returnPresenceMetrics(verification, (String) prepared.omsLabel, (String) prepared.shopifyLabel))])
         return true
     }

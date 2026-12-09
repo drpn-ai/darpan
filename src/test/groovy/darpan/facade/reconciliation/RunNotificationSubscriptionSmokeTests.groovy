@@ -515,6 +515,41 @@ class RunNotificationSubscriptionSmokeTests {
     }
 
     /**
+     * DAR-BE-415 (Aditi 2026-12-09, relayed: "unchecked records is a error and should be reported"): a PARTIAL run sends
+     * Darpan's alerts room one error line, naming the run, the tenant and why, even with no warnings; its client card
+     * reads not clean and carries no reason.
+     */
+    @Test
+    void aPartialRunSendsTheAlertsRoomOneErrorLineAndItsClientANotCleanCard() {
+        String chatSpaceId = seedDefaultChatSpace("Partial space")
+        String partialRun = seedRun("AUT_STAT_PARTIAL")
+        List<String> alerts = []
+        List<String> deliveries = []
+        DarpanSettings.rowLoader = { -> [(ErrorChatSupport.WEBHOOK_SETTING): [settingValue: WEBHOOK]] }
+        DarpanSettings.expire()
+        ErrorChatSupport.postHook = { String url, Map payload -> alerts << (payload.text as String); [ok: true] }
+        TenantNotificationSupport.setDeliveryHook { String url, Map payload -> deliveries << (payload.text as String); [ok: true, statusCode: 200] }
+        try {
+            TenantNotificationSupport.notifyRunCompleted(ec, [reconciliationRunResultId: partialRun, companyUserGroupId: TENANT_ID,
+                    companyLabel: "Gorjana", chatSpaceId: chatSpaceId, runName: "Daily Order Sync", savedRunId: "RS_PARTIAL",
+                    statusEnumId: "AUT_STAT_PARTIAL", differenceCount: 0, onlyInFile1Count: 0, onlyInFile2Count: 0, processingWarnings: [],
+                    uncheckedReasons: ["The return presence check could not look up 40 order(s)."]])
+        } finally {
+            TenantNotificationSupport.resetDeliveryHook()
+            ErrorChatSupport.resetForTests()
+            DarpanSettings.resetForTests()
+        }
+
+        assertEquals(1, alerts.size(), "one alert for the partial run: ${alerts}")
+        assertTrue(alerts.first().startsWith("Error · Gorjana · Daily Order Sync: records were left unchecked. " +
+                "The return presence check could not look up 40 order(s)."), alerts.first())
+        assertEquals(1, deliveries.size(), "its space told once: ${deliveries}")
+        String client = deliveries.first()
+        assertTrue(client.contains("Daily Order Sync finished, but not cleanly."), client)
+        assertFalse(client.contains("could not look up"), client)
+    }
+
+    /**
      * OC48: a run's warnings are counted in its client message and never quoted there; their words go to Darpan's alerts
      * room, once per run (the notification claim), so a warning still reaches someone who can act on it. A run with no
      * warnings sends the alerts room nothing.

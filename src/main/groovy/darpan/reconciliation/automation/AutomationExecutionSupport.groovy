@@ -13,6 +13,7 @@ import darpan.facade.common.TenantScopedFinder
 import darpan.facade.reconciliation.RunCompareStep
 import darpan.facade.reconciliation.ReconciliationSavedRunSupport
 import darpan.facade.reconciliation.RunConclusionStep
+import darpan.facade.reconciliation.PartialRunSupport
 import darpan.facade.reconciliation.RunObservability
 import darpan.facade.reconciliation.RunResultDocument
 import darpan.facade.reconciliation.RunVerificationSupport
@@ -76,6 +77,7 @@ class AutomationExecutionSupport {
     static final String STATUS_SUCCEEDED = "AUT_STAT_SUCCESS"
     static final String STATUS_FAILED = "AUT_STAT_FAILED"
     static final String STATUS_NO_DATA = "AUT_STAT_NO_DATA"
+    static final String STATUS_PARTIAL = RunObservability.STATUS_PARTIAL
     static final String STATUS_SKIPPED_DUPLICATE = "AUT_STAT_SKIP_DUP"
     static final String STATUS_DEAD_LETTER = "AUT_STAT_DEAD_LETTER"
     // Terminal state for a run an operator stopped. Same enum value as
@@ -800,7 +802,8 @@ class AutomationExecutionSupport {
                 if (openStep != null) {
                     // DAR-BE-156: the run page's own row for the re-check. A failed re-check fails its step, not the run: the
                     // recent read is still compared, and the check's reason says the older findings were not re-checked.
-                    RunObservability.endStep(ec, openStep, recheck?.failure ? RunObservability.STATUS_FAILED : RunObservability.STATUS_SUCCESS,
+                    // DAR-BE-415: the older findings it could not read again are left unchecked: PARTIAL, as the run will be
+                    RunObservability.endStep(ec, openStep, PartialRunSupport.recheckStatus(recheck?.failure as boolean),
                             AuditRecheckSupport.stepMetrics(recheck, [FILE_1: AuditAutomationSupport.rootSystem(normalize(readField(file1Source, "systemEnumId"))),
                                                                       FILE_2: AuditAutomationSupport.rootSystem(normalize(readField(file2Source, "systemEnumId")))]))
                     openStep = null
@@ -996,8 +999,11 @@ class AutomationExecutionSupport {
                         logger.warn("Held keys not written for automation {}: {}", readField(automation, "automationId"), sanitizeErrorMessage(carryWrite))
                     }
                 }
+                // DAR-BE-415: a run that left records unchecked (a verify pass's gap, a failed re-check) ends PARTIAL
+                List<String> uncheckedReasons = PartialRunSupport.reasons(reconcileResult, file1Result, file2Result)
                 Map<String, Object> successFields = executionUpdateFields(ec, file1Result, file2Result, reconcileResult) + [
-                        statusEnumId              : ruleExecutionFailed ? STATUS_FAILED : STATUS_SUCCEEDED,
+                        statusEnumId              : PartialRunSupport.finishedStatus(ruleExecutionFailed ? STATUS_FAILED : STATUS_SUCCEEDED,
+                                !uncheckedReasons.isEmpty()),
                         completedDate             : completedTimestamp,
                         resultFileName            : normalize(reconcileResult.resultFileName) ?: fileNameFromPath(reconcileResult.diffFileName) ?: fileNameFromPath(resultDataManagerPath),
                         resultDataManagerPath     : resultDataManagerPath,
@@ -1017,6 +1023,8 @@ class AutomationExecutionSupport {
                 // DAR-BE-015: the rule's error is the row's error, so the daily error email shows why the run FAILED.
                 String ruleError = ruleExecutionFailed ? (AutomationRunNotifier.ruleFailureReason(reconcileResult) ?: "A rule failed to build or evaluate.") : null
                 if (ruleError) successFields.errorMessage = truncate(ruleError, 3900)
+                // DAR-BE-415: why the run is PARTIAL, in neutral words, so the daily error digest says it (RunErrorKinds.UNCHECKED)
+                else if (uncheckedReasons) successFields.errorMessage = truncate(uncheckedReasons.join(" "), 3900)
                 updateAutomationExecution(ec, execution, successFields)
                 // DAR-BE-092: health, findings, closings, before anyone is told the run finished. A rule failure
                 // makes the check notRun, so nothing closes on a compare that did not fully evaluate.
@@ -1033,7 +1041,7 @@ class AutomationExecutionSupport {
                 // DRP-196: an audit check's run tells no client (its audit's run update does); its warnings still reach Darpan.
                 } else if (!window?.auditVerifyKeys) notifyRunCompletedWithStage(ec, mintedRunResultId, stepCtx,
                         AutomationRuntimeSupport.runCompletedPayload(automation, file1Source, file2Source, reconciliationRunResultId,
-                                resultDataManagerPath, reconcileResult, successFields), !auditChecks)
+                                resultDataManagerPath, reconcileResult, successFields) + [uncheckedReasons: uncheckedReasons], !auditChecks)
                 executionResults << successFields + [
                         automationExecutionId: automationExecutionId,
                         childWindowStartDate : window.childWindowStartDate,
@@ -1509,7 +1517,7 @@ class AutomationExecutionSupport {
                     .condition("companyUserGroupId", normalize(readField(automation, "companyUserGroupId")))
                     .condition("automationId", normalize(readField(automation, "automationId")))
                     .condition("automationExecutionId", org.moqui.entity.EntityCondition.ComparisonOperator.NOT_EQUAL, normalize(automationExecutionId))
-                    .condition("statusEnumId", org.moqui.entity.EntityCondition.ComparisonOperator.IN, [STATUS_SUCCEEDED, STATUS_NO_DATA])
+                    .condition("statusEnumId", org.moqui.entity.EntityCondition.ComparisonOperator.IN, [STATUS_SUCCEEDED, STATUS_PARTIAL, STATUS_NO_DATA])
                     .orderBy(["-createdDate", "-automationExecutionId"]).limit(1).useCache(false).list()?.find { true }
             return prior == null ? null : [file1: normalizeInt(prior.file1RecordCount), file2: normalizeInt(prior.file2RecordCount)]
         } catch (Throwable lookupError) {

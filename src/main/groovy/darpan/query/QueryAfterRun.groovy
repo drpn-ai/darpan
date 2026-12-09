@@ -27,7 +27,9 @@ class QueryAfterRun {
     static final String AUTOMATION = "afterAutomationId"
     private static final Set<String> TRIGGERS = [AUDIT, AUTOMATION] as Set<String>
     /** The terminal outcomes of an automation's window that end it complete; any other keeps the whole run from firing. */
-    private static final Set<String> COMPLETE = [AutomationExecutionSupport.STATUS_SUCCEEDED, AutomationExecutionSupport.STATUS_NO_DATA] as Set<String>
+    // DAR-BE-415: a PARTIAL window finished with its reads whole (only judgements were left open), so the query still fires
+    private static final Set<String> COMPLETE = [AutomationExecutionSupport.STATUS_SUCCEEDED, AutomationExecutionSupport.STATUS_PARTIAL,
+                                                 AutomationExecutionSupport.STATUS_NO_DATA] as Set<String>
     private static final String WHY = "DAR-BE-449/452 after-run schedules: conditioned on the audit's or automation's tenant"
 
     private static def schedules(def ec, String tenantId, String trigger, String id) {

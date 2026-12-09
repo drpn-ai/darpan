@@ -139,7 +139,8 @@ class ErrorDigestAssembler {
             Timestamp last = c.lastSuccessDate as Timestamp
             executions.each { Map ex ->
                 if (ex.automationId != c.automationId || ex.companyUserGroupId != c.tenantId || !isScheduled(ex)) return
-                boolean healthy = ex.statusEnumId == SUCCESS ||
+                // DAR-BE-415: a PARTIAL run ran (it is listed as a run error, UNCHECKED); the check is not stale
+                boolean healthy = ex.statusEnumId in [SUCCESS, "AUT_STAT_PARTIAL"] ||
                         (ex.statusEnumId == NO_DATA && RunErrorKinds.of(ex) == null)
                 Timestamp end = healthy ? endOf(ex) : null
                 if (end != null && (last == null || end.after(last))) last = end

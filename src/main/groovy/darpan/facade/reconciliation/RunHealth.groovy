@@ -75,7 +75,7 @@ class RunHealth {
         Long span = windowDays(windowStart, windowEnd)
         def last = (find.condition("companyUserGroupId", tenantId)
                 .condition("savedRunId", savedRunId)
-                .condition("statusEnumId", RunObservability.STATUS_SUCCESS)
+                .condition("statusEnumId", org.moqui.entity.EntityCondition.ComparisonOperator.IN, RunObservability.FINISHED_STATUSES as List)
                 .orderBy("-completedDate").limit(span == null ? 1 : USUAL_LOOKBACK).useCache(false).list() ?: [])
                 .find { span == null || aboutAsLong(span, windowDays(it.get("windowStartDate"), it.get("windowEndDate"))) }
         Timestamp started = last?.get("startedDate") as Timestamp

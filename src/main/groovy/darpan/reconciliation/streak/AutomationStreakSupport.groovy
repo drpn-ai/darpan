@@ -323,7 +323,7 @@ class AutomationStreakSupport {
             }
             Object differences = row.differenceCount
             // Decision d (2026-10-23): a flowchart automation's differences are its questions' "no" counts.
-            if (differences == null && flowchart && row.statusEnumId == "AUT_STAT_SUCCESS") {
+            if (differences == null && flowchart && row.statusEnumId in ["AUT_STAT_SUCCESS", "AUT_STAT_PARTIAL"]) {
                 differences = flowchartNoCount(ec, tenant, row.reconciliationRunResultId as String)
             }
             (slot.executions as List) << [statusEnumId     : row.statusEnumId, differenceCount: differences,

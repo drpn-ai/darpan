@@ -165,12 +165,21 @@ class LiveOperationsRulesTests {
 
     private static Object finder(List<Map> rows) {
         Object find = new Expando()
-        find.condition = { String f, Object v -> find }
+        // DAR-BE-415: the status condition is an IN over the finished statuses (SUCCESS, PARTIAL)
+        find.condition = { Object[] args -> find.conditions = ((find.conditions ?: []) as List) + [args as List]; find }
         find.orderBy = { Object o -> find }
         find.limit = { Integer n -> find.limited = n; find }
         find.useCache = { Boolean b -> find }
         find.list = { -> rows.take((find.limited ?: rows.size()) as int) }
         return find
+    }
+
+    @Test
+    void theUsualDurationReadsAPartialRunAsFinished() {
+        Object find = finder(SUCCESSES)
+        RunHealth.usualDurationMs(find, "STEVE_MADDEN", "RS_PROD_ORDERS")
+        List status = ((List) find.conditions).find { it[0] == "statusEnumId" } as List
+        assertEquals(["AUT_STAT_SUCCESS", "AUT_STAT_PARTIAL"] as Set, (status[2] as Collection) as Set)
     }
 
     @Test

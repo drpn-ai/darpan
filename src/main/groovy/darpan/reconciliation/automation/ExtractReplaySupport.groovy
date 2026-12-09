@@ -137,7 +137,8 @@ class ExtractReplaySupport {
     static Map<String, Map<String, Object>> landedFilesOfSucceeded(def ec, String tenantId, String executionId) {
         def execution = TenantScopedFinder.findOneOwnedByTenant(ec, DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION,
                 "automationExecutionId", executionId, tenantId, "backtest: the execution's owner is checked on the row")
-        if (execution == null || readField(execution, "statusEnumId") != AutomationExecutionSupport.STATUS_SUCCEEDED) return [:]
+        // DAR-BE-415: a PARTIAL run's extracts landed whole; only its judgements were left open
+        if (execution == null || !(readField(execution, "statusEnumId") in RunObservability.FINISHED_STATUSES)) return [:]
         Map<String, Map<String, Object>> landed = [:]
         [(SIDE_1): ["file1DataManagerPath", "file1Name"], (SIDE_2): ["file2DataManagerPath", "file2Name"],
          (RESULT): ["resultDataManagerPath", "resultFileName"]].each { String part, List<String> fields ->
@@ -199,7 +200,7 @@ class ExtractReplaySupport {
         if (!runResultId) return [:]
         return countsBySide(TenantScopedFinder.findGlobalUnscoped(ec, "darpan.reconciliation.ReconciliationRunStep", WHY)
                 .condition("companyUserGroupId", tenantId).condition("reconciliationRunResultId", runResultId)
-                .condition("statusEnumId", RunObservability.STATUS_SUCCESS).useCache(false).list()*.getMap())  // EntityList.findAll casts to Boolean
+                .condition("statusEnumId", org.moqui.entity.EntityCondition.ComparisonOperator.IN, RunObservability.FINISHED_STATUSES as List).useCache(false).list()*.getMap())  // EntityList.findAll casts to Boolean
     }
 
     /**

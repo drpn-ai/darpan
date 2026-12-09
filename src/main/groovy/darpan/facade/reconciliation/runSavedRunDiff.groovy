@@ -6,6 +6,7 @@ import darpan.facade.common.TenantScopedFinder
 import darpan.facade.reconciliation.ReconciliationApiWindowSupport
 import darpan.facade.reconciliation.OutputPathSupport
 import darpan.facade.reconciliation.OutputDescriptorSupport
+import darpan.facade.reconciliation.PartialRunSupport
 import darpan.facade.reconciliation.ReconciliationOutputSupport
 import darpan.facade.reconciliation.ReconciliationSavedRunSupport
 import darpan.facade.reconciliation.RunCompareStep
@@ -176,6 +177,8 @@ def obsStep = obsRunId ? RunObservability.beginStep(ec, obsRunId, obsCtx, RunObs
 String obsStage = RunObservability.STAGE_RESOLVE
 boolean obsRuleExecutionFailed = false
 boolean obsNoData = false
+// DAR-BE-415: why the run left records unchecked (a verify pass's gaps); any makes a finished run PARTIAL
+List<String> obsUncheckedReasons = []
 // OC19: why a manual run closed NO_DATA (manualNoDataClose: finding + each side as judged) and the sources it read, for its notice.
 Map noDataClose = null
 Map noDataSources = null
@@ -670,7 +673,10 @@ try {
                                         file1SystemLabel         : file1Label,
                                         validationErrors         : (serviceResult.validationErrors ?: []) as List,
                                         processingWarnings       : (serviceResult.processingWarnings ?: []) as List,
-                                        statusEnumId             : ReconciliationOutputSupport.STATUS_SUCCEEDED,
+                                        // DAR-BE-415: the card reads it (never clean on PARTIAL); the alerts room its reasons
+                                        statusEnumId             : PartialRunSupport.finishedStatus(ReconciliationOutputSupport.STATUS_SUCCEEDED,
+                                                (obsUncheckedReasons = PartialRunSupport.reasons(serviceResult)) as boolean),
+                                        uncheckedReasons         : obsUncheckedReasons,
                                         generatedOutput          : buildGeneratedOutputDescriptor(serviceResult),
                                     ]
                                 }
@@ -875,7 +881,11 @@ try {
                                         file2SystemLabel         : file2Label,
                                         validationErrors         : (serviceResult.validationErrors ?: []) as List,
                                         processingWarnings       : (serviceResult.processingWarnings ?: []) as List,
-                                        statusEnumId             : (serviceResult.ruleExecutionFailed == true) ? ReconciliationOutputSupport.STATUS_FAILED : ReconciliationOutputSupport.STATUS_SUCCEEDED,
+                                        // DAR-BE-415: the card reads it (never clean on PARTIAL); the alerts room its reasons
+                                        statusEnumId             : PartialRunSupport.finishedStatus((serviceResult.ruleExecutionFailed == true) ?
+                                                ReconciliationOutputSupport.STATUS_FAILED : ReconciliationOutputSupport.STATUS_SUCCEEDED,
+                                                (obsUncheckedReasons = PartialRunSupport.reasons(serviceResult)) as boolean),
+                                        uncheckedReasons         : obsUncheckedReasons,
                                         generatedOutput          : buildGeneratedOutputDescriptor(serviceResult),
                                     ] + runCounts.toNotificationCounts()
                                 }
@@ -996,8 +1006,9 @@ try {
                 // while the facade still returns its normal envelope — preserve that FAILED terminal.
                 RunObservability.failRun(ec, obsRunId, obsStep, RunObservability.STAGE_COMPARE, "rule execution failed")
             } else {
-                RunObservability.completeRun(ec, obsRunId,
-                        obsNoData ? RunObservability.STATUS_NO_DATA : RunObservability.STATUS_SUCCESS, [:])
+                // DAR-BE-415: a run that left records unchecked ends PARTIAL (FAILED and CANCELLED close above)
+                RunObservability.completeRun(ec, obsRunId, obsNoData ? RunObservability.STATUS_NO_DATA :
+                        PartialRunSupport.finishedStatus(RunObservability.STATUS_SUCCESS, !obsUncheckedReasons.isEmpty()), [:])
                 // OC19 (DAR-BE-390/393): closed NO_DATA first, then told like the scheduled path: a quiet day's line, or a run error
                 // (card to Darpan, neutral line to subscribers) for an empty side or a side that kept nothing. Never throws.
                 if (obsNoData) {

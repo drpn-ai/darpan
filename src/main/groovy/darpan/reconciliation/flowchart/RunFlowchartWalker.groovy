@@ -25,6 +25,8 @@ class RunFlowchartWalker {
     static final String FAILED = "AUT_STAT_FAILED"
     static final String NO_DATA = "AUT_STAT_NO_DATA"
     static final String CANCELLED = "AUT_STAT_CANCELLED"
+    /** DAR-BE-415: a question that left records unchecked still split its records: its children run, the walk reads PARTIAL. */
+    static final String PARTIAL = "AUT_STAT_PARTIAL"
     static final String NOT_RUN = "AUT_STAT_NOT_RUN"
 
     static final String REASON_NOT_RUN = "A question above this one did not finish."
@@ -52,6 +54,7 @@ class RunFlowchartWalker {
         boolean cancelled = false
         boolean failed = false
         boolean anySuccess = false
+        boolean anyPartial = false
 
         // A row that cannot be written must not end the walk, but it is never silent: the question is left without its row.
         Closure<String> skip = { Map q, String parentRunResultId, String status, String reason ->
@@ -97,13 +100,14 @@ class RunFlowchartWalker {
                 ranRowId = ran.runResultId as String
                 String status = ran.statusEnumId as String
                 Map outcome = [runResultId: ranRowId, statusEnumId: status]
-                if (status in [SUCCESS, NO_DATA]) {
+                if (status in [SUCCESS, PARTIAL, NO_DATA]) {
                     Map split = QuestionOutcomeSupport.split([questionRole  : q.questionRole, scopeMode: q.scopeMode,
                                                               inputKeysFile : branchKeys, file1KeysFile: file1Keys,
                                                               resultDocument: (File) ran.resultDocument, outDir: workDir, token: id])
                     outcome.putAll(split)
                     // OC136: a success is a question that passed records; a START that read no keys found nothing.
-                    if (status == SUCCESS && (split.yesCount as long) + (split.noCount as long) > 0L) anySuccess = true
+                    if (status in [SUCCESS, PARTIAL] && (split.yesCount as long) + (split.noCount as long) > 0L) anySuccess = true
+                    if (status == PARTIAL) anyPartial = true
                     recordCounts.call(ranRowId, split.yesCount as long, split.noCount as long, split.unaskedCount as long)
                 } else if (status == CANCELLED) {
                     cancelled = true
@@ -127,7 +131,7 @@ class RunFlowchartWalker {
                 }
             }
         }
-        String overall = cancelled ? CANCELLED : failed ? FAILED : anySuccess ? SUCCESS : NO_DATA
+        String overall = cancelled ? CANCELLED : failed ? FAILED : anyPartial ? PARTIAL : anySuccess ? SUCCESS : NO_DATA
         return [outcomes: outcomes, statusEnumId: overall]
     }
 }

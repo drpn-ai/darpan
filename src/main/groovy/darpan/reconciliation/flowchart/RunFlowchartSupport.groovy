@@ -243,7 +243,7 @@ class RunFlowchartSupport {
      */
     static Map questionEnd(String statusEnumId, File doc) {
         File readable = doc?.isFile() ? doc : null
-        if (statusEnumId == RunFlowchartWalker.SUCCESS && readable == null) {
+        if (statusEnumId in [RunFlowchartWalker.SUCCESS, RunFlowchartWalker.PARTIAL] && readable == null) {
             return [statusEnumId: RunFlowchartWalker.FAILED, resultDocument: null, failure: "its result document is missing."]
         }
         return [statusEnumId: statusEnumId, resultDocument: readable, failure: null]
@@ -273,6 +273,8 @@ class RunFlowchartSupport {
         if (statuses.any { it in ["AUT_STAT_PENDING", "AUT_STAT_RUNNING"] }) return "AUT_STAT_RUNNING"
         if (statuses.any { it == "AUT_STAT_CANCELLED" }) return "AUT_STAT_CANCELLED"
         if (statuses.any { it == "AUT_STAT_FAILED" }) return "AUT_STAT_FAILED"
+        // DAR-BE-415: a question that left records unchecked makes the execution PARTIAL, below a failure or a cancel
+        if (statuses.any { it == "AUT_STAT_PARTIAL" }) return "AUT_STAT_PARTIAL"
         // DAR-OPS-029 OC125: an execution in which no question succeeded found nothing; it never reads as a clean run.
         return statuses.any { it == "AUT_STAT_SUCCESS" } ? "AUT_STAT_SUCCESS" : "AUT_STAT_NO_DATA"
     }

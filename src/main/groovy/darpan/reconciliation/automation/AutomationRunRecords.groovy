@@ -497,7 +497,10 @@ class AutomationRunRecords {
             // fully evaluate ends FAILED here too, as its execution row and the interactive path do, so run history never shows a
             // success; the rule's reason is the row's error (text-medium, 255), masked (GAP-23, OC239: run status serves it).
             boolean rulesFailed = reconcileResult?.ruleExecutionFailed == true
-            runResultValue.set("statusEnumId", rulesFailed ? AutomationExecutionSupport.STATUS_FAILED : AutomationExecutionSupport.STATUS_SUCCEEDED)
+            // DAR-BE-415: a run that left records unchecked ends PARTIAL, as its execution row does
+            runResultValue.set("statusEnumId", darpan.facade.reconciliation.PartialRunSupport.finishedStatus(
+                    rulesFailed ? AutomationExecutionSupport.STATUS_FAILED : AutomationExecutionSupport.STATUS_SUCCEEDED,
+                    darpan.facade.reconciliation.PartialRunSupport.isPartial(reconcileResult, file1Result, file2Result)))
             if (rulesFailed) runResultValue.set("errorMessage", truncate(sanitizeText(AutomationRunNotifier.ruleFailureReason(reconcileResult) ?: "A rule failed to build or evaluate."), 255))
             runResultValue.set("completedDate", completedTimestamp)
             runResultValue.set("lastHeartbeatDate", completedTimestamp)

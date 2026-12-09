@@ -17,12 +17,15 @@ class RunErrorKinds {
     static final String DEAD_LETTER = "DEAD_LETTER"
     static final String ONE_SIDE_EMPTY = "ONE_SIDE_EMPTY"
     static final String KEPT_NOTHING = "KEPT_NOTHING"
+    /** DAR-BE-415 (Aditi 2026-12-09: "unchecked records is a error and should be reported"): a run that left records unchecked. */
+    static final String UNCHECKED = "UNCHECKED"
 
     static String of(Map execution) {
         if (execution == null) return null
         switch (execution.statusEnumId?.toString()) {
             case "AUT_STAT_FAILED": return FAILED
             case "AUT_STAT_DEAD_LETTER": return DEAD_LETTER
+            case "AUT_STAT_PARTIAL": return UNCHECKED
             case "AUT_STAT_NO_DATA":
                 String kind = execution.noDataKind?.toString()
                 return kind in [ONE_SIDE_EMPTY, KEPT_NOTHING] ? kind : null

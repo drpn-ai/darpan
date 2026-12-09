@@ -271,7 +271,7 @@ class ErrorDigestSupport {
         executions.addAll(TenantScopedFinder.findGlobalUnscoped(ec, EXECUTION, WHY)
                 .condition("completedDate", EntityCondition.GREATER_THAN_EQUAL_TO, minus(now, Duration.ofDays(LOOKBACK_DAYS)))
                 .condition("completedDate", EntityCondition.LESS_THAN, windowStart)
-                .condition(cf.makeCondition([cf.makeCondition("statusEnumId", EntityCondition.IN, ["AUT_STAT_FAILED", "AUT_STAT_DEAD_LETTER"]),
+                .condition(cf.makeCondition([cf.makeCondition("statusEnumId", EntityCondition.IN, ["AUT_STAT_FAILED", "AUT_STAT_DEAD_LETTER", "AUT_STAT_PARTIAL"]),
                         cf.makeCondition([cf.makeCondition("statusEnumId", EntityCondition.EQUALS, NO_DATA),
                                           cf.makeCondition("noDataKind", EntityCondition.NOT_EQUAL, null)], EntityCondition.AND)], EntityCondition.OR))
                 .selectFields(EXECUTION_FIELDS).useCache(false).list()*.getMap().findAll { RunErrorKinds.of(it) != null })
@@ -345,7 +345,8 @@ class ErrorDigestSupport {
     private static Map automationHealth(def ec, def cf, Map automation, int emptyStreakDays) {
         def scheduled = cf.makeCondition([cf.makeCondition("triggerType", EntityCondition.EQUALS, null),
                                           cf.makeCondition("triggerType", EntityCondition.EQUALS, "scheduled")], EntityCondition.OR)
-        def healthy = cf.makeCondition([cf.makeCondition("statusEnumId", EntityCondition.EQUALS, SUCCESS),
+        // DAR-BE-415: a PARTIAL run ran (a run error of its own, UNCHECKED); it keeps the check from reading stale
+        def healthy = cf.makeCondition([cf.makeCondition("statusEnumId", EntityCondition.IN, [SUCCESS, "AUT_STAT_PARTIAL"]),
                                         cf.makeCondition([cf.makeCondition("statusEnumId", EntityCondition.EQUALS, NO_DATA),
                                                           cf.makeCondition("noDataKind", EntityCondition.EQUALS, null)], EntityCondition.AND)],
                 EntityCondition.OR)

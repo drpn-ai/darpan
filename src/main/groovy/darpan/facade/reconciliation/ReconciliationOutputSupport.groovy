@@ -41,6 +41,7 @@ class ReconciliationOutputSupport {
     static final String STATUS_SUCCEEDED = "AUT_STAT_SUCCESS"
     static final String STATUS_FAILED = "AUT_STAT_FAILED"
     static final String STATUS_NO_DATA = "AUT_STAT_NO_DATA"
+    static final String STATUS_PARTIAL = RunObservability.STATUS_PARTIAL
     static final String STATUS_SKIPPED_DUPLICATE = "AUT_STAT_SKIP_DUP"
     protected static final Set<String> ACTIVE_STATUSES = [STATUS_PENDING, STATUS_RUNNING] as Set
 
@@ -116,6 +117,7 @@ class ReconciliationOutputSupport {
             (STATUS_PENDING)          : "Pending execution",
             (STATUS_RUNNING)          : "Running",
             (STATUS_SUCCEEDED)        : "Succeeded",
+            (STATUS_PARTIAL)          : "Partial",
             (STATUS_FAILED)           : "Failed",
             (STATUS_NO_DATA)          : "No input data available",
             (STATUS_SKIPPED_DUPLICATE): "Skipped duplicate",

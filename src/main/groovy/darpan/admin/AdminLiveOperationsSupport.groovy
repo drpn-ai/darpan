@@ -165,7 +165,7 @@ class AdminLiveOperationsSupport {
         if (!savedRunId) return null
         def last = (ec.entity.find(DarpanEntityConstants.RECONCILIATION_RUN_RESULT)
                 .condition("companyUserGroupId", tenantId).condition("savedRunId", savedRunId)
-                .condition("statusEnumId", RunObservability.STATUS_SUCCESS)
+                .condition("statusEnumId", EntityCondition.ComparisonOperator.IN, RunObservability.FINISHED_STATUSES as List)
                 .orderBy("-completedDate").limit(1).useCache(false).list() ?: [])[0]
         return readField(last, "completedDate") as Timestamp
     }

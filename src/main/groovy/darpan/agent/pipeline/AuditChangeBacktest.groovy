@@ -380,7 +380,7 @@ class AuditChangeBacktest {
             String automationId = automation.automationId as String
             List executions = ec.entity.find("darpan.reconciliation.ReconciliationAutomationExecution")
                     .condition("companyUserGroupId", tenantId).condition("automationId", automationId)
-                    .condition("statusEnumId", AutomationExecutionSupport.STATUS_SUCCEEDED)
+                    .condition("statusEnumId", org.moqui.entity.EntityCondition.ComparisonOperator.IN, darpan.facade.reconciliation.RunObservability.FINISHED_STATUSES as List)
                     .orderBy(["-completedDate", "-automationExecutionId"]).limit(BASIS_LOOKBACK).useCache(false).list()
             for (def execution : executions) {
                 Map files = ExtractReplaySupport.landedFilesOfSucceeded(ec, tenantId, execution.automationExecutionId as String)

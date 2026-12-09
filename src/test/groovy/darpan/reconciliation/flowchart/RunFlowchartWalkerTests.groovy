@@ -164,6 +164,22 @@ class RunFlowchartWalkerTests {
         assertEquals("AUT_STAT_RUNNING", RunFlowchartSupport.rollupStatus(["AUT_STAT_PENDING", "AUT_STAT_NO_DATA"]))
     }
 
+    /** DAR-BE-415: a question that left records unchecked still split its records, so its children run; the walk reads PARTIAL. */
+    @Test
+    void aPartialQuestionLetsTheNextQuestionRunAndTheWalkReadsPartial() {
+        List calls = [], skipped = []; Map yes = [:]
+        Map r = walk(chart(), [S: [file1: ["K1", "K2"], findings: ["K1", "K2"]], A: [status: "AUT_STAT_PARTIAL", findings: ["K2"]],
+                               A1: [findings: []], B: [findings: []]], calls, skipped, yes)
+        assertEquals(["S", "A", "A1", "B"], calls*.id)
+        assertEquals(1L, yes["RR_A"])
+        assertEquals("AUT_STAT_PARTIAL", r.statusEnumId)
+        assertEquals("AUT_STAT_FAILED", RunFlowchartSupport.questionEnd("AUT_STAT_PARTIAL", null).statusEnumId,
+                "a partial question with no readable document cannot split its records either")
+        assertEquals("AUT_STAT_PARTIAL", RunFlowchartSupport.rollupStatus(["AUT_STAT_SUCCESS", "AUT_STAT_PARTIAL", "AUT_STAT_NO_DATA"]))
+        assertEquals("AUT_STAT_FAILED", RunFlowchartSupport.rollupStatus(["AUT_STAT_PARTIAL", "AUT_STAT_FAILED"]))
+        assertEquals("AUT_STAT_CANCELLED", RunFlowchartSupport.rollupStatus(["AUT_STAT_PARTIAL", "AUT_STAT_CANCELLED"]))
+    }
+
     @Test
     void noRowIsCreatedBeforeItsQuestionStarts() {
         List events = []

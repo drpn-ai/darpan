@@ -44,11 +44,19 @@ class RunObservability {
     static final String STATUS_CANCELLED = "AUT_STAT_CANCELLED"
     /** DAR-UI-048: a flowchart question that never ran because one above it did not finish. */
     static final String STATUS_NOT_RUN = "AUT_STAT_NOT_RUN"
+    /** DAR-BE-415: finished, but a verify pass or a re-check left records unchecked (PartialRunSupport). */
+    static final String STATUS_PARTIAL = "AUT_STAT_PARTIAL"
 
     static final String CANCEL_REASON = "Run cancelled by an operator."
 
     static final Set<String> ACTIVE_STATUSES   = [STATUS_PENDING, STATUS_RUNNING].toSet()
-    static final Set<String> TERMINAL_STATUSES = [STATUS_SUCCESS, STATUS_FAILED, STATUS_NO_DATA, STATUS_SKIP_DUP, STATUS_CANCELLED, STATUS_NOT_RUN].toSet()
+    static final Set<String> TERMINAL_STATUSES = [STATUS_SUCCESS, STATUS_FAILED, STATUS_NO_DATA, STATUS_SKIP_DUP, STATUS_CANCELLED, STATUS_NOT_RUN,
+                                                  STATUS_PARTIAL].toSet()
+    /**
+     * DAR-BE-415: a run or step that ran to its end with its reads whole: SUCCESS, or PARTIAL (only judgements were left open).
+     * What a reader of "the last finished run" takes (durations, last success, replay, kept counts, query after run).
+     */
+    static final Set<String> FINISHED_STATUSES = [STATUS_SUCCESS, STATUS_PARTIAL].toSet().asImmutable()
 
     static final String STAGE_RESOLVE       = "RESOLVE"
     static final String STAGE_EXTRACT_FILE1 = "EXTRACT_FILE1"

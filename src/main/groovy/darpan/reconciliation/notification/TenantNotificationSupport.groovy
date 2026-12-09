@@ -7,6 +7,7 @@ import darpan.facade.reconciliation.ExchangePairVerificationSupport
 import darpan.facade.reconciliation.MissingDiffVerificationSupport
 import darpan.facade.reconciliation.RebuiltReturnPairingSupport
 import darpan.facade.reconciliation.ReturnPresenceVerificationSupport
+import darpan.facade.reconciliation.RunObservability
 import darpan.ops.ErrorChatSupport
 import darpan.reconciliation.core.ReconciliationServices
 import groovy.json.JsonOutput
@@ -276,11 +277,23 @@ class TenantNotificationSupport {
     private static void alertRunWarnings(def ec, Map<String, Object> context, String tenantId, String resultId) {
         try {
             List<String> warnings = partitionAuditNotes(context.processingWarnings).warnings
-            if (!warnings) return
+            // DAR-BE-415 (Aditi 2026-12-09: "unchecked records is a error and should be reported"): a PARTIAL run leads its alert
+            // with one error line naming the run, the tenant and why (how many records, which lookup)
+            List<String> unchecked = context.statusEnumId == RunObservability.STATUS_PARTIAL ?
+                    ((context.uncheckedReasons ?: []) as List).collect { it?.toString() }.findAll { it } as List<String> : []
+            if (context.statusEnumId == RunObservability.STATUS_PARTIAL && !unchecked) unchecked = ["The run left records unchecked."]
+            if (!warnings && !unchecked) return
             String tenantLabel = ((context.companyLabel)?.toString()?.trim()) ?:
                     TenantAccessSupport.resolveTenantLabelForUserGroupId(ec, tenantId) ?: tenantId
             String runName = ((context.runName)?.toString()?.trim()) ?: ((context.savedRunId)?.toString()?.trim()) ?: resultId
-            List<String> lines = ["${tenantLabel} · ${runName}".toString(), "Warnings (${warnings.size()})".toString()]
+            String partialLine = darpan.facade.reconciliation.PartialRunSupport.alertLine(tenantLabel, runName, unchecked)
+            if (!warnings) {
+                String url = buildRunResultUrl(ec, context)
+                ErrorChatSupport.postAlertText(ec, ([partialLine] + (url ? [url] : [])).join("\n"))
+                return
+            }
+            List<String> lines = ([partialLine].findAll { it } as List<String>) +
+                    ["${tenantLabel} · ${runName}".toString(), "Warnings (${warnings.size()})".toString()]
             warnings.take(ALERT_MAX_WARNINGS).each { String warning ->
                 String first = warning.readLines().find { it.trim() }?.trim() ?: warning
                 lines << (first.length() > ALERT_MAX_WARNING_CHARS ? first.substring(0, ALERT_MAX_WARNING_CHARS) + "…" : first)

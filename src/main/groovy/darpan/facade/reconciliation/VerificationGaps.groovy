@@ -44,8 +44,11 @@ class VerificationGaps {
     static void noteSideOutcomes(Map compareResult, Map sideOutcomes) {
         (sideOutcomes ?: [:]).each { Object side, Object outcome ->
             Object unchecked = outcome instanceof Map ? ((Map) outcome).get("unchecked") : null
-            if (unchecked instanceof Number && ((Number) unchecked).longValue() > 0L)
-                note(compareResult, side as String, "The missing-record lookup could not check ${unchecked} record(s).".toString())
+            if (unchecked instanceof Number && ((Number) unchecked).longValue() > 0L) {
+                // DAR-BE-415: the reason says why when the pass knows it (the alerts room's error line carries it)
+                String why = ((Map) outcome).get("skipped") == "NO_COUNT" ? ": the run did not say how many records it read" : ""
+                note(compareResult, side as String, "The missing-record lookup could not check ${unchecked} record(s)${why}.".toString())
+            }
         }
     }
 

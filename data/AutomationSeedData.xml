@@ -78,6 +78,13 @@
             enumCode="NOT_RUN"
             description="Not run: a question above it in the flowchart failed or was switched off"
             sequenceNum="9"/>
+    <!-- DAR-BE-415 (Aditi 2026-12-09: "unchecked records is a error and should be reported"): finished, but a verify pass or a
+         re-check left records unchecked (DAR-BE-447 uncheckedBySide, DAR-BE-156 recheckFailure). -->
+    <moqui.basic.Enumeration enumId="AUT_STAT_PARTIAL"
+            enumTypeId="AutomationExecStatus"
+            enumCode="PARTIAL"
+            description="Finished, with records left unchecked"
+            sequenceNum="10"/>
 
     <moqui.basic.EnumerationType enumTypeId="AutomationRelWindow"
             description="Automation relative date window"/>

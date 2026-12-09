@@ -44,6 +44,7 @@ class AgentProvenance {
                 freeTextIds(out, h.label as String)
                 if (h.why != null) freeTextIds(out, h.why as String)
                 (h.value instanceof List ? (List) h.value : (h.value == null ? [] : [h.value])).each { Object v -> out.add(v.toString()) }
+                pathFilterIds(out, h.path as String)
             }
         } else if (kind == "ADD_CHECK") {
             out.add((String) after.get("savedRunId")); out.add((String) after.get("statementCode"))
@@ -58,6 +59,7 @@ class AgentProvenance {
                 Object conds = ((Map) row).get("conditions")
                 if (conds == null) return
                 ((List) conds).each { Object c ->
+                    pathFilterIds(out, ((Map) c).get("fieldExpression") as String)
                     Object cv = ((Map) c).get("checkValue")
                     if (cv == null) return
                     String op = ((Map) c).get("operator")
@@ -67,6 +69,18 @@ class AgentProvenance {
             }
         }
         return out
+    }
+
+    /**
+     * DAR-BE-349 (security review). The values of a path's filter segments (items[statusId=A|B].quantity: A and B) compare
+     * with record fields, as a check value does, so each is an identifier. A path the parser cannot read names nothing here;
+     * the save refuses it.
+     */
+    private static void pathFilterIds(Set<String> out, String path) {
+        if (!path || !path.contains("[")) return
+        (darpan.reconciliation.conclusion.ConclusionConditionSupport.pathSegments(path) ?: []).each { Map segment ->
+            ((List) ((Map) segment.filter)?.values ?: []).each { Object v -> out.add(v as String) }
+        }
     }
 
     /**
@@ -198,6 +212,8 @@ class AgentProvenance {
                         if (!(c instanceof Map)) throw new IllegalArgumentException("${cw} must be a map".toString())
                         keys((Map) c, ["fieldExpression", "operator", "checkValue"], cw)
                         str((Map) c, "fieldExpression", true, cw); str((Map) c, "operator", true, cw); str((Map) c, "checkValue", false, cw)
+                        // DAR-BE-349 (security review): its filter segment's values are identifiers, so it is checked as one is.
+                        canonical((String) ((Map) c).get("fieldExpression"), "${cw}.fieldExpression".toString(), true)
                         canon((Map) c, ["fieldExpression", "operator"], cw)
                         Object cv = ((Map) c).get("checkValue")
                         if (cv != null) {

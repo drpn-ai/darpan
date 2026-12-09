@@ -125,6 +125,24 @@ class AgentProvenanceTests {
         assertThrows(IllegalArgumentException) { AgentProvenance.identifiersOf("STATEMENT_EDIT", [hints: [hint + [path: "sta${ZW}tus".toString()]]]) }
     }
 
+    // DAR-BE-349 (security review): a path's filter segment ([field=a|b]) compares with values too, so each is an identifier,
+    // in a hint's path and in a conclusion row's field expression; a field expression must be canonical as well.
+    @Test
+    void "values in a path's filter segment are identifiers, in a hint and in a conclusion row"() {
+        Map hint = [id: "lines", label: "A completed line has a quantity", system: "OMS",
+                    path: "items[statusId=ITEM_COMPLETED|ITEM_APPROVED].quantity", op: "GT_ZERO"]
+        assertEquals(["ITEM_COMPLETED", "ITEM_APPROVED"] as Set, AgentProvenance.identifiersOf("STATEMENT_EDIT", [hints: [hint]]))
+        assertEquals("BLOCKED", AgentProvenance.check("STATEMENT_EDIT", [hints: [hint]], ["lines with a quantity"], [:], [] as Set).status)
+
+        Map row = [rows: [[conclusionCode: "X", conditions: [[fieldExpression: "lines[status=SHIPPED].qty", operator: "GT_ZERO"]]]]]
+        assertEquals(["SHIPPED"] as Set, AgentProvenance.identifiersOf("CONCLUSION_ROWS", row))
+        assertEquals([] as Set, AgentProvenance.identifiersOf("CONCLUSION_ROWS",
+                [rows: [[conclusionCode: "X", conditions: [[fieldExpression: "lines.qty", operator: "GT_ZERO"]]]]]), "a plain path names nothing")
+        assertThrows(IllegalArgumentException) {
+            AgentProvenance.identifiersOf("CONCLUSION_ROWS", [rows: [[conclusionCode: "X", conditions: [[fieldExpression: "li${ZW}nes.qty".toString(), operator: "GT_ZERO"]]]]])
+        }
+    }
+
     /** DRP-176: a check is drafted with the owner the person named; an owner with a digit or symbol needs provenance like any id. */
     @Test
     void "ADD_CHECK takes an optional fix owner, a non-word owner needs provenance, and another key is still refused"() {

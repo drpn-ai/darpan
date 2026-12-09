@@ -31,6 +31,8 @@ class LifecycleRuleSmokeTests {
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/AutomationSeedData.xml")
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/DarpanSystemSourceSeedData.xml")
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/SourceSystemConnectorSeedData.xml")
+        // DAR-BE-311: a lifecycle's words and columns are the NetSuite endpoint's own data, as prod has them
+        ReconciliationSmokeTestSupport.loadSeedData(ec, "component://netsuite-darpan/data/NetSuiteConnectorSeedData.xml")
         ReconciliationSmokeTestSupport.seedSchemaBackedCsvMappingFixtures(ec)
     }
 

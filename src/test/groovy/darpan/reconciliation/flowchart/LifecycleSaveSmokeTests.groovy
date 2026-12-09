@@ -28,6 +28,8 @@ class LifecycleSaveSmokeTests {
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/AutomationSeedData.xml")
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/DarpanSystemSourceSeedData.xml")
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/SourceSystemConnectorSeedData.xml")
+        // DAR-BE-311: a lifecycle's words and columns are the NetSuite endpoint's own data, as prod has them
+        ReconciliationSmokeTestSupport.loadSeedData(ec, "component://netsuite-darpan/data/NetSuiteConnectorSeedData.xml")
         ReconciliationSmokeTestSupport.seedSchemaBackedCsvMappingFixtures(ec)
     }
 
@@ -58,6 +60,24 @@ class LifecycleSaveSmokeTests {
     Map save(Map params) {
         return call("facade.ReconciliationFacadeServices.save#Lifecycle",
                 [nsAuthConfigId: "LC_AUTH", recordType: "SalesOrd", stageRecordTypes: ["ItemShip", "CustInvc"]] + params)
+    }
+
+    @Test
+    void aLifecycleIsNotSavedWhileItsWordsAreNotLoaded() {
+        // DAR-BE-311: the connector row before its system's seed loads; nothing is written, and the error says what to load
+        def row = ec.entity.find("darpan.reconciliation.SourceSystemConnector").condition("systemEnumId", "NETSUITE_SUITEQL").one()
+        String loaded = row.get(LifecycleVocabulary.FIELD)
+        ec.artifactExecution.disableAuthz()
+        try {
+            row.set(LifecycleVocabulary.FIELD, null).update()
+            Map out = save([name: "Not loaded"])
+            assertTrue(ec.message.errors.contains(LifecycleVocabulary.NOT_LOADED), ec.message.errors?.toString())
+            assertNull(out.reconciliationId)
+        } finally {
+            ec.message.clearErrors()
+            row.set(LifecycleVocabulary.FIELD, loaded).update()
+            ec.artifactExecution.enableAuthz()
+        }
     }
 
     @Test

@@ -40,7 +40,7 @@ class LifecycleRuleSupport {
         def column = TenantScopedFinder.findTenantScopedChildren(ec, LifecycleSupport.QUERY_FIELD, LifecycleSupport.QUERY,
                 "nsSuiteQlSourceQueryId", queryId, "nsSuiteQlSourceQueryId")?.condition("recordFieldName", fieldId)?.useCache(false)?.one()
         // A standard field (status) is read as every record shows it, by name; it is never empty, so needs no NVL.
-        List<String> standard = LifecycleSupport.COLUMNS.find { it[0] == fieldId && it[0] != "internalId" }
+        List<String> standard = LifecycleVocabulary.of(ec).columns.find { it[0] == fieldId && it[0] != "internalId" }
         if (standard && column != null && column.get("sourceColumn") != standard[1]) column.set("sourceColumn", standard[1]).update()
         if (column == null) {
             long next = (TenantScopedFinder.findTenantScopedChildren(ec, LifecycleSupport.QUERY_FIELD, LifecycleSupport.QUERY,
@@ -214,17 +214,18 @@ class LifecycleRuleSupport {
     }
 
     private static List<Map> listRules(def ec, Map start) {
+        List<List<String>> columns = LifecycleVocabulary.of(ec).columns
         return filtersOf(ec, start).findAll { it.get("operator") == "EXCLUDE_IN" }.collectMany { def f ->
             valuesOf(f).collect { String v ->
                 [fieldId   : f.get("fieldExpression"), fieldLabel: f.get("fieldLabel") ?: f.get("fieldExpression"),
-                 value     : v, valueLabel: v == NO_VALUE ? "No value" : valueLabel(f.get("fieldExpression") as String, v)]
+                 value     : v, valueLabel: v == NO_VALUE ? "No value" : valueLabel(columns, f.get("fieldExpression") as String, v)]
             }
         } as List<Map>
     }
 
     /** A standard field's value reads "Sales Order : Closed"; on a lifecycle of sales orders, "Closed" says it. */
-    private static String valueLabel(String fieldId, String value) {
-        boolean standard = LifecycleSupport.COLUMNS.any { it[0] == fieldId }
+    private static String valueLabel(List<List<String>> columns, String fieldId, String value) {
+        boolean standard = columns.any { it[0] == fieldId }
         int at = value.indexOf(" : ")
         return standard && at > 0 ? value.substring(at + 3) : value
     }

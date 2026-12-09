@@ -28,22 +28,13 @@ class LifecycleSupport {
     static final String QUERY_FIELD = "darpan.reconciliation.NsSuiteQlSourceQueryField"
     static final String CREATE_RULE = "facade.ReconciliationFacadeServices.create#RuleSetRun"
 
-    /**
-     * What every record shows, by the names people use: columns every NetSuite transaction has, list fields by their
-     * display names (BUILTIN.DF), the date formatted so it never reads as "8/14/2026". internalId is the record's key.
-     */
-    static final List<List<String>> COLUMNS = [["internalId", "id"], ["order", "tranid"],
-                                               ["date", "TO_CHAR(trandate, 'YYYY-MM-DD') AS trandate"],
-                                               ["status", "BUILTIN.DF(status) AS status"], ["customer", "BUILTIN.DF(entity) AS customer"],
-                                               ["total", "foreigntotal"], ["shippingMethod", "BUILTIN.DF(shipmethod) AS shipmethod"],
-                                               ["reference", "otherrefnum"],
-                                               ["itemsBackordered", "LINE_ITEMS(quantitybackordered) AS backordered"],
-                                               ["customerDeposit", "DEPOSIT_WHEN(SalesOrd, F, 0) AS deposit"]]
+    // DAR-BE-311: what every record shows is data on the NetSuite connector row (LifecycleVocabulary.columns).
     /** A detail a person chose (a custom field) is selected under its own alias, apart from a leave-out rule's column. */
     static final String DETAIL_ALIAS = "detail"
 
     static Map saveLifecycle(def ec, Map params) {
         if (!TenantAccessSupport.requireActiveTenantWriteAccess(ec, "Your active tenant only has view access for runs.")) return [:]
+        if (LifecycleVocabulary.orError(ec) == null) return [:]
         String tenantId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
         String userId = TenantAccessSupport.currentUserId(ec)
         String authId = normalize(params.nsAuthConfigId)
@@ -512,7 +503,9 @@ class LifecycleSupport {
         Map bad = details.find { !((it.fieldId as String) ==~ /custbody_[a-z0-9_]+/) || ((it.key as String).length() > 60) }
         if (bad) { ec.message.addError("'${bad.fieldId}' is not a field a record can show."); return [:] }
         // Two details named alike (eTail Order ID, eTail Order Id) keep apart by a number.
-        Set<String> taken = COLUMNS*.get(0) as Set<String>
+        LifecycleVocabulary vocabulary = LifecycleVocabulary.orError(ec)
+        if (vocabulary == null) return [:]
+        Set<String> taken = vocabulary.columns*.get(0) as Set<String>
         details.each { Map d -> String k = d.key; int n = 2; while (taken.contains(k)) k = "${d.key}${n++}".toString(); d.key = k; taken << k }
         applyDetails(ec, reconciliationId, details)
         return ec.message.hasError() ? [:] : [details: detailsOf(ec, reconciliationId)]
@@ -535,7 +528,7 @@ class LifecycleSupport {
         List existing = fieldsOf(ec, queryId)
         List kept = existing.findAll { (it.get("sourceColumn") as String)?.startsWith("NVL(") }
         existing.findAll { !kept.contains(it) }.each { it.delete() }
-        List<List<String>> columns = COLUMNS + details.withIndex().collect { Map d, int i ->
+        List<List<String>> columns = LifecycleVocabulary.of(ec).columns + details.withIndex().collect { Map d, int i ->
             [d.key as String, "${d.fieldId} AS ${DETAIL_ALIAS}${i + 1}".toString()] }
         columns.eachWithIndex { List<String> c, int i ->
             ec.entity.makeValue(QUERY_FIELD).setAll([nsSuiteQlSourceQueryId: queryId, recordFieldName: c[0], sourceColumn: c[1],

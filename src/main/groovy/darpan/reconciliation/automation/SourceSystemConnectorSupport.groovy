@@ -234,6 +234,8 @@ class SourceSystemConnectorSupport {
                 datasetReadParametersJson  : readString(record, "datasetReadParametersJson"),
                 // DAR-BE-311: {template: [record field]}, the fields a templated query adds beside its projection
                 queryTemplateFieldsJson    : readString(record, "queryTemplateFieldsJson"),
+                // DAR-BE-311: what a lifecycle over this endpoint is built from (LifecycleVocabulary)
+                lifecycleVocabularyJson    : readString(record, "lifecycleVocabularyJson"),
                 // DAR-BE-377: set = a sync pulse can read this endpoint as a check's upstream side
                 pulseCreatedField          : readString(record, "pulseCreatedField"),
                 pulseNameField             : readString(record, "pulseNameField"),

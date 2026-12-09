@@ -1456,6 +1456,11 @@
                 template, as data set by the system's own component, never in core: {"TEMPLATE": ["recordField", ...]}. The run
                 builder offers them as pills ($.records[*].field) for a query of that template. Blank: a template adds none.</description>
         </field>
+        <field name="lifecycleVocabularyJson" type="text-very-long">
+            <description>DAR-BE-311. What a lifecycle over this endpoint is built from, as data set by the system's own component,
+                never in core: {columns: [[recordField, column]]}, the columns every lifecycle record shows, internalId first.
+                Read by LifecycleVocabulary. Blank: a lifecycle is refused with what to load.</description>
+        </field>
         <field name="pulseCreatedField" type="text-short">
             <description>DAR-BE-377. The record field holding when a record was created (orderDate for HotWax orders, createdAt
                 for Shopify orders). A sync pulse reads this endpoint as a check's upstream side only when it is set, and dates

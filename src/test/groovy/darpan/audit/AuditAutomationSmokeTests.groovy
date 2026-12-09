@@ -590,6 +590,29 @@ class AuditAutomationSmokeTests {
         assertEquals("AUDFS_OPEN", finding("R1").stateEnumId, "R1 was examined and not reported, but nothing was recorded: it stays open")
     }
 
+    // Review of DAR-BE-401: a ledger write that throws (a timeout, a lost connection) restates the morning as not run too.
+    @Test
+    void aCheckWhoseOutcomeWriteThrowsReadsAsNotRunAndClosesNothing() {
+        AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-09-24", ["T1"], []), omsSource, nsSource,
+                [recordCount: 1], [recordCount: 1], [diffLocation: diff("t1", [row("MISSING_IN_FILE_2", "T1", "missing in NetSuite")])], null)
+        assertEquals("AUDFS_OPEN", finding("T1").stateEnumId)
+
+        Closure<Map> real = AuditAutomationSupport.ledger
+        AuditAutomationSupport.ledger = { def e, String name, Map params ->
+            if (params.verdicts != null) throw new RuntimeException("Transaction timed out")
+            return real.call(e, name, params)
+        }
+        try {
+            AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-09-25", ["T1"], ["T1"]), omsSource, nsSource,
+                    [recordCount: 1], [recordCount: 1], [diffLocation: diff("t2", [])], null)
+        } finally {
+            AuditAutomationSupport.resetForTests()
+        }
+        Map run = checkRun("2026-09-25")
+        assertEquals(["AUDCS_NOT_RUN", AuditAutomationSupport.FINDINGS_NOT_RECORDED_REASON], [run?.statusEnumId, run?.reason])
+        assertEquals("AUDFS_OPEN", finding("T1").stateEnumId)
+    }
+
     // DAR-OPS-029 S11 (H4): anything that fails after the health was written as ran (here the diff cannot be read at all)
     // restates the check as not run, so the morning never reads as ran with no findings.
     @Test
@@ -624,7 +647,8 @@ class AuditAutomationSmokeTests {
         assertEquals(["X2"], before*.recordKey, "the case is not hollow: the expected row is no finding, the other is")
         assertEquals(before.collect { [it.statementCode, it.recordKey, it.ruleText, it.headline, it.conclusionEnumId] },
                 now.collect { [it.statementCode, it.recordKey, it.ruleText, it.headline, it.conclusionEnumId] })
-        assertEquals(["X1"], explainedBefore.keySet() as List)
+        // DAR-BE-401: explained rows are kept per statement.
+        assertEquals(["X1"], explainedBefore.values().collectMany { ((Map) it).keySet() } as List)
         assertEquals(explainedBefore, explainedNow)
     }
 

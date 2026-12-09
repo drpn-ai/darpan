@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertNull
+import static org.junit.jupiter.api.Assertions.assertThrows
 import static org.junit.jupiter.api.Assertions.assertTrue
 
 /**
@@ -14,6 +15,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue
  * was judged, its record was in the run's scope, and that statement neither broke it nor could not judge it.
  */
 class AuditVerdictsTests {
+
+    /** Review of DAR-BE-401: a finding under a statement the run did not judge is a bug upstream: refused, never closed by default. */
+    @Test
+    void statementsRefuseAFindingUnderAStatementTheRunDidNotJudge() {
+        List<Map> statements = AuditVerdicts.statementsOf(["R10"] as Set, [R10: [[recordKey: "A"]]], [R10: [B: [headline: "h"]]])
+        assertEquals([[statementCode: "R10", broken: [[recordKey: "A"]], cleanReasons: [B: [headline: "h"]]]], statements)
+        IllegalStateException e = assertThrows(IllegalStateException) {
+            AuditVerdicts.statementsOf(["R10"] as Set, [R10: [], R99: [[recordKey: "A"]]], [:])
+        }
+        assertTrue(e.message.contains("R99"), e.message)
+    }
 
     private static final Map<String, String> IDS = [R10: "S10", R11: "S11", R12: "S12"]
 

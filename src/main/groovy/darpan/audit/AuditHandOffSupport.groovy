@@ -141,7 +141,9 @@ class AuditHandOffSupport {
         Set<String> firsts = ((examined ?: []) as Collection<String>).collect { ConclusionKeySupport.firstField(it) } as Set<String>
         List<String> verifyKeys = (window.auditVerifyKeys ?: null) as List<String>
         Set<String> asked = verifyKeys == null ? null : verifyKeys.collect { ConclusionKeySupport.firstField(it as String) } as Set<String>
-        List covered = waiting.findAll { firsts.contains(it.ownerKey as String) }
+        // A partial owner did not judge all it examined, so it covers nothing (it closes nothing of its own either); a complete
+        // read settles these later.
+        List covered = checkStatusEnumId == "AUDCS_RAN" ? waiting.findAll { firsts.contains(it.ownerKey as String) } : []
         List open = waiting - covered
         List kept = asked != null && checkStatusEnumId == "AUDCS_RAN" ? open.findAll { asked.contains(it.ownerKey as String) } : []
         List<String> toAsk = asked == null ? open.findAll { it.stateCode == PENDING }.collect { it.ownerKey as String } : []

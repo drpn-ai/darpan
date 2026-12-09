@@ -137,6 +137,25 @@ class AuditCheckOutcomeSmokeTests {
         assertEquals("The owner judges it", row(ids.R10).diagnosisText)
     }
 
+    /** Review of DAR-BE-401: an owner whose read was partial settles nothing, so the handing finding stays open and is asked again. */
+    @Test
+    void aPartialOwnerSettlesNoHandOffAndClosesNothing() {
+        Map ids = seed(A, CHECK, "2026-10-14", "HAND-2", ["R10"])
+        Date day = Date.valueOf("2026-10-15")
+        insert("darpan.audit.AuditHandOff", [handOffId: "COUT_HO_2", companyUserGroupId: A, fromCheckId: CHECK,
+                ownerCheckCode: "owner-lines", reportDate: day, period: "2026-10", recordKey: "HAND-2", ownerKey: "HAND-2",
+                firstHandedDate: day, stateCode: AuditHandOffSupport.PENDING, createdDate: new Timestamp(System.currentTimeMillis()),
+                findingJson: JsonOutput.toJson([finding: finding("HAND-2") + [statementCode: "R10"],
+                                                handedAs: [diagnosisText: "The owner judges it"]])])
+        Map settled = AuditHandOffSupport.settle(ec, A, [checkId: OWNER, checkCode: "owner-lines"],
+                [auditReportDate: day, auditPeriod: "2026-10"], ["HAND-2"], "AUDCS_PARTIAL")
+        assertEquals(0, settled.covered)
+        assertEquals("AUDFS_OPEN", state(ids.R10), "a partial owner's read closes nothing")
+        assertTrue(ec.entity.find("darpan.audit.AuditHandOff").condition("handOffId", "COUT_HO_2").disableAuthz().one().stateCode
+                != AuditHandOffSupport.COVERED,
+                "not covered, so a complete read can still settle it")
+    }
+
     @Test
     void anotherTenantsCheckIsRefusedAndItsFindingsNeverClose() {
         String theirs = seed(B, B_CHECK, "2026-10-12", "TENANT-1", ["R10"]).R10

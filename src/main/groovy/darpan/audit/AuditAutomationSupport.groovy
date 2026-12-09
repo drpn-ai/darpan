@@ -513,8 +513,17 @@ class AuditAutomationSupport {
         }
         // DAR-BE-401: the run, what broke and what is clean, in one transaction. A verify's outsideRules never replaces the
         // morning run's group (D11): it has no run to keep them on.
-        Map recorded = judged ? call(ec, "${LEDGER}.record#CheckOutcome", base + [run: run, verdicts: verdicts] +
-                (verify ? [:] : [outsideRules: outsideRules])) : null
+        Map recorded = null
+        if (judged) {
+            try {
+                recorded = call(ec, "${LEDGER}.record#CheckOutcome", base + [run: run, verdicts: verdicts] +
+                        (verify ? [:] : [outsideRules: outsideRules]))
+            } catch (Exception e) {
+                // A write that throws (a timeout, a lost connection) rolled back like a refused one: restated below.
+                logger.error("Audit outcome for check ${check.checkId} (${window.auditPeriod}) not recorded: ${sanitizeErrorDetail(e)}")
+                ec.message.clearErrors()
+            }
+        }
         if (recorded == null) {
             // Nothing was written: a morning whose findings were not judged or not recorded reads as not run, never as a
             // clean one. A verify writes no health, so there is nothing to restate.
@@ -563,14 +572,7 @@ class AuditAutomationSupport {
         absent.addAll((handed.held ?: []) as Set<String>)
         // Rows a verify pass could not check keep their findings open; what they reported is still recorded.
         absent.addAll(passUnchecked ?: [])
-        Map<String, List<Map>> brokenByCode = findings.groupBy { it.statementCode as String }
-        List<Map> statements = judgedCodes.collect { String code ->
-            [statementCode: code, broken: brokenByCode.get(code) ?: [], cleanReasons: explained.get(code) ?: [:]]
-        } as List<Map>
-        // A kept hand-off finding under a statement this run does not judge is still recorded; it closes nothing there.
-        brokenByCode.findAll { !judgedCodes.contains(it.key) }.each { String code, List<Map> broken ->
-            statements << [statementCode: code, broken: broken]
-        }
+        List<Map> statements = AuditVerdicts.statementsOf(judgedCodes, findings.groupBy { it.statementCode as String }, explained)
         return [scope: new LinkedHashSet<String>((examined ?: []) as Collection<String>), absentKeys: absent, statements: statements]
     }
 

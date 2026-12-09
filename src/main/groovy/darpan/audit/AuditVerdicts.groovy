@@ -95,4 +95,16 @@ class AuditVerdicts {
         Map<String, Map> own = reasons.computeIfAbsent(statementCode) { new LinkedHashMap<String, Map>() }
         own.put(recordKey, reason.call())
     }
+
+    /**
+     * One entry per judged statement: what it broke and the reasons it gives. Every finding comes from a link the run judged, so
+     * a finding under any other statement is a bug upstream: refused (the morning reads as not run), never closed by default.
+     */
+    static List<Map> statementsOf(Set<String> judgedCodes, Map<String, List<Map>> brokenByCode, Map<String, Map<String, Map>> explained) {
+        Set<String> stray = (brokenByCode ?: [:]).findAll { it.value && !judgedCodes.contains(it.key) }.keySet()
+        if (stray) throw new IllegalStateException("Findings under statement(s) ${stray.sort().join(', ')}, which this run did not judge")
+        return judgedCodes.collect { String code ->
+            [statementCode: code, broken: brokenByCode?.get(code) ?: [], cleanReasons: explained?.get(code) ?: [:]] as Map
+        }
+    }
 }

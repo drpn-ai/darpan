@@ -305,22 +305,34 @@ class ReconciliationOutputSupport {
             }
         }
 
-        File legacyOutputDir = ec?.resource?.getLocationReference(TenantAccessSupport.resolveGenericOutputLocation(ec))?.getFile()
-        if (legacyOutputDir?.exists()) {
-            (legacyOutputDir.listFiles() ?: [] as File[])
-                    .findAll { File file -> file.isFile() && OutputPathSupport.isSupportedOutputFile(file.name) }
-                    .each { File file ->
-                        if (seenFileNames.add(file.name)) {
-                            outputFiles.add([
-                                    file       : file,
-                                    fileName   : file.name,
-                                    createdDate: new Timestamp(file.lastModified()),
-                            ])
-                        }
-                    }
+        ownLegacyOutputFiles(ec).each { Map<String, Object> outputFile ->
+            if (seenFileNames.add(outputFile.fileName as String)) outputFiles.add(outputFile)
         }
 
         return outputFiles
+    }
+
+    /** The legacy flat-layout outputs in the active tenant's own output folder, by bare name (OC193: still searchable). */
+    static List<Map<String, Object>> ownLegacyOutputFiles(def ec) {
+        File legacyOutputDir = ec?.resource?.getLocationReference(TenantAccessSupport.resolveGenericOutputLocation(ec))?.getFile()
+        if (!legacyOutputDir?.exists()) return []
+        return (legacyOutputDir.listFiles() ?: [] as File[])
+                .findAll { File file -> file.isFile() && OutputPathSupport.isSupportedOutputFile(file.name) }
+                .collect { File file -> [file: file, fileName: file.name, createdDate: new Timestamp(file.lastModified())] as Map<String, Object> }
+    }
+
+    /**
+     * DAR-BE-385: the command palette's run results. The active tenant's newest {@code limit} run rows that are not marked
+     * removed and whose result file is there, newest first, each with its file resolved (a stat, no read). No other tenant's
+     * row is read, so no file needs an ownership check.
+     */
+    static List<Map<String, Object>> newestRunRowOutputFiles(def ec, int limit) {
+        def finder = listedRunRowsFinder(ec, null)
+        if (finder == null) return []
+        return (finder.condition("resultDataManagerPath", EntityCondition.NOT_EQUAL, null)
+                .orderBy("-createdDate").orderBy("-reconciliationRunResultId").limit(limit).list() ?: [])
+                .collect { runRowOutput(ec, it) }
+                .findAll { Map<String, Object> outputFile -> outputFile.file != null }
     }
 
     /**

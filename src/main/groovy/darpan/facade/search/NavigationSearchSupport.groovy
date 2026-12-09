@@ -32,6 +32,8 @@ class NavigationSearchSupport {
             TYPE_SCHEMA,
     ]
     static final int MAX_PAGE_SIZE = 50
+    /** The newest run rows a search reads for run-result targets, one header each (DAR-BE-385). */
+    static final int RUN_RESULT_TARGET_ROWS = 200
     static final Set<String> INTENT_TOKENS = [
             "ask", "darpan", "open", "show", "view", "go", "to", "find", "search", "for", "the",
             "a", "an", "edit", "editing", "manage", "launch", "start", "data", "record", "records",
@@ -289,18 +291,30 @@ class NavigationSearchSupport {
         }
     }
 
+    /**
+     * DAR-BE-385: run results come from the tenant's newest {@value #RUN_RESULT_TARGET_ROWS} run rows, as the run list pages
+     * them, plus the legacy files in the tenant's own output folder. It used to walk every result file the list walked and
+     * check each one's owner with global path queries, so a search cost what the list did. A result file no run row names
+     * is no longer a target, as in the run list.
+     */
     protected static List<Map<String, Object>> collectGeneratedOutputTargets(def ec) {
         String activeTenantUserGroupId = TenantAccessSupport.currentActiveTenantUserGroupId(ec)
         if (!activeTenantUserGroupId) return []
 
-        List<Map<String, Object>> outputFiles = ReconciliationOutputSupport.listGeneratedOutputFiles(ec)
+        Set<String> seenFileNames = [] as Set<String>
+        List<Map<String, Object>> ownRows = ReconciliationOutputSupport.newestRunRowOutputFiles(ec, RUN_RESULT_TARGET_ROWS)
+                .findAll { Map<String, Object> outputFile -> seenFileNames.add(outputFile.fileName as String) }
+        List<Map<String, Object>> legacyFiles = ReconciliationOutputSupport.ownLegacyOutputFiles(ec)
+                .findAll { Map<String, Object> outputFile -> seenFileNames.add(outputFile.fileName as String) }
+        List<Map<String, Object>> outputFiles = ownRows + legacyFiles
         if (!outputFiles) return []
 
         return outputFiles.collectMany { Map<String, Object> outputFile ->
                     File file = (File) outputFile.file
                     String outputFileName = normalize(outputFile.fileName)
                     if (file == null || !file.exists() || !file.isFile() || !outputFileName) return []
-                    if (!ReconciliationOutputSupport.canAccessGeneratedOutputFile(ec, file, outputFileName)) return []
+                    // A row came through the tenant-scoped finder: its file is the tenant's. A legacy file is checked (by its folder).
+                    if (outputFile.runResult == null && !ReconciliationOutputSupport.canAccessGeneratedOutputFile(ec, file, outputFileName)) return []
 
                     // DAR-BE-148: a target needs only the document's metadata and summary, read from its head;
                     // parsing every result whole made one search read GBs.

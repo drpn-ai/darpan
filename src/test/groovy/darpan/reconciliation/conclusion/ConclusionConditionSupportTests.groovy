@@ -198,4 +198,40 @@ class ConclusionConditionSupportTests {
             assertNull(ConclusionConditionSupport.pathSegments(bad), bad)
         }
     }
+
+    // DAR-BE-349. A hint is unknown, never failed, when the read never returned its field: valuesAt reads both as [null],
+    // so pathPresent tells them apart.
+    @Test
+    void aPathIsPresentWhenTheReadReturnedItsFieldsEvenWithNothingInThem() {
+        Map order = [statusId: "ORDER_APPROVED", paymentPreferences: [[paymentMethodTypeId: "CREDIT_CARD"], [statusId: "X"]],
+                     shipGroups: [], note: null]
+        assertTrue(ConclusionConditionSupport.pathPresent(order, "statusId"), "a scalar field")
+        assertTrue(ConclusionConditionSupport.pathPresent(order, "note"), "a field the read returned as null is present (blank)")
+        assertTrue(ConclusionConditionSupport.pathPresent(order, "paymentPreferences.paymentMethodTypeId"),
+                "one element of the list has it")
+        assertTrue(ConclusionConditionSupport.pathPresent(order, "shipGroups.facilityId"), "an empty list: present, nothing in it")
+        assertTrue(ConclusionConditionSupport.pathPresent(order, "paymentPreferences[statusId=Y].paymentMethodTypeId"),
+                "a filter that keeps nothing: present, nothing in it")
+    }
+
+    @Test
+    void aPathIsMissingWhenTheReadNeverReturnedAFieldOnIt() {
+        Map order = [statusId: "ORDER_APPROVED", paymentPreferences: [[statusId: "X"]]]
+        assertFalse(ConclusionConditionSupport.pathPresent(order, "orderTypeId"), "a top-level field the read left out")
+        assertFalse(ConclusionConditionSupport.pathPresent(order, "items.productId"), "a list the read left out")
+        assertFalse(ConclusionConditionSupport.pathPresent(order, "paymentPreferences.paymentMethodTypeId"),
+                "no element of the list has the field")
+        assertFalse(ConclusionConditionSupport.pathPresent(null, "statusId"), "no record at all")
+        assertEquals([null], ConclusionConditionSupport.valuesAt(order, "orderTypeId"), "valuesAt reads it as blank, unchanged")
+    }
+
+    @Test
+    void pathPresentRefusesAPathValuesAtCannotRead() {
+        try {
+            ConclusionConditionSupport.pathPresent([a: 1], "a..b")
+            assert false: "an unreadable path is refused"
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.message.contains("a..b"))
+        }
+    }
 }

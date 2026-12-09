@@ -90,6 +90,8 @@ class AuditFindingDocument {
                         statement: [id: statement.statementCode, text: statement.statementText, weight: codes.get(statement.weightEnumId as String)],
                         // DAR-BE-348: reason is the overriding conclusion's label when the level is the reason's.
                         priority : [level: level.level, source: level.source, reason: level.source == "reason" ? conclusion?.description : null],
+                        // DAR-BE-349: the statement's hints on this finding's stored records, as of its last check.
+                        hints    : AuditHints.evaluate(statement.hintsJson, recordRows, lastChecked?.time),
                         check    : [id: check.checkCode, label: check.label, matchedBy: check.matchedBy ?: null],
                         status   : [
                                 state       : codes[state],

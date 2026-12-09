@@ -103,6 +103,11 @@
             <description>DAR-BE-348. Enumeration of type AuditPriority (P0, P1, P2, KNOWN): how urgent this statement's findings are.
                 Blank reads as P2. A reason can override it per conclusion (AuditReasonPriority).</description>
         </field>
+        <field name="hintsJson" type="text-long">
+            <description>DAR-BE-349. The statement's hints as a JSON list of {id, label, why?, system, path, op, value?, match?}:
+                plain yes/no facts over fields the check's reads already return, judged on each finding's stored records
+                (AuditHints) and shown on the finding as yes, no, or unknown. Blank means none.</description>
+        </field>
         <relationship type="one" title="Weight" related="moqui.basic.Enumeration" fk-name="AUDSTMT_WEIGHT">
             <key-map field-name="weightEnumId" related="enumId"/>
         </relationship>

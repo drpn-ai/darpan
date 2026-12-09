@@ -75,6 +75,32 @@ class ConclusionConditionSupport {
         return values ? values : [null]
     }
 
+    /**
+     * DAR-BE-349. Whether the read returned the path at all, which valuesAt cannot say: it reads a field the record lacks and
+     * a field the read returned blank alike, as [null]. A segment is missing when no node the walk reaches has its name; an
+     * empty list, a null, or a filter that keeps nothing still holds the path (the read returned it, with nothing in it).
+     */
+    static boolean pathPresent(Map record, String path) {
+        if (record == null) return false
+        List<Map> segments = !path.contains(".") && !path.contains("[") ? [[name: path, filter: null]] : pathSegments(path)
+        if (segments == null) throw new IllegalArgumentException("Unsupported conclusion field '${path}'")
+        List<Object> current = [record]
+        for (Map segment : segments) {
+            List<Map> nodes = current.findAll { it instanceof Map } as List<Map>
+            if (nodes.isEmpty()) return true
+            if (!nodes.any { it.containsKey(segment.name) }) return false
+            List<Object> next = []
+            for (Map node : nodes) {
+                Object value = node.get(segment.name)
+                if (value instanceof Collection) next.addAll((Collection) value)
+                else if (value != null) next.add(value)
+            }
+            Map filter = (Map) segment.filter
+            current = filter ? next.findAll { it instanceof Map && matches(filter, (Map) it) } : next
+        }
+        return true
+    }
+
     private static final String NAME = /[a-zA-Z][a-zA-Z0-9_]{0,59}/
     private static final java.util.regex.Pattern SEGMENT = java.util.regex.Pattern.compile(
             /^(${NAME})(?:\[(${NAME})(!=|=|>|<)([A-Za-z0-9_.\-|]{1,60})\])?$/)

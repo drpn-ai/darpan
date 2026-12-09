@@ -12,6 +12,9 @@
       "weight": "derived"
     },
     "priority": { "level": "P2", "source": "reason", "reason": "Over-refunded return" },
+    "hints": [
+      { "id": "memoPosted", "label": "Credit memo is posted", "why": "A memo still pending approval shows no total", "passed": true, "problem": null }
+    ],
     "check": { "id": "returns-vs-credit-memos", "label": "OMS returns against NetSuite credit memos", "matchedBy": "return id (custbody_hc_return_id)" },
     "status": {
       "state": "open",

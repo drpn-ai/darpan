@@ -349,6 +349,44 @@ class AuditGraphQlSmokeTests {
         assertEquals([], out.errors)
     }
 
+    // DAR-BE-349. A statement's hints judged on the finding's stored record: yes, no, or null when unknown (no record of
+    // that system, or a field the read never returned), never no. A statement with no hints gives [].
+    @Test
+    void aFindingCarriesItsStatementsHintsJudgedOnItsStoredRecords() {
+        def statement = ec.entity.find("darpan.audit.AuditStatement").condition("statementId", "${A}_R8".toString()).one()
+        def finding = ec.entity.find("darpan.audit.AuditFinding").condition("companyUserGroupId", A).condition("recordKey", "M258616").list()[0]
+        def record = ec.entity.find("darpan.audit.AuditFindingRecord").condition("findingId", finding.findingId).list()[0]
+        try {
+            statement.set("hintsJson", '''[
+                {"id": "completed", "label": "Completed in HotWax", "why": "Only a completed return is credited",
+                 "system": "OMS", "path": "statusId", "op": "IN", "value": ["RETURN_COMPLETED"]},
+                {"id": "damaged", "label": "A line came back damaged", "system": "OMS", "path": "items.reason", "op": "IN", "value": "DAMAGED"},
+                {"id": "allDamaged", "label": "Every line came back damaged", "system": "OMS", "path": "items.reason", "op": "IN",
+                 "value": "DAMAGED", "match": "all"},
+                {"id": "refunded", "label": "Refunded in HotWax", "system": "OMS", "path": "refundedAt", "op": "NOT_BLANK"},
+                {"id": "memo", "label": "NetSuite has a credit memo", "system": "NetSuite", "path": "tranId", "op": "NOT_BLANK"}]''').update()
+            record.set("recordData", groovy.json.JsonOutput.toJson([statusId: "RETURN_COMPLETED",
+                    items: [[reason: "SIZE"], [reason: "DAMAGED"]]])).update()
+
+            Map out = gql(A, """{ auditFinding(id: "${finding.findingId}") { finding { hints { id label why passed problem } } } }""")
+            assertEquals([], out.errors, "errors")
+            assertEquals([
+                    [id: "completed", label: "Completed in HotWax", why: "Only a completed return is credited", passed: true, problem: null],
+                    [id: "damaged", label: "A line came back damaged", why: null, passed: true, problem: null],
+                    [id: "allDamaged", label: "Every line came back damaged", why: null, passed: false, problem: null],
+                    [id: "refunded", label: "Refunded in HotWax", why: null, passed: null, problem: null],
+                    [id: "memo", label: "NetSuite has a credit memo", why: null, passed: null, problem: null]],
+                    out.data.auditFinding.finding.hints, "unknown (null) for a field the read never returned and a system with no record")
+
+            Map none = gql(A, """{ auditFinding(id: "${findingA}") { finding { hints { id passed } } } }""")
+            assertEquals([], none.errors, "errors")
+            assertEquals([], none.data.auditFinding.finding.hints, "a statement with no hints")
+        } finally {
+            statement.set("hintsJson", null).update()
+            record.set("recordData", null).update()
+        }
+    }
+
     private void insert(String entityName, Map<String, Object> fields) {
         ec.entity.makeValue(entityName).setAll(fields).createOrUpdate()
     }

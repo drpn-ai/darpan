@@ -8,6 +8,7 @@ import darpan.facade.reconciliation.RunVerificationSupport
 import darpan.ops.ErrorChatSupport
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+import darpan.facade.reconciliation.RunObservability
 import org.moqui.entity.EntityCondition
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -137,7 +138,8 @@ class HeldKeyCarry {
 
     /**
      * The held keys of the automation's latest complete run that kept a carry, its own tenant named explicitly (a scheduled
-     * run has no active tenant to scope by): never another tenant's run, a failed run, or this run. [] when there is none.
+     * run has no active tenant to scope by): never another tenant's run, a failed run, or this run; a PARTIAL run counts
+     * (DAR-BE-415). [] when there is none.
      */
     static List<Map> priorHeld(def ec, def automation, Object executionId) {
         String tenantId = normalize(automation?.get("companyUserGroupId"))
@@ -145,7 +147,9 @@ class HeldKeyCarry {
         if (!tenantId || !automationId) return []
         def find = TenantScopedFinder.findGlobalUnscoped(ec, DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION, WHY)
                 .condition("companyUserGroupId", tenantId).condition("automationId", automationId)
-                .condition("statusEnumId", AutomationExecutionSupport.STATUS_SUCCEEDED)
+                // DAR-BE-415 (Aditi 2026-12-09): a PARTIAL run's carry is read too: it kept every key it could not judge
+                // (readFailed) and added the keys it held, so skipping it would leave those never read again
+                .condition("statusEnumId", EntityCondition.ComparisonOperator.IN, RunObservability.FINISHED_STATUSES as List)
         if (normalize(executionId)) find = find.condition("automationExecutionId", EntityCondition.ComparisonOperator.NOT_EQUAL, normalize(executionId))
         List rows = find.selectFields(["automationExecutionId", "resultDataManagerPath", "createdDate"])
                 .orderBy(["-createdDate", "-automationExecutionId"]).limit(PRIOR_RUNS_LOOKED_AT).useCache(false).list()

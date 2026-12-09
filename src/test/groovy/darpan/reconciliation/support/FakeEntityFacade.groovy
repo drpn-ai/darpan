@@ -14,6 +14,8 @@ class FakeEntityFacade {
     private final Map<String, List<Map>> rowsByEntity = [:]
     private final Map<String, RuntimeException> failures = [:]
     final Map<String, List<FakeEntityFind>> issued = [:]
+    /** ec.entity.conditionFactory: OR/AND and comparison conditions a finder takes (DAR-BE-385). */
+    final FakeConditionFactory conditionFactory = new FakeConditionFactory()
     /** Rows changed by every updateAll() and deleteAll() so far. */
     long writes = 0
 

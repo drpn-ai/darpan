@@ -60,6 +60,18 @@ class FakeEntityFind {
         return this
     }
 
+    /** A condition built by {@link FakeConditionFactory} (an OR, an AND, one comparison): a where condition. */
+    FakeEntityFind condition(FakeConditionFactory.FakeCondition built) {
+        whereConditions.add({ Map row -> built.matches(row) } as Closure<Boolean>)
+        return this
+    }
+
+    /** One field's test for an operator, as condition(field, operator, value) applies it (equals included). */
+    static Closure<Boolean> fieldTest(Object operator, Object value) {
+        String op = operatorName(operator)
+        return op == "equals" ? { Object v -> v == value } as Closure<Boolean> : comparison(op, value)
+    }
+
     FakeEntityFind conditionDate(String fromField, String thruField, Object moment) {
         String from = fromField ?: "fromDate"
         String thru = thruField ?: "thruDate"

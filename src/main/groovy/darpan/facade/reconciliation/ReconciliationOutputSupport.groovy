@@ -288,8 +288,10 @@ class ReconciliationOutputSupport {
             runsRoot = savedRunIdFilter ==~ /[A-Za-z0-9_.\-]+/ && !(savedRunIdFilter in [".", ".."]) && runsRoot != null ?
                     new File(runsRoot, savedRunIdFilter) : null
         }
-        if (runsRoot?.exists()) {
-            runsRoot.eachFileRecurse(FileType.FILES) { File file ->
+        List<File> runFolders = savedRunIdFilter ? (runsRoot?.isDirectory() ? [runsRoot] : []) :
+                ((runsRoot?.isDirectory() ? runsRoot.listFiles() : null) ?: [] as File[]).findAll { File dir -> dir.isDirectory() } as List<File>
+        runFoldersTheTenantMayOwn(ec, runFolders).each { File runFolder ->
+            runFolder.eachFileRecurse(FileType.FILES) { File file ->
                 if (OutputPathSupport.isGeneratedResultFile(file.name)) {
                     String fileName = DataManagerSupport.relativeDataManagerPath(ec, file)
                     if (fileName && seenFileNames.add(fileName)) {
@@ -321,6 +323,44 @@ class ReconciliationOutputSupport {
         return outputFiles
     }
 
+    /**
+     * DAR-BE-385: the run folders under reconciliation-runs/ whose files the active tenant could be shown. A folder is named
+     * after the run that owns it, and a result file no row names belongs to that owner (resolveTenantFromRunFolderEntity), so
+     * a folder another tenant owns holds nothing this list would show: the tenant's own files there come from its own rows.
+     * Owners are read for all folders at once, three queries in all, by the same precedence as resolveTenantFromRunFolderEntity
+     * (run rows by savedRunId, then RuleSet, then mapping). A folder is skipped only when no candidate owner is the active
+     * tenant. A folder with no owner is kept, and its files are checked one by one as before (a stamp can only deny).
+     */
+    protected static List<File> runFoldersTheTenantMayOwn(def ec, List<File> runFolders) {
+        String activeTenantUserGroupId = normalize(TenantAccessSupport.currentActiveTenantUserGroupId(ec))
+        if (!activeTenantUserGroupId || !runFolders) return []
+        List<String> tokens = runFolders.collect { File dir -> dir.name }.unique()
+        String reason = "run-folder owners for the generated-output list: a folder is walked only when the active tenant may own it"
+        Map<String, Set<String>> runRowOwners = [:]
+        Map<String, String> ruleSetOwners = [:]
+        Map<String, String> mappingOwners = [:]
+        tokens.collate(500).each { List<String> batch ->
+            (TenantScopedFinder.findGlobalUnscoped(ec, DarpanEntityConstants.RECONCILIATION_RUN_RESULT, reason)
+                    .condition("savedRunId", "in", batch).selectField("savedRunId").selectField("companyUserGroupId")
+                    .useCache(false).list() ?: []).each { row ->
+                String tenant = normalize(row.companyUserGroupId)
+                if (tenant) runRowOwners.computeIfAbsent(normalize(row.savedRunId)) { [] as Set<String> }.add(tenant)
+            }
+            (TenantScopedFinder.findGlobalUnscoped(ec, DarpanEntityConstants.RULE_SET, reason)
+                    .condition("ruleSetId", "in", batch).selectField("ruleSetId").selectField("companyUserGroupId")
+                    .useCache(false).list() ?: []).each { row -> ruleSetOwners.put(normalize(row.ruleSetId), normalize(row.companyUserGroupId)) }
+            (TenantScopedFinder.findGlobalUnscoped(ec, DarpanEntityConstants.RECONCILIATION_MAPPING, reason)
+                    .condition("reconciliationMappingId", "in", batch).selectField("reconciliationMappingId").selectField("companyUserGroupId")
+                    .useCache(false).list() ?: []).each { row -> mappingOwners.put(normalize(row.reconciliationMappingId), normalize(row.companyUserGroupId)) }
+        }
+        return runFolders.findAll { File dir ->
+            Set<String> fromRunRows = runRowOwners.get(dir.name)
+            if (fromRunRows) return fromRunRows.contains(activeTenantUserGroupId)
+            String owner = ruleSetOwners.get(dir.name) ?: mappingOwners.get(dir.name)
+            return !owner || owner == activeTenantUserGroupId
+        }
+    }
+
     static Map<String, Object> listGeneratedOutputs(def ec, Object savedRunId, Object reconciliationMappingId,
             Object query, Object pageIndex, Object pageSize) {
         int page = boundedInt(pageIndex, 0, 0, Integer.MAX_VALUE)
@@ -333,9 +373,10 @@ class ReconciliationOutputSupport {
         // run folder already names the saved run, and listGeneratedOutputFiles filtered both by it.
         List<Map<String, Object>> rows = (listGeneratedOutputFiles(ec, savedRunIdFilter) ?: [])
                 .findAll { Map<String, Object> outputFile ->
-                    File file = (File) outputFile.file
-                    file != null ? canAccessGeneratedOutputFile(ec, file, outputFile.fileName) :
-                            outputFile.runResult != null && canAccessRunResult(ec, outputFile.runResult)
+                    // DAR-BE-385: a file the tenant's own run row names is the tenant's (the row came through the tenant
+                    // scope), so only a walked file, which no own row names, runs the global ownership check.
+                    outputFile.runResult != null ? canAccessRunResult(ec, outputFile.runResult) :
+                            outputFile.file != null && canAccessGeneratedOutputFile(ec, (File) outputFile.file, outputFile.fileName)
                 }
                 .sort { Map left, Map right -> Long.compare(OutputDescriptorSupport.outputRowSortTime(right), OutputDescriptorSupport.outputRowSortTime(left)) }
         if (search || savedRunIdFilter) {

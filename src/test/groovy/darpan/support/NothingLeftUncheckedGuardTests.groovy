@@ -70,12 +70,10 @@ class NothingLeftUncheckedGuardTests {
             "shopify-darpan/shopify/reconciliation/automation/ShopifyCompletedReturnsSupport.groovy :: Shopify did not give order \${orderId}'s refunds, so complete": FAILS,
             "shopify-darpan/shopify/reconciliation/automation/ShopifyCompletedReturnsSupport.groovy :: Shopify did not give the rest of order \${orderId}'s \${what},": FAILS,
             "shopify-darpan/shopify/reconciliation/automation/ShopifyCompletedReturnsSupport.groovy :: Shopify said there are more orders but gave no new cursor, s": FAILS,
-            "shopify-darpan/shopify/reconciliation/automation/ShopifyReturnRefsSupport.groovy :: ; \${canceled} canceled return(s) on them were left out": "a canceled return books nothing in HotWax: out of scope, counted in the warning",
-            "shopify-darpan/shopify/reconciliation/automation/ShopifyReturnRefsSupport.groovy :: ; \${refundEventsOnRebuiltOrders} refund(s) on them were not ": "OPEN (DAR-BE-447): Shopify serves no refunds on orders past its 60-day read limit without read_all_orders; the fix is that scope",
+            "shopify-darpan/shopify/reconciliation/automation/ShopifyReturnRefsSupport.groovy :: , so its returns were not checked.": FAILS,
             "shopify-darpan/shopify/reconciliation/automation/ShopifyReturnRefsSupport.groovy :: Order \${orderId} has \${ShopifyNestedPages.SHOPIFY_MOST} fulf": FAILS,
             "shopify-darpan/shopify/reconciliation/automation/ShopifyReturnRefsSupport.groovy :: Order \${orderId} has \${ShopifyNestedPages.SHOPIFY_MOST} refu": FAILS,
             "shopify-darpan/shopify/reconciliation/automation/ShopifyReturnRefsSupport.groovy :: Shopify did not give the rest of order \${orderId}'s \${what},": FAILS,
-            "shopify-darpan/shopify/reconciliation/automation/ShopifyReturnRefsSupport.groovy :: Shopify does not expose on orders past the read limit, so th": "OPEN (DAR-BE-447): Shopify serves no refunds on orders past its 60-day read limit without read_all_orders; the fix is that scope",
     ]
 
     @Test

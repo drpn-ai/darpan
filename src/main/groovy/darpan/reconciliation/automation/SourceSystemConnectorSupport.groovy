@@ -232,6 +232,8 @@ class SourceSystemConnectorSupport {
                 excludedRecordsSidecar     : readString(record, "excludedRecordsSidecar")?.toUpperCase(),
                 servingProjectionServiceName: readString(record, "servingProjectionServiceName"),
                 datasetReadParametersJson  : readString(record, "datasetReadParametersJson"),
+                // DAR-BE-311: {template: [record field]}, the fields a templated query adds beside its projection
+                queryTemplateFieldsJson    : readString(record, "queryTemplateFieldsJson"),
                 // DAR-BE-377: set = a sync pulse can read this endpoint as a check's upstream side
                 pulseCreatedField          : readString(record, "pulseCreatedField"),
                 pulseNameField             : readString(record, "pulseNameField"),

@@ -12,6 +12,7 @@ import darpan.reconciliation.automation.SourceEndpointAccessSupport
 import darpan.reconciliation.automation.SourceExtractOptionsSupport
 import darpan.reconciliation.automation.SourceSystemConnectorSupport
 import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 
 import static darpan.common.ValueSupport.normalize
 import static darpan.common.ValueSupport.readField
@@ -249,16 +250,36 @@ class AutomationSourceOptionsSupport {
     }
 
     /**
-     * The record fields a SuiteQL template adds itself, beside the operator's projection (netsuite-darpan
-     * NsSuiteQlOrderSupport.TEMPLATE_RECORD_COLUMNS; darpan cannot import it, so NsSuiteQlTemplateFieldsSyncTests there
-     * keeps the two equal). SALES_LINES makes one record per item line; nsUnkeyedLine ("Y" on a line with no HotWax line id,
-     * which its declared Keep line sets aside) is shown like any other field (DAR-BE-318).
+     * DAR-BE-311. The record fields a SuiteQL template adds itself, beside the operator's projection: data on the
+     * NETSUITE_SUITEQL connector row (queryTemplateFieldsJson), which netsuite-darpan's own seed sets
+     * (NsSuiteQlTemplateFieldsSyncTests there keeps it equal to what its templates add). SALES_LINES makes one record per
+     * item line; nsUnkeyedLine ("Y" on a line with no HotWax line id, which its declared Keep line sets aside) is shown like
+     * any other field (DAR-BE-318).
      */
-    static final Map<String, List<String>> SUITEQL_TEMPLATE_FIELDS = [
-            SALES_LINES        : ["orderLineId", "lineId", "lineState", "lineLocation", "itemType", "quantityShipped",
-                                  "quantityBilled", "quantityBackordered", "lineClosed", "itemName", "lineAmount", "nsUnkeyedLine"],
-            STATE_CONTRADICTION: ["contradiction", "contradictionBrief"],
-    ].asImmutable()
+    static List<String> suiteQlTemplateFields(def ec, String queryTemplate) {
+        if (!normalize(queryTemplate)) return []
+        Map<String, Object> connector = SourceSystemConnectorSupport.resolveBySystemEnumId(ec, NETSUITE_SUITEQL_SYSTEM_ENUM_ID)
+        return templateFields(connector?.queryTemplateFieldsJson as String, queryTemplate)
+    }
+
+    /** queryTemplateFieldsJson {template: [field]} -> the template's fields, in order. Blank: none. Malformed: an error. */
+    static List<String> templateFields(String json, String queryTemplate) {
+        String template = normalize(queryTemplate)
+        if (!template || !json?.trim()) return []
+        Object parsed
+        try {
+            parsed = new JsonSlurper().parseText(json)
+        } catch (Exception e) {
+            throw new IllegalArgumentException("queryTemplateFieldsJson is not JSON: ${e.message}".toString(), e)
+        }
+        if (!(parsed instanceof Map)) throw new IllegalArgumentException("queryTemplateFieldsJson must be {template: [field]}")
+        Object fields = ((Map) parsed).get(template)
+        if (fields == null) return []
+        if (!(fields instanceof List) || ((List) fields).any { !(it instanceof String) }) {
+            throw new IllegalArgumentException("queryTemplateFieldsJson ${template} must be a list of field names".toString())
+        }
+        return (List<String>) fields
+    }
 
     /**
      * A SuiteQL query's record fields as pills ($.records[*].<field>): its projection, what its template adds, and its
@@ -272,7 +293,7 @@ class AutomationSourceOptionsSupport {
                 "projection of a tenant-scoped NsSuiteQlSourceQuery")
                 .condition("nsSuiteQlSourceQueryId", queryId).orderBy("sequenceNum").useCache(false).list()
                 .collect { readString(it, "recordFieldName") }
-        names.addAll((SUITEQL_TEMPLATE_FIELDS.get(normalize(queryTemplate)) ?: []).findAll { !names.contains(it) })
+        names.addAll(suiteQlTemplateFields(ec, queryTemplate).findAll { !names.contains(it) })
         String origin = normalize(originFieldName)
         if (origin && !names.contains(origin)) names.add(origin)
         return names.collect { String name ->

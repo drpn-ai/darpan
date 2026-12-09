@@ -1,5 +1,6 @@
 package darpan.query
 
+import darpan.audit.AuditDigestSupport
 import darpan.common.SecretRedactor
 import darpan.datasource.DataSourceDefinitionSupport
 import darpan.datasource.GraphQlTransport
@@ -67,8 +68,14 @@ class QueryDelivery {
         Map parameters = (Map) delivery.parameters ?: [:]
         List<Map> files = (List<Map>) (p.files ?: [])
         return inTenant(ec, deployment) { String tenantId ->
+            // DRP-227 (DAR-BE-397): an address of a disabled account is never mailed. With only Cc left, the Cc becomes the To.
+            List<String> to = AuditDigestSupport.withoutDisabled(ec, addresses(parameters.toAddresses))
+            List<String> cc = AuditDigestSupport.withoutDisabled(ec, addresses(parameters.ccAddresses))
+            if (!to) { to = cc; cc = [] }
+            if (!to) return [outcome: "SKIPPED", message: "Not sent: every address belongs to a disabled account."]
+            Map sendParameters = parameters + [toAddresses: to.join(", "), ccAddresses: cc ? cc.join(", ") : null, emailTemplateId: EMAIL_TEMPLATE]
             Map out = ec.service.sync().name("moqui.jexl.ScriptServices.deliver#ScriptEmail").parameters([scriptDeployment: deployment,
-                    delivery: delivery + [parameters: parameters + [emailTemplateId: EMAIL_TEMPLATE]], scriptResult: p.scriptResult,
+                    delivery: delivery + [parameters: sendParameters], scriptResult: p.scriptResult,
                     files: files, scriptRunId: p.scriptRunId]).call()
             if (ec.message.hasError()) {
                 String errors = ec.message.errorsString
@@ -78,7 +85,7 @@ class QueryDelivery {
             // Only an email that carried its files logs them (TOO_LARGE sent the summary alone). A log that cannot be written
             // never turns a sent email into a failure (which would send it again next run).
             if (out?.outcome == "OK") {
-                String recipients = fitRecipients([parameters.toAddresses, parameters.ccAddresses].findAll { it }.join(", "))
+                String recipients = fitRecipients((to + cc).join(", "))
                 files.each { Map f ->
                     try {
                         ec.entity.makeValue("darpan.admin.DataExportLog").setAll([dataExportLogId: ec.entity.sequencedIdPrimary("darpan.admin.DataExportLog", null, null),
@@ -257,14 +264,19 @@ class QueryDelivery {
         return ec.entity.find("jexl.script.UserScript").condition("userScriptId", deployment.userScriptId).useCache(false).one()?.scriptName ?: "Query"
     }
 
-    /** The email addresses the schedule's active email deliveries send to. */
+    /** Who a schedule's emails reach: its To and Cc addresses, less those of disabled accounts (DRP-227). */
     static List<String> emailRecipients(def ec, String scriptDeploymentId) {
         List<String> out = []
         ec.entity.find("jexl.script.UserScriptDeploymentDelivery").condition("scriptDeploymentId", scriptDeploymentId)
                 .condition("deliveryServiceName", EMAIL_SERVICE).condition("isActive", "Y").useCache(false).list().each { d ->
             Map params = d.parametersJson ? (Map) new groovy.json.JsonSlurper().parseText(d.parametersJson as String) : [:]
-            [params.toAddresses, params.ccAddresses].each { String list -> list?.split(",")?.each { String a -> if (a.trim()) out.add(a.trim()) } }
+            out.addAll(addresses(params.toAddresses) + addresses(params.ccAddresses))
         }
-        return out.unique()
+        return AuditDigestSupport.withoutDisabled(ec, out.unique())
+    }
+
+    /** A comma-separated address list as its trimmed, non-blank entries. */
+    static List<String> addresses(Object raw) {
+        return (raw?.toString() ?: "").split(",")*.trim().findAll { it } as List<String>
     }
 }

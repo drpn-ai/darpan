@@ -577,6 +577,34 @@ class AuditRunUpdateSmokeTests {
         }
     }
 
+    // DRP-227 (DAR-BE-397): the Unexplained CSV's setting may name a disabled account; that address is never mailed, and a
+    // setting with nobody else left sends no CSV at all.
+    @Test
+    void unexplainedCsvNeverGoesToADisabledAccount() {
+        DarpanSettings.resetForTests()
+        DarpanSettings.rowLoader = { -> [(AuditRunUpdateSupport.UNEXPLAINED_TO): [settingValue: "review@drpn.example, OFF@gorjana.example"]] as Map<String, Map> }
+        try {
+            send(AUTO)
+            assertEquals(["review@drpn.example"], mails.findAll { it.body.runSubject?.toString()?.contains("Unexplained") }*.to,
+                    "off@ is TRU_OFF's (disabled)")
+        } finally {
+            DarpanSettings.resetForTests()
+        }
+    }
+
+    @Test
+    void unexplainedCsvWithOnlyADisabledAddressIsNotSent() {
+        DarpanSettings.resetForTests()
+        DarpanSettings.rowLoader = { -> [(AuditRunUpdateSupport.UNEXPLAINED_TO): [settingValue: "off@gorjana.example"]] as Map<String, Map> }
+        try {
+            assertEquals(true, send(AUTO)[0].sent, "the tenant's own update still goes")
+            assertEquals(1, mails.size(), "no CSV to a disabled account: ${mails*.to}")
+            assertFalse((mails[0].to as String).contains("off@"), mails[0].to as String)
+        } finally {
+            DarpanSettings.resetForTests()
+        }
+    }
+
     // DAR-BE-361: the Unexplained CSV keeps an acknowledged finding, marked "yes" with its note; the tenant's own per-rule
     // CSVs and groups leave it out, and the run email says "1 acknowledged" once.
     @Test

@@ -254,9 +254,12 @@ class AuditRunUpdateSupport {
      * DAR-BE-358. Darpan's own email after a run: every open finding no cause explains, as one CSV across all rules. Sent
      * only when there is one; never to the tenant (the address is a Darpan setting). Never throws.
      */
-    static void sendUnexplained(def ec, String tenantId, String auditId, Map built, List<String> to) {
+    static void sendUnexplained(def ec, String tenantId, String auditId, Map built, List<String> setting) {
         Map mail = built.unexplained as Map
-        if (!mail || !to) return
+        if (!mail || !setting) return
+        // DRP-227 (DAR-BE-397): the setting may name a disabled account; that address is never mailed
+        List<String> to = AuditDigestSupport.withoutDisabled(ec, setting)
+        if (!to) return
         try {
             sendEmail.call(ec, to.join(","), [runSubject: mail.subject, runHtml: mail.html, runText: mail.text],
                     [[fileName: mail.fileName, contentType: "text/csv; charset=UTF-8", contentText: mail.csv]])

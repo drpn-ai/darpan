@@ -17,6 +17,7 @@ import static darpan.query.QueryTestSupport.GORJANA
 import static darpan.query.QueryTestSupport.KREWE
 import static darpan.query.QueryTestSupport.insert
 import static org.junit.jupiter.api.Assertions.assertEquals
+import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertTrue
 
 /** DAR-BE-334: the chat and email deliveries of scheduled queries — the query's tenant only, an export row per emailed file. */
@@ -43,6 +44,12 @@ class QueryDeliverySmokeTests {
         }
         insert(ec, "jexl.script.UserScriptDeploymentDelivery", [scriptDeploymentId: "QD_K_D", deliverySeqId: "01",
                 deliveryServiceName: QueryDelivery.EMAIL_SERVICE, parametersJson: '{"toAddresses":"ops@example.test, lead@example.test"}', isActive: "Y"])
+        // DRP-227: a disabled account whose address a schedule still names
+        insert(ec, "moqui.security.UserAccount", [userId: "QD_OFF", username: "qd_off", emailAddress: "off@example.test", disabled: "Y"])
+        insert(ec, "jexl.script.UserScriptDeployment", [scriptDeploymentId: "QD_K_OFF_D", userScriptId: "QD_K", companyUserGroupId: KREWE,
+                cronExpression: "0 0 9 * * ?", ownerUserId: EDITOR_ID, isActive: "N"])
+        insert(ec, "jexl.script.UserScriptDeploymentDelivery", [scriptDeploymentId: "QD_K_OFF_D", deliverySeqId: "01",
+                deliveryServiceName: QueryDelivery.EMAIL_SERVICE, parametersJson: '{"toAddresses":"ops@example.test, Off@example.test"}', isActive: "Y"])
         TenantNotificationSupport.setDeliveryHook { String ref, Map payload -> posts << [ref: ref, text: payload?.text]; return [ok: true, statusCode: 200] }
     }
 
@@ -97,6 +104,43 @@ class QueryDeliverySmokeTests {
         assertEquals("ops@example.test, lead@example.test", logs[0].recipients)
         assertEquals(KREWE, logs[0].companyUserGroupId)
         assertEquals(EDITOR_ID, logs[0].userId)
+    }
+
+    // DRP-227 (DAR-BE-397): an address of a disabled account is never mailed, in To or Cc, whatever its case; a person with
+    // no account stays. The chat line counts only who is mailed.
+    @Test
+    void emailNeverGoesToADisabledAccount() {
+        ScriptDeliveries.sendEmail = { def c, Map parameters -> emails << parameters; return [:] }
+        // Its own file name: the export log is create-only, so the rows of other tests stay.
+        Map out = deliver("deliver#QueryEmail", "QD_K_D", [toAddresses: "ops@example.test, OFF@example.test", ccAddresses: "off@example.test, lead@example.test"],
+                [summary: "2 late orders", files: [FILE + [name: "off.csv"]], data: null])
+        assertEquals("OK", out.outcome, out.errors as String)
+        assertEquals(1, emails.size())
+        assertEquals("ops@example.test", emails[0].toAddresses)
+        assertEquals("lead@example.test", emails[0].ccAddresses)
+        def logs = ec.entity.find("darpan.admin.DataExportLog").condition("resourceType", "SCRIPT_EMAIL").condition("resourceRef", "off.csv")
+                .disableAuthz().useCache(false).list()
+        assertEquals(1, logs.size())
+        assertFalse(logs.any { (it.recipients as String).toLowerCase().contains("off@") }, logs*.recipients.toString())
+
+        deliver("deliver#QueryChat", "QD_K_OFF_D", [chatSpaceId: "QD_KREWE_SPACE"])
+        assertTrue((posts[0].text as String).contains("goes to 1 person by email."), posts[0].text as String)
+    }
+
+    @Test
+    void emailWithOnlyDisabledAddressesSendsNothing() {
+        ScriptDeliveries.sendEmail = { def c, Map parameters -> emails << parameters; return [:] }
+        Map out = deliver("deliver#QueryEmail", "QD_K_D", [toAddresses: "off@example.test", ccAddresses: "OFF@example.test"])
+        assertEquals("SKIPPED", out.outcome, out.errors as String)
+        assertTrue((out.message as String).contains("disabled"), out.message as String)
+        assertEquals(0, emails.size())
+
+        // Cc alone left: it becomes the To, so the email still reaches them.
+        out = deliver("deliver#QueryEmail", "QD_K_D", [toAddresses: "off@example.test", ccAddresses: "lead@example.test"],
+                [summary: "2 late orders", files: [FILE + [name: "cc.csv"]], data: null])
+        assertEquals("OK", out.outcome, out.errors as String)
+        assertEquals("lead@example.test", emails[0].toAddresses)
+        assertEquals(null, emails[0].ccAddresses)
     }
 
     @Test

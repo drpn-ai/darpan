@@ -63,12 +63,15 @@ class SqlReadOnlyRunner {
      */
     static final Set<String> SECRET_TABLES = (["USER_ACCOUNT", "USER_LOGIN_KEY", "USER_PASSWORD_HISTORY", "PASSWORD_RESET_CODE",
             "CLI_DEVICE_CODE", "CLI_SESSION", "SLACK_O_AUTH_STATE", "TWO_FACTOR_RECOVERY_CODE", "SIGN_IN_CHALLENGE",
-            "PASSKEY_SIGN_IN_CHALLENGE", "GQL_API_KEY", "SHOPIFY_INSTALL_STATE"] as Set<String>).asImmutable()
+            "PASSKEY_SIGN_IN_CHALLENGE", "GQL_API_KEY", "SHOPIFY_INSTALL_STATE",
+            // DRP-222: a known browser's device token hash (DAR-BE-459), and the in-run triage's data hash (DAR-OPS-034),
+            // which fingerprints a record's values.
+            "KNOWN_DEVICE", "RUN_TRIAGE"] as Set<String>).asImmutable()
 
     /** Secret tables, the secret columns themselves, and MySQL's own account table and hash column. */
     static final Set<String> SECRET_NAMES = ((SECRET_TABLES + ["CURRENT_PASSWORD", "RESET_PASSWORD", "PASSWORD_SALT",
             "PASSWORD_HINT", "LOGIN_KEY", "LOGIN_KEY_HASH", "ISSUED_LOGIN_KEY_HASH", "TOKEN_HASH", "KEY_HASH", "DEVICE_CODE_HASH",
-            "CODE_HASH", "CODE_SALT", "STATE_TOKEN", "MYSQL", "AUTHENTICATION_STRING"]) as Set<String>).asImmutable()
+            "CODE_HASH", "CODE_SALT", "STATE_TOKEN", "DEVICE_TOKEN_HASH", "MYSQL", "AUTHENTICATION_STRING"]) as Set<String>).asImmutable()
     /** Masked when they come back as a column (PASSWORD is UserPasswordHistory's hash; elsewhere it is ciphertext). */
     private static final Set<String> MASKED_COLUMNS = ((SECRET_NAMES + ["PASSWORD"]) as Set<String>).asImmutable()
 

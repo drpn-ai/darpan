@@ -1005,10 +1005,9 @@ class ReturnPresenceVerificationSupportTests {
     // Fixtures are the gorjana records probed live 2026-10-19.
 
     private static Map lineRow(String id, long createdAtMillis, String type, String orderId, String lineIds,
-                               Boolean orderReadable = null) {
+                               Map extra = [:]) {
         Map data = [refundOrReturnId: id, refundOrReturnType: type, orderId: orderId,
-                    createdAt: isoInstant(createdAtMillis), orderCancelledAt: null, lineIds: lineIds]
-        if (orderReadable != null) data.orderReadable = orderReadable
+                    createdAt: isoInstant(createdAtMillis), orderCancelledAt: null, lineIds: lineIds] + extra
         return [diffType : "MISSING_IN_FILE_2", primaryId: id, presentIn: SHOPIFY_LABEL, missingIn: OMS_LABEL,
                 data     : JsonOutput.toJson(data),
                 message  : "Present in ${SHOPIFY_LABEL}, missing in ${OMS_LABEL}".toString()]
@@ -1063,25 +1062,6 @@ class ReturnPresenceVerificationSupportTests {
      * Pass 1.6 starts from those, so a line already spent cannot absorb a second event.
      */
     @Test
-    void aReturnLineRebuiltPairingAlreadySpentDoesNotPairASecondEvent() {
-        File diff = writeDiffDocument([lineRow("1113004081283", OLD, "REFUND", "7187329777795", "16502340714627")])
-
-        Map result = ReturnPresenceVerificationSupport.verifyReturnPresenceForRun([
-                diffFile         : diff,
-                file1Label       : SHOPIFY_LABEL,
-                file2Label       : OMS_LABEL,
-                omsSideLabel     : OMS_LABEL,
-                shopifySideLabel : SHOPIFY_LABEL,
-                nowMillis        : NOW,
-                returnLinesLookup: linesLookup(["7187329777795": [omsLine("M240616", "16502340714627", false, OLD - 19L * 86_400_000L)]]),
-                spentReturnLines : ["M240616|01"],
-        ])
-
-        assertEquals(0, result.linePairedCount)
-        assertEquals(["1113004081283"], ((List) parseDocument(diff).differences).collect { it.primaryId })
-    }
-
-    @Test
     void aRefundDoesNotPairWithAShopifyKeyedOmsReturnOnTheSameLine() {
         // That OMS return carries a numeric Shopify id, so the id join already accounted for it against
         // ITS refund. This refund is a second one and must stay visible.
@@ -1092,38 +1072,6 @@ class ReturnPresenceVerificationSupportTests {
 
         assertEquals(0, result.linePairedCount)
         assertEquals(1, ((List) parseDocument(diff).differences).size())
-    }
-
-    @Test
-    void aRebuiltReturnOnAnOrderOmsBookedNothingForStaysReportedMissing() {
-        // THE FALSE NEGATIVE: 6872256348291 (created 2026-06-14) had a return on 2026-10-16 that Shopify
-        // would only show through its event; OMS M528328 has no return items. It must reach the report.
-        File diff = writeDiffDocument([lineRow("301523693011075", OLD, "RETURN", "6872256348291", "15542749593731", false)])
-
-        Map result = verifyWithLines(diff, linesLookup(["6872256348291": []]))
-
-        assertEquals(0, result.linePairedCount)
-        assertEquals(0, result.removedCount)
-        assertEquals(["301523693011075"], ((List<Map>) parseDocument(diff).differences)*.primaryId)
-        assertEquals([["6872256348291"]], lineLookupCalls)
-    }
-
-    @Test
-    void aRebuiltReturnPairsWithAnyRecentOmsReturnOnItsLineButNotAnAncientOne() {
-        File diff = writeDiffDocument([
-                lineRow("901", OLD, "RETURN", "6000000000001", "11", false),
-                lineRow("902", OLD, "RETURN", "6000000000002", "22", false),
-        ])
-
-        Map result = verifyWithLines(diff, linesLookup([
-                // Keyed or not does not matter here: the rebuilt row has no id to have matched it by.
-                "6000000000001": [omsLine("M1", "11", true, OLD + 40L * 60_000L)],
-                // Entered 90 days before the event: an earlier return cycle on the same line, not this one.
-                "6000000000002": [omsLine("M2", "22", false, OLD - 90L * 86_400_000L)],
-        ]))
-
-        assertEquals(1, result.linePairedCount)
-        assertEquals(["902"], ((List<Map>) parseDocument(diff).differences)*.primaryId)
     }
 
     @Test
@@ -1166,10 +1114,12 @@ class ReturnPresenceVerificationSupportTests {
     }
 
     @Test
-    void aReadableReturnRowIsNeverLinePairedAndNeverLookedUp() {
-        // An ordinary RETURN row has a real Shopify return id; line pairing is reserved for rows that
-        // cannot have one.
-        File diff = writeDiffDocument([lineRow("38121701507", OLD, "RETURN", "6872256348291", "15542749593731")])
+    void aReturnRowIsNeverLinePairedAndNeverLookedUpWhateverItCarries() {
+        // A RETURN row has a real Shopify return id; line pairing is reserved for refunds that cannot have one. Since
+        // DAR-BE-447 (8) an order past the 60-day limit is read whole, so no RETURN row is rebuilt from its event any
+        // more; one a document written before still carries (orderReadable: false) is not line-paired either.
+        File diff = writeDiffDocument([lineRow("38121701507", OLD, "RETURN", "6872256348291", "15542749593731"),
+                                       lineRow("301523693011075", OLD, "RETURN", "6872256348291", "15542749593731", [orderReadable: false])])
 
         Map result = verifyWithLines(diff, linesLookup(["6872256348291": [omsLine("M9", "15542749593731", false, OLD)]]))
 

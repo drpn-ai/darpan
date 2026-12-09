@@ -149,10 +149,6 @@ class ReturnPresenceVerificationSupport {
     static final String EVENT_TYPE_RETURN = "RETURN"
     /** Comma-joined Shopify order line ids on an event row (ShopifyReturnRefsSupport.LINE_IDS_FIELD). */
     static final String LINE_IDS_FIELD = "lineIds"
-    /** FALSE on a RETURN row rebuilt from its event because Shopify would not return the order. */
-    static final String ORDER_READABLE_FIELD = "orderReadable"
-    /** How far before a rebuilt return event an OMS return may have been entered and still pair with it. */
-    static final long REBUILT_RETURN_PAIR_LOOKBACK_MILLIS = 30L * 86_400_000L
     /** Streaming scan target — extracts reach GB scale and only this one field is needed. */
     private static final Pattern ORDER_EXTERNAL_ID = Pattern.compile('"orderExternalId"\\s*:\\s*"([^"]+)"')
 
@@ -181,8 +177,6 @@ class ReturnPresenceVerificationSupport {
      *                        [ok: Boolean, returnLinesByExternalId: Map<String, List<Map>>, errors: List<String>],
      *                        matching lookup#HotWaxOmsReturnLinesByOrderExternalId. Absent disables
      *                        order + line pairing (see ORDER + LINE PAIRING below)
-     *   spentReturnLines  : optional — HotWax return lines (returnId|returnItemSeqId) rebuilt return pairing already spent;
-     *                        Pass 1.6 never pairs them again (OC185)
      *
      * returns [performed, rewritten, pendingCount, preWindowSuppressedCount, malformedCount,
      *          removedCount, removedMissingInFile1, removedMissingInFile2, cancelledRefundSuppressedCount,
@@ -345,26 +339,19 @@ class ReturnPresenceVerificationSupport {
                     siblingSuppressed = true
                 }
             }
-            // ORDER + LINE PAIRING candidates (DAR-BE-085, DAR-BE-086). Two kinds of missing-in-OMS row
-            // can never pair by id, because no id both systems hold exists:
-            //   UNKEYED_REFUND  — any REFUND carrying its lines; it pairs only with an OMS return the id
-            //                     join could not have matched (no numeric Shopify id: AfterShip warranty
-            //                     returns, keyed WARRANTY-<uuid>). A Shopify-keyed OMS return on the same
-            //                     line belongs to a different refund and must not absorb this one.
-            //   REBUILT_RETURN  — a RETURN rebuilt from its event because Shopify would not return the
-            //                     order (older than 60 days). Keyed by the event id, so it pairs with any
-            //                     OMS return on its lines entered no earlier than the lookback before it.
+            // ORDER + LINE PAIRING candidates (DAR-BE-086). A missing-in-OMS REFUND carrying its lines pairs only
+            // with an OMS return the id join could not have matched (no numeric Shopify id: AfterShip warranty
+            // returns, keyed WARRANTY-<uuid>). A Shopify-keyed OMS return on the same line belongs to a different
+            // refund and must not absorb this one. (DAR-BE-447 (8) retired the RETURN rows rebuilt from an event.)
             // Collected here, resolved in bulk in Pass 1.6: the lookup is an HTTP call.
             if (missingInOms && !remove && returnLinesLookup != null) {
                 String type = normalize(data.get("refundOrReturnType"))
                 List<String> lineIds = splitLineIds(data.get(LINE_IDS_FIELD))
                 String pairOrderId = normalize(data.get("orderId"))
                 String pairRowId = DiffDocumentStreamSupport.rowIdOf(row)
-                String kind = EVENT_TYPE_REFUND.equalsIgnoreCase(type) ? "UNKEYED_REFUND" :
-                        (EVENT_TYPE_RETURN.equalsIgnoreCase(type) && Boolean.FALSE == data.get(ORDER_READABLE_FIELD) ? "REBUILT_RETURN" : null)
-                if (kind && lineIds && pairOrderId && pairRowId) {
+                if (EVENT_TYPE_REFUND.equalsIgnoreCase(type) && lineIds && pairOrderId && pairRowId) {
                     lineCandidates.add([rowId: pairRowId, orderId: pairOrderId, lineIds: lineIds,
-                                        createdMillis: ownCreatedMillis, kind: kind] as Map<String, Object>)
+                                        createdMillis: ownCreatedMillis] as Map<String, Object>)
                 }
             }
             if (!remove) return
@@ -445,8 +432,7 @@ class ReturnPresenceVerificationSupport {
         if (returnLinesLookup != null && !lineCandidates.isEmpty()) {
             Set<String> alreadyRemoved = removeIdsBySide.get(omsSide) ?: ([] as Set<String>)
             List<Map<String, Object>> open = lineCandidates.findAll { !alreadyRemoved.contains(it.rowId) }
-            Set<String> pairedRowIds = pairByOrderLine(open, returnLinesLookup, warnings, failureDetails, uncheckedOrders,
-                    ((args?.spentReturnLines ?: []) as List).collect { it?.toString() } as Set<String>)
+            Set<String> pairedRowIds = pairByOrderLine(open, returnLinesLookup, warnings, failureDetails, uncheckedOrders)
             if (pairedRowIds) {
                 Set<String> omsRemovals = removeIdsBySide.computeIfAbsent(omsSide) { new LinkedHashSet<String>() }
                 int before = omsRemovals.size()
@@ -490,8 +476,7 @@ class ReturnPresenceVerificationSupport {
      * coverage pairs nothing. A failed, not-ok or throwing lookup pairs nothing for that chunk.
      */
     private static Set<String> pairByOrderLine(List<Map<String, Object>> candidates, Closure returnLinesLookup,
-                                               List<String> warnings, List<String> failureDetails, Set<String> uncheckedOrders,
-                                               Set<String> alreadySpent = [] as Set) {
+                                               List<String> warnings, List<String> failureDetails, Set<String> uncheckedOrders) {
         Set<String> paired = new LinkedHashSet<String>()
         List<String> orderIds = candidates.collect { it.orderId as String }.unique()
         if (orderIds.isEmpty()) return paired
@@ -518,11 +503,10 @@ class ReturnPresenceVerificationSupport {
             }
         }
 
-        // OC185: lines an earlier pass (rebuilt return pairing) spent start out used.
-        Set<String> usedReturnLines = new HashSet<String>(alreadySpent ?: [])
+        Set<String> usedReturnLines = new HashSet<String>()
         candidates.sort { Map a, Map b -> ((Long) a.createdMillis) <=> ((Long) b.createdMillis) }.each { Map<String, Object> candidate ->
             List<Map> available = (linesByOrderId.get(candidate.orderId as String) ?: []).findAll { Map line ->
-                eligibleForPairing(line, candidate) && !usedReturnLines.contains(returnLineKey(line))
+                line.shopifyKeyed != true && !usedReturnLines.contains(returnLineKey(line))
             }
             List<String> claimed = []
             boolean covered = ((List<String>) candidate.lineIds).every { String lineId ->
@@ -536,12 +520,6 @@ class ReturnPresenceVerificationSupport {
             paired.add(candidate.rowId as String)
         }
         return paired
-    }
-
-    private static boolean eligibleForPairing(Map line, Map<String, Object> candidate) {
-        if (candidate.kind == "UNKEYED_REFUND") return line.shopifyKeyed != true
-        Long entryMillis = parseMillisOrNull(line.entryDate)
-        return entryMillis != null && entryMillis >= ((Long) candidate.createdMillis) - REBUILT_RETURN_PAIR_LOOKBACK_MILLIS
     }
 
     private static String returnLineKey(Map line) {

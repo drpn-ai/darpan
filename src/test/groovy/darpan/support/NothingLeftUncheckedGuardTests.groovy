@@ -51,7 +51,6 @@ class NothingLeftUncheckedGuardTests {
             "darpan/darpan/facade/reconciliation/ReturnPresenceVerificationSupport.groovy :: Return presence check could not grade \${malformedCount} repo": "no date to grade against the grace window: the row stays a finding, never passed",
             "darpan/darpan/facade/reconciliation/ReturnPresenceVerificationSupport.groovy :: Return presence check could not read the OMS extract; the su": PARTIAL,
             "darpan/darpan/facade/reconciliation/RunVerificationSupport.groovy :: A verification lookup reported an error; the differences it ": PARTIAL,
-            "darpan/darpan/facade/reconciliation/RunVerificationSupport.groovy :: Rebuilt return pairing could not run; the differences are le": PARTIAL,
             "darpan/darpan/facade/reconciliation/RunVerificationSupport.groovy :: Verification pass could not finish; the differences are left": PARTIAL,
             "darpan/darpan/judge/JudgeReplaySupport.groovy :: \${keyless} \${side} records set aside have no compare id: the": "replay harness (DAR-BE-318 parity gate), not a run: its counts are what the parity report compares",
             "darpan/darpan/judge/JudgeReplaySupport.groovy :: \${n} \${side} records set aside under a key the compare alrea": "replay harness (DAR-BE-318 parity gate), not a run: its counts are what the parity report compares",

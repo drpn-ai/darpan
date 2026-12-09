@@ -798,59 +798,6 @@ class RunVerificationSupport {
     }
 
     /**
-     * DAR-BE-180: pair rebuilt returns with their HotWax return by order + line in the diff document, BEFORE
-     * the missing-diff pass's paid lookups (see RebuiltReturnPairingSupport). Same returns-pair detection as
-     * {@link #prepareReturnPresencePass}; a no-op for any other run. Folds its counts into serviceResult and
-     * returns whether it ran. Never throws: the compare has already finished.
-     *
-     * <p>args: {@code ec}, {@code serviceResult}, {@code diffFile} (a File, or a Closure resolved inside
-     * this method's guard, as {@link #runMissingDiffPass} takes it), {@code sides} ([source, label]),
-     * {@code file1Label}, {@code file2Label}.</p>
-     */
-    static boolean pairRebuiltReturns(Map args) {
-        Map serviceResult = (Map) args?.get("serviceResult")
-        def ec = args?.get("ec")
-        try {
-            Object rawDiffFile = args?.get("diffFile")
-            File diffFile = (File) (rawDiffFile instanceof Closure ? ((Closure) rawDiffFile).call() : rawDiffFile)
-            if (ec == null || serviceResult == null || diffFile == null || !diffFile.isFile()) return false
-            if (serviceResult.get("ruleExecutionFailed") == true) return false
-            List<Map> pair = returnsPairSides(ec, (args.get("sides") ?: []) as List)
-            if (pair == null) return false
-            Map omsSide = pair[0], shopifySide = pair[1]
-            long missingInFile1 = missingCount(serviceResult, "missingInFile1Count")
-            long missingInFile2 = missingCount(serviceResult, "missingInFile2Count")
-            Map verification = RebuiltReturnPairingSupport.pairRebuiltReturns([
-                    diffFile        : diffFile,
-                    file1Label      : normalize(args.get("file1Label")),
-                    file2Label      : normalize(args.get("file2Label")),
-                    omsSideLabel    : normalize(omsSide.get("label")),
-                    shopifySideLabel: normalize(shopifySide.get("label")),
-                    omsSide         : omsSide.get("fileSide"),
-                    shopifySide     : shopifySide.get("fileSide"),
-            ])
-            applyVerificationOutcome(serviceResult, verification, missingInFile1, missingInFile2, args?.get("runResultId") as String)
-            // OC185: the HotWax lines it spent travel to return presence (prepareReturnPresencePass reads and removes them).
-            List spent = (List) verification.spentReturnLines
-            if (spent) serviceResult.put(SPENT_RETURN_LINES, (((List) serviceResult.get(SPENT_RETURN_LINES) ?: []) + spent).unique())
-            return verification.performed == true
-        } catch (Throwable t) {
-            alertVerificationFailure(ec, args, "rebuilt-return-pairing", "Rebuilt return pairing failed: ${reasonOf(t)}".toString())
-            if (serviceResult != null) {
-                applyVerificationOutcome(serviceResult, [performed: false, rewritten: false,
-                        warnings: ["Rebuilt return pairing could not run; the differences are left as reported."]] as Map, 0L, 0L)
-                // DAR-BE-447 (4): rows it would have paired were not judged; the audit reads every side partial.
-                VerificationGaps.note(serviceResult, null, "The rebuilt return pairing could not finish.")
-            }
-            return false
-        } finally {
-            // Like every other verify pass: an error a connector read left behind must not read as the
-            // RUN failing once this pass is over.
-            if (ec?.message?.hasError()) ec.message.clearErrors()
-        }
-    }
-
-    /**
      * Resolve the return-presence pass for a run, or null when this run is not a returns pair.
      *
      * <p>args: {@code ec}, {@code diffFile}, {@code sides} (each {@code [source, extractResult, label]}),
@@ -862,13 +809,7 @@ class RunVerificationSupport {
      * opens only once the caller knows the pass applies — a run that is not a returns pair must leave
      * no VERIFY row claiming it was checked — while every resolution decision stays here, shared.</p>
      */
-    /** OC185: an internal result key, from rebuilt return pairing to return presence within one run; removed when read. */
-    static final String SPENT_RETURN_LINES = "_spentReturnLines"
-
     static Map prepareReturnPresencePass(Map args) {
-        // Read and removed first, so it never outlives this run's two passes.
-        List spentReturnLines = args?.get("serviceResult") instanceof Map ?
-                (List) ((Map) args.get("serviceResult")).remove(SPENT_RETURN_LINES) : null
         def ec = args?.get("ec")
         File diffFile = (File) args?.get("diffFile")
         if (ec == null || diffFile == null || !diffFile.isFile()) return null
@@ -903,7 +844,6 @@ class RunVerificationSupport {
                             shopifySideLabel    : shopifyLabel,
                             omsSide             : omsSide.get("fileSide"),
                             shopifySide         : shopifySide.get("fileSide"),
-                            spentReturnLines    : spentReturnLines ?: [],
                             nowMillis           : System.currentTimeMillis(),
                             windowStartMillis   : args.get("windowStartMillis"),
                             omsExtractFile      : omsExtractFile,

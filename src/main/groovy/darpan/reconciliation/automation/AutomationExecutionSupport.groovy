@@ -936,16 +936,6 @@ class AutomationExecutionSupport {
                 // (runSavedRunDiff.groovy writes at writeDiffDatasetOutput, then verifies).
                 ensureAutomationResultArtifact(ec, automation, file1Source, file2Source, reconcileResult, window, executionParams)
                 if (!evaluateMode) {
-                    // DAR-BE-180: free order + line pairing of rebuilt returns, before any paid lookup.
-                    // Same kill switch as the passes it feeds; the same call runSavedRunDiff makes.
-                    if (AutomationVerifyStep.isMissingDiffVerificationEnabled()) {
-                        RunVerificationSupport.pairRebuiltReturns([ec: ec, serviceResult: reconcileResult,
-                                diffFile: { resolveDiffFile(ec, reconcileResult) },
-                                sides: [[source: file1Source, label: normalize(reconcileResult?.file1Label) ?: "file1"],
-                                        [source: file2Source, label: normalize(reconcileResult?.file2Label) ?: "file2"]],
-                                file1Label: normalize(reconcileResult?.file1Label) ?: "file1",
-                                file2Label: normalize(reconcileResult?.file2Label) ?: "file2"])
-                    }
                     // Verification passes, in the same order the interactive path runs them. The free returns
                     // grading goes first (DAR-BE-346) so the paid lookup's share gate counts only rows it
                     // could not explain. The returns and exchange passes are no-ops unless this run's

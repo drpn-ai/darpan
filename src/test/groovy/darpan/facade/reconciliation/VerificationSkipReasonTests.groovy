@@ -295,25 +295,4 @@ class VerificationSkipReasonTests {
             RunVerificationSupport.errorCardPoster = null
         }
     }
-
-    @Test
-    void aRebuiltPairingThatBreaksPostsItsReasonToTheAlertsRoomNotTheRun() {
-        List<Map> cards = []
-        RunVerificationSupport.errorCardPoster = { def ec, Map card -> cards.add(card) }
-        try {
-            Map serviceResult = serviceResultWithMissingRows()
-            boolean ran = RunVerificationSupport.pairRebuiltReturns([
-                    ec: new FakeEc(), serviceResult: serviceResult, runOwnerUserGroupId: "KREWE",
-                    diffFile: { throw new IllegalStateException("token=s3cr3t") }])
-
-            assertFalse(ran)
-            List warnings = (serviceResult.processingWarnings ?: []) as List
-            assertFalse(warnings.any { it.toString().contains("s3cr3t") }, "${warnings}")
-            assertTrue(warnings.any { it.toString().contains("Rebuilt return pairing") }, "${warnings}")
-            assertEquals(1, cards.size())
-            assertTrue(((String) cards[0].errorFirstLine).contains("s3cr3t"))
-        } finally {
-            RunVerificationSupport.errorCardPoster = null
-        }
-    }
 }

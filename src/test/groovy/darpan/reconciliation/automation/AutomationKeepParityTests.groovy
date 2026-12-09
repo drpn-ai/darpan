@@ -94,7 +94,7 @@ class AutomationKeepParityTests {
         assertTrue(dataManager.path.contains("test-data-manager"), "tests never write the dev datamanager: ${dataManager}")
         new File(dataManager, DataManagerSupport.RECONCILIATION_RUNS_PATH).deleteDir()
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/AutomationSeedData.xml")
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/DatasetSeedData.xml")
         ReconciliationSmokeTestSupport.seedCompanyScope(ec)
         ec.entity.makeValue("moqui.security.UserGroupMember").setAll([userGroupId: "DARPAN_USER", userId: "TEST_CUSTOMER_USER",

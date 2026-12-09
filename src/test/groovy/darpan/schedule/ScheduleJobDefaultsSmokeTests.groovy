@@ -42,7 +42,7 @@ class ScheduleJobDefaultsSmokeTests {
         backendRoot = ReconciliationSmokeTestSupport.resolveBackendRoot()
         ec = ReconciliationSmokeTestSupport.initMoqui(backendRoot, "schedule-job-defaults")
         // TwoFactorSeedData also seeds email templates that need the SYSTEM email server (PasswordResetEmailSeedData)
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/PasswordResetEmailSeedData.xml")
         ReconciliationSmokeTestSupport.loadSeedData(ec, *(JOB_SEEDS + [APPLY]))
     }

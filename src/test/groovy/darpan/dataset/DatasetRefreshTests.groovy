@@ -65,7 +65,7 @@ class DatasetRefreshTests {
         ec = ReconciliationSmokeTestSupport.initMoqui(ReconciliationSmokeTestSupport.resolveBackendRoot(), "dataset-refresh")
         // the test data manager outlives the test DB, whose fresh sequence hands out the same dataset ids again
         new File(DataManagerSupport.resolveDirectoryFile(ec, DataManagerSupport.resolveDataManagerLocation(ec), true), "datasets").deleteDir()
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ReconciliationSmokeTestSupport.loadSeedData(ec, "classpath://data/EntityTypeData.xml", "component://darpan/data/AuditSeedData.xml",
                 "component://darpan/data/DatasetSeedData.xml")
         ReconciliationSmokeTestSupport.seedCompanyScope(ec)

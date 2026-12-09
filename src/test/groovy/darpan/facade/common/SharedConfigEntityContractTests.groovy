@@ -23,9 +23,9 @@ class SharedConfigEntityContractTests {
         return backendRoot.resolve("runtime/component/darpan/entity/AuthEntities.xml").toFile().text
     }
 
+    /** DAR-BE-177: core's SecuritySeedData.xml and each system component's own, which carries the rows on its tables. */
     private static String securitySeedXml() {
-        Path backendRoot = ReconciliationSmokeTestSupport.resolveBackendRoot()
-        return backendRoot.resolve("runtime/component/darpan/data/SecuritySeedData.xml").toFile().text
+        return ReconciliationSmokeTestSupport.securitySeedFiles().collect { it.toFile().text }.join("\n")
     }
 
     private static String configTenantAccessEntityBlock() {

@@ -362,16 +362,26 @@ class TenantConfigAutoVersionSmokeTests {
         asSystem(ec) { ec.entity.find("darpan.audit.AuditStatement").condition("statementId", R2_ID).one().set("statementText", text).update() }
     }
 
-    /** The entities TenantConfig.eecas.xml watches (create, update and delete), read from the file itself. */
+    /**
+     * The entities the tenant config ECAs watch (create, update and delete), read from the files themselves: core's
+     * TenantConfig.eecas.xml and, DAR-BE-177, each installed component's *TenantConfig.eecas.xml for its own tables.
+     */
     private List<String> watchedEntities() {
-        String xml = ec.resource.getLocationText("component://darpan/entity/TenantConfig.eecas.xml", false)
-        def doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
-                .parse(new ByteArrayInputStream(xml.getBytes("UTF-8")))
-        def nodes = doc.getElementsByTagName("eeca")
+        List<String> locations = ["component://darpan/entity/TenantConfig.eecas.xml"]
+        ec.factory.componentBaseLocations.keySet().findAll { it != "darpan" }.sort().each { String name ->
+            def dir = ec.resource.getLocationReference("component://${name}/entity")
+            if (dir == null || !dir.exists || !dir.isDirectory()) return
+            dir.directoryEntries.findAll { it.fileName.endsWith("TenantConfig.eecas.xml") }.each { locations << it.location }
+        }
         List<String> out = []
-        for (int i = 0; i < nodes.length; i++) {
-            def e = nodes.item(i)
-            if (["on-create", "on-update", "on-delete"].every { e.getAttribute(it) == "true" }) out.add(e.getAttribute("entity"))
+        locations.each { String location ->
+            String xml = ec.resource.getLocationText(location, false)
+            def nodes = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                    .parse(new ByteArrayInputStream(xml.getBytes("UTF-8"))).getElementsByTagName("eeca")
+            for (int i = 0; i < nodes.length; i++) {
+                def e = nodes.item(i)
+                if (["on-create", "on-update", "on-delete"].every { e.getAttribute(it) == "true" }) out.add(e.getAttribute("entity"))
+            }
         }
         return out.unique().sort()
     }

@@ -39,7 +39,7 @@ class AgentEntityTenantScopeSmokeTests {
     void setup() {
         Path backendRoot = ReconciliationSmokeTestSupport.resolveBackendRoot()
         ec = ReconciliationSmokeTestSupport.initMoqui(backendRoot, "agent-entities")
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ReconciliationSmokeTestSupport.seedCompanyScope(ec)
         ec.entity.makeValue("moqui.security.UserGroupMember").setAll([userGroupId: "DARPAN_USER", userId: EDITOR_ID, fromDate: FROM_DATE]).createOrUpdate()
         [ALPHA, BETA].each { String t ->

@@ -135,7 +135,7 @@ class TenantOwnedEntityFilterRuntimeTests {
         // The security model under test: DARPAN_FACADE_APP grants, their ArtifactAuthzFilter bindings
         // and the DARPAN_ACTIVE_COMPANY_SCOPE filter rows. dummyFks: the file loads in one
         // transaction and forward-references reference data this bare H2 does not carry.
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/AutomationSeedData.xml")
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/DarpanSystemSourceSeedData.xml")
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/SourceSystemConnectorSeedData.xml")

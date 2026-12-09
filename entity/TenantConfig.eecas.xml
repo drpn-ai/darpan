@@ -5,20 +5,14 @@
   asking. note() only records the tenant on the transaction; it is marked pending after the commit, once per transaction
   (darpan.config.TenantConfigChangeTracker). Runs before the write so a delete still knows its tenant; a write that then
   fails rolls back and marks nothing. TenantConfigAutoVersionSmokeTests holds this list to the transfer specs.
+  DAR-BE-177: a system component's own tables are watched from its own entity dir (shopify-darpan
+  ShopifyTenantConfig.eecas.xml, darpan-hotwax HotWaxTenantConfig.eecas.xml), same ids, so core boots without them.
 -->
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/entity-eca-3.xsd">
     <eeca id="TenantConfigChange_NsAuthConfig" entity="darpan.reconciliation.NsAuthConfig" on-create="true" on-update="true" on-delete="true"
             run-before="true" get-entire-entity="true">
         <actions><script>darpan.config.TenantConfigChangeTracker.note(ec, 'darpan.reconciliation.NsAuthConfig', entityValue, eecaOperation)</script></actions>
-    </eeca>
-    <eeca id="TenantConfigChange_ShopifyAuthConfig" entity="darpan.shopify.ShopifyAuthConfig" on-create="true" on-update="true" on-delete="true"
-            run-before="true" get-entire-entity="true">
-        <actions><script>darpan.config.TenantConfigChangeTracker.note(ec, 'darpan.shopify.ShopifyAuthConfig', entityValue, eecaOperation)</script></actions>
-    </eeca>
-    <eeca id="TenantConfigChange_HotWaxOmsRestSourceConfig" entity="darpan.hotwax.HotWaxOmsRestSourceConfig" on-create="true" on-update="true" on-delete="true"
-            run-before="true" get-entire-entity="true">
-        <actions><script>darpan.config.TenantConfigChangeTracker.note(ec, 'darpan.hotwax.HotWaxOmsRestSourceConfig', entityValue, eecaOperation)</script></actions>
     </eeca>
     <eeca id="TenantConfigChange_NsSuiteQlSourceQuery" entity="darpan.reconciliation.NsSuiteQlSourceQuery" on-create="true" on-update="true" on-delete="true"
             run-before="true" get-entire-entity="true">

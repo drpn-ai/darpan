@@ -60,8 +60,17 @@ class ReconciliationSmokeTestSupport {
         return bootMoqui(backendRoot, testDbName)
     }
 
-    private static ExecutionContext bootMoqui(Path backendRoot, String testDbName) {
-        String runtimePath = backendRoot.resolve("runtime").toString()
+    /**
+     * DAR-BE-177: boots Moqui on another runtime directory (a core-only one without the system components); the test
+     * database and journal stay under backendRoot's runtime/tmp as for every smoke class. End it with cleanupMoqui.
+     */
+    static ExecutionContext bootMoquiOnRuntime(Path backendRoot, Path runtime, String testDbName) {
+        tearDownSharedMoqui("class booting its own runtime ${runtime} for ${testDbName}")
+        return bootMoqui(backendRoot, testDbName, runtime.toString())
+    }
+
+    private static ExecutionContext bootMoqui(Path backendRoot, String testDbName, String runtimeOverride = null) {
+        String runtimePath = runtimeOverride ?: backendRoot.resolve("runtime").toString()
         Path testDbBasePath = backendRoot.resolve("runtime/tmp/test-h2/${testDbName}")
         resetDatabaseFiles(testDbBasePath)
         String testDbPath = testDbBasePath.toString()
@@ -958,6 +967,35 @@ class ReconciliationSmokeTestSupport {
                 sftpServerId      : "SHARED_TEST_SFTP",
                 tenantUserGroupId : TEST_COMPANY_USER_GROUP_ID
         ])
+    }
+
+    /**
+     * DAR-BE-177: core's data/SecuritySeedData.xml, then every other component's data/*SecuritySeedData.xml, each system
+     * component shipping the tenant filter rows on its own tables. Read from disk, for a check over the files themselves.
+     */
+    static List<Path> securitySeedFiles() {
+        Path components = resolveBackendRoot().resolve("runtime/component")
+        List<Path> out = [components.resolve("darpan/data/SecuritySeedData.xml")]
+        components.toFile().listFiles().findAll { it.isDirectory() && it.name != "darpan" }.sort { it.name }.each { File c ->
+            (new File(c, "data").listFiles()?.findAll { it.name.endsWith("SecuritySeedData.xml") } ?: []).sort { it.name }
+                    .each { out << it.toPath() }
+        }
+        return out
+    }
+
+    /**
+     * DAR-BE-177: loads core's security seed, then each installed component's own (the tenant filter rows on its tables),
+     * as a deploy's darpan-seed load does. dummyFks: a bare test database lacks reference rows the seed points at.
+     */
+    static void loadSecuritySeed(ExecutionContext ec) {
+        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ec.factory.componentBaseLocations.keySet().findAll { it != "darpan" }.sort().each { String name ->
+            def dir = ec.resource.getLocationReference("component://${name}/data")
+            if (dir == null || !dir.exists || !dir.isDirectory()) return
+            dir.directoryEntries.findAll { it.fileName.endsWith("SecuritySeedData.xml") }.sort { it.fileName }.each {
+                ec.entity.makeDataLoader().location(it.location).dummyFks(true).load()
+            }
+        }
     }
 
     static Path resolveBackendRoot() {

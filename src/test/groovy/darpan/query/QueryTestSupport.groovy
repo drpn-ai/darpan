@@ -24,7 +24,7 @@ class QueryTestSupport {
     static ExecutionContext boot(String name) {
         Path backendRoot = ReconciliationSmokeTestSupport.resolveBackendRoot()
         ExecutionContext ec = ReconciliationSmokeTestSupport.initMoqui(backendRoot, name)
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ec.entity.makeDataLoader().location("component://moqui-jexl/data/JexlSecurityData.xml").dummyFks(true).load()
         ec.entity.makeDataLoader().location("component://darpan/data/QuerySeedData.xml").dummyFks(true).load()
         ReconciliationSmokeTestSupport.seedCompanyScope(ec)

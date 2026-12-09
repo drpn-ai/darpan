@@ -262,22 +262,9 @@
             entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
             entityName="darpan.reconciliation.NsAuthConfig"
             filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
-    <!-- Audit H12.2 — both entities are tenant-owned (companyUserGroupId not-null) but were missing
-         from the DARPAN_ACTIVE_COMPANY_SCOPE filter set, so any direct find against the entity layer
-         returned rows across all tenants. -->
-    <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_HW_OMS_REST"
-            entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
-            entityName="darpan.hotwax.HotWaxOmsRestSourceConfig"
-            filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
-    <!-- DAR-BE-455: a HotWax connection's open-order snapshots (the change mark an audit's read by change compares against) -->
-    <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_HW_OPEN_ORDER_SNAPSHOT"
-            entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
-            entityName="darpan.hotwax.HotWaxOmsOpenOrderSnapshot"
-            filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
-    <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_SHOPIFY_AUTH"
-            entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
-            entityName="darpan.shopify.ShopifyAuthConfig"
-            filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
+    <!-- DAR-BE-177: the tenant filter rows on a system component's own tables ship in that component
+         (darpan-hotwax data/HotWaxSecuritySeedData.xml, shopify-darpan data/ShopifySecuritySeedData.xml), same ids,
+         so core loads without them; an instance that loaded them from here keeps them (same keys, same values). -->
     <!-- DAR-BE-076 — the remaining tenant-owned entities (companyUserGroupId) that had no filter, so an
          authz-enabled facade read of any of them returned every tenant's rows. Like every row above,
          a row whose companyUserGroupId is NULL is hidden too. Reads that must see past the active
@@ -325,12 +312,6 @@
     <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_SLACK_INSTALL"
             entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
             entityName="darpan.reconciliation.SlackWorkspaceInstall"
-            filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
-    <!-- DAR-BE-275: the callback redeems the state through findGlobalUnscoped (the token is the
-         authorization), so this filter only guards other reads. -->
-    <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_SHOPIFY_INSTALL_STATE"
-            entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
-            entityName="darpan.shopify.ShopifyInstallState"
             filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
     <!-- Rows are stamped with the CONFIG OWNER's tenant, and a shared peer reads them too: that read
          (SourceEndpointAccessSupport.decisionsFor) is findGlobalUnscoped after the config is authorized. -->

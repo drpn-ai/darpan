@@ -50,7 +50,7 @@ class BrainChangeTicketSmokeTests {
     void setup() {
         Path backendRoot = ReconciliationSmokeTestSupport.resolveBackendRoot()
         ec = ReconciliationSmokeTestSupport.initMoqui(backendRoot, "brain-change-ticket")
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ReconciliationSmokeTestSupport.seedCompanyScope(ec)
         asSystem(ec) {
             upsert(ec, "moqui.security.UserGroup", [userGroupId: OTHER, description: "Other tenant",

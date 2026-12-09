@@ -231,8 +231,16 @@ class TenantOwnedEntityFilterContractTests {
         return releaseDir.fileName.toString().tokenize(".").collect { (it as int).toString().padLeft(6, "0") }.join(".")
     }
 
+    /** DAR-BE-177: core's SecuritySeedData.xml and each system component's own (the rows on its own tables). */
     private static Map<String, Map<String, String>> seedFilters() {
-        return filterRows(componentRoot().resolve("darpan/data/SecuritySeedData.xml"))
+        Map<String, Map<String, String>> rows = [:]
+        ReconciliationSmokeTestSupport.securitySeedFiles().each { Path file ->
+            filterRows(file).each { String id, Map<String, String> row ->
+                assertTrue(!rows.containsKey(id), "EntityFilter ${id} is seeded twice (again in ${file.fileName})")
+                rows[id] = row
+            }
+        }
+        return rows
     }
 
     /**
@@ -288,7 +296,7 @@ class TenantOwnedEntityFilterContractTests {
         Map<String, Map<String, String>> rows = seedFilters()
         NAMED_FILTERS.each { String entityName, String filterId ->
             Map<String, String> row = rows[filterId]
-            assertTrue(row != null, "SecuritySeedData.xml is missing EntityFilter ${filterId} for ${entityName}")
+            assertTrue(row != null, "no security seed carries EntityFilter ${filterId} for ${entityName}")
             assertEquals(entityName, row.entityName, "${filterId} must filter ${entityName}")
             assertEquals(FILTER_MAP, row.filterMap, "${filterId} must use the same filterMap as every other row")
         }

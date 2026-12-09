@@ -41,7 +41,7 @@ class LoopKeyAdminSmokeTests {
     void setup() {
         Path backendRoot = ReconciliationSmokeTestSupport.resolveBackendRoot()
         ec = ReconciliationSmokeTestSupport.initMoqui(backendRoot, "loop-key-admin")
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ReconciliationSmokeTestSupport.seedCompanyScope(ec)
         asSystem(ec) {
             [ALPHA, BETA].each { upsert(ec, "moqui.security.UserGroup", [userGroupId: it, description: it, groupTypeEnumId: TenantAccessSupport.DARPAN_COMPANY_GROUP_TYPE_ENUM_ID]) }

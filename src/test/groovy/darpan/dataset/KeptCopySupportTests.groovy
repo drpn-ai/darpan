@@ -79,7 +79,7 @@ class KeptCopySupportTests {
         assertTrue(root.path.contains("test-data-manager"), "tests never write the dev datamanager: ${root}")
         new File(root, "datasets").deleteDir()
         new File(root, DataManagerSupport.RECONCILIATION_RUNS_PATH).deleteDir()
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ReconciliationSmokeTestSupport.loadSeedData(ec, "classpath://data/EntityTypeData.xml", "component://darpan/data/AuditSeedData.xml",
                 "component://darpan/data/DatasetSeedData.xml")
         ec.entity.makeDataLoader().location("component://darpan/data/SourceSystemConnectorSeedData.xml").dummyFks(true).load()

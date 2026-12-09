@@ -45,10 +45,7 @@ class PasswordResetServicesSmokeTests {
     void setup() {
         Path backendRoot = ReconciliationSmokeTestSupport.resolveBackendRoot()
         ec = ReconciliationSmokeTestSupport.initMoqui(backendRoot, "password-reset-smoke")
-        ec.entity.makeDataLoader()
-                .location("component://darpan/data/SecuritySeedData.xml")
-                .dummyFks(true)
-                .load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ec.entity.makeDataLoader()
                 .location("component://darpan/data/PasswordResetEmailSeedData.xml")
                 .dummyFks(true)

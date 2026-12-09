@@ -67,10 +67,7 @@ class MigrationAdminServiceSmokeTests {
         // UserGroups and zero fence rows behind.
         boolean seedAuthzDisabled = ec.artifactExecution.disableAuthz()
         try {
-            ec.entity.makeDataLoader()
-                    .location("component://darpan/data/SecuritySeedData.xml")
-                    .dummyFks(true)
-                    .load()
+            ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         } finally {
             if (!seedAuthzDisabled) ec.artifactExecution.enableAuthz()
         }

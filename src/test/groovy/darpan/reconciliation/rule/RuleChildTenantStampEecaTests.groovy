@@ -41,7 +41,7 @@ class RuleChildTenantStampEecaTests {
         ec = ReconciliationSmokeTestSupport.initMoqui(ReconciliationSmokeTestSupport.resolveBackendRoot(), "rule-child-tenant-stamp")
         // The DARPAN_FACADE_APP grants, their filter bindings and the DARPAN_ACTIVE_COMPANY_SCOPE rows; dummyFks as in
         // TenantOwnedEntityFilterRuntimeTests (the file forward-references data this bare H2 does not carry).
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         boolean wasDisabled = ec.artifactExecution.disableAuthz()
         try {
             [TENANT, OTHER].each { String tenant ->

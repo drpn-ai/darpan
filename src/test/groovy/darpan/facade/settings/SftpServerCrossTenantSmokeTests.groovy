@@ -50,7 +50,7 @@ class SftpServerCrossTenantSmokeTests {
         // The security model under test: DARPAN_FACADE_APP grants and the DARPAN_ACTIVE_COMPANY_SCOPE
         // filter rows (incl. DARPAN_SCOPE_SFTP_SERVER). dummyFks: the file forward-references
         // reference data this bare H2 does not carry.
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ReconciliationSmokeTestSupport.seedCompanyScope(ec)   // KREWE tenant + editor membership
         ReconciliationSmokeTestSupport.seedSftpServerFixtures(ec)
 

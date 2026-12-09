@@ -58,7 +58,7 @@ class KnowledgeAdminSmokeTests {
     void setup() {
         Path backendRoot = ReconciliationSmokeTestSupport.resolveBackendRoot()
         ec = ReconciliationSmokeTestSupport.initMoqui(backendRoot, "knowledge-admin")
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
 
         upsert(ec, "moqui.security.UserAccount", [userId: SUPER_ID, username: SUPER_USERNAME, userFullName: "KB Super",
                 emailAddress: "kb.super@example.com", disabled: "N", requirePasswordChange: "N"])

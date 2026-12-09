@@ -58,7 +58,7 @@ class ReconciliationFacadeServicesSmokeTests {
         ec = ReconciliationSmokeTestSupport.initMoqui(backendRoot, "reconciliation-facade-services")
         // The security model the filter test needs: DARPAN_FACADE_APP grants and the DARPAN_ACTIVE_COMPANY_SCOPE rows.
         // dummyFks: the file loads in one transaction and forward-references data this bare H2 does not carry.
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/AutomationSeedData.xml")
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/DarpanSystemSourceSeedData.xml")
         ReconciliationSmokeTestSupport.loadSeedData(ec, "component://darpan/data/SourceSystemConnectorSeedData.xml")

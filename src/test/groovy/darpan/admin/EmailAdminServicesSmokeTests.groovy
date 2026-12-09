@@ -39,7 +39,7 @@ class EmailAdminServicesSmokeTests {
     @BeforeAll
     void setup() {
         ec = ReconciliationSmokeTestSupport.initMoqui(ReconciliationSmokeTestSupport.resolveBackendRoot(), "email-admin-services")
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         ["PasswordResetEmailSeedData.xml", "TwoFactorSeedData.xml", "TenantWelcomeEmailSeedData.xml",
          "AuditDigestEmailSeedData.xml", "EmailCopySeedData.xml", "OpsNoticeSeedData.xml", "OpsSeedData.xml",
          "FeedbackEmailSeedData.xml", "RunVoiceSeedData.xml"].each {

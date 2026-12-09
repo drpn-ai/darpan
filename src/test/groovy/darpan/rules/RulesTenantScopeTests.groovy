@@ -68,7 +68,7 @@ class RulesTenantScopeTests {
         ec = ReconciliationSmokeTestSupport.initMoqui(ReconciliationSmokeTestSupport.resolveBackendRoot(), "rules-tenant-scope")
         // The security model under test: DARPAN_FACADE_APP grants, their ArtifactAuthzFilter bindings and the
         // DARPAN_ACTIVE_COMPANY_SCOPE filter rows. dummyFks: the file forward-references data this bare H2 lacks.
-        ec.entity.makeDataLoader().location("component://darpan/data/SecuritySeedData.xml").dummyFks(true).load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         // The comparison operators and moqui-rules' own types (line and action kinds, value and node kinds).
         ReconciliationSmokeTestSupport.loadSeedData(ec, "classpath://data/EntityTypeData.xml",
                 "component://moqui-rules/data/RuleSeedData.xml")

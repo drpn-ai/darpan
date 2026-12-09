@@ -96,10 +96,7 @@ class AdminServicesSmokeTests {
         // SecuritySeedData carries the DARPAN_ADMIN_API fence, the Darpan groups, and the
         // ADMIN_PASSWORD grant the password services need. dummyFks: the file loads in one
         // transaction, and one forward FK into reference data this bare H2 lacks would roll it all back.
-        ec.entity.makeDataLoader()
-                .location("component://darpan/data/SecuritySeedData.xml")
-                .dummyFks(true)
-                .load()
+        ReconciliationSmokeTestSupport.loadSecuritySeed(ec)
         // DAR-BE-290: the SYSTEM EmailServer row (PasswordReset seed) first, then the welcome template that FKs it.
         ["PasswordResetEmailSeedData.xml", "TenantWelcomeEmailSeedData.xml"].each { String file ->
             ec.entity.makeDataLoader().location("component://darpan/data/${file}").dummyFks(true).load()

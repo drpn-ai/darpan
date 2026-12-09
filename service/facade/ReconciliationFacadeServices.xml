@@ -3415,8 +3415,12 @@
     </service>
 
     <service verb="list" noun="AutomationSourceOptions" authz-action="view" allow-remote="true" authenticate="true">
-        <description>List active-tenant saved runs, SFTP servers, NetSuite endpoints, system remotes, and enum options needed by automation workflows.</description>
+        <description>List active-tenant saved runs, SFTP servers, NetSuite endpoints, system remotes, and enum options needed by automation workflows.
+            DAR-BE-421: saved runs are rule-set runs only; with automationId, an automation still on a mapping also gets its own mapping, so its edit page keeps showing its run.</description>
         <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
+        <in-parameters>
+            <parameter name="automationId"><description>The automation being edited, if any.</description></parameter>
+        </in-parameters>
         <out-parameters>
             <parameter name="inputModes" type="List">
                 <parameter name="enumId"/>
@@ -3472,7 +3476,7 @@
             <set field="relativeWindows" from="darpan.facade.reconciliation.AutomationSourceOptionsSupport.listEnumOptions(ec, 'AutomationRelWindow').findAll { it.enumId != darpan.reconciliation.automation.AutomationExecutionSupport.WINDOW_STATE }"/>
             <set field="fileTypes" from="darpan.facade.reconciliation.AutomationSourceOptionsSupport.listEnumOptions(ec, 'DarpanFileType')"/>
             <set field="systems" from="darpan.facade.reconciliation.AutomationSourceOptionsSupport.listEnumOptions(ec, 'DarpanSystemSource')"/>
-            <set field="savedRuns" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.collectSavedRunRows(ec)"/>
+            <set field="savedRuns" from="darpan.facade.reconciliation.ReconciliationSavedRunSupport.automationSavedRunOptions(ec, automationId)"/>
             <set field="sftpServers" from="darpan.facade.reconciliation.AutomationSourceOptionsSupport.listSftpServerOptions(ec)"/>
             <set field="sourceConfigs" from="darpan.facade.reconciliation.AutomationSourceOptionsSupport.listSourceConfigOptions(ec)"/>
             <set field="systemRemotes" from="darpan.facade.reconciliation.AutomationSourceOptionsSupport.listHotWaxOmsSourceRemoteOptions(ec) + darpan.facade.reconciliation.AutomationSourceOptionsSupport.listShopifySourceRemoteOptions(ec)"/>

@@ -590,14 +590,15 @@ class AutomationFacadeSmokeTests {
         assertTrue(["displayFulfillmentStatus", "displayFinancialStatus", "sourceName", "requiresShipping", "cancelledAt"].every { String f ->
             shopifyFieldOptions.any { it.fieldPath == "\$.records[*].${f}".toString() }
         }, "the order fields a filter or a conclusion suggestion can name")
-        assertTrue(((List<Map<String, Object>>) optionsResult.savedRuns).any { it.savedRunId == "OrderIdSchemaMap" })
+        // DAR-BE-421: a new automation is built on a rule-set run only; mapping runs are never offered for one.
+        assertFalse(((List<Map<String, Object>>) optionsResult.savedRuns).any { it.savedRunId == "OrderIdSchemaMap" })
 
         ec.message.clearErrors()
         Map<String, Object> blockedSftpResult = callFacade("facade.ReconciliationFacadeServices.save#Automation", [
                 automationName : "Blocked cross-tenant SFTP",
                 inputModeEnumId: "AUT_IN_SFTP_FILES",
-                savedRunId     : "OrderIdSchemaMap",
-                savedRunType   : "mapping",
+                savedRunId     : csvRunId("Blocked cross-tenant SFTP"),
+                savedRunType   : "ruleset",
                 scheduleExpr   : "0 0 * * * ?",
                 sources        : [
                         [
@@ -889,12 +890,82 @@ class AutomationFacadeSmokeTests {
         ec.message.clearErrors()
     }
 
+    // ─── mapping runs retired for new automations (DAR-BE-421, Aditi 2026-12-09) ──────────
+    // A new SFTP automation is built on a rule-set run only. An automation already on a mapping keeps saving, and its own
+    // edit page still lists its mapping, until the MAPPING_TO_RULESET migration moves it.
+
+    @Test
+    void aNewAutomationOnAMappingRunIsRefusedInPlainWords() {
+        Map<String, Object> saveResult = saveSftpAutomation("New Mapping SFTP", [savedRunId: "OrderIdSchemaMap", savedRunType: "mapping"])
+
+        assertFalse((Boolean) saveResult.ok)
+        assertEquals([AutomationSaveSupport.MAPPING_RUN_RETIRED], saveResult.errors)
+        assertNull(ec.entity.find("darpan.reconciliation.ReconciliationAutomation").condition("automationName", "New Mapping SFTP")
+                .disableAuthz().useCache(false).one(), "nothing saved")
+        ec.message.clearErrors()
+    }
+
+    @Test
+    void anAutomationAlreadyOnAMappingStillSavesAndItsEditStillListsTheMapping() {
+        String automationId = "MAPPING_AUT_EXISTING"
+        ReconciliationSmokeTestSupport.insertEntityDirect(ec, "darpan.reconciliation.ReconciliationAutomation", [
+                automationId     : automationId, automationName: "Existing Mapping SFTP", companyUserGroupId: KREWE,
+                inputModeEnumId  : "AUT_IN_SFTP_FILES", savedRunId: "OrderIdSchemaMap", savedRunType: "mapping",
+                reconciliationMappingId: "OrderIdSchemaMap", scheduleExpr: "0 0 * * * ?", windowTimeZone: "UTC", isActive: "Y"])
+
+        Map<String, Object> saveResult = saveSftpAutomation("Existing Mapping SFTP renamed", [
+                automationId: automationId, savedRunId: "OrderIdSchemaMap", savedRunType: "mapping"])
+        assertTrue((Boolean) saveResult.ok, saveResult.errors?.toString())
+        assertEquals("mapping", ((Map) saveResult.automation).savedRunType)
+        assertEquals("Existing Mapping SFTP renamed", ((Map) saveResult.automation).automationName)
+
+        ec.message.clearErrors()
+        Map<String, Object> newOptions = callFacade("facade.ReconciliationFacadeServices.list#AutomationSourceOptions", [:])
+        assertTrue((Boolean) newOptions.ok, newOptions.errors?.toString())
+        assertFalse(((List<Map>) newOptions.savedRuns).any { it.savedRunId == "OrderIdSchemaMap" }, "not offered to a new automation")
+
+        Map<String, Object> editOptions = callFacade("facade.ReconciliationFacadeServices.list#AutomationSourceOptions", [automationId: automationId])
+        assertTrue((Boolean) editOptions.ok, editOptions.errors?.toString())
+        List<Map> mappingRows = ((List<Map>) editOptions.savedRuns).findAll { it.runType == "mapping" }
+        assertEquals(["OrderIdSchemaMap"], mappingRows*.savedRunId, "its own mapping only, so its edit page still shows its run")
+        ec.message.clearErrors()
+    }
+
+    @Test
+    void anAutomationOnARuleSetRunCannotBeMovedOntoAMapping() {
+        Map<String, Object> created = saveSftpAutomation("Rule-set SFTP")
+        assertTrue((Boolean) created.ok, created.errors?.toString())
+        String automationId = ((Map) created.automation).automationId as String
+
+        ec.message.clearErrors()
+        Map<String, Object> editOptions = callFacade("facade.ReconciliationFacadeServices.list#AutomationSourceOptions", [automationId: automationId])
+        assertFalse(((List<Map>) editOptions.savedRuns).any { it.runType == "mapping" }, "a rule-set automation's edit offers no mapping")
+        ec.message.clearErrors()
+    }
+
+    /** A CSV rule-set run over OMS and Shopify files, as a new SFTP automation is now built on. */
+    private String csvRunId(String automationName) {
+        ec.message.clearErrors()
+        Map<String, Object> created = callFacade("facade.ReconciliationFacadeServices.create#CsvRun", [
+                runName           : "${automationName} run".toString(),
+                file1SystemEnumId : "OMS",
+                file2SystemEnumId : "SHOPIFY",
+                file1CompareColumn: "order_id",
+                file2CompareColumn: "order_id",
+        ])
+        assertTrue((Boolean) created.ok, created.errors?.toString())
+        ec.message.clearErrors()
+        return ((Map) created.savedRun).savedRunId as String
+    }
+
     private Map<String, Object> saveSftpAutomation(String automationName, Map<String, Object> extraParams = [:]) {
+        String existingRunId = extraParams.automationId ? (ec.entity.find("darpan.reconciliation.ReconciliationAutomation")
+                .condition("automationId", extraParams.automationId).disableAuthz().useCache(false).one()?.savedRunId as String) : null
         Map<String, Object> params = [
                 automationName : automationName,
                 inputModeEnumId: "AUT_IN_SFTP_FILES",
-                savedRunId     : "OrderIdSchemaMap",
-                savedRunType   : "mapping",
+                savedRunId     : extraParams.containsKey("savedRunId") ? null : (existingRunId ?: csvRunId(automationName)),
+                savedRunType   : "ruleset",
                 scheduleExpr   : "0 0 * * * ?",
                 sources        : [
                         [

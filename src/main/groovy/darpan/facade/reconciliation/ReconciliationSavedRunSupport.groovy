@@ -279,6 +279,24 @@ class ReconciliationSavedRunSupport {
         return normalize(compareScopeId)
     }
 
+    /**
+     * DAR-BE-421 (Aditi 2026-12-09). The saved runs an automation may be built on: rule-set runs only. An automation still on
+     * a mapping (until MAPPING_TO_RULESET moves it) also gets its own mapping, so its edit page keeps showing its run.
+     */
+    static List<Map<String, Object>> automationSavedRunOptions(def ec, Object automationId) {
+        String ownMappingId = null
+        if (normalize(automationId)) {
+            def automation = TenantScopedFinder.findTenantScopedByIdQuiet(ec, "darpan.reconciliation.ReconciliationAutomation",
+                    "automationId", normalize(automationId))
+            if (normalize(automation?.savedRunType)?.toLowerCase(Locale.ROOT) == RUN_TYPE_MAPPING) {
+                ownMappingId = normalize(automation.reconciliationMappingId) ?: normalize(automation.savedRunId)
+            }
+        }
+        return collectSavedRunRows(ec).findAll { Map<String, Object> row ->
+            row.runType != RUN_TYPE_MAPPING || (ownMappingId && normalize(row.savedRunId) == ownMappingId)
+        }
+    }
+
     static List<Map<String, Object>> collectSavedRunRows(def ec) {
         List<Map<String, Object>> rows = []
         rows.addAll(collectMappingRows(ec))

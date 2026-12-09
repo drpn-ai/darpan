@@ -32051,9 +32051,12 @@
             "ListAutomationSourceOptionsParams": {
                 "type": "object",
                 "properties": {
-                    
+                    "automationId": {
+                        "type": "string",
+                        "description": "The automation being edited, if any."
+                    }
                 },
-                "description": "List active-tenant saved runs, SFTP servers, NetSuite endpoints, system remotes, and enum options needed by automation workflows."
+                "description": "List active-tenant saved runs, SFTP servers, NetSuite endpoints, system remotes, and enum options needed by automation workflows.\n            DAR-BE-421: saved runs are rule-set runs only; with automationId, an automation still on a mapping also gets its own mapping, so its edit page keeps showing its run."
             },
             "ListAutomationSourceOptionsResult": {
                 "type": "object",

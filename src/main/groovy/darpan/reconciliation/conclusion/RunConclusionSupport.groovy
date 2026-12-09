@@ -202,7 +202,8 @@ class RunConclusionSupport {
             Set<String> hiddenCodes = args.markHidden == true ? (rules.findAll { it.get("outcome")?.toString() == OUTCOME_HIDE }
                     .collect { it.get("conclusionEnumId")?.toString() }.findAll { it } as Set<String>) : ([] as Set<String>)
             Map<String, Map<String, String>> hiddenRepeats = hiddenCodes ?
-                    hiddenRepeatedKeys((File) args.diffFile, finding, conclude, hiddenCodes) : [:]
+                    hiddenRepeatedKeys((File) args.diffFile, finding, conclude,
+                            { Map c -> hiddenCodes.contains(c?.code?.toString()) && !c?.borrowedFrom }) : [:]
             readRows((File) args.diffFile) { Map row ->
                 Map one = conclude(row)
                 Map conclusion = (Map) one.conclusion

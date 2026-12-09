@@ -146,7 +146,7 @@ class TreeFoldGate {
         if (backtest.supported != true) return no("BACKTEST_UNSUPPORTED", "the last result cannot check it (${backtest.reason ?: 'no backtest'})")
         if (backtest.recausedRecords) return no("RECAUSED", "${((List) backtest.recausedRecords).size()} row(s) would take another cause")
         if (backtest.closed || backtest.opened) return no("FINDINGS_MOVE", "a finding would close or open")
-        if (countOf(backtest.borrowsBefore, code) <= 0) return no("NOT_ON_LAST_RESULT", "no row of the last result took ${code} from a linked record, so the fold is not checked on it")
+        if (countOf(backtest.borrowsBefore, code) <= 0) return no("NOT_ON_LAST_RESULT", "no row of the last result took ${code} from a linked record, so there is nothing to test the fold on")
         int still = countOf(backtest.borrowsAfter, code)
         if (still > 0) return no("ROWS_LEFT_UNFOLDED", "${still} row(s) would still take ${code} from a linked record")
         Refusal unused = unusedValue(folded, beforeByKey, code, (List<Map>) ((Map) (backtest.borrowedSides ?: [:])).get(code))

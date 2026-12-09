@@ -88,7 +88,7 @@ class TreeFoldGateTests {
     void foldLeavingABorrowRefused() {
         TreeFoldGate.Refusal r = TreeFoldGate.refusal(facts(backtest: backtestWith(borrowsAfter: [(CODE): 1])), ON)
         assertEquals("ROWS_LEFT_UNFOLDED", r?.code, r?.toString())
-        // The last result must show the borrow at all, or the fold is not checked on it.
+        // The last result must show the borrow at all, or there is nothing to test the fold on.
         assertEquals("NOT_ON_LAST_RESULT", TreeFoldGate.refusal(facts(backtest: backtestWith(borrowsBefore: [:])), ON)?.code)
         // An unsupported backtest checks nothing.
         assertEquals("BACKTEST_UNSUPPORTED", TreeFoldGate.refusal(facts(backtest: [supported: false, reason: "NO_LANDED_EXTRACT"]), ON)?.code)

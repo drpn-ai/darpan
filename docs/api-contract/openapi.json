@@ -9898,12 +9898,16 @@
                     },
                     "note": {
                         "type": "string"
+                    },
+                    "supported": {
+                        "type": "string",
+                        "description": "Y, N or DEFAULT (DAR-BE-309). Absent: support is left as it is."
                     }
                 },
                 "required": [
                     "apiVersion"
                 ],
-                "description": "Saves the date Shopify retires a version, when it is not Shopify's usual one. An empty retiresDate\n            removes the saved date, so the version goes back to Shopify's rule."
+                "description": "Saves the date Shopify retires a version, when it is not Shopify's usual one. An empty retiresDate\n            removes the saved date, so the version goes back to Shopify's rule. DAR-BE-309: with supported, saves instead\n            whether Darpan accepts the version (Y adds it to the shipped list, N withdraws it, DEFAULT goes back to the shipped\n            list) and leaves the saved date alone unless retiresDate is given too."
             },
             "SaveShopifyApiVersionResult": {
                 "type": "object",

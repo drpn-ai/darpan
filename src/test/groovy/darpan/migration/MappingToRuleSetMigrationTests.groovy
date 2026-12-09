@@ -61,6 +61,16 @@ class MappingToRuleSetMigrationTests {
             // KREWE: a mapping whose Shopify member names no saved schema (cannot run today), and one no automation uses.
             mapping("MAPMIG_BROKEN_MAP", "Broken map", KREWE, [OMS: "test-oms-order-id.schema.json", SHOPIFY: null], "order_id")
             mapping("MAPMIG_UNUSED_MAP", "Unused map", KREWE, [OMS: "test-oms-order-id.schema.json", SHOPIFY: "test-shopify-order-id.schema.json"], "order_id")
+            // JSON: the OMS orders array against Shopify's GraphQL edges, the Shopify gid cut to its tail.
+            mapping("MAPMIG_JSON_MAP", "JSON order map", KREWE, [OMS: "test-oms-orders.schema.json", SHOPIFY: "test-shopify-orders.schema.json"], null, "DftJson",
+                    [OMS: '$.orders[*].order_id', SHOPIFY: '$.data.orders.edges[*].node.id|SHOPIFY_GID_TAIL'])
+            // Ready by the schema, but neither run can parse it: a blank in a dotted property, an unknown normalizer.
+            upsert(ec, "darpan.reconciliation.JsonSchema", [jsonSchemaId: "MAPMIG_BLANK_PROP", schemaName: "mapmig-blank.schema.json", systemEnumId: "OMS",
+                    companyUserGroupId: KREWE, schemaText: '{"type":"object","properties":{"orders":{"type":"array","items":{"type":"object","properties":{"order id":{"type":"string"}}}}}}'])
+            mapping("MAPMIG_BLANK_MAP", "Blank property map", KREWE, [OMS: "mapmig-blank.schema.json", SHOPIFY: "test-shopify-orders.schema.json"], null, "DftJson",
+                    [OMS: '$.orders[*].order id', SHOPIFY: '$.data.orders.edges[*].node.id'])
+            mapping("MAPMIG_FOO_MAP", "Unknown normalizer map", KREWE, [OMS: "test-oms-orders.schema.json", SHOPIFY: "test-shopify-orders.schema.json"], null, "DftJson",
+                    [OMS: '$.orders[*].order_id|FOO', SHOPIFY: '$.data.orders.edges[*].node.id'])
         }
     }
 
@@ -165,6 +175,63 @@ class MappingToRuleSetMigrationTests {
     }
 
     @Test
+    void aJsonMappingMovesAndTheRuleSetRunCountsMatchTheMappingRun() {
+        asSystem(ec) { automation("MAPMIG_JSON", KREWE, "MAPMIG_JSON_MAP", "Y", "DftJson") }
+        migrate(false, KREWE)
+
+        def moved = automationRow("MAPMIG_JSON")
+        assertEquals("ruleset", moved.savedRunType)
+        List sources = asSystem(ec) { ec.entity.find("darpan.rule.RuleSetCompareSource").condition("compareScopeId", moved.compareScopeId).orderBy("fileSide").list() }
+        assertEquals([["OMS", '$.orders[*].order_id', null, "DftJson"], ["SHOPIFY", '$.data.orders.edges[*].node.id', "SHOPIFY_GID_TAIL", "DftJson"]],
+                sources.collect { [it.systemEnumId, it.primaryIdExpression, it.idValueNormalizer, it.fileTypeEnumId] }, "the inline normalizer becomes the source's")
+
+        String file1 = stage("oms.json", '{"orders":[{"order_id":"1100"},{"order_id":"1200"},{"order_id":"1300"},{"order_id":"1300"},{"order_id":"1500"}]}')
+        String file2 = stage("shopify.json", '{"data":{"orders":{"edges":[' + ["1200", "1300", "1400", "1500"].collect {
+            '{"node":{"id":"gid://shopify/Order/' + it + '"}}' }.join(",") + ']}}}')
+        Map mappingRun = ec.service.sync().name("reconciliation.ReconciliationCoreServices.reconcile#FilesByMapping").parameters([
+                reconciliationMappingId: "MAPMIG_JSON_MAP", file1Location: file1, file2Location: file2, file1Name: "oms.json", file2Name: "shopify.json",
+                file1SystemEnumId: "OMS", file2SystemEnumId: "SHOPIFY", file1FileTypeEnumId: "DftJson", file2FileTypeEnumId: "DftJson",
+                hasHeader: true, outputLocation: "runtime://tmp/mapmig/out", sparkAppName: "MappingToRuleSetJsonParity"]).call()
+        assertFalse(ec.message.hasError(), ec.message.errorsString)
+        Map ruleSetRun = ec.service.sync().name("reconciliation.ReconciliationCoreServices.reconcile#RuleSetCompareScope").parameters([
+                ruleSetId: moved.ruleSetId, compareScopeId: moved.compareScopeId, file1Location: file1, file2Location: file2,
+                file1Name: "oms.json", file2Name: "shopify.json", file1FileTypeEnumId: "DftJson", file2FileTypeEnumId: "DftJson",
+                hasHeader: true, sparkAppName: "MappingToRuleSetJsonParity"]).call()
+        try {
+            assertFalse(ec.message.hasError(), ec.message.errorsString)
+            assertEquals([mappingRun.differenceCount, mappingRun.onlyInFile1Count, mappingRun.onlyInFile2Count].collect { it as long },
+                    [ruleSetRun.differenceCount, ruleSetRun.missingInFile2Count, ruleSetRun.missingInFile1Count].collect { it as long },
+                    "differences, only in OMS, only in Shopify")
+            assertEquals([1L, 1L], [ruleSetRun.missingInFile2Count as long, ruleSetRun.missingInFile1Count as long], "1100 only in OMS, 1400 only in Shopify (the gid cut to its digits)")
+            assertTrue((ruleSetRun.duplicateDifferenceCount as long) > 0, "1300 twice on OMS is a duplicate finding")
+        } finally {
+            ReconciliationServices.unpersistDatasets((ruleSetRun?.persistedSources ?: []) as List)
+        }
+    }
+
+    @Test
+    void aJsonMappingThatCannotTranslateIsPausedWithOneAlertsLineNeverMoved() {
+        asSystem(ec) {
+            automation("MAPMIG_BLANK", KREWE, "MAPMIG_BLANK_MAP", "Y", "DftJson")
+            automation("MAPMIG_FOO", KREWE, "MAPMIG_FOO_MAP", "Y", "DftJson")
+        }
+        Map dry = migrate(true, KREWE)
+        ["MAPMIG_BLANK", "MAPMIG_FOO"].each { String id ->
+            Map entry = ((List<Map>) dry.plan).find { it.automationId == id }
+            assertEquals("pause", entry?.action, id)
+            assertTrue(((List) entry.issues).any { it.toString().contains("does not translate") }, entry.issues.toString())
+        }
+
+        migrate(false, KREWE)
+        ["MAPMIG_BLANK", "MAPMIG_FOO"].each { String id ->
+            def row = automationRow(id)
+            assertEquals(["N", "mapping", null], [row.isActive, row.savedRunType, row.ruleSetId], id)
+            assertEquals(1, alerts.count { it.contains(id) }, "one alerts line for ${id}: ${alerts}")
+        }
+        assertEquals("ruleset", automationRow("MAPMIG_A").savedRunType, "one automation that cannot translate does not stop the others")
+    }
+
+    @Test
     void anAutomationWhoseMappingFailsReadinessIsPausedLeftOnItsMappingAndGetsOneAlertsLine() {
         Map result = migrate(false, KREWE)
         assertFalse(ec.message.hasError(), ec.message.errorsString)
@@ -246,21 +313,22 @@ class MappingToRuleSetMigrationTests {
         return result
     }
 
-    private void mapping(String id, String name, String tenant, Map<String, String> schemaBySystem, String idField) {
+    private void mapping(String id, String name, String tenant, Map<String, String> schemaBySystem, String idField,
+            String fileType = "DftCsv", Map<String, String> idFieldBySystem = [:]) {
         upsert(ec, "darpan.mapping.ReconciliationMapping", [reconciliationMappingId: id, mappingName: name, companyUserGroupId: tenant])
         schemaBySystem.each { String system, String schema ->
             upsert(ec, "darpan.mapping.ReconciliationMappingMember", [mappingMemberId: "${id}_${system}".toString(), reconciliationMappingId: id,
-                    systemEnumId: system, fileTypeEnumId: "DftCsv", schemaFileName: schema, idFieldExpression: idField])
+                    systemEnumId: system, fileTypeEnumId: fileType, schemaFileName: schema, idFieldExpression: idFieldBySystem[system] ?: idField])
         }
     }
 
-    private void automation(String id, String tenant, String mappingId, String active) {
+    private void automation(String id, String tenant, String mappingId, String active, String fileType = "DftCsv") {
         upsert(ec, AUTOMATION, [automationId: id, automationName: "${id} sync".toString(), companyUserGroupId: tenant,
                 inputModeEnumId: "AUT_IN_SFTP_FILES", savedRunId: mappingId, savedRunType: "mapping", reconciliationMappingId: mappingId,
                 scheduleExpr: "0 0 6 * * ?", windowTimeZone: "UTC", isActive: active])
         [FILE_1: "OMS", FILE_2: "SHOPIFY"].each { String side, String system ->
             upsert(ec, AUTOMATION_SOURCE, [automationId: id, fileSide: side, companyUserGroupId: tenant, sourceTypeEnumId: "AUT_SRC_SFTP",
-                    systemEnumId: system, fileTypeEnumId: "DftCsv", remotePathTemplate: "/in/${system}.csv".toString()])
+                    systemEnumId: system, fileTypeEnumId: fileType, remotePathTemplate: "/in/${system}.csv".toString()])
         }
     }
 

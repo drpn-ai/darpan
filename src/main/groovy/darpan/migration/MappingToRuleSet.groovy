@@ -119,8 +119,8 @@ class MappingToRuleSet {
         item.file2 = normalize(sources.FILE_2?.systemEnumId)
         if (!item.file1 || !item.file2) item.issues << "It has no file-1 and file-2 system."
 
-        def mapping = mappingId ? TenantScopedFinder.findGlobalUnscoped(ec, MAPPING, WHY)
-                .condition([reconciliationMappingId: mappingId, companyUserGroupId: tenant]).useCache(false).one() : null
+        // By its key alone, then its owner checked on the row: a tenant condition beside a full key can be dropped.
+        def mapping = TenantScopedFinder.findOneOwnedByTenant(ec, MAPPING, "reconciliationMappingId", mappingId, tenant, WHY)
         if (mapping == null) {
             item.issues << "Mapping ${mappingId} is not one of tenant ${tenant}'s mappings.".toString()
             return item
@@ -146,9 +146,43 @@ class MappingToRuleSet {
              idFieldExpression: member.idFieldExpression ?: member.systemFieldName] as Map<String, Object>
         }
         item.issues.addAll(ReconciliationMappingSupport.collectReadinessIssues(ec, effective, tenant))
-        item.side1 = translate(memberBySystem[item.file1], item.file1 as String, item.conflicts as List)
-        item.side2 = translate(memberBySystem[item.file2], item.file2 as String, item.conflicts as List)
+        if (item.issues) return item
+        [[1, item.file1, effective[0]], [2, item.file2, effective[1]]].each { int side, String system, Map sideConfig ->
+            def member = memberBySystem[system]
+            try {
+                Map translated = translate(member, system, item.conflicts as List)
+                String issue = translationIssue(member, translated, isCsv(ec, sideConfig.fileTypeEnumId as String))
+                if (issue) item.issues << "Its ${system} id expression does not translate: ${issue}".toString()
+                else item["side${side}".toString()] = translated
+            } catch (IllegalArgumentException e) {
+                item.issues << "Its ${system} id expression does not translate: ${e.message}".toString()
+            }
+        }
         return item
+    }
+
+    /**
+     * Null when the rule-set run reads the side's id exactly as the mapping run did: both compile the same id spec (the
+     * mapping run's expression and normalizer against the translated source's). The mapping run cannot parse what this
+     * refuses either (a blank in a dotted JSON property, an unknown normalizer), so the automation is paused, never moved.
+     */
+    static String translationIssue(def member, Map<String, Object> translated, boolean csv) {
+        Map parsed = CompareIdExpressionSupport.splitIdExpression((member.idFieldExpression ?: member.systemFieldName ?: "id") as String)
+        String inline = CompareIdExpressionSupport.resolveIdNormalizer(parsed.normalizer as String)
+        String own = CompareIdExpressionSupport.resolveIdNormalizer(member.idValueNormalizer as String)
+        String base = (parsed.idExpr as String) ?: "id"
+        String mappingExpression = (own ?: inline) ? "${base}|${own ?: inline}" : base
+        String ruleSetExpression = translated.idValueNormalizer ? "${translated.primaryIdExpression}|${translated.idValueNormalizer}" :
+                translated.primaryIdExpression as String
+        Map mappingSpec = CompareIdExpressionSupport.parseIdSpec(mappingExpression, csv)
+        Map ruleSetSpec = CompareIdExpressionSupport.parseIdSpec(ruleSetExpression, csv)
+        return mappingSpec == ruleSetSpec ? null : "the mapping run reads ${mappingSpec}, the rule set would read ${ruleSetSpec}.".toString()
+    }
+
+    private static boolean isCsv(def ec, String fileTypeEnumId) {
+        if (!fileTypeEnumId) return false
+        def fileType = TenantScopedFinder.findGlobalUnscoped(ec, "moqui.basic.Enumeration", WHY).condition("enumId", fileTypeEnumId).useCache(true).one()
+        return normalize(fileType?.enumCode)?.toUpperCase(Locale.ROOT) == "CSV"
     }
 
     /** One mapping member as a RuleSetCompareSource, the way reconcileFilesByMapping reads it (member normalizer wins). */

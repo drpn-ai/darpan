@@ -175,6 +175,11 @@
 
     <moqui.security.EntityFilterSet entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
             description="Filter Darpan tenant-owned rows by the active tenant in user context"/>
+    <!-- DAR-BE-410: run admission tickets; the system reads them unscoped, a person's request never sees another tenant's. -->
+    <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_ADMISSION_TICKET"
+            entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
+            entityName="darpan.reconciliation.AdmissionTicket"
+            filterMap="[companyUserGroupId: activeTenantUserGroupId ?: '__NO_ACTIVE_TENANT__']"/>
     <moqui.security.EntityFilter entityFilterId="DARPAN_SCOPE_AGENT_QUERY_LOG"
             entityFilterSetId="DARPAN_ACTIVE_COMPANY_SCOPE"
             entityName="darpan.agent.AgentQueryLog"

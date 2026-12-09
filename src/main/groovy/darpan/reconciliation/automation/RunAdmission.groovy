@@ -37,6 +37,13 @@ import java.util.concurrent.atomic.AtomicInteger
  * ({@link #submitLight}): at most {@code lightCap} of them at once across the instance (maxConcurrentLightRuns), outside
  * {@code cap} and {@code perTenantCap}, so one tenant's audit filling its share cannot skip that tenant's pulses. A light
  * run never waits: refused when the lane is full or memory holds new starts. It counts in {@link #busy} like any run.
+ *
+ * DAR-BE-410. With a store ({@link #useStore}, attached at boot by AdmissionToolFactory) a run submitted with a ticket is
+ * written down: WAITING at submit, STARTED before its work reaches a thread, DONE when it ends. The next JVM queues the
+ * WAITING ones again (AdmissionRebuild); a STARTED one is never run again. Every decision is still made here, in memory and
+ * under the lock; every ticket write happens outside it. Refused only for what the person can act on now (the tenant's
+ * waiting limit, a ticket that could not be written); a start the pool refuses (shutdown) stays queued. The scan and the
+ * retry pass submit without a ticket: what they leave is already durable (still due; a PENDING row).
  */
 class RunAdmission {
 
@@ -58,7 +65,13 @@ class RunAdmission {
         Runnable work
         boolean started
         String error
+        /** DAR-BE-410: the ticket that records this run, or null (no store, or a submit without a ticket). */
+        String ticketId
     }
+
+    /** DAR-BE-410: this JVM; a rebuild touches only other instances' tickets, so a run is never queued twice. */
+    final String instanceId = UUID.randomUUID().toString()
+    private volatile AdmissionStore store
 
     private final Closure<Integer> capSupplier
     private final Closure<Integer> perTenantCapSupplier
@@ -106,6 +119,11 @@ class RunAdmission {
         this({ -> cap }, { -> perTenantCap }, { -> holdAtHeapPercent }, heapPercent, executor, { -> maxWaitingPerTenant })
     }
 
+    /** DAR-BE-410: attaches (or, with null, detaches) the ticket store. */
+    void useStore(AdmissionStore store) { this.store = store }
+
+    AdmissionStore getStore() { return store }
+
     /** One consistent set of limits for one decision. */
     private static final class Limits {
         final int cap
@@ -134,23 +152,84 @@ class RunAdmission {
      * queued and, when queued, position: how many runs wait on the instance, this one included.
      */
     Map<String, Object> submit(String tenantId, String label, Runnable work) {
-        Limits l = limits()
-        synchronized (this) { return submitLocked(l, tenantId, label, work) }
+        return submit(tenantId, label, work, null)
     }
 
-    private Map<String, Object> submitLocked(Limits l, String tenantId, String label, Runnable work) {
-        Waiting entry = new Waiting(tenantId: tenantKey(tenantId), label: label, work: work)
-        int alreadyWaiting = waiting[entry.tenantId]?.size() ?: 0
-        if (alreadyWaiting >= l.maxWaiting) {
-            return [submitted: false, queued: false, error: ("This tenant already has ${alreadyWaiting} runs waiting for a slot; " +
-                    "try again once some have started.").toString()]
+    /**
+     * DAR-BE-410. submit, recording the run as a ticket when a store is attached and {@code ticket} is given
+     * ([serviceName, parameters, runTrigger, submittedByUserId]). The ticket is written before the lock is taken.
+     */
+    Map<String, Object> submit(String tenantId, String label, Runnable work, Map ticket) {
+        Limits l = limits()
+        String key = tenantKey(tenantId)
+        AdmissionStore ticketStore = ticket != null ? store : null
+        String ticketId = null
+        if (ticketStore != null) {
+            synchronized (this) {
+                Map refused = overWaitingLimit(l, key)
+                if (refused) return refused
+            }
+            try {
+                ticketId = ticketStore.recordWaiting(new LinkedHashMap(ticket) + [tenantId: tenantId, label: label, instanceId: instanceId])
+            } catch (Throwable t) {
+                String error = "Could not queue the run: ${t.message ?: t.toString()}".toString()
+                logger.error("{} ({})", error, label)
+                return [submitted: false, queued: false, error: error]
+            }
         }
-        waiting.computeIfAbsent(entry.tenantId, { new ArrayDeque<Waiting>() }).addLast(entry)
-        drainLocked(l)
+        Waiting entry = new Waiting(tenantId: key, label: label, work: work, ticketId: ticketId)
+        List<Waiting> picked
+        Map refused
+        synchronized (this) {
+            refused = overWaitingLimit(l, key)
+            if (refused == null) {
+                waiting.computeIfAbsent(entry.tenantId, { new ArrayDeque<Waiting>() }).addLast(entry)
+                picked = drainLocked(l)
+            }
+        }
+        if (refused != null) {
+            // The limit was reached between the first check and the lock: the ticket written for this run goes.
+            if (ticketId != null) forget(ticketStore, ticketId)
+            return refused
+        }
+        launch(picked)
         if (entry.error) return [submitted: false, queued: false, error: entry.error]
         if (entry.started) return [submitted: true, queued: false]
-        int position = waitingTotal()
-        return [submitted: true, queued: true, position: position]
+        synchronized (this) { return [submitted: true, queued: true, position: waitingTotal()] }
+    }
+
+    private Map overWaitingLimit(Limits l, String key) {  // caller holds the lock
+        int alreadyWaiting = waiting[key]?.size() ?: 0
+        if (alreadyWaiting < l.maxWaiting) return null
+        return [submitted: false, queued: false, error: ("This tenant already has ${alreadyWaiting} runs waiting for a slot; " +
+                "try again once some have started.").toString()]
+    }
+
+    private static void forget(AdmissionStore ticketStore, String ticketId) {
+        try {
+            ticketStore.delete(ticketId)
+        } catch (Throwable t) {
+            logger.error("Could not remove ticket {} of a refused run: {}", ticketId, t.toString())
+        }
+    }
+
+    /**
+     * DAR-BE-410. A run another JVM left waiting, queued again by the rebuild: no ticket is written (it has one), and the
+     * waiting limit does not apply (it was admitted once). The rebuild drains when it has queued them all.
+     */
+    void enqueueRebuilt(String tenantId, String label, Runnable work, String ticketId) {
+        Waiting entry = new Waiting(tenantId: tenantKey(tenantId), label: label, work: work, ticketId: ticketId)
+        synchronized (this) { waiting.computeIfAbsent(entry.tenantId, { new ArrayDeque<Waiting>() }).addLast(entry) }
+    }
+
+    /**
+     * DAR-BE-410. The turn order across a restart: tenants by their latest start before it, least recent first. A tenant
+     * that never started keeps no entry and so goes before them all, as today.
+     */
+    void seedTurnOrder(List<String> tenantsLeastRecentFirst) {
+        synchronized (this) {
+            (tenantsLeastRecentFirst ?: []).each { String tenant -> lastStartOf.put(tenantKey(tenant), ++starts) }
+        }
     }
 
     /**
@@ -221,15 +300,21 @@ class RunAdmission {
     /** Starts every waiting run there is room for, tenants in turn. Called on submit, on finish, and by each scan tick. */
     void drain() {
         Limits l = limits()
-        synchronized (this) { drainLocked(l) }
+        List<Waiting> picked
+        synchronized (this) { picked = drainLocked(l) }
+        launch(picked)
     }
 
-    private void drainLocked(Limits l) {
+    /** Takes a slot for every waiting run there is room for, tenants in turn, and answers them; launch starts them. */
+    private List<Waiting> drainLocked(Limits l) {
+        List<Waiting> picked = []
         while (running < l.cap && !held(l)) {
             Waiting next = nextEligible(l)
-            if (next == null) return
-            start(next)
+            if (next == null) break
+            take(next)
+            picked << next
         }
+        return picked
     }
 
     Map<String, Object> snapshot() {
@@ -270,7 +355,7 @@ class RunAdmission {
         return next == null ? null : waiting.get(next).peekFirst()
     }
 
-    private void start(Waiting entry) {  // caller holds the lock
+    private void take(Waiting entry) {  // caller holds the lock
         ArrayDeque<Waiting> lane = waiting[entry.tenantId]
         lane.removeFirst()
         if (lane.isEmpty()) waiting.remove(entry.tenantId)
@@ -278,13 +363,51 @@ class RunAdmission {
         runningByTenant[entry.tenantId] = (runningByTenant[entry.tenantId] ?: 0) + 1
         holdLabel(entry.label)
         lastStartOf.put(entry.tenantId, ++starts)
-        try {
-            executor.execute({ -> runThenRelease(entry) } as Runnable)
-            entry.started = true
-        } catch (Throwable refused) {
-            release(entry)
-            entry.error = "Could not start ${entry.label}: ${refused.message ?: refused.toString()}".toString()
-            logger.error(entry.error)
+    }
+
+    /** Puts a run whose start did not happen back at the head of its lane (caller holds the lock). */
+    private void putBack(Waiting entry) {
+        ArrayDeque<Waiting> lane = waiting.computeIfAbsent(entry.tenantId, { new ArrayDeque<Waiting>() })
+        lane.addFirst(entry)
+    }
+
+    /**
+     * Starts the runs drainLocked took slots for, OUTSIDE the lock: STARTED is written first (so a WAITING ticket never
+     * began), then the work goes to a thread. A STARTED write that fails, or a start the pool refuses, frees the slot and
+     * keeps a ticketed run waiting; an unticketed one the pool refuses is dropped with an error, as before DAR-BE-410.
+     */
+    private void launch(List<Waiting> picked) {
+        AdmissionStore ticketStore = store
+        for (Waiting entry : picked) {
+            boolean ticketed = entry.ticketId != null && ticketStore != null
+            if (ticketed) {
+                try {
+                    ticketStore.markStarted(entry.ticketId, instanceId)
+                } catch (Throwable t) {
+                    logger.error("Could not mark ticket {} started ({}); it waits for the next drain: {}", entry.ticketId, entry.label, t.toString())
+                    synchronized (this) { release(entry); putBack(entry) }
+                    continue
+                }
+            }
+            try {
+                executor.execute({ -> runThenRelease(entry) } as Runnable)
+                entry.started = true
+            } catch (Throwable refused) {
+                String why = refused.message ?: refused.toString()
+                if (ticketed) {
+                    synchronized (this) { release(entry); putBack(entry) }
+                    try {
+                        ticketStore.markWaiting(entry.ticketId)
+                    } catch (Throwable t) {
+                        logger.error("Could not put ticket {} back to waiting: {}", entry.ticketId, t.toString())
+                    }
+                    logger.error("Could not start {}: {}; it stays queued and the next start or boot runs it", entry.label, why)
+                } else {
+                    synchronized (this) { release(entry) }
+                    entry.error = "Could not start ${entry.label}: ${why}".toString()
+                    logger.error(entry.error)
+                }
+            }
         }
     }
 
@@ -296,6 +419,15 @@ class RunAdmission {
         } finally {
             // Release BEFORE reading the settings: a failing read (catalog not loaded, OOM) must never keep the slot.
             synchronized (this) { release(entry) }
+            AdmissionStore ticketStore = store
+            if (entry.ticketId != null && ticketStore != null) {
+                try {
+                    ticketStore.markDone(entry.ticketId)
+                } catch (Throwable t) {
+                    // Left STARTED: the next boot ends it INTERRUPTED and never runs it again.
+                    logger.error("Could not mark ticket {} done ({}): {}", entry.ticketId, entry.label, t.toString())
+                }
+            }
             try {
                 drain()
             } catch (Throwable t) {

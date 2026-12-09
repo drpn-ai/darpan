@@ -27,6 +27,8 @@
         <tool-factory class="darpan.ops.ErrorLogToolFactory" init-priority="90" disabled="false"/>
         <!-- DAR-BE-414a: shuts the rule engine's halt timer down when Moqui stops. -->
         <tool-factory class="reconciliation.rule.RuleEvalWatchdogToolFactory" init-priority="90" disabled="false"/>
+        <!-- DAR-BE-410: at startup, before any submit, queues again the runs a previous instance left waiting. -->
+        <tool-factory class="darpan.reconciliation.automation.AdmissionToolFactory" init-priority="95" disabled="false"/>
     </tools>
     <cache-list>
         <!-- DAR-BE-414a: each rule set's compiled KieBase (reconciliation.rule.RuleSetKieBases), forgotten by the EECAs in

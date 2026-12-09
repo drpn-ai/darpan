@@ -145,7 +145,8 @@ class AutomationScheduler {
                 if (input[key] != null) executeParams[key] = input[key]
             }
 
-            Map<String, Object> submitResult = submitExecuteAutomationService(ec, executeParams, tenantId)
+            // DAR-BE-410: no ticket; an automation the scan did not start is still due, and the next scan finds it.
+            Map<String, Object> submitResult = submitExecuteAutomationService(ec, executeParams, tenantId, false)
             if (submitResult.submitted != true) {
                 // The submission itself was refused (saturated queue, dispatch error). Leave the schedule
                 // alone so the next tick retries: nothing was enqueued, so there is nothing to double-fire.
@@ -368,7 +369,8 @@ class AutomationScheduler {
                     runTrigger       : triggerOf(row),
             ]
             ["outputLocation", "sparkMaster", "sparkAppName"].each { String key -> if (input[key] != null) executeParams[key] = input[key] }
-            Map<String, Object> executeResult = submitExecuteAutomationService(ec, executeParams, tenantId)
+            // DAR-BE-410: no ticket; the claimed PENDING row is what the retry pass finds again after a restart.
+            Map<String, Object> executeResult = submitExecuteAutomationService(ec, executeParams, tenantId, false)
             if (executeResult.submitted == true) remainingBudget--
             results << [automationExecutionId: execId, automationId: automationId, retryCount: currentRetry + 1, executeResult: executeResult]
         }
@@ -534,15 +536,15 @@ class AutomationScheduler {
      * dispatcher had.</p>
      */
     protected static Map<String, Object> submitExecuteAutomationService(def ec, Map<String, Object> executeParams,
-                                                                       String tenantId = null) {
+                                                                       String tenantId = null, boolean ticketed = true) {
         String automationId = normalize(executeParams?.automationId)
         def factory = moquiFactoryOf(ec)
         if (factory != null) {
             Map<String, Object> params = new HashMap<String, Object>(executeParams ?: [:])
-            Map admitted = runAdmission.submit(tenantId, admissionLabel(automationId), { ->
-                new org.moqui.impl.service.ServiceCallAsyncImpl.AsyncServiceInfo(factory, null,
-                        "reconciliation.ReconciliationAutomationServices.execute#Automation", params).runInternal()
-            } as Runnable)
+            // DAR-BE-410: a run a person or the system asked for is written down, so a restart queues it again.
+            Map ticket = ticketed ? [serviceName: AdmissionStore.EXECUTE_AUTOMATION, parameters: params,
+                                     runTrigger: params.runTrigger, submittedByUserId: currentUserId(ec)] : null
+            Map admitted = runAdmission.submit(tenantId, admissionLabel(automationId), serviceWork(factory, params), ticket)
             if (admitted.submitted != true) {
                 logger.error("Could not submit automation execution for {}: {}", automationId, admitted.error)
                 return [submitted: false, submittedAsync: true, error: admitted.error]
@@ -575,6 +577,21 @@ class AutomationScheduler {
             logger.error("Could not submit automation execution for {}: {}", automationId, sanitizeErrorMessage(submitError))
             return [submitted: false, submittedAsync: true, error: sanitizeErrorMessage(submitError)]
         }
+    }
+
+    /**
+     * The work a heavy run does once admitted: execute#Automation on the run's thread, as anonymous, the way Moqui's async
+     * facade would. DAR-BE-410: shared by a submit and by a run rebuilt from its ticket.
+     */
+    static Runnable serviceWork(def factory, Map<String, Object> params) {
+        Map<String, Object> copy = new HashMap<String, Object>(params ?: [:])
+        return { ->
+            new org.moqui.impl.service.ServiceCallAsyncImpl.AsyncServiceInfo(factory, null, AdmissionStore.EXECUTE_AUTOMATION, copy).runInternal()
+        } as Runnable
+    }
+
+    private static String currentUserId(def ec) {
+        try { return ec?.user?.userId as String } catch (Throwable ignored) { return null }
     }
 
     /** The running Moqui's factory, or null in a harness that has none. */

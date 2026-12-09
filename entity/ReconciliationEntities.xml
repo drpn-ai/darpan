@@ -1532,4 +1532,29 @@
         </relationship>
     </entity>
 
+    <!-- DAR-BE-410 (docs/superpowers/specs/2026-12-09-admission-tickets-design.md). -->
+    <entity entity-name="AdmissionTicket" package="darpan.reconciliation" use="transactional" cache="never">
+        <description>A heavy run RunAdmission admitted: WAITING until it gets a slot, STARTED once its work went to a thread,
+            DONE when it ended. At startup the next instance queues again the WAITING tickets another instance left, ends a
+            STARTED one INTERRUPTED (never run again) and one waiting longer than maxTicketAgeHours EXPIRED. Written and read
+            only by the system (EntityAdmissionStore); finished tickets are purged after 14 days.</description>
+        <field name="ticketId" type="id" is-pk="true"/>
+        <field name="companyUserGroupId" type="id" not-null="true"/>
+        <field name="label" type="text-medium"><description>RunAdmission's label, e.g. automation:AUT1.</description></field>
+        <field name="serviceName" type="text-medium" not-null="true"/>
+        <field name="parameters" type="text-very-long"><description>The service's parameters as JSON (AdmissionTicketCodec).</description></field>
+        <field name="runTrigger" type="text-short"/>
+        <field name="submittedByUserId" type="id"/>
+        <field name="instanceId" type="text-short"><description>The JVM that queued or started it; a rebuild touches only others'.</description></field>
+        <field name="statusId" type="id" not-null="true" default="'ADM_TKT_WAITING'"/>
+        <field name="createdDate" type="date-time" not-null="true"/>
+        <field name="startedDate" type="date-time"/>
+        <field name="endedDate" type="date-time"/>
+        <field name="endReason" type="text-medium"/>
+        <relationship type="one" related="moqui.security.UserGroup" short-alias="companyUserGroup" fk-name="ADMTKT_COMPANY_GRP">
+            <key-map field-name="companyUserGroupId" related="userGroupId"/>
+        </relationship>
+        <index name="ADMTKT_STATUS"><index-field name="statusId"/><index-field name="createdDate"/></index>
+    </entity>
+
 </entities>

@@ -192,7 +192,10 @@
         </actions>
     </service>
 
-    <service verb="scan" noun="DueAutomations" transaction="ignore" allow-remote="false" authenticate="anonymous-all">
+    <!-- DAR-BE-410: semaphore="fail" so a second scan (a second instance, a manual call) is refused while one runs; a lock
+         older than 15 minutes is a dead scan's and is ignored (the default would wait an hour). -->
+    <service verb="scan" noun="DueAutomations" transaction="ignore" allow-remote="false" authenticate="anonymous-all"
+            semaphore="fail" semaphore-ignore="900">
         <description>Find active automations with nextScheduledFireTime at or before now, SUBMIT execute#Automation for each
             through RunAdmission (fire-and-forget onto its own run threads, DAR-BE-143), and advance nextScheduledFireTime
             from the automation schedule expression at submission time. DAR-BE-002: this scan does not wait for any execution
@@ -227,6 +230,85 @@
             <set field="dueCount" from="automationResult.dueCount"/>
             <set field="scanResults" from="automationResult.scanResults"/>
             <set field="deferredCount" from="automationResult.deferredCount"/>
+        </actions>
+    </service>
+
+    <!-- DAR-BE-410: run admission tickets, written only by darpan.reconciliation.automation.EntityAdmissionStore on its own
+         thread with no user; anonymous-all and never remote, like the scan and the reaper. -->
+    <service verb="record" noun="AdmissionTicket" allow-remote="false" authenticate="anonymous-all">
+        <description>Writes a WAITING ticket for a run RunAdmission admitted.</description>
+        <in-parameters>
+            <parameter name="companyUserGroupId" required="true"/>
+            <parameter name="label"/>
+            <parameter name="serviceName" required="true"/>
+            <parameter name="parameters"/>
+            <parameter name="runTrigger"/>
+            <parameter name="submittedByUserId"/>
+            <parameter name="instanceId" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="ticketId"/></out-parameters>
+        <actions>
+            <entity-make-value entity-name="darpan.reconciliation.AdmissionTicket" value-field="ticket"/>
+            <set field="ticket.companyUserGroupId" from="companyUserGroupId"/>
+            <set field="ticket.label" from="label"/>
+            <set field="ticket.serviceName" from="serviceName"/>
+            <set field="ticket.parameters" from="parameters"/>
+            <set field="ticket.runTrigger" from="runTrigger"/>
+            <set field="ticket.submittedByUserId" from="submittedByUserId"/>
+            <set field="ticket.instanceId" from="instanceId"/>
+            <set field="ticket.statusId" value="ADM_TKT_WAITING"/>
+            <set field="ticket.createdDate" from="ec.user.nowTimestamp"/>
+            <entity-sequenced-id-primary value-field="ticket"/>
+            <entity-create value-field="ticket"/>
+            <set field="ticketId" from="ticket.ticketId"/>
+        </actions>
+    </service>
+
+    <service verb="update" noun="AdmissionTicketStatus" allow-remote="false" authenticate="anonymous-all">
+        <description>Moves a ticket to a status: STARTED stamps startedDate and the instance; DONE, INTERRUPTED and EXPIRED
+            stamp endedDate (and the reason); WAITING clears startedDate.</description>
+        <in-parameters>
+            <parameter name="ticketId" required="true"/>
+            <parameter name="statusId" required="true"/>
+            <parameter name="instanceId"/>
+            <parameter name="endReason"/>
+        </in-parameters>
+        <actions>
+            <entity-find-one entity-name="darpan.reconciliation.AdmissionTicket" value-field="ticket" for-update="true"/>
+            <if condition="ticket == null"><return error="true" message="No admission ticket ${ticketId}"/></if>
+            <set field="ticket.statusId" from="statusId"/>
+            <if condition="statusId == 'ADM_TKT_STARTED'">
+                <set field="ticket.startedDate" from="ec.user.nowTimestamp"/>
+                <if condition="instanceId"><set field="ticket.instanceId" from="instanceId"/></if>
+            <else-if condition="statusId == 'ADM_TKT_WAITING'">
+                <set field="ticket.startedDate" from="null"/>
+            </else-if><else>
+                <set field="ticket.endedDate" from="ec.user.nowTimestamp"/>
+                <if condition="endReason"><set field="ticket.endReason" from="endReason"/></if>
+            </else></if>
+            <entity-update value-field="ticket"/>
+        </actions>
+    </service>
+
+    <service verb="delete" noun="AdmissionTicket" allow-remote="false" authenticate="anonymous-all">
+        <description>Removes the ticket of a run refused in the same submit.</description>
+        <in-parameters><parameter name="ticketId" required="true"/></in-parameters>
+        <actions>
+            <entity-delete-by-condition entity-name="darpan.reconciliation.AdmissionTicket">
+                <econdition field-name="ticketId"/>
+            </entity-delete-by-condition>
+        </actions>
+    </service>
+
+    <service verb="purge" noun="AdmissionTickets" allow-remote="false" authenticate="anonymous-all">
+        <description>Deletes finished tickets (DONE, INTERRUPTED, EXPIRED) that ended before the given time; run at startup.</description>
+        <in-parameters><parameter name="endedBefore" type="Timestamp" required="true"/></in-parameters>
+        <out-parameters><parameter name="purgedCount" type="Long"/></out-parameters>
+        <actions>
+            <entity-delete-by-condition entity-name="darpan.reconciliation.AdmissionTicket" count-field="purgedCount">
+                <econdition field-name="statusId" operator="in" from="['ADM_TKT_DONE', 'ADM_TKT_INTERRUPTED', 'ADM_TKT_EXPIRED']"/>
+                <econdition field-name="endedDate" operator="less" from="endedBefore"/>
+            </entity-delete-by-condition>
         </actions>
     </service>
 

@@ -947,6 +947,26 @@ class RunConclusionSupportTests {
         assertEquals(darpan.reconciliation.notification.RunNotificationVoice.BUCKET_CLEAN, card.bucket, "clean stays clean")
     }
 
+    // Aditi 2026-12-09 12:59: "unexplained rows keep counting". A row expected only because its run marks its Unexplained
+    // expected (DAR-BE-198 b) still counts, and still reads expected to the audit; a row a rule concludes EXPECTED does not.
+    @Test
+    void anUnexplainedRowTheRunMarksExpectedStillCountsWhereARuleExpectedRowDoesNot() {
+        List rules = [BACKORDER_RULES[0] + [outcome: "EXPECTED"]]
+        File nsExtract = extract("ns-run-expected.json", [])
+        sidecar(nsExtract, [[orderId: "O1", orderLineId: "1", quantityBackordered: "2"]])
+        File doc = writeDiffDocument([missingRow("O1${SEP}1", FILE1, FILE2), missingRow("O2${SEP}1", FILE1, FILE2)],
+                [totalDifferences: 2, onlyInFile1Count: 2, onlyInFile2Count: 0, ruleDifferenceCount: 0])
+        Map out = RunConclusionSupport.concludeRun(args(doc, rules, nsExtract) + [unexplainedExpected: true])
+        List<Map> conclusions = parse(doc).differences.collect { (Map) it.conclusion }
+        assertEquals([true, true], conclusions*.expected, "both read expected to the audit, as before")
+        assertEquals([false, null], conclusions*.counted, "only the rule-expected row stops counting")
+        assertEquals(1, parse(doc).summary.totalDifferences)
+        Map result = [differenceCount: 2, onlyInFile1Count: 2, onlyInFile2Count: 0, ruleDifferenceCount: 0]
+        RunConclusionSupport.applyConcluded(result, out)
+        assertEquals(1, result.differenceCount)
+        assertNull(darpan.reconciliation.core.RunCounts.ofCompareResult(result).checkAgainst((Map) out.shownByBucket, "R3", "CONCLUDE"))
+    }
+
     @Test
     void aMixedRunCountsOnlyTheRowsThatAreNotExpected() {
         List rules = [BACKORDER_RULES[0] + [outcome: "EXPECTED"], NEVER_REACHED_RULES[0]]

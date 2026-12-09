@@ -341,14 +341,15 @@ class RunConclusionSupport {
         Set<String> repeatsShownBySide = new HashSet<>()
         // DAR-BE-427 (Aditi 2026-12-09: "Expected is not shown as a finding, it should not be affecting the numbers"): an
         // expected row stays in the result, marked counted false, and counts in nothing, as a hidden row counts in nothing.
+        // Aditi 12:59: "unexplained rows keep counting": an Unexplained row its run marks expected (DAR-BE-198 b) still
+        // counts; only a row a cause concludes expected stops counting.
         Closure<Boolean> isExpected = { Map c ->
             String code = c?.code?.toString()
-            return (unexplainedExpected && code == ConclusionTreeSupport.UNEXPLAINED) || expectedCodes.contains(code) ||
-                    ((List<Map>) (c?.path ?: [])).any { it?.expected == true }
+            return expectedCodes.contains(code) || ((List<Map>) (c?.path ?: [])).any { it?.expected == true }
         }
         // D7 for expected repeats: a key whose every repeat is hidden or expected stops counting its partner row too (the
         // partner keeps its own cause, so the audit reads it as before).
-        Map<String, Map<String, String>> quietRepeats = (expectedCodes || unexplainedExpected || brain != null) ?
+        Map<String, Map<String, String>> quietRepeats = (expectedCodes || brain != null) ?
                 hiddenRepeatedKeys(diffFile, finding, concludeRow, { Map c -> hiddenCodes.contains(c?.code?.toString()) || isExpected(c) }) : [:]
         Map<String, Integer> expectedByBucket = new LinkedHashMap<>()
         Map<String, Integer> expectedByRule = new LinkedHashMap<>()
@@ -391,7 +392,7 @@ class RunConclusionSupport {
             boolean byRun = unexplainedExpected && code == ConclusionTreeSupport.UNEXPLAINED
             boolean expected = byRun || expectedCodes.contains(code) || ((List<Map>) (conclusion.path ?: [])).any { it?.expected == true }
             // DAR-BE-427: an expected row, or the partner of a key whose every repeat is hidden or expected, counts in nothing
-            boolean uncounted = expected || pairedHiddenBy((String) f.bucket, row.get("primaryId")?.toString(), quietRepeats) != null
+            boolean uncounted = isExpected(conclusion) || pairedHiddenBy((String) f.bucket, row.get("primaryId")?.toString(), quietRepeats) != null
             if (uncounted) {
                 expectedByBucket.put((String) f.bucket, (expectedByBucket.get((String) f.bucket) ?: 0) + 1)
                 String ruleKey = ruleKeyOf(f, row)

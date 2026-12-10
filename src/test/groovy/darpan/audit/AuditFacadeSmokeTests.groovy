@@ -166,7 +166,7 @@ class AuditFacadeSmokeTests {
 
         Map mine = call("verify#AuditFinding", [findingId: myFinding])
         assertTrue(mine.hadError as boolean)
-        assertTrue((mine.errorText as String).contains("its check has no automation yet"), mine.errorText as String)
+        assertTrue((mine.errorText as String).contains("its check has no routine yet"), mine.errorText as String)
         assertFalse(mine.submitted as boolean)
     }
 

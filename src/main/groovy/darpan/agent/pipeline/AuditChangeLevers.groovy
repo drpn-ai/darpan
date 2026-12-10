@@ -300,7 +300,7 @@ class AuditChangeLevers {
     static final String NO_CHANGE_EXPECTED_MESSAGE = "NO_CHANGE: every cause is already expected on this check's run; nothing would change."
 
     /** The INVALID statusMessage when the audit and its automations already run on the proposed schedule. */
-    static final String NO_CHANGE_SCHEDULE_MESSAGE = "NO_CHANGE: the audit and every automation already run on this schedule; nothing would change."
+    static final String NO_CHANGE_SCHEDULE_MESSAGE = "NO_CHANGE: the audit and every routine already run on this schedule; nothing would change."
 
     /** The INVALID statusMessage when the audit already has a check with this code. */
     static final String NO_CHANGE_CHECK_MESSAGE = "NO_CHANGE: the audit already has a check with this name; nothing would change."

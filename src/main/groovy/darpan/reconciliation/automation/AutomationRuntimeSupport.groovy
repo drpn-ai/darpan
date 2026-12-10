@@ -149,7 +149,7 @@ class AutomationRuntimeSupport {
         // DAR-BE-031: a Java service's failure arrives wrapped as "Java method for service [..] threw an exception"; the
         // person reads the cause's own message.
         String plain = FacadeSupport.withoutServicePrefix(t?.message) ?: t?.cause?.message
-        return sanitizeText(plain ?: t?.class?.name ?: "Automation execution failed")
+        return sanitizeText(plain ?: t?.class?.name ?: "Routine execution failed")
     }
 
     static String sanitizeErrorDetail(Throwable t) {

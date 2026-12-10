@@ -145,7 +145,7 @@ class AutomationWindows {
         int __maxSpanDays = maxWindowSpanDays()
         if (__spanDays > __maxSpanDays) {
             throw new IllegalArgumentException(
-                    "Automation window span (${__spanDays} days) exceeds the maximum of ${__maxSpanDays} days.")
+                    "Routine window span (${__spanDays} days) exceeds the maximum of ${__maxSpanDays} days.")
         }
 
         Timestamp parentStart = Timestamp.from(windowStart.toInstant())

@@ -42,7 +42,7 @@ class AutomationSaveSupport {
     /** DAR-BE-052: no connector reads a population by status, and the runner refuses such a row (S06 F-A4). */
     static final String STATE_WINDOW_RETIRED = "State-based windows are retired; choose a date window."
     /** DAR-BE-421 (Aditi 2026-12-09): new automations are built on rule-set runs; one already on a mapping keeps saving. */
-    static final String MAPPING_RUN_RETIRED = "New automations need a rule-set run. Mapping runs are retired; choose or create a rule-set run."
+    static final String MAPPING_RUN_RETIRED = "New routines need a rule-set run. Mapping runs are retired; choose or create a rule-set run."
 
     static Map<String, Object> prepareAutomationSave(def ec, Map params = [:]) {
         Map input = params ?: [:]

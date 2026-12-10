@@ -84,7 +84,7 @@ class AuditSchedule {
     /** Why this automation cannot be scheduled, paused or resumed by itself, or null when it can. */
     static String ownScheduleRefusal(def ec, def automation) {
         Map audit = auditOfAutomation(ec, automation?.companyUserGroupId as String, automation?.automationId as String)
-        return audit ? ("Automation ${automation.automationId} runs audit ${audit.auditName}'s checks, so it runs on the " +
+        return audit ? ("Routine ${automation.automationId} runs audit ${audit.auditName}'s checks, so it runs on the " +
                 "audit's schedule: change it in the audit's settings.").toString() : null
     }
 

@@ -309,7 +309,7 @@ class AutomationScheduler {
                 try {
                     def deadLetterAutomation = loadAutomation(ec, automationId)
                     String lastError = normalize(readField(row, "errorMessage"))
-                    String failureReason = "Automation gave up after ${maxRetry} retries. " +
+                    String failureReason = "Routine gave up after ${maxRetry} retries. " +
                             "Last error: ${lastError ?: "unknown"}"
                     String runResultId = normalize(readField(row, "reconciliationRunResultId")) ?:
                             persistFailureRunResult(ec, deadLetterAutomation,
@@ -389,10 +389,10 @@ class AutomationScheduler {
         def execution = TenantScopedFinder.findGlobalUnscoped(ec, DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION,
                         "operator retry from extracts: load automation execution by id")
                 .condition("automationExecutionId", executionId).useCache(false).one()
-        if (!execution) return [submitted: false, error: "Automation execution '${executionId}' was not found.".toString()]
+        if (!execution) return [submitted: false, error: "Routine execution '${executionId}' was not found.".toString()]
         String status = normalize(readField(execution, "statusEnumId"))
         if (!(status in [AutomationExecutionSupport.STATUS_FAILED, AutomationExecutionSupport.STATUS_DEAD_LETTER])) {
-            return [submitted: false, error: "Automation execution '${executionId}' is ${status}; only a failed window can be retried from its extracts.".toString()]
+            return [submitted: false, error: "Routine execution '${executionId}' is ${status}; only a failed window can be retried from its extracts.".toString()]
         }
         // S99-232 part 2 (OC249): two quick retries of one window both passed every check below and ran twice. The first
         // takes a claim; a second while it is held is refused. Refused or never submitted, the claim is given back.
@@ -494,12 +494,12 @@ class AutomationScheduler {
                 .one()
         if (!execution) {
             return [automationExecutionId: executionId, requeued: false,
-                    error: "Automation execution '${executionId}' was not found.".toString()]
+                    error: "Routine execution '${executionId}' was not found.".toString()]
         }
         String status = normalize(readField(execution, "statusEnumId"))
         if (!(status in [AutomationExecutionSupport.STATUS_FAILED, AutomationExecutionSupport.STATUS_DEAD_LETTER])) {
             return [automationExecutionId: executionId, statusEnumId: status, requeued: false,
-                    error: "Automation execution '${executionId}' is ${status}; only ${AutomationExecutionSupport.STATUS_FAILED} or ${AutomationExecutionSupport.STATUS_DEAD_LETTER} executions can be reprocessed.".toString()]
+                    error: "Routine execution '${executionId}' is ${status}; only ${AutomationExecutionSupport.STATUS_FAILED} or ${AutomationExecutionSupport.STATUS_DEAD_LETTER} executions can be reprocessed.".toString()]
         }
 
         Integer requestedMax = normalizeInt(input.maxRetryCount)

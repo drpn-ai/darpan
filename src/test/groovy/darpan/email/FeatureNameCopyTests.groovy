@@ -1,5 +1,7 @@
 package darpan.email
 
+import darpan.agent.pipeline.AuditChangeLevers
+import darpan.facade.reconciliation.AutomationSaveSupport
 import org.junit.jupiter.api.Test
 
 import static org.junit.jupiter.api.Assertions.assertEquals
@@ -28,5 +30,14 @@ class FeatureNameCopyTests {
     @Test
     void aRoutinesRunEmailIsARoutineRun() {
         assertEquals("Darpan routine run", description("RunEmailSeedData.xml"))
+    }
+
+    // The messages a person reads when saving a routine or asking the audit agent for a schedule.
+    @Test
+    void savingARoutineAndTheAuditAgentSayRoutine() {
+        assertEquals(true, AutomationSaveSupport.MAPPING_RUN_RETIRED.startsWith("New routines need a rule-set run."),
+                AutomationSaveSupport.MAPPING_RUN_RETIRED)
+        assertEquals(true, AuditChangeLevers.NO_CHANGE_SCHEDULE_MESSAGE.contains("every routine already run"),
+                AuditChangeLevers.NO_CHANGE_SCHEDULE_MESSAGE)
     }
 }

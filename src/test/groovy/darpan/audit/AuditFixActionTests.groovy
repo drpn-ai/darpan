@@ -58,4 +58,22 @@ class AuditFixActionTests {
         assertEquals("Fulfil SO7323719 in NetSuite; return M262129 syncs once its order is fulfilled.",
                 AuditFindingDocument.causeFix(FIX, CONDITIONS, EVIDENCE, [recordKey: "M262129"], [:], true))
     }
+
+    // DAR-BE-474 (Malbon R8 F-220807 read "Import the NetSuite fulfillment ([]) of line 164372/01"): a list fills as its
+    // items, and an empty one is no value, so the cause's fix is passed over rather than shown with empty brackets.
+    @Test
+    void aListFillsAsItsItemsAndAnEmptyOneIsNoValue() {
+        List<Map> conditions = [[sequenceNum: 10, fieldExpression: "fulfillments", checkLabel: "NetSuite fulfillments"]]
+        String fix = "Import the NetSuite fulfillment ({fulfillments}) of line {recordKey} into HotWax."
+        assertEquals("Import the NetSuite fulfillment (IF1526663) of line 146136/01 into HotWax.", AuditFindingDocument.causeFix(fix,
+                conditions, [[label: "NetSuite fulfillments", checkValue: "[IF1526663]"]], [recordKey: "146136/01"], [:], true))
+        assertEquals("Import the NetSuite fulfillment (IF1, IF2) of line 1/01 into HotWax.", AuditFindingDocument.causeFix(fix,
+                conditions, [[label: "NetSuite fulfillments", checkValue: "IF1, IF2"]], [recordKey: "1/01"], [:], true))
+        assertNull(AuditFindingDocument.causeFix(fix, conditions, [[label: "NetSuite fulfillments", checkValue: "[]"]],
+                [recordKey: "164372/01"], [:], true))
+        assertEquals("IF1, IF2", AuditFindingDocument.evidenceValue(["IF1", "IF2"]))
+        assertNull(AuditFindingDocument.evidenceValue([]))
+        assertEquals("IF1, IF2", AuditAutomationSupport.checksOf([[label: "x", passed: true, value: ["IF1", "IF2"]]])[0].value)
+        assertNull(AuditAutomationSupport.checksOf([[label: "x", passed: true, value: []]])[0].value)
+    }
 }

@@ -194,6 +194,18 @@ class AuditFindingDocument {
         return fillTemplate(template, values)
     }
 
+    /**
+     * DAR-BE-474. An evidence value as a fix may name it: a list as "IF1, IF2", an empty one as no value (so the fix falls
+     * back, never "Import the NetSuite fulfillment ([])"). Reads a list saved before as its toString ("[IF1]", "[]") alike.
+     */
+    static String evidenceValue(Object value) {
+        if (value instanceof Collection) return ((Collection) value).findAll { it != null }.collect { it.toString().trim() }.findAll().join(", ") ?: null
+        String text = value?.toString()?.trim()
+        java.util.regex.Matcher listText = text =~ /^\[(.*)\]$/
+        if (listText.matches()) return listText.group(1).split(",")*.trim().findAll().join(", ") ?: null
+        return text ?: null
+    }
+
     private static final java.util.regex.Pattern PLACEHOLDER = ~/\{([A-Za-z][A-Za-z0-9_.]*)\}/
 
     /**
@@ -241,7 +253,7 @@ class AuditFindingDocument {
         Map<String, String> byLabel = evidenceChecks.collectEntries { [(it.label): it.checkValue] }
         Map<String, String> fields = [:]
         conditions.each { Map c ->
-            String value = byLabel[c.checkLabel] as String
+            String value = evidenceValue(byLabel[c.checkLabel])
             if (c.fieldExpression && value != null) fields.putIfAbsent(c.fieldExpression as String, value)
         }
         return fully ? fillTemplateFully(template, recordFields + fields + values) : fillTemplate(template, recordFields + fields + values)

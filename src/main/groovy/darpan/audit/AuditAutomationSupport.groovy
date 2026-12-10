@@ -914,7 +914,9 @@ class AuditAutomationSupport {
     static List<Map> checksOf(Object checks) {
         return ((checks instanceof List ? checks : []) as List).findAll { it instanceof Map && normalize(((Map) it).label) }
                 .take(20).collect { Map c ->
-                    [label: truncate(normalize(c.label), 255), passed: c.passed == true, value: truncate(normalize(c.value), 255)]
+                    // DAR-BE-474: a list as "IF1, IF2", an empty one as none, not its toString
+                    [label: truncate(normalize(c.label), 255), passed: c.passed == true,
+                     value: truncate(c.value instanceof Collection ? AuditFindingDocument.evidenceValue(c.value) : normalize(c.value), 255)]
                 }
     }
 

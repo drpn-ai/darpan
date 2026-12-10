@@ -51,7 +51,6 @@ class CliMethodAllowlistTests {
             "facade.SlackFacadeServices.disconnect#SlackWorkspace",
             // CLI sign-in approval, listing and revoking are browser-only
             "facade.CliAuthFacadeServices.approve#CliLogin",
-            "facade.CliAuthFacadeServices.deny#CliLogin",
             "facade.CliAuthFacadeServices.get#CliLoginRequest",
             "facade.CliAuthFacadeServices.list#CliSessions",
             "facade.CliAuthFacadeServices.revoke#CliSession",

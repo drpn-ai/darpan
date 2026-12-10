@@ -436,7 +436,6 @@ class CliMethodAllowlist {
             "facade.AuthFacadeServices.finish#PasskeyFirstSignIn",
 
             "facade.CliAuthFacadeServices.approve#CliLogin",
-            "facade.CliAuthFacadeServices.deny#CliLogin",
             "facade.CliAuthFacadeServices.get#CliLoginRequest", // browser-only: the approval page reads it
             // Final review Important 2: a CLI session must never mint another CLI key (an agent could print it into its
             // transcript). The CLI's own sign-in calls these anonymously, before it has a key, so the fence never needs them.

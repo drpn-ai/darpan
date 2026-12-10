@@ -208,8 +208,7 @@ class KnownDeviceSignInSmokeTests extends TwoFactorTestSupport {
         assertNotNull(emails[0].params.ip)
         assertNotNull(emails[0].params.at)
 
-        String denied = startCli("kd-other", "TENANT")
-        assertEquals([], signedInCall(USERNAME, "facade.CliAuthFacadeServices.deny#CliLogin", [userCode: denied]).errors)
+        startCli("kd-other", "TENANT") // never approved: no email
         assertEquals(2, sent.count { it.templateId == KnownDeviceSupport.TEMPLATE_CLI_SIGN_IN })
     }
 

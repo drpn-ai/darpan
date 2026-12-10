@@ -173,7 +173,6 @@ facade.AuthFacadeServices.verify#SignInCode
 facade.CliAccessFacadeServices.get#MyCliAccess
 facade.CliAccessFacadeServices.request#CliAccess
 facade.CliAuthFacadeServices.approve#CliLogin
-facade.CliAuthFacadeServices.deny#CliLogin
 facade.CliAuthFacadeServices.get#CliLoginRequest
 facade.CliAuthFacadeServices.list#CliSessions
 facade.CliAuthFacadeServices.logout#CliSession

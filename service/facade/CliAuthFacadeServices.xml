@@ -244,35 +244,6 @@
         </actions>
     </service>
 
-    <service verb="deny" noun="CliLogin" allow-remote="true">
-        <description>Deny a waiting CLI sign-in: the CLI's next poll answers DENIED and no key is issued. Refused from a
-            CLI session.</description>
-        <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>
-        <in-parameters>
-            <parameter name="userCode" required="true"><description>The user code shown by the CLI.</description></parameter>
-        </in-parameters>
-        <out-parameters>
-            <parameter name="ok" type="Boolean"><description>True when the sign-in was denied.</description></parameter>
-            <parameter name="messages" type="List"><description>Informational messages.</description><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><description>Why it was refused: expired, already answered, or a CLI session.</description><parameter name="error"/></parameter>
-        </out-parameters>
-        <actions>
-            <if condition="darpan.facade.auth.CliAuthSupport.isCliSession(ec)">
-                <return error="true" message="Answer CLI sign-ins in the Darpan app, not from the CLI."/></if>
-            <entity-find entity-name="darpan.auth.CliDeviceCode" list="deviceRows" limit="1" for-update="true">
-                <econdition field-name="userCode" from="darpan.facade.auth.CliAuthSupport.normalizeUserCode(userCode)"/>
-            </entity-find>
-            <set field="deviceRow" from="deviceRows ? deviceRows[0] : null"/>
-            <if condition="deviceRow == null || deviceRow.statusId != 'PENDING' || !deviceRow.expiresDate?.after(ec.user.nowTimestamp)">
-                <return error="true" message="This sign-in request has expired or was already answered."/></if>
-            <set field="deviceRow.statusId" value="DENIED"/>
-            <entity-update value-field="deviceRow"/>
-            <set field="ok" from="!ec.message.hasError()"/>
-            <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
-            <set field="errors" from="darpan.facade.common.FacadeSupport.getErrors(ec)"/>
-        </actions>
-    </service>
-
     <service verb="list" noun="CliSessions" allow-remote="true">
         <description>The signed-in person's own CLI sessions that still work (not revoked, not expired).</description>
         <implements service="common.ReplyInterfaces.define#FacadeEnvelope"/>

@@ -26,6 +26,7 @@ import java.sql.ResultSet
 class RetiredSeedRows {
 
     static final String WHY_RESTLET = "the NetSuite RESTlet connection type, removed in DAR-BE-424"
+    static final String WHY_CLI_APPROVE = "the CLI approve step's code times and Deny, removed in DAR-UI-185"
     static final String WHY_STATE_WINDOW = "the retired state-based automation window, DAR-OPS-029 S07a/S06"
     static final String WHY_KEEP_STAGE = "the Keep decision stages no run reads, DAR-OPS-029 S04 (OC29)"
     static final String WHY_ROADMAP = "the /roadmap/reconciliation portal, deleted in DAR-OPS-029 U15a (D10)"
@@ -53,6 +54,9 @@ class RetiredSeedRows {
 
     /** The retired rows, each referrer before what it refers to (hints, then anchors, then routes). */
     static final List<Map> ROWS = ([
+            entry("MASCOT_ACTION", "deny-cli-sign-in", WHY_CLI_APPROVE),
+            entry("MASCOT_GLOSSARY", "cliCodeExpires", WHY_CLI_APPROVE),
+            entry("MASCOT_GLOSSARY", "cliCodeStarted", WHY_CLI_APPROVE),
             entry("MASCOT_GLOSSARY", "httpMethod", WHY_RESTLET),
             entry("MASCOT_GLOSSARY", "netSuiteAuthConfig", WHY_RESTLET),
             entry("MASCOT_GLOSSARY", "netSuiteEndpointUrl", WHY_RESTLET),

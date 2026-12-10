@@ -549,9 +549,6 @@
                                         "$ref": "#/components/schemas/ApproveCliLoginRequest"
                                     },
                                     {
-                                        "$ref": "#/components/schemas/DenyCliLoginRequest"
-                                    },
-                                    {
                                         "$ref": "#/components/schemas/GetCliLoginRequestRequest"
                                     },
                                     {
@@ -1279,7 +1276,6 @@
                                         "facade.CliAccessFacadeServices.get#MyCliAccess": "#/components/schemas/GetMyCliAccessRequest",
                                         "facade.CliAccessFacadeServices.request#CliAccess": "#/components/schemas/RequestCliAccessRequest",
                                         "facade.CliAuthFacadeServices.approve#CliLogin": "#/components/schemas/ApproveCliLoginRequest",
-                                        "facade.CliAuthFacadeServices.deny#CliLogin": "#/components/schemas/DenyCliLoginRequest",
                                         "facade.CliAuthFacadeServices.get#CliLoginRequest": "#/components/schemas/GetCliLoginRequestRequest",
                                         "facade.CliAuthFacadeServices.list#CliSessions": "#/components/schemas/ListCliSessionsRequest",
                                         "facade.CliAuthFacadeServices.logout#CliSession": "#/components/schemas/LogoutCliSessionRequest",
@@ -2003,9 +1999,6 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/ApproveCliLoginResponse"
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/DenyCliLoginResponse"
                                         },
                                         {
                                             "$ref": "#/components/schemas/GetCliLoginRequestResponse"
@@ -22113,102 +22106,6 @@
                     },
                     "result": {
                         "$ref": "#/components/schemas/ApproveCliLoginResult"
-                    }
-                },
-                "required": [
-                    "jsonrpc",
-                    "result"
-                ]
-            },
-            "DenyCliLoginParams": {
-                "type": "object",
-                "properties": {
-                    "userCode": {
-                        "type": "string",
-                        "description": "The user code shown by the CLI."
-                    }
-                },
-                "required": [
-                    "userCode"
-                ],
-                "description": "Deny a waiting CLI sign-in: the CLI's next poll answers DENIED and no key is issued. Refused from a\n            CLI session."
-            },
-            "DenyCliLoginResult": {
-                "type": "object",
-                "properties": {
-                    "ok": {
-                        "type": "boolean",
-                        "description": "True when the sign-in was denied."
-                    },
-                    "messages": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        },
-                        "description": "Informational messages."
-                    },
-                    "errors": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        },
-                        "description": "Why it was refused: expired, already answered, or a CLI session."
-                    }
-                }
-            },
-            "DenyCliLoginRequest": {
-                "type": "object",
-                "description": "JSON-RPC request envelope for facade.CliAuthFacadeServices.deny#CliLogin",
-                "x-darpan-method": "facade.CliAuthFacadeServices.deny#CliLogin",
-                "properties": {
-                    "jsonrpc": {
-                        "type": "string",
-                        "const": "2.0"
-                    },
-                    "id": {
-                        "oneOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "number"
-                            }
-                        ]
-                    },
-                    "method": {
-                        "type": "string",
-                        "const": "facade.CliAuthFacadeServices.deny#CliLogin"
-                    },
-                    "params": {
-                        "$ref": "#/components/schemas/DenyCliLoginParams"
-                    }
-                },
-                "required": [
-                    "jsonrpc",
-                    "id",
-                    "method"
-                ]
-            },
-            "DenyCliLoginResponse": {
-                "type": "object",
-                "description": "JSON-RPC success envelope for facade.CliAuthFacadeServices.deny#CliLogin. Check result.ok / result.errors for business failures.",
-                "properties": {
-                    "jsonrpc": {
-                        "type": "string",
-                        "const": "2.0"
-                    },
-                    "id": {
-                        "oneOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "number"
-                            }
-                        ]
-                    },
-                    "result": {
-                        "$ref": "#/components/schemas/DenyCliLoginResult"
                     }
                 },
                 "required": [
@@ -46062,7 +45959,6 @@
         "facade.CliAccessFacadeServices.get#MyCliAccess": "GetMyCliAccess",
         "facade.CliAccessFacadeServices.request#CliAccess": "RequestCliAccess",
         "facade.CliAuthFacadeServices.approve#CliLogin": "ApproveCliLogin",
-        "facade.CliAuthFacadeServices.deny#CliLogin": "DenyCliLogin",
         "facade.CliAuthFacadeServices.get#CliLoginRequest": "GetCliLoginRequest",
         "facade.CliAuthFacadeServices.list#CliSessions": "ListCliSessions",
         "facade.CliAuthFacadeServices.logout#CliSession": "LogoutCliSession",

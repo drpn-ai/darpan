@@ -351,17 +351,16 @@ class CliLoginSmokeTests {
     }
 
     @Test
-    @DisplayName("deny makes poll DENIED and issues nothing")
-    void denyMakesPollDeniedAndIssuesNothing() {
+    @DisplayName("a code nobody approves polls PENDING and issues nothing (DAR-UI-185: there is no deny; it expires)")
+    void aCodeNobodyApprovesIssuesNothing() {
         Map started = anon("start#CliLogin", [hostLabel: HOST]).out
-        assertEquals([], signedIn(APPROVER_USERNAME, "deny#CliLogin", [userCode: started.userCode]).errors)
+        assertEquals("PENDING", signedIn(APPROVER_USERNAME, "get#CliLoginRequest", [userCode: started.userCode]).out.status)
 
         Map polled = anon("poll#CliLogin", [deviceCode: started.deviceCode])
-        assertEquals("DENIED", polled.out.status)
+        assertEquals("PENDING", polled.out.status)
         assertNull(polled.out.authToken)
         assertEquals(0, ec.entity.find("darpan.auth.CliSession").disableAuthz().count())
         assertEquals(0, ec.entity.find("moqui.security.UserLoginKey").condition("userId", APPROVER_ID).disableAuthz().count())
-        assertEquals("DENIED", signedIn(APPROVER_USERNAME, "get#CliLoginRequest", [userCode: started.userCode]).out.status)
     }
 
     @Test
@@ -386,8 +385,6 @@ class CliLoginSmokeTests {
         Map started = anon("start#CliLogin", [hostLabel: HOST]).out
         Map approved = signedInAsCli(APPROVER_USERNAME, "approve#CliLogin", [userCode: started.userCode])
         assertFalse(approved.errors.isEmpty(), "a CLI session must not approve another CLI sign-in")
-        Map denied = signedInAsCli(APPROVER_USERNAME, "deny#CliLogin", [userCode: started.userCode])
-        assertFalse(denied.errors.isEmpty(), "a CLI session must not deny a CLI sign-in")
         assertEquals("PENDING", deviceRow(started.userCode as String).statusId)
         assertNull(deviceRow(started.userCode as String).approvedByUserId)
     }

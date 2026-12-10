@@ -1141,9 +1141,10 @@ class ConfigTransferImporter {
         secrets.each { String field, String secret -> value.set(field, secret) }
         ctx.filledCount = ((ctx.filledCount ?: 0) as int) + secrets.size()
         value.set(spec.pkField as String, id)
-        scriptToFile(ctx, spec, value)
+        String scriptText = scriptToFile(spec, value)
         stamp(ctx, spec.entityName as String, value, true)
         value.create()
+        if (scriptText) ScriptBodyStore.write(ctx.ec, id, scriptText)
         ctx.idMap[rec.ref] = id
         return value
     }
@@ -1154,17 +1155,23 @@ class ConfigTransferImporter {
         def value = finder(ctx.ec, spec.entityName as String).condition(spec.pkField as String, id).useCache(false).one()
         if (value == null || value.companyUserGroupId != ctx.tenantId) throw new IllegalStateException("${rec.label} changed on this instance during the transfer.")
         value.setAll(columns(ctx, spec, rec))
-        scriptToFile(ctx, spec, value)
+        String scriptText = scriptToFile(spec, value)
         stamp(ctx, spec.entityName as String, value, false)
         value.update()
+        if (scriptText) ScriptBodyStore.write(ctx.ec, id, scriptText)
         return value
     }
 
-    /** DAR-BE-466: a script's text goes to its file (a version when it changed), as store#UserScript saves it; the column stays empty. */
-    private static void scriptToFile(Map ctx, Map spec, def value) {
-        if (spec.entityName != SCRIPT_ENTITY || !value.scriptBody) return
-        value.set("scriptLocation", ScriptBodyStore.write(ctx.ec, value.userScriptId as String, value.scriptBody as String))
+    /**
+     * DAR-BE-466: a script's row names its file and keeps its column empty, as store#UserScript saves it. Returns the text,
+     * which the caller writes to the file (a version when it changed) only after the row's own create or update succeeded.
+     */
+    private static String scriptToFile(Map spec, def value) {
+        if (spec.entityName != SCRIPT_ENTITY || !value.scriptBody) return null
+        String text = value.scriptBody as String
+        value.set("scriptLocation", ScriptBodyStore.locationFor(value.userScriptId as String))
         value.set("scriptBody", null)
+        return text
     }
 
     /**

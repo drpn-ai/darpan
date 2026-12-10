@@ -185,6 +185,27 @@ class DataDefinedExtract {
         }
     }
 
+    /**
+     * DAR-BE-035. Puts a connection-fields service's answer ({fields: {field: value}}) over the config record a read signs
+     * with. Only the config's own fields, each a non-blank value; any other answer changes nothing and is a read failure,
+     * so a read never falls back to a stored sign-in the system has already retired. Pure: unit-tested without Moqui.
+     */
+    static List<String> overlayConnectionFields(Map record, Object answer, String service) {
+        Object fields = answer instanceof Map ? ((Map) answer).get("fields") : null
+        if (!(fields instanceof Map) || ((Map) fields).isEmpty()) {
+            return ["${service} answered no connection fields.".toString()]
+        }
+        List<String> errors = []
+        ((Map) fields).each { Object k, Object v ->
+            String name = k?.toString()
+            if (!record.containsKey(name)) errors << "${service} answered ${name}, which the connection does not have.".toString()
+            else if (!v?.toString()?.trim()) errors << "${service} answered a blank ${name}.".toString()
+        }
+        if (errors) return errors
+        ((Map) fields).each { Object k, Object v -> record.put(k.toString(), v) }
+        return []
+    }
+
     /** Everything checked before any call: [errors] or the connector, definition, config record and run request. */
     private static Map prepare(def ec, Map context) {
         String systemEnumId = context.get("systemEnumId")?.toString()?.trim()
@@ -264,6 +285,18 @@ class DataDefinedExtract {
         }
         Map record = [:]
         configDefinition.getAllFieldNames().each { String f -> record.put(f, config.get(f)) }
+        String fieldsService = connector.connectionFieldsServiceName as String
+        if (fieldsService) {
+            // DAR-BE-035: an expiring sign-in is refreshed by the system's own component; the read signs with its answer.
+            Map answer = ec.service.sync().name(fieldsService).parameters([configId: configId]).disableAuthz().call() as Map
+            if (ec.message.hasError()) {
+                List<String> why = new ArrayList<>(ec.message.getErrors())
+                ec.message.clearErrors()
+                return [errors: ["${fieldsService} gave no connection fields for ${configId}: ${why.join('; ')}".toString()]]
+            }
+            List<String> overlayErrors = overlayConnectionFields(record, answer, fieldsService)
+            if (overlayErrors) return [errors: overlayErrors]
+        }
         return [connector: connector, definitionRow: [id: definitionId, version: row.definitionVersion, protocol: row.protocol],
                 definition: definition, configId: configId, connectionRecord: record, request: request,
                 fromMillis: fromMillis, thruMillis: thruMillis]

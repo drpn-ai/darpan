@@ -1427,6 +1427,12 @@
             <description>DAR-BE-176. The DataSourceDefinition this endpoint reads with, when its extract is data-defined
                 (extractServiceName is then the generic extract#DataDefinedSource). Blank: the endpoint's own coded extract.</description>
         </field>
+        <field name="connectionFieldsServiceName" type="text-medium">
+            <description>DAR-BE-035. Optional, data-defined endpoints only: a service in the system's own component that a read
+                calls with configId before it signs, answering fields: {field: value} that replace the config's own fields for
+                that read (a sign-in that expires: a Darpan-app Shopify install's one-hour token, refreshed under its row lock).
+                Only fields the config has may be replaced; anything else, or no answer, fails the read. Blank: the stored fields.</description>
+        </field>
         <field name="excludedRecordsSidecar" type="text-indicator">
             <description>DAR-BE-318 (ruling P3b1-9). Whether this endpoint's extract writes the records its source filters set
                 aside beside its file (.excluded.json, ExcludedRecordsSidecar): Y it does, N it does not, blank undeclared. A

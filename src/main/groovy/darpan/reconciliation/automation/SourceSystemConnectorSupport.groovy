@@ -226,6 +226,8 @@ class SourceSystemConnectorSupport {
                 extractOptionsJson         : readString(record, "extractOptionsJson"),
                 // DAR-BE-176: the data definition a data-defined endpoint reads with (blank: its coded extract).
                 dataSourceDefinitionId     : readString(record, "dataSourceDefinitionId"),
+                // DAR-BE-035: fresh connection fields (an expiring sign-in) for a data-defined read
+                connectionFieldsServiceName: readString(record, "connectionFieldsServiceName"),
                 // DAR-BE-318 (ruling P3b1-9): declared by the system's own component; "Y", "N" or null (undeclared)
                 excludedRecordsSidecar     : readString(record, "excludedRecordsSidecar")?.toUpperCase(),
                 servingProjectionServiceName: readString(record, "servingProjectionServiceName"),

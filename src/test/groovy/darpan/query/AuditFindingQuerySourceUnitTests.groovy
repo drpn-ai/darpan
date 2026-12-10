@@ -54,6 +54,7 @@ class AuditFindingQuerySourceUnitTests {
         assertEquals(AuditFindingQuerySource.RECORD_FIELDS as Set, fields.keySet())
         assertNull(fields.sku)
         assertNull(fields.location)
+        assertEquals(3, ((List) fields.records).size(), "DAR-BE-465: every record is listed, readable or not")
         // A blank SKU is dropped; an amount past the bound or missing reads as no quantity, never a billion digits.
         assertEquals([[sku: "A-1", quantity: null], [sku: "B-2", quantity: null]], fields.backorderedItems)
     }
@@ -62,7 +63,8 @@ class AuditFindingQuerySourceUnitTests {
     void noRecordsGiveEveryRecordFieldAsNull() {
         Map fields = AuditFindingQuerySource.recordFields([])
         assertEquals(AuditFindingQuerySource.RECORD_FIELDS as Set, fields.keySet())
-        assertTrue(fields.values().every { it == null })
+        assertEquals([], fields.records, "DAR-BE-465: no records is an empty list, so a script can loop it")
+        assertTrue(fields.findAll { it.key != "records" }.values().every { it == null })
     }
 
     @Test
@@ -84,5 +86,54 @@ class AuditFindingQuerySourceUnitTests {
     void everyRecordFieldIsAFindingField() {
         assertTrue(AuditFindingQuerySource.FIELDS.containsAll(AuditFindingQuerySource.RECORD_FIELDS))
         assertTrue(AuditFindingQuerySource.FIELDS.containsAll(["recordKey", "conclusion", "headline"]))
+    }
+
+    /**
+     * DAR-BE-465: records gives every stored record whole, so a script reads a tenant's own field names (Rails'
+     * itemsBackordered, Dolls Kill's line-level quantityBackordered) with no backend change.
+     */
+    @Test
+    void recordsGiveEveryRecordWithItsWholeDataInStoredOrder() {
+        List<Map> rows = storeBackorder() + [[systemEnumId: "NETSUITE", recordType: "salesOrder", recordId: "SO9", internalId: "9001",
+                recordStatus: "Pending Fulfillment", recordData: JsonOutput.toJson([itemsBackordered: [[sku: "R-1", quantity: 3]], memo: "x"])]]
+        List<Map> records = (List<Map>) AuditFindingQuerySource.recordFields(rows).records
+        assertEquals(["M1309403/01", "SO7463345", "SO9"], records*.id)
+        assertEquals(["OMS", "NetSuite", "NetSuite"], records*.system)
+        assertEquals(["orderItem", "salesOrderLine", "salesOrder"], records*.recordType)
+        assertEquals([id: "SO9", system: "NetSuite", recordType: "salesOrder", internalId: "9001", status: "Pending Fulfillment",
+                      data: [itemsBackordered: [[sku: "R-1", quantity: 3]], memo: "x"]], records[2])
+        assertEquals("1", records[1].data.quantityBackordered, "a field no card reads is still there")
+    }
+
+    @Test
+    void aRecordWithNoReadableDataIsStillListed() {
+        List<Map> records = (List<Map>) AuditFindingQuerySource.recordFields([
+                [systemEnumId: "NETSUITE", recordType: "creditMemo", recordId: "CM1", recordData: null],
+                [systemEnumId: "SHOPIFY", recordType: "order", recordId: "#1", recordData: "not json"]]).records
+        assertEquals([[id: "CM1", system: "NetSuite", recordType: "creditMemo", internalId: null, status: null, data: null],
+                      [id: "#1", system: "Shopify", recordType: "order", internalId: null, status: null, data: null]], records)
+    }
+
+    @Test
+    void theFindingDocumentIsReadOnlyWhenAskedForAndApartFromTheRecords() {
+        int recordLoads = 0
+        int documentLoads = 0
+        Map row = new AuditFindingQuerySource.FindingRow([recordKey: "M1", conclusion: "Backordered"],
+                { -> recordLoads++; AuditFindingQuerySource.recordFields(storeBackorder()) },
+                { -> documentLoads++; [finding: [id: "F-1", fix: [owner: "Store ops"]]] })
+        assertEquals("Backordered", row.get("conclusion"))
+        assertEquals(0, recordLoads + documentLoads, "a finding field reads neither")
+        assertEquals(2, ((List) row.get("records")).size())
+        assertEquals([1, 0], [recordLoads, documentLoads], "records never read the document")
+        assertEquals("Store ops", ((Map) ((Map) row.get("finding")).fix).owner)
+        assertEquals([id: "F-1", fix: [owner: "Store ops"]], row.get("finding"))
+        assertEquals([1, 1], [recordLoads, documentLoads], "each is read once")
+    }
+
+    @Test
+    void theNewFieldsAreFindingFields() {
+        assertTrue(AuditFindingQuerySource.FIELDS.containsAll(["findingId", "statementCode", "checkCode", "category", "conclusionCode",
+                                                               "diagnosis", "records", "finding"]))
+        assertTrue(AuditFindingQuerySource.RECORD_FIELDS.contains("records"))
     }
 }

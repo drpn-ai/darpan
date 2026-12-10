@@ -58,7 +58,8 @@
 
     <service verb="read" noun="AuditFindingSource" allow-remote="false">
         <description>The "auditFindings" read source (darpan.query.AuditFindingQuerySource): input auditId (and includeClosed);
-            one row per finding with a fixed list of fields.</description>
+            one row per finding: its own fields and codes, every record whole (records) and its finding document (finding), the
+            last two read only for rows a where keeps (DAR-BE-465).</description>
         <implements service="moqui.jexl.ScriptServices.read#ScriptSource"/>
         <actions><script><![CDATA[
             Map out = darpan.query.AuditFindingQuerySource.read(ec, [input: input, ownerUserId: ownerUserId, userScriptId: userScriptId,

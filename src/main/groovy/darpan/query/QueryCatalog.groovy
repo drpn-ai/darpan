@@ -7,7 +7,7 @@ import org.moqui.jexl.script.ReadSpec
 /**
  * DAR-BE-334 Task 9. What a tenant's query may read, and a proposed query checked against it then run before anyone sees
  * it. A query reads only what audits already keep: a dataset's kept fields (none listed = whole records), a saved run's
- * newest differences, an audit's findings (a fixed field list), an audit's latest morning (DAR-BE-458, auditReport). A field or source outside the catalog is refused with a
+ * newest differences, an audit's findings (their fields, every record whole and the finding document, DAR-BE-465), an audit's latest morning (DAR-BE-458, auditReport). A field or source outside the catalog is refused with a
  * plain reason and never run.
  */
 class QueryCatalog {

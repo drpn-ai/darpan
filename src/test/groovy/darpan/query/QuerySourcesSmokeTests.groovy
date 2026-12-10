@@ -240,6 +240,48 @@ class QuerySourcesSmokeTests {
                       [recordKey: "SO-2", orderName: null, sku: null, location: null, locationName: null, backorderedItems: null]], out.rows)
     }
 
+    /**
+     * DAR-BE-465: a finding's plain codes, every record whole, and its finding document (the page's, so its fix and
+     * diagnosis) read with no backend change per field; another tenant's record rows stay out of both.
+     */
+    @Test
+    void findingsCarryTheirCodesEveryRecordWholeAndTheirDocument() {
+        String id = "QS_AUD_R"
+        insert(ec, "darpan.audit.Audit", [auditId: id, companyUserGroupId: KREWE, auditCode: id, auditName: "Records", periodEnumId: "QS_PER"])
+        insert(ec, "darpan.audit.AuditStatement", [statementId: id + "_S1", companyUserGroupId: KREWE, auditId: id, statementCode: "R4",
+                categoryEnumId: "QS_CAT", weightEnumId: "QS_WT", statementText: "Every sale is billed", isActive: "Y"])
+        insert(ec, "darpan.audit.AuditCheck", [checkId: id + "_C1", companyUserGroupId: KREWE, checkCode: "BILLED", label: "Billed",
+                fixOwner: "Store ops"])
+        insert(ec, "darpan.audit.AuditFinding", [findingId: id + "_F1", companyUserGroupId: KREWE, statementId: id + "_S1",
+                checkId: id + "_C1", recordKey: "SO-77", period: "2026-11", stateEnumId: "QS_OPEN", headline: "SO-77 not billed",
+                firstFoundDate: java.sql.Date.valueOf("2026-11-20"), lastSeenDate: java.sql.Date.valueOf("2026-11-20"), timesSeen: 1,
+                conclusionEnumId: "QS_CONC", diagnosisText: "NetSuite holds it on backorder."])
+        insert(ec, "moqui.basic.EnumerationType", [enumTypeId: "QsSystemR", description: "QsSystemR"])
+        ["QS_R_NS", "QS_R_OMS"].each { insert(ec, "moqui.basic.Enumeration", [enumId: it, enumTypeId: "QsSystemR", description: it]) }
+        insert(ec, "darpan.audit.AuditFindingRecord", [findingId: id + "_F1", recordSeqId: "01", companyUserGroupId: KREWE,
+                systemEnumId: "QS_R_NS", recordType: "salesOrder", recordId: "SO-77", internalId: "777", recordData: JsonOutput.toJson([
+                itemsBackordered: [[sku: "RAIL-1", quantity: 2]], lineLocation: "12"])])
+        insert(ec, "darpan.audit.AuditFindingRecord", [findingId: id + "_F1", recordSeqId: "02", companyUserGroupId: GORJANA,
+                systemEnumId: "QS_R_OMS", recordType: "orderItem", recordId: "LEAK/01", recordData: JsonOutput.toJson([sku: "LEAK"])])
+
+        Map out = read("read#AuditFindingSource", [name: "findings", source: "auditFindings", auditId: id,
+                fields: ["findingId", "statementCode", "checkCode", "category", "conclusionCode", "diagnosis", "records", "finding"],
+                where: [field: "statementCode", op: "equals", value: "R4"]])
+        assertNull(out.error, "${out.error}")
+        assertEquals(1, out.rows.size())
+        Map row = (Map) out.rows[0]
+        assertEquals([id + "_F1", "R4", "BILLED", "Uncategorised", "QS_CONC", "NetSuite holds it on backorder."],
+                [row.findingId, row.statementCode, row.checkCode, row.category, row.conclusionCode, row.diagnosis])
+        assertEquals([[id: "SO-77", system: "QS_R_NS", recordType: "salesOrder", internalId: "777", status: null,
+                       data: [itemsBackordered: [[sku: "RAIL-1", quantity: 2]], lineLocation: "12"]]], row.records,
+                "every record of the finding's own tenant, whole")
+        Map finding = (Map) row.finding
+        assertEquals(id + "_F1", finding.id)
+        assertEquals("Late shipment", finding.diagnosis.conclusion.label)
+        assertEquals("Store ops", finding.fix.owner)
+        assertEquals(["QS_R_NS"], (finding.records as Map).keySet() as List, "the document reads its own tenant's records only")
+    }
+
     @Test
     void anotherTenantsAuditIsRefused() {
         assertEquals("READ_NOT_ALLOWED", read("read#AuditFindingSource", findings(auditId: "QS_AUD_G")).error?.kind)

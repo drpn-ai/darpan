@@ -58,7 +58,9 @@ class ApiContractGenerator {
     //            no longer string[]: 43 request/response fields (audit findings, lifecycle details, settings, jobs, ...).
     //            The wire data were always maps; only the published types change. A Map with no declared children is
     //            an open object (additionalProperties: true), no longer an object with no properties.
-    static final int CONTRACT_VERSION = 7
+    // 8 (3.9.0): facade.CliAuthFacadeServices.deny#CliLogin is gone (DAR-UI-185): the CLI approve page no longer offers
+    //            Deny; an unapproved code simply expires. App 4.8.0 never calls it and ships with this backend.
+    static final int CONTRACT_VERSION = 8
 
     static final Map<String, Map<String, Object>> SCALAR_TYPES = [
             String    : [type: "string"],

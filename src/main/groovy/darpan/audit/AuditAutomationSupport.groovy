@@ -630,15 +630,40 @@ class AuditAutomationSupport {
                 .condition("closedStamp", EntityCondition.GREATER_THAN, readAt).count() > 0
     }
 
-    /** One ledger call; on an error, log it and answer null so the next step for this check is skipped. */
+    /** DRP-235: tries of one ledger write the database refused as a deadlock or lock-wait victim, and the pause before each retry. */
+    static final int LEDGER_LOCK_TRIES = 4
+    static final long LEDGER_LOCK_PAUSE_MS = 250L
+
+    /**
+     * DRP-235. Whether the database refused the write only to break a deadlock or a lock wait: two runs of one check
+     * recording at once (a re-check of two periods, a re-check beside a morning). The write is one transaction, so nothing
+     * of it stayed and it may be tried again.
+     */
+    static boolean isLockVictim(String errors) {
+        if (!errors) return false
+        String text = errors.toLowerCase(Locale.ROOT)
+        return text.contains("deadlock found") || text.contains("lock wait timeout") || text.contains("record lock conflict")
+    }
+
+    /**
+     * One ledger call; on an error, log it and answer null so the next step for this check is skipped. DRP-235: a write
+     * refused as a deadlock or lock-wait victim is tried again (it rolled back whole), unless it ran inside a caller's
+     * transaction, which the refusal has already marked for rollback.
+     */
     private static Map call(def ec, String serviceName, Map params) {
-        Map out = ledger.call(ec, serviceName, params)
-        if (ec.message.hasError()) {
-            logger.error("Audit ledger ${serviceName} for check ${params.checkId} (${params.period}) refused: ${sanitizeText(ec.message.errorsString)}")
+        for (int attempt = 1; ; attempt++) {
+            Map out = ledger.call(ec, serviceName, params)
+            if (!ec.message.hasError()) return out ?: [:]
+            String errors = ec.message.errorsString
             ec.message.clearErrors()
-            return null
+            boolean retry = attempt < LEDGER_LOCK_TRIES && isLockVictim(errors) && !ec.transaction.isTransactionInPlace()
+            if (!retry) {
+                logger.error("Audit ledger ${serviceName} for check ${params.checkId} (${params.period}) refused: ${sanitizeText(errors)}")
+                return null
+            }
+            logger.warn("Audit ledger ${serviceName} for check ${params.checkId} (${params.period}) lost a lock race (try ${attempt} of ${LEDGER_LOCK_TRIES}); trying again")
+            Thread.sleep(LEDGER_LOCK_PAUSE_MS * attempt)
         }
-        return out ?: [:]
     }
 
     /** One read per side, as record#CheckOutcome takes them; context.readStamps (side -> when it was read) for a replay, else now. */

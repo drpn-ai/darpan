@@ -576,7 +576,7 @@ class AuditAutomationSmokeTests {
         List<String> asked = []
         AuditAutomationSupport.ledger = { def e, String name, Map params ->
             asked << name.tokenize(".").last()
-            if (params.verdicts != null) { e.message.addError("Deadlock found when trying to get lock"); return null }
+            if (params.verdicts != null) { e.message.addError("Finding R1 has no statement"); return null }
             return real.call(e, name, params)
         }
         try {
@@ -586,10 +586,64 @@ class AuditAutomationSmokeTests {
             AuditAutomationSupport.resetForTests()
         }
         assertFalse(ec.message.hasError(), ec.message.errorsString)
-        assertEquals(["record#CheckOutcome", "record#CheckOutcome"], asked, "the refused outcome, then the run alone as not run")
+        assertEquals(["record#CheckOutcome", "record#CheckOutcome"], asked, "the refused outcome (never tried again), then the run alone as not run")
         Map run = checkRun("2026-09-23")
         assertEquals(["AUDCS_NOT_RUN", AuditAutomationSupport.FINDINGS_NOT_RECORDED_REASON], [run.statusEnumId, run.reason])
         assertEquals("AUDFS_OPEN", finding("R1").stateEnumId, "R1 was examined and not reported, but nothing was recorded: it stays open")
+    }
+
+    // DRP-235 (Malbon R11, 2026-12-10): two re-checks of one check recorded at once; MySQL broke the deadlock by refusing one
+    // write, and its 25 findings never moved. A write refused as a deadlock victim rolled back whole, so it is tried again.
+    @Test
+    void aFindingsWriteRefusedAsADeadlockVictimIsTriedAgainAndRecords() {
+        AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-09-11", ["DLD1"], []), omsSource, nsSource,
+                [recordCount: 1], [recordCount: 1], [diffLocation: diff("dld1", [row("MISSING_IN_FILE_2", "DLD1", "missing in NetSuite")])], null)
+        assertEquals("AUDFS_OPEN", finding("DLD1").stateEnumId)
+
+        Closure<Map> real = AuditAutomationSupport.ledger
+        List<String> asked = []
+        AuditAutomationSupport.ledger = { def e, String name, Map params ->
+            asked << name.tokenize(".").last()
+            if (params.verdicts != null && asked.size() == 1) {
+                e.message.addError("Error finding list of AuditFinding: record lock conflict found [40001] Deadlock found when trying to get lock; try restarting transaction")
+                return null
+            }
+            return real.call(e, name, params)
+        }
+        try {
+            AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-09-12", ["DLD1"], ["DLD1"]), omsSource, nsSource,
+                    [recordCount: 1], [recordCount: 1], [diffLocation: diff("dld2", [])], null)
+        } finally {
+            AuditAutomationSupport.resetForTests()
+        }
+        assertFalse(ec.message.hasError(), ec.message.errorsString)
+        assertEquals(["record#CheckOutcome", "record#CheckOutcome"], asked, "the deadlocked write, then the same write again")
+        assertEquals("AUDCS_RAN", checkRun("2026-09-12").statusEnumId)
+        assertEquals("AUDFS_FIXED", finding("DLD1").stateEnumId, "D1 was examined clean on the retried write, so it closes")
+    }
+
+    // DRP-235: a write that keeps losing the lock race gives up after LEDGER_LOCK_TRIES and reads as not run, as any refusal.
+    @Test
+    void aFindingsWriteThatKeepsDeadlockingGivesUpAndReadsAsNotRun() {
+        Closure<Map> real = AuditAutomationSupport.ledger
+        List<String> asked = []
+        AuditAutomationSupport.ledger = { def e, String name, Map params ->
+            asked << name.tokenize(".").last()
+            if (params.verdicts != null) { e.message.addError("Lock wait timeout exceeded; try restarting transaction"); return null }
+            return real.call(e, name, params)
+        }
+        try {
+            AuditAutomationSupport.recordWindow(ec, automation, checks(), window("2026-09-13", ["DLK1"], []), omsSource, nsSource,
+                    [recordCount: 1], [recordCount: 1], [diffLocation: diff("dlk1", [row("MISSING_IN_FILE_2", "DLK1", "missing in NetSuite")])], null)
+        } finally {
+            AuditAutomationSupport.resetForTests()
+        }
+        assertFalse(ec.message.hasError(), ec.message.errorsString)
+        assertEquals(AuditAutomationSupport.LEDGER_LOCK_TRIES + 1, asked.size(), "every try, then the run alone as not run")
+        Map run = checkRun("2026-09-13")
+        assertEquals(["AUDCS_NOT_RUN", AuditAutomationSupport.FINDINGS_NOT_RECORDED_REASON], [run.statusEnumId, run.reason])
+        assertNull(ec.entity.find("darpan.audit.AuditFinding").condition("checkId", CHECK).condition("recordKey", "DLK1").useCache(false).one(),
+                "nothing was recorded")
     }
 
     // Review of DAR-BE-401: a ledger write that throws (a timeout, a lost connection) restates the morning as not run too.

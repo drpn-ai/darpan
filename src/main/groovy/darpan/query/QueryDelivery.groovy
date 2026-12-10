@@ -115,10 +115,10 @@ class QueryDelivery {
         Map result = (Map) p.scriptResult ?: [:]
         return inTenant(ec, deployment) { String tenantId ->
             Object data = result.data
-            if (!(data instanceof Map) && !(data instanceof List)) return [error: "The query returned no data: a webhook posts the result's data."]
+            if (!(data instanceof Map) && !(data instanceof List)) return [error: "The insight returned no data: a webhook posts the result's data."]
             String stampError = stampProblem(parameters.stamp)
             if (stampError) return [error: stampError]
-            if (parameters.stamp && !(data instanceof Map)) return [error: "A stamp writes into a document: the query's data must be a map."]
+            if (parameters.stamp && !(data instanceof Map)) return [error: "A stamp writes into a document: the insight's data must be a map."]
             Map target = webhookTarget(ec, tenantId, parameters)
             if (target.error) return [error: target.error]
             Map<String, String> values = [queryId   : deployment.userScriptId as String, queryRunId: p.scriptRunId as String,
@@ -253,7 +253,7 @@ class QueryDelivery {
 
     private static Map<String, Object> inTenant(def ec, Map deployment, Closure<Map> body) {
         Map<String, Object> out = QuerySourceScope.withTenant(ec, [userScriptId: deployment?.userScriptId]) { String tenantId ->
-            if (deployment.companyUserGroupId != tenantId) return [error: "The schedule and its query belong to different tenants."]
+            if (deployment.companyUserGroupId != tenantId) return [error: "The schedule and its insight belong to different tenants."]
             return body.call(tenantId)
         }
         if (out.error instanceof Map) return [error: ((Map) out.error).message]

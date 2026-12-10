@@ -1362,9 +1362,9 @@ class AutomationFacadeSmokeTests {
         Closure<List> said = { Map out -> [out.ok, out.errors, out.messages] }
         List<List> runSwitches = [["archive#SavedRun", "Archived run", "isArchived", true], ["restore#SavedRun", "Restored run", "isArchived", false],
                                   ["disable#SavedRun", "Disabled run", "isActive", false], ["enable#SavedRun", "Enabled run", "isActive", true]]
-        List<List> automationSwitches = [["archive#Automation", "Archived automation", "isArchived", true],
-                                         ["restore#Automation", "Restored automation", "isArchived", false],
-                                         ["pause#Automation", "Paused automation", null, null], ["resume#Automation", "Resumed automation", null, null]]
+        List<List> automationSwitches = [["archive#Automation", "Archived routine", "isArchived", true],
+                                         ["restore#Automation", "Restored routine", "isArchived", false],
+                                         ["pause#Automation", "Paused routine", null, null], ["resume#Automation", "Resumed routine", null, null]]
         try {
             runSwitches.each { List s ->
                 assertEquals([false, ["savedRunId is required"], []], said(call(s[0] as String, [savedRunId: "  "])), "${s[0]} no id")
@@ -1373,7 +1373,7 @@ class AutomationFacadeSmokeTests {
             }
             automationSwitches.each { List s ->
                 assertEquals([false, ["automationId is required"], []], said(call(s[0] as String, [automationId: "  "])), "${s[0]} no id")
-                assertEquals([false, ["Automation 'NO_SUCH_AUTOMATION' was not found."], []],
+                assertEquals([false, ["Routine 'NO_SUCH_AUTOMATION' was not found."], []],
                         said(call(s[0] as String, [automationId: "NO_SUCH_AUTOMATION"])), "${s[0]} not found")
             }
             replaceTenantPermission(KREWE, TenantAccessSupport.DARPAN_COMPANY_VIEW_ONLY_GROUP_ID)
@@ -1382,7 +1382,7 @@ class AutomationFacadeSmokeTests {
                         said(call(s[0] as String, [savedRunId: " ${runId} "])), "${s[0]} view only")
             }
             automationSwitches.each { List s ->
-                assertEquals([false, ["Your active tenant only has view access for automation changes."], []],
+                assertEquals([false, ["Your active tenant only has view access for routine changes."], []],
                         said(call(s[0] as String, [automationId: automationId])), "${s[0]} view only")
             }
             replaceTenantPermission(KREWE, TenantAccessSupport.DARPAN_COMPANY_EDITOR_GROUP_ID)

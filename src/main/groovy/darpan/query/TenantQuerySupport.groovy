@@ -57,7 +57,7 @@ class TenantQuerySupport {
         boolean scheduled = unscoped(ec, "jexl.script.UserScriptDeployment").condition("userScriptId", tenantQueryId)
                 .condition("companyUserGroupId", tenantId).useCache(false).count() > 0
         if (scheduled && !TenantAccessSupport.isTenantAdminLive(ec, tenantId)) {
-            ec.message.addError("This query has a schedule that sends its answer out, so changing or deleting it needs tenant-admin access.")
+            ec.message.addError("This insight has a schedule that sends its answer out, so changing or deleting it needs tenant-admin access.")
             return true
         }
         return false
@@ -65,13 +65,13 @@ class TenantQuerySupport {
 
     static Map saveQuery(def ec, String tenantId, Map p) {
         String id = (p.tenantQueryId as String)?.trim() ?: null
-        if (id && ownQuery(ec, tenantId, id) == null) { ec.message.addError("Query '${id}' was not found."); return null }
+        if (id && ownQuery(ec, tenantId, id) == null) { ec.message.addError("Insight '${id}' was not found."); return null }
         if (scheduledNeedsAdmin(ec, tenantId, id)) return null
         String name = (p.queryName as String)?.trim()
-        if (!name) { ec.message.addError("A query needs a name."); return null }
+        if (!name) { ec.message.addError("An insight needs a name."); return null }
         def clash = unscoped(ec, "jexl.script.UserScript").condition("companyUserGroupId", tenantId).useCache(false).list()
                 .find { it.userScriptId != id && (it.scriptName as String)?.trim()?.equalsIgnoreCase(name) }
-        if (clash != null) { ec.message.addError("A query named '${name}' already exists."); return null }
+        if (clash != null) { ec.message.addError("An insight named '${name}' already exists."); return null }
         Map out = ec.service.sync().name("${JEXL}.store#UserScript").parameters([userScriptId: id, scriptName: name, description: p.description,
                 scriptProfile: PROFILE, scriptBody: p.scriptBody, readSpecJson: p.readSpecJson ?: null, sampleInputJson: p.sampleInputJson,
                 isActive: p.isActive == false ? "N" : "Y", ownerFields: [companyUserGroupId: tenantId]]).call()
@@ -92,13 +92,13 @@ class TenantQuerySupport {
 
     static Map runQuery(def ec, String tenantId, Map p) {
         String id = (p.tenantQueryId as String)?.trim() ?: null
-        if (id && ownQuery(ec, tenantId, id) == null) { ec.message.addError("Query '${id}' was not found."); return null }
+        if (id && ownQuery(ec, tenantId, id) == null) { ec.message.addError("Insight '${id}' was not found."); return null }
         Map params = [scriptProfile: PROFILE, ownerKey: tenantId]
         // NOTE: given a userScriptId, moqui-jexl runs the SAVED body; a draft (a body given) runs as itself, scoped by ownerKey
         if (id && p.scriptBody == null) params.userScriptId = id
         if (p.scriptBody != null) params.scriptBody = p.scriptBody
         if (p.readSpecJson != null) params.readSpecJson = p.readSpecJson
-        if (!id && p.scriptBody == null) { ec.message.addError("Write a query, or choose a saved one."); return null }
+        if (!id && p.scriptBody == null) { ec.message.addError("Write a script, or choose a saved insight."); return null }
         Map out = runScript(ec, "run#UserScript", params)
         if (ec.message.hasError()) return null
         Map normalized = (Map) out.normalizedResult ?: [:]
@@ -113,7 +113,7 @@ class TenantQuerySupport {
 
     static void deleteQuery(def ec, String tenantId, String tenantQueryId) {
         def row = ownQuery(ec, tenantId, tenantQueryId)
-        if (row == null) { ec.message.addError("Query '${tenantQueryId}' was not found."); return }
+        if (row == null) { ec.message.addError("Insight '${tenantQueryId}' was not found."); return }
         if (scheduledNeedsAdmin(ec, tenantId, tenantQueryId)) return
         unscoped(ec, "jexl.script.UserScriptDeployment").condition("userScriptId", tenantQueryId).useCache(false).list().each { d ->
             unscoped(ec, "jexl.script.UserScriptDeploymentDelivery").condition("scriptDeploymentId", d.scriptDeploymentId).deleteAll()
@@ -191,13 +191,13 @@ class TenantQuerySupport {
         String scheduleId = (p.scheduleId as String)?.trim() ?: null
         def existing = scheduleId ? ownSchedule(ec, tenantId, scheduleId) : null
         if (scheduleId && existing == null) { ec.message.addError("Schedule '${scheduleId}' was not found."); return null }
-        if (ownQuery(ec, tenantId, p.tenantQueryId as String) == null) { ec.message.addError("Query '${p.tenantQueryId}' was not found."); return null }
+        if (ownQuery(ec, tenantId, p.tenantQueryId as String) == null) { ec.message.addError("Insight '${p.tenantQueryId}' was not found."); return null }
         String cron = (p.cronExpression as String)?.trim() ?: null
         String dailyAt = (p.dailyAt as String)?.trim() ?: null
         String afterAuditId = (p.afterAuditId as String)?.trim() ?: null
         String afterAutomationId = (p.afterAutomationId as String)?.trim() ?: null
         if ([afterAuditId, afterAutomationId, cron ?: dailyAt].count { it } > 1) {
-            ec.message.addError("Run it after an audit, after an automation or at a time: choose one."); return null
+            ec.message.addError("Run it after an audit, after a routine or at a time: choose one."); return null
         }
         boolean keep = existing != null && !(afterAuditId || afterAutomationId || cron || dailyAt)
         if (keep) {
@@ -207,7 +207,7 @@ class TenantQuerySupport {
         } else if (afterAuditId && ownAudit(ec, tenantId, afterAuditId) == null) {
             ec.message.addError("Audit '${afterAuditId}' was not found."); return null
         } else if (afterAutomationId && ownAutomation(ec, tenantId, afterAutomationId) == null) {
-            ec.message.addError("Automation '${afterAutomationId}' was not found."); return null
+            ec.message.addError("Routine '${afterAutomationId}' was not found."); return null
         }
         boolean afterRun = afterAuditId || afterAutomationId
         // an after-run schedule runs when its run is done; its stored cron never comes due
@@ -362,7 +362,7 @@ class TenantQuerySupport {
         if (ownSchedule(ec, tenantId, scheduleId) == null) { ec.message.addError("Schedule ${scheduleId} was not found."); return }
         def chat = chatDeliveries(ec, scheduleId)[0]
         if (chat == null) { ec.message.addError("Schedule ${scheduleId} does not post to chat."); return }
-        if (!chatSpaceId) { ec.message.addError("A query schedule needs a space. Switch it off instead."); return }
+        if (!chatSpaceId) { ec.message.addError("An insight schedule needs a space. Switch it off instead."); return }
         Map params = chat.parametersJson ? new LinkedHashMap((Map) new JsonSlurper().parseText(chat.parametersJson as String)) : [:]
         params.chatSpaceId = chatSpaceId
         chat.set("parametersJson", JsonOutput.toJson(params))

@@ -18,17 +18,17 @@ class QuerySourceScope {
         if (userScriptId) {
             def script = TenantScopedFinder.findGlobalUnscoped(ec, "jexl.script.UserScript",
                     "DAR-BE-334 query read: the saved query names the tenant the read is for").condition("userScriptId", userScriptId).useCache(false).one()
-            if (script == null) return error("READ_ERROR", "The query ${userScriptId} was not found.")
+            if (script == null) return error("READ_ERROR", "The insight ${userScriptId} was not found.")
             tenantId = script.companyUserGroupId as String
         } else {
             tenantId = params.ownerKey as String
         }
-        if (!tenantId) return error("READ_NOT_ALLOWED", "A query reads for one tenant, and this one names none.")
+        if (!tenantId) return error("READ_NOT_ALLOWED", "An insight reads for one tenant, and this one names none.")
         try {
             return TenantAccessSupport.withRequestedTenant(tenantId) {
                 TenantAccessSupport.syncUserContext(ec)
                 if (TenantAccessSupport.currentActiveTenantUserGroupId(ec) != tenantId) {
-                    return error("READ_NOT_ALLOWED", "The query's owner is not a member of tenant ${tenantId}.")
+                    return error("READ_NOT_ALLOWED", "The insight's owner is not a member of tenant ${tenantId}.")
                 }
                 // NOTE: reads below name the tenant explicitly; authz is off so internal readers need no per-entity grant
                 boolean wasDisabled = ec.artifactExecution.disableAuthz()
@@ -39,7 +39,7 @@ class QuerySourceScope {
                 }
             }
         } catch (ArtifactAuthorizationException ignored) {
-            return error("READ_NOT_ALLOWED", "The query's owner is not a member of tenant ${tenantId}.")
+            return error("READ_NOT_ALLOWED", "The insight's owner is not a member of tenant ${tenantId}.")
         }
     }
 

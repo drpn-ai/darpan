@@ -2404,7 +2404,7 @@
             <if condition="!ec.message.hasError()">
                 <set field="automationRecord" from="ec.entity.find('darpan.reconciliation.ReconciliationAutomation').condition('automationId', automationIdValue).disableAuthz().useCache(false).one()"/>
                 <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, automationRecord)">
-                    <message error="true">Automation '${automationIdValue}' was not found.</message>
+                    <message error="true">Routine '${automationIdValue}' was not found.</message>
                 </if>
             </if>
             <if condition="!ec.message.hasError()">
@@ -2448,7 +2448,7 @@
             </entity-find>
             <set field="automationRecord" from="automationRows ? automationRows[0] : null"/>
             <if condition="automationRecord == null">
-                <message error="true">Automation '${automationIdValue}' was not found.</message>
+                <message error="true">Routine '${automationIdValue}' was not found.</message>
             </if>
             <if condition="!ec.message.hasError() &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdminLive(ec, tenantId)">
                 <message error="true">Only a tenant admin can change who gets ${automationRecord.automationName}'s run email.</message>
@@ -2600,7 +2600,7 @@
             <if condition="!ec.message.hasError() &amp;&amp; automationIdValue">
                 <set field="automationRecord" from="ec.entity.find('darpan.reconciliation.ReconciliationAutomation').condition('automationId', automationIdValue).disableAuthz().useCache(false).one()"/>
                 <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, automationRecord)">
-                    <message error="true">Automation '${automationIdValue}' was not found.</message>
+                    <message error="true">Routine '${automationIdValue}' was not found.</message>
                 </if>
             </if>
             <!-- OC44: no zone sent keeps the automation's own (an edit) or takes the tenant's (a create), as the app does. -->
@@ -2614,7 +2614,7 @@
                 <if condition="ownScheduleRefusal"><message error="true">${ownScheduleRefusal}</message></if>
             </if>
             <if condition="!ec.message.hasError()">
-                <set field="ignoreWriteAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access for automation changes.')"/>
+                <set field="ignoreWriteAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access for routine changes.')"/>
             </if>
             <!-- An automation is a SNAPSHOT of its saved run, not a pointer at one: re-pointing it
                  leaves the snapshot derived from the old run, which is an incoherent automation with
@@ -2622,7 +2622,7 @@
                  offering it either. Use sync#Automation to pull the run's current config instead. -->
             <if condition="!ec.message.hasError() &amp;&amp; automationRecord != null &amp;&amp; savedRunIdValue">
                 <if condition="((automationRecord.savedRunId)?.toString()?.trim()) &amp;&amp; ((automationRecord.savedRunId)?.toString()?.trim()) != savedRunIdValue">
-                    <message error="true">An automation's saved run cannot be changed. Create a new automation for a different run.</message>
+                    <message error="true">A routine's saved run cannot be changed. Create a new routine for a different run.</message>
                 </if>
             </if>
             <set field="saveAutomationInput" from="[
@@ -2738,7 +2738,7 @@
                 </iterate>
                 <set field="automationRecord" from="ec.entity.find('darpan.reconciliation.ReconciliationAutomation').condition('automationId', savedAutomationId).disableAuthz().useCache(false).one()"/>
                 <set field="automation" from="automationRecord ? darpan.facade.reconciliation.AutomationRowSupport.loadAutomationRow(ec, automationRecord) : null"/>
-                <message>Saved automation ${automation?.automationName ?: savedAutomationId}.</message>
+                <message>Saved routine ${automation?.automationName ?: savedAutomationId}.</message>
             </if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
@@ -2772,18 +2772,18 @@
                 <message error="true">automationId is required</message>
             </if>
             <if condition="!ec.message.hasError()">
-                <set field="ignoreWriteAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access for automation changes.')"/>
+                <set field="ignoreWriteAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access for routine changes.')"/>
             </if>
             <if condition="!ec.message.hasError()">
                 <set field="automationRecord" from="ec.entity.find('darpan.reconciliation.ReconciliationAutomation').condition('automationId', automationIdValue).disableAuthz().useCache(false).one()"/>
                 <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, automationRecord)">
-                    <message error="true">Automation '${automationIdValue}' was not found.</message>
+                    <message error="true">Routine '${automationIdValue}' was not found.</message>
                 </if>
             </if>
             <if condition="!ec.message.hasError()">
                 <set field="derivedConfig" from="darpan.facade.reconciliation.AutomationSyncSupport.deriveRunAuthoritativeConfig(ec, automationRecord)"/>
                 <if condition="derivedConfig.savedRunMissing">
-                    <message error="true">This automation's saved run is no longer available, so it cannot be synced.</message>
+                    <message error="true">This routine's saved run is no longer available, so it cannot be synced.</message>
                 </if>
                 <if condition="derivedConfig.error">
                     <message error="true">${derivedConfig.error}</message>
@@ -2829,12 +2829,12 @@
                 <message error="true">automationId is required</message>
             </if>
             <if condition="!ec.message.hasError()">
-                <set field="ignoreWriteAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access for automation changes.')"/>
+                <set field="ignoreWriteAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access for routine changes.')"/>
             </if>
             <if condition="!ec.message.hasError()">
                 <set field="automationRecord" from="ec.entity.find('darpan.reconciliation.ReconciliationAutomation').condition('automationId', automationIdValue).disableAuthz().useCache(false).one()"/>
                 <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, automationRecord)">
-                    <message error="true">Automation '${automationIdValue}' was not found.</message>
+                    <message error="true">Routine '${automationIdValue}' was not found.</message>
                 </if>
             </if>
             <if condition="!ec.message.hasError()">
@@ -2853,7 +2853,7 @@
                 <set field="ignoreAutomationDelete" from="automationRecord.delete()"/>
                 <set field="deleted" from="true"/>
                 <set field="deletedAutomationId" from="automationIdValue"/>
-                <message>Deleted automation ${automationIdValue}.</message>
+                <message>Deleted routine ${automationIdValue}.</message>
             </if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
@@ -3010,13 +3010,13 @@
         </out-parameters>
         <actions>
             <!-- DAR-OPS-029 S99-042: the id, write access, the row and its tenant gate, one helper for the eight switches. -->
-            <set field="automationRecord" from="darpan.facade.common.TenantAccessSupport.ownedRowForWrite(ec, 'darpan.reconciliation.ReconciliationAutomation', 'automationId', 'automationId', automationId, 'Your active tenant only has view access for automation changes.', 'Automation')"/>
+            <set field="automationRecord" from="darpan.facade.common.TenantAccessSupport.ownedRowForWrite(ec, 'darpan.reconciliation.ReconciliationAutomation', 'automationId', 'automationId', automationId, 'Your active tenant only has view access for routine changes.', 'Routine')"/>
             <if condition="!ec.message.hasError()">
                 <set field="automationRecord.isArchived" from="'Y'"/>
                 <set field="automationRecord.lastUpdatedDate" from="ec.user.nowTimestamp"/>
                 <entity-update value-field="automationRecord"/>
                 <set field="isArchived" from="true"/>
-                <message>Archived automation ${automationRecord.automationId}.</message>
+                <message>Archived routine ${automationRecord.automationId}.</message>
             </if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
@@ -3043,13 +3043,13 @@
         </out-parameters>
         <actions>
             <!-- DAR-OPS-029 S99-042: the id, write access, the row and its tenant gate, one helper for the eight switches. -->
-            <set field="automationRecord" from="darpan.facade.common.TenantAccessSupport.ownedRowForWrite(ec, 'darpan.reconciliation.ReconciliationAutomation', 'automationId', 'automationId', automationId, 'Your active tenant only has view access for automation changes.', 'Automation')"/>
+            <set field="automationRecord" from="darpan.facade.common.TenantAccessSupport.ownedRowForWrite(ec, 'darpan.reconciliation.ReconciliationAutomation', 'automationId', 'automationId', automationId, 'Your active tenant only has view access for routine changes.', 'Routine')"/>
             <if condition="!ec.message.hasError()">
                 <set field="automationRecord.isArchived" from="'N'"/>
                 <set field="automationRecord.lastUpdatedDate" from="ec.user.nowTimestamp"/>
                 <entity-update value-field="automationRecord"/>
                 <set field="isArchived" from="false"/>
-                <message>Restored automation ${automationRecord.automationId}.</message>
+                <message>Restored routine ${automationRecord.automationId}.</message>
             </if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
@@ -3069,7 +3069,7 @@
         </out-parameters>
         <actions>
             <!-- DAR-OPS-029 S99-042: the id, write access, the row and its tenant gate, one helper for the eight switches. -->
-            <set field="automationRecord" from="darpan.facade.common.TenantAccessSupport.ownedRowForWrite(ec, 'darpan.reconciliation.ReconciliationAutomation', 'automationId', 'automationId', automationId, 'Your active tenant only has view access for automation changes.', 'Automation')"/>
+            <set field="automationRecord" from="darpan.facade.common.TenantAccessSupport.ownedRowForWrite(ec, 'darpan.reconciliation.ReconciliationAutomation', 'automationId', 'automationId', automationId, 'Your active tenant only has view access for routine changes.', 'Routine')"/>
             <!-- DAR-BE-199: an audit's automation runs on the audit's schedule; it is not paused or resumed by itself. -->
             <if condition="!ec.message.hasError()">
                 <set field="ownScheduleRefusal" from="darpan.audit.AuditSchedule.ownScheduleRefusal(ec, automationRecord)"/>
@@ -3082,7 +3082,7 @@
                 <!-- DAR-BE-107: a pause carries the streak. -->
                 <set field="ignoreStreakPause" from="darpan.reconciliation.streak.AutomationStreakSupport.pause(ec, automationRecord.automationId)"/>
                 <set field="automation" from="darpan.facade.reconciliation.AutomationRowSupport.loadAutomationRow(ec, automationRecord)"/>
-                <message>Paused automation ${automationRecord.automationId}.</message>
+                <message>Paused routine ${automationRecord.automationId}.</message>
             </if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
@@ -3102,7 +3102,7 @@
         </out-parameters>
         <actions>
             <!-- DAR-OPS-029 S99-042: the id, write access, the row and its tenant gate, one helper for the eight switches. -->
-            <set field="automationRecord" from="darpan.facade.common.TenantAccessSupport.ownedRowForWrite(ec, 'darpan.reconciliation.ReconciliationAutomation', 'automationId', 'automationId', automationId, 'Your active tenant only has view access for automation changes.', 'Automation')"/>
+            <set field="automationRecord" from="darpan.facade.common.TenantAccessSupport.ownedRowForWrite(ec, 'darpan.reconciliation.ReconciliationAutomation', 'automationId', 'automationId', automationId, 'Your active tenant only has view access for routine changes.', 'Routine')"/>
             <!-- DAR-BE-199: an audit's automation runs on the audit's schedule; it is not paused or resumed by itself. -->
             <if condition="!ec.message.hasError()">
                 <set field="ownScheduleRefusal" from="darpan.audit.AuditSchedule.ownScheduleRefusal(ec, automationRecord)"/>
@@ -3113,7 +3113,7 @@
                 <set field="automationRecord.lastUpdatedDate" from="ec.user.nowTimestamp"/>
                 <entity-update value-field="automationRecord"/>
                 <set field="automation" from="darpan.facade.reconciliation.AutomationRowSupport.loadAutomationRow(ec, automationRecord)"/>
-                <message>Resumed automation ${automationRecord.automationId}.</message>
+                <message>Resumed routine ${automationRecord.automationId}.</message>
             </if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
@@ -3147,12 +3147,12 @@
                 <message error="true">automationId is required</message>
             </if>
             <if condition="!ec.message.hasError()">
-                <set field="ignoreRunAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantRunAccess(ec, 'Your active tenant only has view access for automation runs.')"/>
+                <set field="ignoreRunAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantRunAccess(ec, 'Your active tenant only has view access for routine runs.')"/>
             </if>
             <if condition="!ec.message.hasError()">
                 <set field="automationRecord" from="ec.entity.find('darpan.reconciliation.ReconciliationAutomation').condition('automationId', automationIdValue).disableAuthz().useCache(false).one()"/>
                 <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, automationRecord)">
-                    <message error="true">Automation '${automationIdValue}' was not found.</message>
+                    <message error="true">Routine '${automationIdValue}' was not found.</message>
                 </if>
             </if>
             <if condition="!ec.message.hasError()">
@@ -3200,12 +3200,12 @@
                 <message error="true">automationExecutionId is required</message>
             </if>
             <if condition="!ec.message.hasError()">
-                <set field="ignoreRunAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantRunAccess(ec, 'Your active tenant only has view access for automation runs.')"/>
+                <set field="ignoreRunAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantRunAccess(ec, 'Your active tenant only has view access for routine runs.')"/>
             </if>
             <if condition="!ec.message.hasError()">
                 <set field="executionRecord" from="ec.entity.find('darpan.reconciliation.ReconciliationAutomationExecution').condition('automationExecutionId', executionIdValue).disableAuthz().useCache(false).one()"/>
                 <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, executionRecord)">
-                    <message error="true">Automation execution '${executionIdValue}' was not found.</message>
+                    <message error="true">Routine execution '${executionIdValue}' was not found.</message>
                 </if>
             </if>
             <if condition="!ec.message.hasError()">
@@ -3240,11 +3240,11 @@
         </out-parameters>
         <actions>
             <set field="executionIdValue" from="((automationExecutionId)?.toString()?.trim())"/>
-            <set field="ignoreRunAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantRunAccess(ec, 'Your active tenant only has view access for automation runs.')"/>
+            <set field="ignoreRunAccess" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantRunAccess(ec, 'Your active tenant only has view access for routine runs.')"/>
             <if condition="!ec.message.hasError()">
                 <set field="executionRecord" from="darpan.facade.common.TenantScopedFinder.findGlobalUnscoped(ec, 'darpan.reconciliation.ReconciliationAutomationExecution', 'retry from extracts: load by id, then canAccessTenantRecord').condition('automationExecutionId', executionIdValue).useCache(false).one()"/>
                 <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, executionRecord)">
-                    <message error="true">Automation execution '${executionIdValue}' was not found.</message>
+                    <message error="true">Routine execution '${executionIdValue}' was not found.</message>
                 </if>
             </if>
             <if condition="!ec.message.hasError()">
@@ -3376,7 +3376,7 @@
             <if condition="automationIdValue">
                 <set field="automationRecord" from="ec.entity.find('darpan.reconciliation.ReconciliationAutomation').condition('automationId', automationIdValue).disableAuthz().useCache(false).one()"/>
                 <if condition="!darpan.facade.common.TenantAccessSupport.canAccessTenantRecord(ec, automationRecord)">
-                    <message error="true">Automation '${automationIdValue}' was not found.</message>
+                    <message error="true">Routine '${automationIdValue}' was not found.</message>
                 </if>
             </if>
             <set field="executionRows" from="[]"/>

@@ -83,7 +83,7 @@
         </out-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
-            <set field="canWrite" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access, so it cannot change or run queries.', 'Choose a tenant first.')"/>
+            <set field="canWrite" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access, so it cannot change or run insights.', 'Choose a tenant first.')"/>
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 Map saved = darpan.query.TenantQuerySupport.saveQuery(ec, tenantId, [tenantQueryId: tenantQueryId, queryName: queryName,
                         description: description, readSpecJson: readSpecJson, scriptBody: scriptBody, sampleInputJson: sampleInputJson, isActive: isActive])
@@ -103,7 +103,7 @@
         </in-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
-            <set field="canWrite" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access, so it cannot change or run queries.', 'Choose a tenant first.')"/>
+            <set field="canWrite" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access, so it cannot change or run insights.', 'Choose a tenant first.')"/>
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 darpan.query.TenantQuerySupport.deleteQuery(ec, tenantId, tenantQueryId)
             ]]></script></if>
@@ -126,7 +126,7 @@
         </out-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
-            <set field="canWrite" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access, so it cannot change or run queries.', 'Choose a tenant first.')"/>
+            <set field="canWrite" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access, so it cannot change or run insights.', 'Choose a tenant first.')"/>
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 result = darpan.query.TenantQuerySupport.runQuery(ec, tenantId, [tenantQueryId: tenantQueryId, readSpecJson: readSpecJson, scriptBody: scriptBody])
             ]]></script></if>
@@ -184,7 +184,7 @@
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <if condition="!tenantId"><message error="true">Choose a tenant first.</message></if>
             <if condition="tenantId &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdminLive(ec, tenantId)">
-                <message error="true">Scheduling a query sends the tenant's data out, so it needs tenant-admin access.</message></if>
+                <message error="true">Scheduling an insight sends the tenant's data out, so it needs tenant-admin access.</message></if>
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 schedule = darpan.query.TenantQuerySupport.saveSchedule(ec, tenantId, [scheduleId: scheduleId, tenantQueryId: tenantQueryId,
                         dailyAt: dailyAt, cronExpression: cronExpression, afterAuditId: afterAuditId, afterAutomationId: afterAutomationId, isActive: isActive, emailTo: emailTo,
@@ -206,7 +206,7 @@
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <if condition="!tenantId"><message error="true">Choose a tenant first.</message></if>
             <if condition="tenantId &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdminLive(ec, tenantId)">
-                <message error="true">Scheduling a query sends the tenant's data out, so it needs tenant-admin access.</message></if>
+                <message error="true">Scheduling an insight sends the tenant's data out, so it needs tenant-admin access.</message></if>
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 darpan.query.TenantQuerySupport.deleteSchedule(ec, tenantId, scheduleId)
             ]]></script></if>
@@ -230,7 +230,7 @@
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
             <if condition="!tenantId"><message error="true">Choose a tenant first.</message></if>
             <if condition="tenantId &amp;&amp; !darpan.facade.common.TenantAccessSupport.isTenantAdminLive(ec, tenantId)">
-                <message error="true">Scheduling a query sends the tenant's data out, so it needs tenant-admin access.</message></if>
+                <message error="true">Scheduling an insight sends the tenant's data out, so it needs tenant-admin access.</message></if>
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 outcome = darpan.query.TenantQuerySupport.runSchedule(ec, tenantId, scheduleId, send as boolean)
             ]]></script></if>
@@ -283,7 +283,7 @@
         </out-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>
-            <set field="canWrite" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access, so it cannot change or run queries.', 'Choose a tenant first.')"/>
+            <set field="canWrite" from="darpan.facade.common.TenantAccessSupport.requireActiveTenantWriteAccess(ec, 'Your active tenant only has view access, so it cannot change or run insights.', 'Choose a tenant first.')"/>
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 Map out = darpan.query.QueryCatalog.propose(ec, tenantId, [queryName: queryName, description: description,
                         readSpecJson: readSpecJson, scriptBody: scriptBody])

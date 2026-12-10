@@ -284,7 +284,7 @@ class AuditChangePlanner {
             Map<String, List<String>> drifted = AuditChangeLevers.automationDrift(ec, current)
             if (drifted) {
                 String fields = drifted.collect { String id, List<String> f -> "${id}: ${f.join(', ')}".toString() }.join("; ")
-                ec.message.addError("AUTOMATION_DRIFT: ${drifted.keySet().join(', ')}. Syncing would also change ${fields}; sync or edit the automation first.".toString())
+                ec.message.addError("AUTOMATION_DRIFT: ${drifted.keySet().join(', ')}. Syncing would also change ${fields}; sync or edit the routine first.".toString())
                 return null
             }
         }

@@ -450,17 +450,17 @@
                 <message error="true">${sourceType} does not post to chat. Use STREAKS, AUDIT_UPDATE, AUTOMATION or SCRIPT.</message>
             </if>
             <if condition="!ec.message.hasError() &amp;&amp; sourceTypeValue != 'STREAKS' &amp;&amp; !sourceIdValue">
-                <message error="true">Say which ${sourceTypeValue == 'AUDIT_UPDATE' ? 'audit' : (sourceTypeValue == 'AUTOMATION' ? 'automation' : 'query schedule')} to move.</message>
+                <message error="true">Say which ${sourceTypeValue == 'AUDIT_UPDATE' ? 'audit' : (sourceTypeValue == 'AUTOMATION' ? 'routine' : 'insight schedule')} to move.</message>
             </if>
             <if condition="!ec.message.hasError() &amp;&amp; sourceTypeValue == 'SCRIPT' &amp;&amp; !chatSpaceIdValue">
-                <message error="true">A query schedule needs a space. Switch it off instead.</message>
+                <message error="true">An insight schedule needs a space. Switch it off instead.</message>
             </if>
             <if condition="!ec.message.hasError() &amp;&amp; sourceTypeValue == 'AUDIT_UPDATE'">
                 <set field="ignoreAdmin" from="darpan.facade.common.TenantAccessSupport.requireTenantAdmin(ec, tenantId, 'Only a tenant admin can change where an audit update posts.')"/>
             </if>
             <!-- DAR-BE-334: a query schedule sends the tenant's data out, so moving it needs tenant admin, as saving it does -->
             <if condition="!ec.message.hasError() &amp;&amp; sourceTypeValue == 'SCRIPT'">
-                <set field="ignoreAdmin" from="darpan.facade.common.TenantAccessSupport.requireTenantAdmin(ec, tenantId, 'Only a tenant admin can change where a query schedule posts.')"/>
+                <set field="ignoreAdmin" from="darpan.facade.common.TenantAccessSupport.requireTenantAdmin(ec, tenantId, 'Only a tenant admin can change where an insight schedule posts.')"/>
             </if>
             <if condition="!ec.message.hasError() &amp;&amp; chatSpaceIdValue">
                 <entity-find entity-name="darpan.reconciliation.TenantChatSpace" list="spaceRows" cache="false">
@@ -513,7 +513,7 @@
                     <econdition field-name="companyUserGroupId" from="tenantId"/>
                 </entity-find>
                 <if condition="!automationRows">
-                    <message error="true">Automation ${sourceIdValue} was not found.</message>
+                    <message error="true">Routine ${sourceIdValue} was not found.</message>
                     <else>
                         <set field="automationRow" from="automationRows[0]"/>
                         <set field="ignoreSet" from="automationRow.set('chatSpaceId', chatSpaceIdValue)"/>
@@ -723,7 +723,7 @@
                     <service-call name="store#darpan.reconciliation.SftpServer" in-map="serverMap"/>
                     <set field="savedServer" from="[sftpServerId: sftpServerIdValue, description: descriptionValue, host: hostValue, port: portValue, username: usernameValue, remoteAttributes: remoteAttributesValue, hasPassword: !!((serverMap.password)?.toString()?.trim()), hasPrivateKey: !!((serverMap.privateKey)?.toString()?.trim())]"/>
                     <if condition="!((serverMap.password)?.toString()?.trim()) &amp;&amp; !((serverMap.privateKey)?.toString()?.trim())">
-                        <message>Saved server without credentials. Add password or key before running automation.</message>
+                        <message>Saved server without credentials. Add password or key before running routine.</message>
                     </if>
                     <if condition="((serverMap.password)?.toString()?.trim()) || ((serverMap.privateKey)?.toString()?.trim())">
                         <message>Saved SFTP server ${sftpServerIdValue}.</message>
@@ -814,7 +814,7 @@
             </if>
             <if condition="!ec.message.hasError()">
                 <set field="restored" from="darpan.facade.common.ConnectionBin.binRow(ec, 'darpan.reconciliation.SftpServer', 'sftpServerId', sftpServerIdValue, existingServer.companyUserGroupId, false)"/>
-                <message>Restored SFTP server ${sftpServerIdValue}. Its automations stay paused until you resume them.</message>
+                <message>Restored SFTP server ${sftpServerIdValue}. Its routines stay paused until you resume them.</message>
             </if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>
@@ -1103,7 +1103,7 @@
             </if>
             <if condition="!ec.message.hasError()">
                 <set field="restored" from="darpan.facade.common.ConnectionBin.binRow(ec, 'darpan.reconciliation.NsAuthConfig', 'nsAuthConfigId', nsAuthConfigIdValue, existingAuth.companyUserGroupId, false)"/>
-                <message>Restored NS Auth config ${nsAuthConfigIdValue}. Its automations stay paused until you resume them.</message>
+                <message>Restored NS Auth config ${nsAuthConfigIdValue}. Its routines stay paused until you resume them.</message>
             </if>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="messages" from="darpan.facade.common.FacadeSupport.getMessages(ec)"/>

@@ -186,7 +186,7 @@ class NotificationRouteServicesTests {
         // Query schedule: its chat delivery's space only; the schedule and its email delivery stay. Needs a tenant admin.
         Map deploymentBefore = withoutSpace(row("jexl.script.UserScriptDeployment", "scriptDeploymentId", DEP_MINE))
         String emailBefore = delivery(DEP_MINE, "01").parametersJson
-        assertEquals(["Only a tenant admin can change where a query schedule posts."],
+        assertEquals(["Only a tenant admin can change where an insight schedule posts."],
                 facade("set#NotificationRoute", [sourceType: "SCRIPT", sourceId: DEP_MINE, chatSpaceId: SPACE_B]).errors)
         asTenantAdmin {
             Map script = facade("set#NotificationRoute", [sourceType: "SCRIPT", sourceId: DEP_MINE, chatSpaceId: SPACE_B])
@@ -229,7 +229,7 @@ class NotificationRouteServicesTests {
         asTenantAdmin {
             Map script = facade("set#NotificationRoute", [sourceType: "SCRIPT", sourceId: DEP_MINE, chatSpaceId: ""])
             assertFalse(script.ok as boolean)
-            assertEquals(["A query schedule needs a space. Switch it off instead."], script.errors)
+            assertEquals(["An insight schedule needs a space. Switch it off instead."], script.errors)
         }
         assertEquals(SPACE_A, chatSpaceOf(DEP_MINE))
     }
@@ -248,7 +248,7 @@ class NotificationRouteServicesTests {
         assertEquals(SPACE_A, row("darpan.auth.TenantSetting", "companyUserGroupId", MINE).streaksChatSpaceId)
 
         Map foreignAutomation = facade("set#NotificationRoute", [sourceType: "AUTOMATION", sourceId: AUT_OTHER, chatSpaceId: SPACE_A])
-        assertEquals(["Automation ${AUT_OTHER} was not found.".toString()], foreignAutomation.errors)
+        assertEquals(["Routine ${AUT_OTHER} was not found.".toString()], foreignAutomation.errors)
         assertEquals(OTHER_SPACE, row("darpan.reconciliation.ReconciliationAutomation", "automationId", AUT_OTHER).chatSpaceId)
 
         asTenantAdmin {

@@ -5,7 +5,7 @@
          (darpan.reconciliation.notification.RunEmailSupport). Body parameters: runName, tenantName, runLines (the card's words),
          runUrl, quiet (a quiet day's one line), runSubject. The words are EmailCopyBlock rows (editable in prod; the
          darpan-email skill holds the voice rules); PasswordResetEmailSeedData.xml seeds the SYSTEM EmailServer this FKs. -->
-    <moqui.basic.email.EmailTemplate emailTemplateId="DARPAN_RECON_RUN" description="Darpan automation run"
+    <moqui.basic.email.EmailTemplate emailTemplateId="DARPAN_RECON_RUN" description="Darpan routine run"
             emailServerId="SYSTEM" webappName="webroot" sendPartial="Y" subject="${runSubject}"
             fromAddress="${System.getenv('DARPAN_MAIL_FROM') ?: 'support@drpn.ai'}" fromName="Darpan"
             bodyScreenLocation="component://darpan/screen/email/ReconciliationRun.xml"/>

@@ -413,7 +413,7 @@ class TenantQueryFacadeSmokeTests {
         automations()
         String id = saveHello("Hello automation choice")
         Map theirs = call("save#TenantQuerySchedule", [tenantQueryId: id, afterAutomationId: "QT_AUTO_G", chatSpaceId: "QT_SPACE"])
-        assertTrue("${theirs.errors}".contains("Automation 'QT_AUTO_G' was not found"), "${theirs.errors}")
+        assertTrue("${theirs.errors}".contains("Routine 'QT_AUTO_G' was not found"), "${theirs.errors}")
         Map missing = call("save#TenantQuerySchedule", [tenantQueryId: id, afterAutomationId: "QT_NO_SUCH", chatSpaceId: "QT_SPACE"])
         assertTrue("${missing.errors}".contains("was not found"), "${missing.errors}")
         [[afterAuditId: "QT_AUD_K"], [dailyAt: "09:00"], [cronExpression: "0 0 9 * * ?"]].each { Map other ->

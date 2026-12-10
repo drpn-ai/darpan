@@ -58,7 +58,7 @@ class QueryCatalog {
                 if (ds == null) return [code: "UNKNOWN_SOURCE", message: "Dataset ${raw.datasetId} is not one of this tenant's kept datasets.".toString()]
                 String gone = ds.fields == null ? null : named.find { !((List) ds.fields).contains(it) }
                 if (gone) return [code: "NOT_KEPT", field: gone,
-                        message: "${gone} is not kept by any audit for dataset ${raw.datasetId}, so a query cannot read it.".toString()]
+                        message: "${gone} is not kept by any audit for dataset ${raw.datasetId}, so an insight cannot read it.".toString()]
             } else if (input.source == "runResult") {
                 if (!((List<Map>) catalog.savedRuns).any { it.savedRunId == raw.savedRunId })
                     return [code: "UNKNOWN_SOURCE", message: "Saved run ${raw.savedRunId} is not one of this tenant's.".toString()]
@@ -73,7 +73,7 @@ class QueryCatalog {
                 String bad = AuditReportQuerySource.inputProblem(raw)
                 if (bad) return [code: "NOT_KEPT", message: bad]
             } else {
-                return [code: "UNKNOWN_SOURCE", message: "A query reads datasets, saved run results, audit findings or audit reports, not ${input.source}.".toString()]
+                return [code: "UNKNOWN_SOURCE", message: "An insight reads datasets, saved run results, audit findings or audit reports, not ${input.source}.".toString()]
             }
         }
         return null

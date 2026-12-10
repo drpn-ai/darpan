@@ -212,7 +212,7 @@ class ConfigTransferExporter {
             List spaces = finder(ec, spaceEntity).condition("companyUserGroupId", tenantId).condition("chatSpaceId", "in", spaceIds)
                     .selectFields(readableFields(ec, spaceEntity)).orderBy(["spaceName", "chatSpaceId"]).useCache(false).list()
             (spaceIds - (spaces*.chatSpaceId.collect { it as String } as Set)).each { String id ->
-                ec.message.addError("An automation posts to chat space '${id}', which tenant ${tenantId} does not own.")
+                ec.message.addError("A routine posts to chat space '${id}', which tenant ${tenantId} does not own.")
             }
             chatSpaceRecords = spaces.collect {
                 Map rec = labelled(record(ec, spec(CHAT_SPACE), it, namer), it.spaceName ?: it.chatSpaceId)

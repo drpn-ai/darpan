@@ -142,7 +142,7 @@ class AuditPlay {
         def finding = AuditSettingsSupport.rows(ec, "darpan.audit.AuditFinding", tenantId).condition("findingId", findingId).list().find()
         def check = AuditSettingsSupport.rows(ec, "darpan.audit.AuditCheck", tenantId).condition("checkId", finding.checkId).list().find()
         if (!check?.automationId) {
-            ec.message.addError("Finding ${findingId} cannot be re-checked: its check has no automation yet (play the audit once).")
+            ec.message.addError("Finding ${findingId} cannot be re-checked: its check has no routine yet (play the audit once).")
             return false
         }
         // DAR-BE-444 (c): under the latest day its period recorded (else the day it was last seen), never backdated.

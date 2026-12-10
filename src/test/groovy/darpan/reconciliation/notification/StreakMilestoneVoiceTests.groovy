@@ -167,4 +167,16 @@ class StreakMilestoneVoiceTests {
         assertTrue(StreakMilestoneVoice.questLine("BIG_HAUL", 12345L).contains("12,345"))
         assertTrue(StreakMilestoneVoice.questLine("BLACK_FRIDAY_SURVIVOR", 0L).contains("Black Hole Survivor"))
     }
+
+    // DAR-UI-184: a streak belongs to a routine, and the lines say so.
+    @Test
+    void theLinesCallTheScheduledCopyARoutine() {
+        List<String> all = (StreakMilestoneVoice.FIRST_EARN_LINES.values().flatten() + StreakMilestoneVoice.RE_EARN_LINES +
+                StreakMilestoneVoice.STREAK_LINES + StreakMilestoneVoice.NEXT_BADGE_LINES +
+                StreakMilestoneVoice.QUEST_LINES.values().flatten()) as List<String>
+        assertTrue(all.size() > 50, "no lines were read: ${all.size()}")
+        List<String> old = all.findAll { it =~ /\b[Aa]utomations?\b/ }
+        assertTrue(old.isEmpty(), "lines still say automation: ${old}")
+        assertTrue(all.any { it =~ /\b[Rr]outines?\b/ }, "no line names the routine")
+    }
 }

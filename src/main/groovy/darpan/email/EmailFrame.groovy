@@ -136,6 +136,29 @@ ${eyebrow(eyebrowText, 0)}<div style="height:14px;line-height:14px;font-size:1px
         return sb.append("</table>").toString()
     }
 
+    /**
+     * DAR-BE-461: the lighter facts table (Aditi's pick B3 for the welcome, 2026-12-10): no box, a rule above and below and a
+     * hairline between rows, the label in the eyebrow's small tracked caps. A row whose third element is "select" shows its value
+     * as a tile that one click selects whole (a password: email runs no script, so no copy button can work). Values are escaped.
+     */
+    static String factsLined(List<List<String>> rows) {
+        List<List<String>> shown = rows.findAll { it && it[1] }
+        if (!shown) return ""
+        StringBuilder sb = new StringBuilder("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" " +
+                "style=\"border-collapse:collapse;border-top:1px solid ${LINE};border-bottom:1px solid ${LINE};margin:4px 0 16px;\">")
+        shown.eachWithIndex { List<String> row, int i ->
+            String rule = i == 0 ? "" : "border-top:1px solid ${LINE_SOFT};"
+            String value = row.size() > 2 && row[2] == "select" ?
+                    "<span style=\"display:inline-block;padding:1px 7px;background:${TILE};border:1px solid ${LINE_SOFT};border-radius:4px;" +
+                            "letter-spacing:.03em;-webkit-user-select:all;user-select:all;\">${esc(row[1])}</span>" : esc(row[1])
+            sb << "<tr><td style=\"${F}${rule}padding:11px 12px 11px 0;width:36%;font-size:11px;line-height:1.5;color:${MUTED};" <<
+                    "letter-spacing:.13em;text-transform:uppercase;vertical-align:middle;\">" << esc(row[0]) <<
+                    "</td><td style=\"${F}${rule}padding:11px 0;font-size:14px;line-height:1.5;color:${INK};vertical-align:middle;\">" <<
+                    value << "</td></tr>"
+        }
+        return sb.append("</table>").toString()
+    }
+
     /** The same facts for the plain-text part: one "Label: value" line each. */
     static String factsText(List<List<String>> rows) {
         return rows.findAll { it && it[1] }.collect { "${it[0]}: ${it[1]}" }.join("\n")

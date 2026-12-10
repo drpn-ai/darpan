@@ -538,6 +538,30 @@
         </actions>
     </service>
 
+    <!-- DAR-BE-461: registered migration RETIRED_WELCOME_BLOCKS (data/MigrationRegistrySeedData.xml). -->
+    <service verb="migrate" noun="RetiredWelcomeBlocks" authenticate="false" allow-remote="false">
+        <description>One-time, re-runnable (DAR-BE-461): deletes the tenant welcome's copy blocks the sign-in facts table stopped
+            reading (signin.with, signin.without, password; darpan.migration.RetiredWelcomeBlocks), which a seed load leaves
+            behind. An unedited row goes; one an admin edited is kept and named. The dry run names each row. Idempotent. Not
+            remote.</description>
+        <in-parameters>
+            <parameter name="dryRun" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+            <parameter name="rowsUpdated" type="Integer"/>
+        </out-parameters>
+        <actions>
+            <set field="result" from="darpan.migration.RetiredWelcomeBlocks.run(ec, dryRun as boolean)"/>
+            <set field="rowsUpdated" from="result.deleted" type="Integer"/>
+            <set field="messages" from="result.messages"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="errors" from="ec.message.errors ?: []"/>
+        </actions>
+    </service>
+
     <service verb="migrate" noun="StrayPeriodFindings" authenticate="false" allow-remote="false">
         <description>One-time, re-runnable (DAR-BE-443 cleanup): deletes the later-period copy of a finding that a past-period
             re-check wrote on 3.6.3 or older (darpan.migration.StrayPeriodFindings): open, an earlier period of the same check,

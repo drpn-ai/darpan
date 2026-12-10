@@ -870,21 +870,24 @@ class AdminServicesSmokeTests {
         assertFalse(reset.containsKey("companyUserGroupId"), "a person's own email names no tenant, even with one in context: ${reset}")
     }
 
+    /** DAR-BE-461: the sign-in facts sit in their own table (address, username, tenant); with no app address the row goes. */
     @Test
     void welcomeBodySaysWhereToSignInAndFallsBackWhenTheInstanceHasNoAppAddress() {
         Map params = [firstName: "Rakshit", username: "rakshit.singh", tenantLabel: "Malbon", rolePhrase: "as a User"]
         String html = renderBody("component://darpan/screen/email/TenantWelcome.xml", params + [appBaseUrl: "https://app.drpn.ai"])
         assertTrue(html.contains("Hi Rakshit,"), html)
-        assertTrue(html.contains("You now have access to Malbon on Darpan, as a User."), html)
-        assertTrue(html.contains("Sign in at https://app.drpn.ai with your Darpan username (rakshit.singh)"), html)
+        assertTrue(html.contains("You now have access to Malbon on Darpan."), html)
+        assertFalse(html.contains("as a User"), "the role is not named (Aditi 2026-12-10)")
+        ["Sign in at", "https://app.drpn.ai", "Username", "rakshit.singh", "Tenant", "Malbon"].each { assertTrue(html.contains(it), "${it}\n${html}") }
+        assertTrue(html.indexOf("Sign in at") < html.indexOf("Username"), html)
         assertTrue(html.contains("Questions? Just reply."), html)
         assertFalse(html.contains("<b>") || html.contains("<strong>"), html)
-        // DAR-BE-298: its only links are the user guide's
+        // DAR-BE-298: its only links are the user guide's; the sign-in address is plain text
         (html =~ /href="([^"]*)"/).each { assertTrue((it[1] as String).startsWith("https://docs.drpn.ai/"), html) }
 
         String bare = renderBody("component://darpan/screen/email/TenantWelcome.xml", params + [appBaseUrl: null])
-        assertTrue(bare.contains("Sign in to Darpan with your username (rakshit.singh)"), bare)
         assertFalse(bare.contains("Sign in at"), bare)
+        assertTrue(bare.contains("rakshit.singh"), "the username row stays: ${bare}")
     }
 
     @Test

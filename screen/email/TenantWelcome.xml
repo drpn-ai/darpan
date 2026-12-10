@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- DAR-BE-290 tenant welcome. The sign-in address is plain text. DAR-BE-325 (Aditi 2026-11-20: "include the temporary password in the
-     email always"): tempPassword, when TempPasswordKeeper still holds a usable one, sits in its own dp-code box, never in a copy
-     block, so a copy edit cannot drop or move it; such a send keeps no EmailMessage copy.
-     DAR-BE-298: wears EmailFrame (the app's light theme, like the audit email) and the VOICE_GUIDE.md voice (Aditi
-     2026-11-18: "there still is no personality here" / "keep it short still... but making the user smile"); the darpan-email skill holds the rules. No bold. The only
-     links are the user guide's (EmailFrame.guides: docs.drpn.ai pages, address shown; never a sign-in or action page). -->
+<!-- DAR-BE-290 tenant welcome. DAR-BE-461 (Aditi 2026-12-10, layout B3: "link is not obvious and password is too big"): the
+     sign-in facts sit in a hairline table (EmailFrame.factsLined) after the greeting: where to sign in, the username, the
+     temporary password and the tenant, labels from label.* copy blocks. DAR-BE-325 ("include the temporary password in the
+     email always"): tempPassword, when TempPasswordKeeper still holds a usable one, is a table value that one click selects
+     whole, never in a copy block, so a copy edit cannot drop or move it; such a send keeps no EmailMessage copy. The sign-in
+     address is plain text (mail clients link it themselves); the only links are the user guide's (EmailFrame.guides). Wears
+     EmailFrame and the VOICE_GUIDE.md voice; the darpan-email skill holds the rules. No bold. -->
 <screen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/xml-screen-3.xsd"
         require-authentication="false">
     <macro-template type="text" location="component://darpan/template/email/EmailText.ftl"/>
@@ -12,34 +13,23 @@
         <!-- DAR-OPS-029 S99-076: frameOpen, frameClose, guideLinks, guidesHtml, guidesText (EmailFrame.preamble). -->
         <script>context.putAll(darpan.email.EmailFrame.preamble(ec, 'DARPAN · WELCOME', 'DARPAN_TENANT_WELCOME'))</script>
         <set field="copyVars" from="[firstName: firstName, tenantLabel: tenantLabel, rolePhrase: rolePhrase, appBaseUrl: appBaseUrl, username: username]"/>
-        <set field="hasPassword" from="tempPassword as boolean"/>
         <set field="smile" from="darpan.email.EmailSmile.line(ec, &quot;DARPAN_TENANT_WELCOME&quot;, darpan.email.EmailCopy.text(ec, &quot;DARPAN_TENANT_WELCOME&quot;, &quot;smile&quot;, copyVars), tenantUserGroupId)"/>
         <set field="copyVars" from="copyVars + [smile: smile]"/>
         <set field="copyGreeting" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_TENANT_WELCOME&quot;, &quot;greeting&quot;, copyVars)"/>
         <set field="copyBody" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_TENANT_WELCOME&quot;, &quot;body&quot;, copyVars)"/>
+        <set field="factRows" from="[[darpan.email.EmailCopy.text(ec, &quot;DARPAN_TENANT_WELCOME&quot;, &quot;label.signin&quot;, copyVars), appBaseUrl], [darpan.email.EmailCopy.text(ec, &quot;DARPAN_TENANT_WELCOME&quot;, &quot;label.username&quot;, copyVars), username], [darpan.email.EmailCopy.text(ec, &quot;DARPAN_TENANT_WELCOME&quot;, &quot;label.password&quot;, copyVars), tempPassword, 'select'], [darpan.email.EmailCopy.text(ec, &quot;DARPAN_TENANT_WELCOME&quot;, &quot;label.tenant&quot;, copyVars), tenantLabel]]"/>
+        <set field="factsHtml" from="darpan.email.EmailFrame.factsLined(factRows)"/>
         <set field="copyNext" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_TENANT_WELCOME&quot;, &quot;next&quot;, copyVars)"/>
-        <set field="copySigninWith" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_TENANT_WELCOME&quot;, &quot;signin.with&quot;, copyVars)"/>
-        <set field="copySigninWithout" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_TENANT_WELCOME&quot;, &quot;signin.without&quot;, copyVars)"/>
-        <set field="copyPassword" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_TENANT_WELCOME&quot;, &quot;password&quot;, copyVars)"/>
         <set field="copyNote" from="darpan.email.EmailCopy.text(ec, &quot;DARPAN_TENANT_WELCOME&quot;, &quot;note&quot;, copyVars)"/>
-        <!-- DAR-BE-315: the plain-text part is these same copy blocks, one per paragraph, never cut or dropped; template/email/EmailText.ftl keeps the labels above out of it (stock text macros cut each at 132 columns and drop fail-widgets branches). -->
-        <set field="emailText" from="darpan.email.EmailFrame.textOf([copyGreeting, copyBody, copyNext, (appBaseUrl ? copySigninWith : copySigninWithout)] + (hasPassword ? [copyPassword, tempPassword] : []) + [copyNote, '— Darpan'])"/>
+        <!-- DAR-BE-315: the plain-text part is these same copy blocks, one per paragraph, never cut or dropped (the facts one "Label: value" line each); template/email/EmailText.ftl keeps the labels above out of it (stock text macros cut each at 132 columns). -->
+        <set field="emailText" from="darpan.email.EmailFrame.textOf([copyGreeting, copyBody, darpan.email.EmailFrame.factsText(factRows), copyNext, copyNote, '— Darpan'])"/>
     </actions>
     <widgets>
         <render-mode><text type="html" no-boundary-comment="true"><![CDATA[${frameOpen}]]></text></render-mode>
         <container style="dp-p"><label text="${copyGreeting}"/></container>
         <container style="dp-p"><label text="${copyBody}"/></container>
+        <render-mode><text type="html" no-boundary-comment="true"><![CDATA[${factsHtml}]]></text></render-mode>
         <container style="dp-p"><label text="${copyNext}"/></container>
-        <section name="SignInWhere" condition="appBaseUrl">
-            <widgets><container style="dp-p"><label text="${copySigninWith}"/></container></widgets>
-            <fail-widgets><container style="dp-p"><label text="${copySigninWithout}"/></container></fail-widgets>
-        </section>
-        <section name="TempPassword" condition="hasPassword">
-            <widgets>
-                <container style="dp-p"><label text="${copyPassword}"/></container>
-                <container style="dp-code"><label text="${tempPassword}"/></container>
-            </widgets>
-        </section>
         <container style="dp-note"><label text="${copyNote}"/></container>
         <container style="dp-sign"><label text="— Darpan"/></container>
         <render-mode>

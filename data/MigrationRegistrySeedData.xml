@@ -229,4 +229,13 @@
                 changes nothing: read it on UAT, prod and SM first. Idempotent. Ships disabled (a seed load keeps it so): dry-run it,
                 then enable and run it on Aditi's go, right after the release that carries resultRemovedDate."/>
 
+    <darpan.migration.DarpanMigration migrationId="RETIRED_WELCOME_BLOCKS" componentName="darpan"
+            serviceName="migration.MigrationServices.migrate#RetiredWelcomeBlocks"
+            sequenceNum="310" supportsDryRun="Y" enabled="N"
+            description="Delete the tenant welcome's three copy blocks the sign-in facts table stopped reading (DAR-BE-461):
+                signin.with, signin.without and password. A seed load never deletes, so the rows stay and the admin Emails
+                page keeps listing blocks no email uses. An unedited row goes; one an admin edited is kept and named (reset it
+                on the admin Emails page, then run this again). The dry run names each row. Idempotent. No schema change.
+                Ships disabled (a seed load keeps it so): load the release, dry-run it, then enable and run it."/>
+
 </entity-facade-xml>

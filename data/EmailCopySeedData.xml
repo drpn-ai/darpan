@@ -30,11 +30,12 @@
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_RECOVERY_EMAIL_SET" blockId="guides" defaultText="Forgot password|troubleshooting/login-and-session#forgot-password"/>
 
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="greeting" defaultText="Hi ${firstName},"/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="body" defaultText="You now have access to ${tenantLabel} on Darpan, ${rolePhrase}."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="next" defaultText="Your systems each keep their own books. Darpan reads them all and tells you where they don't line up."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="signin.with" defaultText="Sign in at ${appBaseUrl} with your Darpan username (${username}) and pick ${tenantLabel} from the tenant menu."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="signin.without" defaultText="Sign in to Darpan with your username (${username}) and pick ${tenantLabel} from the tenant menu."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="password" defaultText="Your temporary password is below. Darpan asks you to swap it for your own the first time you sign in."/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="body" defaultText="You now have access to ${tenantLabel} on Darpan."/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="label.signin" defaultText="Sign in at"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="label.username" defaultText="Username"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="label.password" defaultText="Temporary password"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="label.tenant" defaultText="Tenant"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="next" defaultText="No more exporting three CSVs to find one missing order. Darpan reads every system and hands you the ones that don't line up. Once you're in, start with Audit: that's where they wait."/>
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="note" defaultText="Questions? Just reply. A real person reads this. ${smile}"/>
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="smile" defaultText="(Usually with coffee.)"/>
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_TENANT_WELCOME" blockId="guides" defaultText="Quickstart|quickstart&#10;Find your way around|getting-started/ask-darpan-navigation"/>

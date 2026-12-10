@@ -34,7 +34,7 @@
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_ERROR_DIGEST" blockId="chat.sent" defaultText="Darpan errors today: ${checks} checks, ${logErrors} log errors. Email sent to ${addresses}."/>
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_ERROR_DIGEST" blockId="chat.noemail" defaultText="Darpan errors today: ${checks} checks, ${logErrors} log errors. No email was sent: no address is set."/>
     <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_ERROR_DIGEST" blockId="chat.failed" defaultText="Darpan errors today: ${checks} checks, ${logErrors} log errors. The email to ${addresses} could not be sent."/>
-    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_ERROR_DIGEST" blockId="guides" defaultText="Automations and alerts|troubleshooting/automations-and-alerts&#10;Audits|troubleshooting/audits"/>
+    <darpan.email.EmailCopyBlock emailTemplateId="DARPAN_ERROR_DIGEST" blockId="guides" defaultText="Routines and alerts|troubleshooting/routines-and-alerts&#10;Audits|troubleshooting/audits"/>
 
     <!-- DAR-BE-015 (spec F). Hourly: sends only in the hour errors.digest.hourUtc, once a day (ops.OpsServices.claim#ErrorDigestDay). -->
     <moqui.service.job.ServiceJob jobName="send_ErrorDigest_hourly" expireLockTime="50"

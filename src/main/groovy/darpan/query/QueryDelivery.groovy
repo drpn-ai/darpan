@@ -23,6 +23,8 @@ import java.nio.charset.StandardCharsets
  * tenant's connections' sign-in, and writes one DataExportLog row per post.
  */
 class QueryDelivery {
+    /** The name an email subject or chat card uses when the insight's script has none. */
+    static final String FALLBACK_NAME = "Insight"
     private static final Logger logger = LoggerFactory.getLogger(QueryDelivery)
     static final String EMAIL_TEMPLATE = "DARPAN_QUERY_RESULT"
     static final String EMAIL_SERVICE = "query.QueryHostServices.deliver#QueryEmail"
@@ -261,7 +263,7 @@ class QueryDelivery {
     }
 
     private static String queryName(def ec, Map deployment) {
-        return ec.entity.find("jexl.script.UserScript").condition("userScriptId", deployment.userScriptId).useCache(false).one()?.scriptName ?: "Query"
+        return ec.entity.find("jexl.script.UserScript").condition("userScriptId", deployment.userScriptId).useCache(false).one()?.scriptName ?: FALLBACK_NAME
     }
 
     /** Who a schedule's emails reach: its To and Cc addresses, less those of disabled accounts (DRP-227). */

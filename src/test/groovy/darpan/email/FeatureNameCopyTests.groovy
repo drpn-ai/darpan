@@ -2,6 +2,8 @@ package darpan.email
 
 import darpan.agent.pipeline.AuditChangeLevers
 import darpan.facade.reconciliation.AutomationSaveSupport
+import darpan.query.QueryDelivery
+import darpan.query.TenantQuerySupport
 import org.junit.jupiter.api.Test
 
 import static org.junit.jupiter.api.Assertions.assertEquals
@@ -39,5 +41,19 @@ class FeatureNameCopyTests {
                 AutomationSaveSupport.MAPPING_RUN_RETIRED)
         assertEquals(true, AuditChangeLevers.NO_CHANGE_SCHEDULE_MESSAGE.contains("every routine already run"),
                 AuditChangeLevers.NO_CHANGE_SCHEDULE_MESSAGE)
+    }
+
+    // Preview send on an empty insight, and the name a nameless insight's email or card carries.
+    @Test
+    void anInsightPreviewAndItsFallbackNameSayInsight() {
+        assertEquals("Nothing to send: the insight returned nothing.", TenantQuerySupport.NOTHING_TO_SEND)
+        assertEquals("Insight", QueryDelivery.FALLBACK_NAME)
+    }
+
+    // The staff error digest links the renamed troubleshooting page directly, not through its redirect.
+    @Test
+    void theErrorDigestLinksRoutinesAndAlerts() {
+        assertEquals(true, blocks("OpsSeedData.xml").guides.startsWith("Routines and alerts|troubleshooting/routines-and-alerts"),
+                blocks("OpsSeedData.xml").guides)
     }
 }

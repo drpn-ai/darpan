@@ -723,7 +723,7 @@
                     <service-call name="store#darpan.reconciliation.SftpServer" in-map="serverMap"/>
                     <set field="savedServer" from="[sftpServerId: sftpServerIdValue, description: descriptionValue, host: hostValue, port: portValue, username: usernameValue, remoteAttributes: remoteAttributesValue, hasPassword: !!((serverMap.password)?.toString()?.trim()), hasPrivateKey: !!((serverMap.privateKey)?.toString()?.trim())]"/>
                     <if condition="!((serverMap.password)?.toString()?.trim()) &amp;&amp; !((serverMap.privateKey)?.toString()?.trim())">
-                        <message>Saved server without credentials. Add password or key before running routine.</message>
+                        <message>Saved server without credentials. Add a password or key before running a routine.</message>
                     </if>
                     <if condition="((serverMap.password)?.toString()?.trim()) || ((serverMap.privateKey)?.toString()?.trim())">
                         <message>Saved SFTP server ${sftpServerIdValue}.</message>

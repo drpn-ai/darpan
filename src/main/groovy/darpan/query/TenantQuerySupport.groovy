@@ -19,6 +19,8 @@ import java.sql.Timestamp
  * (it sends the tenant's data out by email). moqui-jexl stores and runs; Darpan scopes.
  */
 class TenantQuerySupport {
+    /** What Preview send says when the insight's script returns nothing (shown as is on the Insight page). */
+    static final String NOTHING_TO_SEND = "Nothing to send: the insight returned nothing."
     static final String PROFILE = "QUERY"
     static final String JEXL = "moqui.jexl.ScriptServices"
     /** Email addresses one schedule may send to (to + cc). */
@@ -289,7 +291,7 @@ class TenantQuerySupport {
             String where = sendsToText(ec, tenantId, schedule)
             String status = run.error ? ((Map) run.error).kind as String : (run.nothing ? "NOTHING_TO_SEND" : "PREVIEW")
             String message = run.error ? ((Map) run.error).message as String
-                    : (run.nothing ? "Nothing to send: the query returned nothing." : "Preview only: nothing was sent. It would go to ${where}.".toString())
+                    : (run.nothing ? NOTHING_TO_SEND : "Preview only: nothing was sent. It would go to ${where}.".toString())
             return [status: status, message: message, result: [summary: run.summary, files: run.files], readCounts: run.readCounts]
         }
         Map out = runScript(ec, "run#UserScriptDeployment", [scriptDeploymentId: scheduleId, deliver: send])

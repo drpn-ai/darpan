@@ -118,30 +118,14 @@ ${eyebrow(eyebrowText, 0)}<div style="height:14px;line-height:14px;font-size:1px
     private static String shown(String path) { return "docs.drpn.ai/${path.split('#')[0]}".toString() }
 
     /**
-     * DAR-BE-459: the facts of an event as a two-column table (label muted, value in ink, 1px rules, one weight: no bold),
-     * like the app's fact strip. rows are [label, value] pairs; a row with no value is left out. Every value is escaped:
-     * some come from the outside world (a CLI's host name, a browser's User-Agent).
+     * The facts of an email as a two-column table (DAR-BE-459; restyled by DAR-BE-461, Aditi's pick B3, 2026-12-10, for the
+     * welcome and both sign-in notices): no box, a rule above and below and a hairline between rows, the label in the eyebrow's
+     * small tracked caps, the value in ink, one weight (no bold). rows are [label, value] pairs; a row with no value is left out.
+     * A row whose third element is "select" shows its value as a tile that one click selects whole (a password: email runs no
+     * script, so no copy button can work). Every value is escaped: some come from the outside world (a CLI's host name, a
+     * browser's User-Agent).
      */
     static String facts(List<List<String>> rows) {
-        List<List<String>> shown = rows.findAll { it && it[1] }
-        if (!shown) return ""
-        StringBuilder sb = new StringBuilder("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" " +
-                "style=\"border:1px solid ${LINE};border-radius:8px;border-collapse:separate;margin:2px 0 16px;\">")
-        shown.eachWithIndex { List<String> row, int i ->
-            String rule = i == 0 ? "" : "border-top:1px solid ${LINE_SOFT};"
-            sb << "<tr><td style=\"${F}${rule}padding:10px 14px;width:36%;font-size:13px;line-height:1.5;color:${MUTED};vertical-align:top;\">" <<
-                    esc(row[0]) << "</td><td style=\"${F}${rule}padding:10px 14px;font-size:14px;line-height:1.5;color:${INK};vertical-align:top;\">" <<
-                    esc(row[1]) << "</td></tr>"
-        }
-        return sb.append("</table>").toString()
-    }
-
-    /**
-     * DAR-BE-461: the lighter facts table (Aditi's pick B3 for the welcome, 2026-12-10): no box, a rule above and below and a
-     * hairline between rows, the label in the eyebrow's small tracked caps. A row whose third element is "select" shows its value
-     * as a tile that one click selects whole (a password: email runs no script, so no copy button can work). Values are escaped.
-     */
-    static String factsLined(List<List<String>> rows) {
         List<List<String>> shown = rows.findAll { it && it[1] }
         if (!shown) return ""
         StringBuilder sb = new StringBuilder("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" " +

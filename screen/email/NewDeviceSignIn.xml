@@ -2,7 +2,8 @@
 <!-- DAR-BE-459 a completed browser sign-in from a device this person has not used before (KnownDeviceSupport.noteSignIn).
      Wears EmailFrame and the darpan-email skill's shape; the words are EmailCopyBlock rows (DAR-BE-303), the facts table's
      labels included. Aditi 2026-12-08: "add whimsy to the copy like other emails" and "display the important info clearly":
-     the facts sit in their own table (EmailFrame.facts: label, value, one weight, no bold), and one live smile line (Claude
+     the facts sit in their own table (EmailFrame.facts: label, value, one weight, no bold; since DAR-BE-461
+     the welcome's hairline table, no box), and one live smile line (Claude
      Haiku, EmailSmile; the smile block is its fallback) opens the "what next" paragraph. The not-you line stays plain. The
      only links are the user guide's (EmailFrame.guides). -->
 <screen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/xml-screen-3.xsd"

@@ -330,12 +330,15 @@ class RunConclusionSupport {
         labels.put(ConclusionTreeSupport.UNEXPLAINED, ConclusionTreeSupport.UNEXPLAINED_LABEL)
         // DAR-BE-157: a rule whose outcome is HIDE concludes rows that are not differences anyone needs to see (an item NetSuite
         // no longer uses); they leave the result, and the summary says how many and why.
-        Set<String> hiddenCodes = rules.findAll { it.get("outcome")?.toString() == OUTCOME_HIDE }
+        // DAR-BE-462: a brain cause's outcome is the tenant's too. Its BRAIN row is never compiled into the tree (args.brainOutcomes
+        // carries what it says), and its EXPECTED or HIDE decides as a tree rule's does, over the shared DRL's Cause.fix.
+        List<Map> withOutcome = rules + ((List<Map>) (args.brainOutcomes ?: []))
+        Set<String> hiddenCodes = withOutcome.findAll { it.get("outcome")?.toString() == OUTCOME_HIDE }
                 .collect { it.get("conclusionEnumId")?.toString() }.findAll { it } as Set<String>
-        Set<String> expectedCodes = rules.findAll { it.get("outcome")?.toString() == OUTCOME_EXPECTED }
+        Set<String> expectedCodes = withOutcome.findAll { it.get("outcome")?.toString() == OUTCOME_EXPECTED }
                 .collect { it.get("conclusionEnumId")?.toString() }.findAll { it } as Set<String>
         // DAR-BE-444 (d): an EXPECTED "not mine" rule names the check that reports its rows (by code, as expectedCodes).
-        Map<String, String> ownerByCode = rules.findAll { it.get("outcome")?.toString() == OUTCOME_EXPECTED && it.get("ownerCheckCode") }
+        Map<String, String> ownerByCode = withOutcome.findAll { it.get("outcome")?.toString() == OUTCOME_EXPECTED && it.get("ownerCheckCode") }
                 .collectEntries { [(it.get("conclusionEnumId")?.toString()): it.get("ownerCheckCode").toString()] }
         // DAR-BE-427: an EXPECTED rule that carries holds its rows' first keys for the automation's next run (one per order).
         Set<String> carryCodes = rules.findAll { it.get("outcome")?.toString() == OUTCOME_EXPECTED && it.get("carryNextRun")?.toString() == "Y" }

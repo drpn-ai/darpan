@@ -129,6 +129,7 @@ class RunConclusionStep {
                     file2Label : documentLabels.file2Label,
                     singleSided: singleSided,
                     rules      : rules,
+                    brainOutcomes: brainOutcomes(ruleRows),
                     file1      : sideSpec(ec, compareScopeId, "FILE_1", args.get("file1Source"), (Map) args.get("file1Result")),
                     file2      : singleSided ? null : sideSpec(ec, compareScopeId, "FILE_2", args.get("file2Source"), (Map) args.get("file2Result")),
                     // DAR-OPS-034 (A6): the open audit findings of the records each row links to, as KnownCause facts (a replay
@@ -427,6 +428,17 @@ class RunConclusionStep {
         }
     }
 
+    /**
+     * DAR-BE-462. What the BRAIN rows buildRules leaves out say about their causes: the tenant's EXPECTED or HIDE (and the check
+     * that reports an expected one), which decides over the shared DRL's own kind. Rows with no outcome say nothing.
+     */
+    static List<Map> brainOutcomes(List ruleRows) {
+        return (ruleRows ?: []).collect { toMap(it) }
+                .findAll { Map r -> normalize(r.engine) == "BRAIN" && normalize(r.outcome) && normalize(r.conclusionEnumId) }
+                .collect { Map r -> [conclusionEnumId: normalize(r.conclusionEnumId), outcome: normalize(r.outcome),
+                                     ownerCheckCode: normalize(r.ownerCheckCode)] as Map }
+    }
+
     /** Entity rows to the ConclusionTreeEngine node shape, in sequence order. Pure, so it is tested alone. */
     static List<Map> buildRules(List<Map> ruleRows, List<Map> conditionRows, Map<String, String> labelsByEnum) {
         Map<Object, List<Map>> conditionsBySeq = [:]
@@ -443,7 +455,8 @@ class RunConclusionStep {
                     checkLabel     : normalize(row.checkLabel),
             ])
         }
-        // DAR-BE-151: a BRAIN row carries a brain cause's fix text for the audit only; the tree never compiles it.
+        // DAR-BE-151: a BRAIN row carries a brain cause's fix text for the audit; the tree never compiles it. Its outcome reaches
+        // the run through brainOutcomes (DAR-BE-462).
         return (ruleRows ?: []).findAll { normalize(it.engine) != "BRAIN" }.sort { ((it.sequenceNum ?: 0) as int) }.collect { Map row ->
             String code = normalize(row.conclusionEnumId)
             return [sequenceNum      : row.sequenceNum as int,

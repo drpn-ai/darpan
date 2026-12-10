@@ -150,6 +150,48 @@ class RunConclusionSupportTests {
         }
     }
 
+    // DAR-BE-462 (prod gorjana R7, 2026-12-10): the DRL owes a fix for an order sold on a retired -OLD SKU; the tenant ruled it
+    // expected on the run's BRAIN row (node 30, outcome EXPECTED), and the re-check of F-151748 (M1285839) still wrote it
+    // "expected": false, because the BRAIN rows never reached the codes the run marks expected. The tenant's outcome on a brain
+    // cause decides, as a tree rule's does: EXPECTED marks it (with the check that reports it), HIDE drops it.
+    private Map retiredSkuRun(File doc, List<Map> brainOutcomes) {
+        return args(doc, NEVER_REACHED_RULES) + [brainOutcomes: brainOutcomes, brain: [kind: "orderLine", tenantId: "T_OLD",
+                labelFor: { String c -> c }, shareAnswers: false, fetchQuestion: { String q, List ids ->
+                    q == "orderPayments" ? [M1285839: [paymentPreferenceSlotsFull: false, paymentPreferences: [
+                            [paymentMethodTypeId: "EXT_SHOP_PAYMENTS", statusId: "PAYMENT_SETTLED", maxAmount: 413.4]]]] :
+                    q == "productNetsuiteId" ? ["10274": [productId: "10274", internalName: "238-009-G-OLD", netsuiteProductId: null]] : [:]
+                }]]
+    }
+
+    private File retiredSkuDoc() {
+        return writeDiffDocument([missingRow("M1285839${SEP}01", FILE1, FILE2, [omsOrderId: "M1285839", orderItemSeqId: "01",
+                orderGrandTotal: 413.4, productId: "10274", sku: "238-009-G-OLD"])])
+    }
+
+    @Test
+    void aBrainCausesTreeOutcomeDecidesWhetherItIsExpected() {
+        darpan.conclusion.brain.BrainAnswerStore.clear()
+        File owed = retiredSkuDoc()
+        RunConclusionSupport.concludeRun(retiredSkuRun(owed, []))
+        Map fix = ((List<Map>) parse(owed).differences)[0].conclusion as Map
+        assertEquals("CONC_RETIRED_SKU", fix.code, "the case is not hollow")
+        assertFalse(fix.expected as boolean, "with no outcome on its row, the DRL's fix stands")
+
+        darpan.conclusion.brain.BrainAnswerStore.clear()
+        File ruled = retiredSkuDoc()
+        RunConclusionSupport.concludeRun(retiredSkuRun(ruled, [[conclusionEnumId: "CONC_RETIRED_SKU", outcome: "EXPECTED", ownerCheckCode: "R9"]]))
+        Map expected = ((List<Map>) parse(ruled).differences)[0].conclusion as Map
+        assertEquals("CONC_RETIRED_SKU", expected.code)
+        assertTrue(expected.expected as boolean, "the tenant's EXPECTED on the brain row marks it")
+        assertEquals("R9", expected.owner, "and names the check that reports its rows")
+
+        darpan.conclusion.brain.BrainAnswerStore.clear()
+        File hidden = retiredSkuDoc()
+        Map result = RunConclusionSupport.concludeRun(retiredSkuRun(hidden, [[conclusionEnumId: "CONC_RETIRED_SKU", outcome: "HIDE"]]))
+        assertEquals([], parse(hidden).differences, "HIDE on the brain row drops it from the result")
+        assertEquals(1, ((Map) result.hidden).CONC_RETIRED_SKU)
+    }
+
     /** Security review 2026-10-28: the brain takes at most a bounded number of findings per run; the tree concludes the rest. */
     @Test
     void theBrainTakesABoundedNumberOfFindingsAndTheTreeTheRest() {

@@ -154,6 +154,20 @@ class RunConclusionStepTests {
         org.junit.jupiter.api.Assertions.assertEquals(["CONC_NEVER_REACHED_NS"], rules*.conclusionEnumId)
     }
 
+    /** DAR-BE-462: what the BRAIN rows left out of the tree say about their causes still reaches the run. */
+    @Test
+    void brainRowsWithAnOutcomeCarryItToTheRun() {
+        List<Map> outcomes = RunConclusionStep.brainOutcomes([
+                [sequenceNum: 5, conclusionEnumId: "CONC_RETIRED_SKU", engine: "BRAIN", outcome: "EXPECTED"],
+                [sequenceNum: 6, conclusionEnumId: "ORIG_OPEN", engine: "BRAIN", outcome: "EXPECTED", ownerCheckCode: "R9"],
+                [sequenceNum: 7, conclusionEnumId: "POS_UNPAID", engine: "BRAIN"],
+                [sequenceNum: 10, conclusionEnumId: "CONC_NEVER_REACHED_NS", outcome: "HIDE"]])
+        org.junit.jupiter.api.Assertions.assertEquals([
+                [conclusionEnumId: "CONC_RETIRED_SKU", outcome: "EXPECTED", ownerCheckCode: null],
+                [conclusionEnumId: "ORIG_OPEN", outcome: "EXPECTED", ownerCheckCode: "R9"]], outcomes,
+                "brain rows with an outcome only: a tree rule's outcome already rides on its rule")
+    }
+
     @Test
     void aBrainScopesKindIsReadFromItsConclusionBrainValue() {
         org.junit.jupiter.api.Assertions.assertEquals("orderLine", RunConclusionStep.brainKind("ORDER_LINE"))

@@ -19,6 +19,9 @@
             run ends complete, every window succeeded or found no data (AutomationExecutionSupport.executeAutomation); a failed
             or cancelled run does not fire it. Its cron never comes due (QueryAfterRun.NEVER_CRON). Never set with
             afterAuditId.</description></field>
+        <field name="afterRunDay" type="text-short"><description>DAR-BE-463. With afterAuditId or afterAutomationId: MON..SUN,
+            the one weekday (in the schedule's timeZone) whose run fires it; a run that ends on another day is skipped and not
+            claimed. Empty: every run.</description></field>
         <field name="lastAuditRunStamp" type="text-short"><description>DAR-BE-449. The run that last made it due, so one run
             fires it once: an audit run (morning|period) or, DAR-BE-452, an automation run (AE:automationExecutionId).</description></field>
         <index name="JEXL_DEPLOY_TENANT"><index-field name="companyUserGroupId"/></index>

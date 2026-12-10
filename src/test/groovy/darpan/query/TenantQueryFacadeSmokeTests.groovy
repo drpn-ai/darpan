@@ -290,6 +290,59 @@ class TenantQueryFacadeSmokeTests {
         assertEquals([], QueryAfterRun.fire(ec, KREWE, QueryAfterRun.AUDIT, "QT_AUD_K", "2026-12-05|2026-12", Timestamp.valueOf("2026-12-05 10:00:00")))
     }
 
+    // ---- DAR-BE-463: an after-run schedule held to one weekday
+
+    @Test
+    void anAfterAuditScheduleHeldToADayFiresOnlyAfterThatDaysRun() {
+        audits()
+        String id = saveHello("Hello on Saturdays")
+        Map saved = call("save#TenantQuerySchedule", [tenantQueryId: id, afterAuditId: "QT_AUD_K", afterRunDay: "sat", isActive: true,
+                chatSpaceId: "QT_SPACE"])
+        assertTrue(saved.ok as boolean, "${saved.errors}")
+        String scheduleId = saved.schedule.scheduleId
+        assertEquals("SAT", saved.schedule.afterRunDay)
+        assertEquals("SAT", deployment(scheduleId).afterRunDay)
+
+        // Friday's run leaves it alone and unstamped; Saturday's fires it once (noon: the same day in any zone the tenant has)
+        assertEquals([], QueryAfterRun.fire(ec, KREWE, QueryAfterRun.AUDIT, "QT_AUD_K", "2026-12-04|2026-12", Timestamp.valueOf("2026-12-04 12:00:00")))
+        assertNull(deployment(scheduleId).nextRunDate)
+        assertNull(deployment(scheduleId).lastAuditRunStamp, "another day's run is not claimed")
+        Timestamp saturday = Timestamp.valueOf("2026-12-05 12:00:00")
+        assertEquals([scheduleId], QueryAfterRun.fire(ec, KREWE, QueryAfterRun.AUDIT, "QT_AUD_K", "2026-12-05|2026-12", saturday))
+        assertEquals(saturday, deployment(scheduleId).nextRunDate)
+        assertEquals([], QueryAfterRun.fire(ec, KREWE, QueryAfterRun.AUDIT, "QT_AUD_K", "2026-12-05|2026-12", saturday), "one run fires it once")
+
+        // the popup's recipients-only save keeps the day with the trigger; a save naming the trigger without a day clears it
+        Map kept = call("save#TenantQuerySchedule", [scheduleId: scheduleId, tenantQueryId: id, emailTo: "ops@example.test", isActive: true])
+        assertTrue(kept.ok as boolean, "${kept.errors}")
+        assertEquals(["QT_AUD_K", "SAT"], [kept.schedule.afterAuditId, kept.schedule.afterRunDay])
+        Map everyRun = call("save#TenantQuerySchedule", [scheduleId: scheduleId, tenantQueryId: id, afterAuditId: "QT_AUD_K", isActive: true,
+                chatSpaceId: "QT_SPACE"])
+        assertTrue(everyRun.ok as boolean, "${everyRun.errors}")
+        assertNull(everyRun.schedule.afterRunDay)
+        assertNull(deployment(scheduleId).afterRunDay)
+    }
+
+    @Test
+    void aDayGoesOnlyWithAnAfterRunTriggerAndMustBeAWeekday() {
+        audits()
+        String id = saveHello("Hello bad day")
+        Map timed = call("save#TenantQuerySchedule", [tenantQueryId: id, dailyAt: "09:00", afterRunDay: "SAT", chatSpaceId: "QT_SPACE"])
+        assertTrue(timed.ok as boolean, "${timed.errors}")
+        assertNull(timed.schedule.afterRunDay, "a time trigger drops the day")
+        Map funday = call("save#TenantQuerySchedule", [tenantQueryId: id, afterAuditId: "QT_AUD_K", afterRunDay: "FUNDAY", chatSpaceId: "QT_SPACE"])
+        assertTrue("${funday.errors}".contains("not a day"), "${funday.errors}")
+
+        Map saved = call("save#TenantQuerySchedule", [tenantQueryId: id, afterAuditId: "QT_AUD_K", afterRunDay: "SAT", isActive: true,
+                chatSpaceId: "QT_SPACE"])
+        assertTrue(saved.ok as boolean, "${saved.errors}")
+        Map nowTimed = call("save#TenantQuerySchedule", [scheduleId: saved.schedule.scheduleId, tenantQueryId: id, dailyAt: "09:00",
+                isActive: true, chatSpaceId: "QT_SPACE"])
+        assertTrue(nowTimed.ok as boolean, "${nowTimed.errors}")
+        assertNull(nowTimed.schedule.afterRunDay, "a timed schedule keeps no day")
+        assertNull(deployment(saved.schedule.scheduleId as String).afterRunDay)
+    }
+
     // ---- DAR-BE-452: a save changes when a schedule runs only when it says when
 
     @Test

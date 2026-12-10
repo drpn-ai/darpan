@@ -169,6 +169,7 @@
             <parameter name="cronExpression"/>
             <parameter name="afterAuditId"><description>DAR-BE-449. One of the tenant's audits: the schedule runs once each time its run is done, instead of dailyAt or cronExpression.</description></parameter>
             <parameter name="afterAutomationId"><description>DAR-BE-452. One of the tenant's automations: the schedule runs once each time its run ends complete (a failed or cancelled run does not fire it), instead of dailyAt, cronExpression or afterAuditId.</description></parameter>
+            <parameter name="afterRunDay"><description>DAR-BE-463. With afterAuditId or afterAutomationId: MON..SUN, run only after that weekday's run (in the tenant's zone). Left out: every run; dropped with a time.</description></parameter>
             <parameter name="isActive" type="Boolean" default-value="false"/>
             <parameter name="emailTo"/>
             <parameter name="emailCc"/>
@@ -187,7 +188,7 @@
                 <message error="true">Scheduling an insight sends the tenant's data out, so it needs tenant-admin access.</message></if>
             <if condition="!ec.message.hasError()"><script><![CDATA[
                 schedule = darpan.query.TenantQuerySupport.saveSchedule(ec, tenantId, [scheduleId: scheduleId, tenantQueryId: tenantQueryId,
-                        dailyAt: dailyAt, cronExpression: cronExpression, afterAuditId: afterAuditId, afterAutomationId: afterAutomationId, isActive: isActive, emailTo: emailTo,
+                        dailyAt: dailyAt, cronExpression: cronExpression, afterAuditId: afterAuditId, afterAutomationId: afterAutomationId, afterRunDay: afterRunDay, isActive: isActive, emailTo: emailTo,
                         emailCc: emailCc, chatSpaceId: chatSpaceId, webhook: webhook])?.schedule
             ]]></script></if>
             <set field="ok" from="!ec.message.hasError()"/>

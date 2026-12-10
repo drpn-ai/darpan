@@ -170,7 +170,7 @@ class TenantQuerySupport {
                 afterAuditId: afterAuditId, afterAuditName: afterAuditId ? ownAudit(ec, tenantId, afterAuditId)?.auditName : null,
                 afterAutomationId: afterAutomationId,
                 afterAutomationName: afterAutomationId ? ownAutomation(ec, tenantId, afterAutomationId)?.automationName : null,
-                timeZone: row.timeZone,
+                afterRunDay: timed ? null : row.afterRunDay, timeZone: row.timeZone,
                 isActive: row.isActive, ownerUserId: row.ownerUserId, ownerName: owner?.userFullName ?: owner?.username,
                 emailTo: email?.to, emailCc: email?.cc, chatSpaceId: chat?.chatSpaceId, webhook: webhook,
                 recipientCount: QueryDelivery.emailRecipients(ec, row.scriptDeploymentId as String).size(),
@@ -201,10 +201,16 @@ class TenantQuerySupport {
         if ([afterAuditId, afterAutomationId, cron ?: dailyAt].count { it } > 1) {
             ec.message.addError("Run it after an audit, after a routine or at a time: choose one."); return null
         }
+        // DAR-BE-463: goes with the after-run trigger it is sent beside, and is kept with a kept one
+        String afterRunDay = (p.afterRunDay as String)?.trim()?.toUpperCase() ?: null
+        if (afterRunDay && !(afterRunDay in QueryAfterRun.DAYS)) {
+            ec.message.addError("${p.afterRunDay} is not a day: one of ${QueryAfterRun.DAYS.join(', ')}."); return null
+        }
         boolean keep = existing != null && !(afterAuditId || afterAutomationId || cron || dailyAt)
         if (keep) {
             afterAuditId = existing.afterAuditId as String
             afterAutomationId = existing.afterAutomationId as String
+            afterRunDay = existing.afterRunDay as String
             if (!afterAuditId && !afterAutomationId && existing.cronExpression != QueryAfterRun.NEVER_CRON) cron = existing.cronExpression as String
         } else if (afterAuditId && ownAudit(ec, tenantId, afterAuditId) == null) {
             ec.message.addError("Audit '${afterAuditId}' was not found."); return null
@@ -212,6 +218,7 @@ class TenantQuerySupport {
             ec.message.addError("Routine '${afterAutomationId}' was not found."); return null
         }
         boolean afterRun = afterAuditId || afterAutomationId
+        if (!afterRun) afterRunDay = null
         // an after-run schedule runs when its run is done; its stored cron never comes due
         if (afterRun) cron = QueryAfterRun.NEVER_CRON
         if (!cron && dailyAt) {
@@ -261,6 +268,7 @@ class TenantQuerySupport {
         if (afterRun || stored.afterAuditId || stored.afterAutomationId) {
             stored.set("afterAuditId", afterAuditId)
             stored.set("afterAutomationId", afterAutomationId)
+            stored.set("afterRunDay", afterRunDay)
             if (afterRun) stored.set("nextRunDate", stored.isActive == "Y" ? pending : null)
             stored.update()
         }
@@ -349,7 +357,7 @@ class TenantQuerySupport {
             String afterRun = d.afterAuditId ? (ownAudit(ec, tenantId, d.afterAuditId as String)?.auditName ?: d.afterAuditId) :
                     d.afterAutomationId ? (ownAutomation(ec, tenantId, d.afterAutomationId as String)?.automationName ?: d.afterAutomationId) : null
             out << [sourceType: "SCRIPT", sourceId: d.scriptDeploymentId, label: queries.find { it.userScriptId == d.userScriptId }?.scriptName ?: d.userScriptId,
-                    when: afterRun ? "After ${afterRun}".toString() : (daily ? "Daily " + daily : null), paused: d.isActive != "Y", chatSpaceId: spaceOf(chat)]
+                    when: afterRun ? (d.afterRunDay in QueryAfterRun.DAYS ? "${java.time.DayOfWeek.of(QueryAfterRun.DAYS.indexOf(d.afterRunDay) + 1).getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)}s after ${afterRun}" : "After ${afterRun}").toString() : (daily ? "Daily " + daily : null), paused: d.isActive != "Y", chatSpaceId: spaceOf(chat)]
         }
         return out
     }

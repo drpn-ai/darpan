@@ -5067,6 +5067,7 @@ SERVICE save TenantQuerySchedule
   IN:
     afterAuditId : String
     afterAutomationId : String
+    afterRunDay : String
     chatSpaceId : String
     cronExpression : String
     dailyAt : String

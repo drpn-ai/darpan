@@ -45480,6 +45480,10 @@
                         "type": "string",
                         "description": "DAR-BE-452. One of the tenant's automations: the schedule runs once each time its run ends complete (a failed or cancelled run does not fire it), instead of dailyAt, cronExpression or afterAuditId."
                     },
+                    "afterRunDay": {
+                        "type": "string",
+                        "description": "DAR-BE-463. With afterAuditId or afterAutomationId: MON..SUN, run only after that weekday's run (in the tenant's zone). Left out: every run; dropped with a time."
+                    },
                     "isActive": {
                         "type": "boolean"
                     },

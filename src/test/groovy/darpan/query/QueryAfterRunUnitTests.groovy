@@ -2,8 +2,13 @@ package darpan.query
 
 import org.junit.jupiter.api.Test
 
+import java.sql.Timestamp
+import java.time.Instant
+
 import static org.junit.jupiter.api.Assertions.assertEquals
+import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertNull
+import static org.junit.jupiter.api.Assertions.assertTrue
 
 /** DAR-BE-452, no Moqui: which automation run makes its after-automation query schedules due, and the run it is stamped with. */
 class QueryAfterRunUnitTests {
@@ -44,5 +49,33 @@ class QueryAfterRunUnitTests {
         assertEquals("AE:S1", QueryAfterRun.completeRunStamp([automationExecutionId: "S1", statusEnumId: NO_DATA]))
         assertNull(QueryAfterRun.completeRunStamp([automationExecutionId: "S1", statusEnumId: "AUT_STAT_FAILED"]))
         assertNull(QueryAfterRun.completeRunStamp([automationExecutionId: "S1", statusEnumId: "AUT_STAT_CANCELLED"]))
+    }
+
+    // ---- DAR-BE-463: an after-run schedule held to one weekday
+
+    private static Timestamp utc(String iso) { return Timestamp.from(Instant.parse(iso)) }
+
+    @Test
+    void noDayMeansEveryRun() {
+        assertTrue(QueryAfterRun.onRunDay(null, "UTC", utc("2026-12-04T12:00:00Z")))
+        assertTrue(QueryAfterRun.onRunDay("", "UTC", utc("2026-12-04T12:00:00Z")))
+    }
+
+    @Test
+    void aDayFiresOnlyOnThatWeekday() {
+        assertTrue(QueryAfterRun.onRunDay("SAT", "UTC", utc("2026-12-05T12:00:00Z")), "5 December 2026 is a Saturday")
+        assertFalse(QueryAfterRun.onRunDay("SAT", "UTC", utc("2026-12-04T12:00:00Z")))
+        assertFalse(QueryAfterRun.onRunDay("SAT", "UTC", utc("2026-12-06T12:00:00Z")))
+    }
+
+    @Test
+    void theWeekdayIsTheSchedulesOwnZones() {
+        // 02:00 UTC on Saturday is still Friday evening in Chicago, and already Saturday morning in Kolkata
+        Timestamp at = utc("2026-12-05T02:00:00Z")
+        assertFalse(QueryAfterRun.onRunDay("SAT", "America/Chicago", at))
+        assertTrue(QueryAfterRun.onRunDay("FRI", "America/Chicago", at))
+        assertTrue(QueryAfterRun.onRunDay("SAT", "Asia/Kolkata", at))
+        assertTrue(QueryAfterRun.onRunDay("SAT", null, at), "no zone stored: UTC")
+        assertTrue(QueryAfterRun.onRunDay("SAT", "Not/AZone", at), "a zone it cannot read: UTC")
     }
 }

@@ -7,6 +7,8 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import java.sql.Timestamp
+import java.time.DayOfWeek
+import java.time.ZoneId
 
 import static darpan.common.ValueSupport.normalize
 import static darpan.common.ValueSupport.readField
@@ -58,6 +60,8 @@ class QueryAfterRun {
                 // list(), not one(): one() drops the tenant condition beside the full primary key.
                 def row = schedules(ec, tenantId, trigger, id).condition("scriptDeploymentId", scheduleId).forUpdate(true).list().find()
                 if (row == null || row.lastAuditRunStamp == runStamp) return false
+                // DAR-BE-463: another day's run leaves it unclaimed, so that day's own run still fires it
+                if (!onRunDay(row.afterRunDay as String, row.timeZone as String, now)) return false
                 row.set("lastAuditRunStamp", runStamp)
                 row.set("nextRunDate", now)
                 row.update()
@@ -66,6 +70,18 @@ class QueryAfterRun {
             if (made) fired << (scheduleId as String)
         }
         return fired
+    }
+
+    /** DAR-BE-463. The weekdays a schedule may name, as the routine schedule's Day writes them. */
+    static final List<String> DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+
+    /** DAR-BE-463. Whether a run ending at now may fire a schedule held to day (none: every run), in its zone (UTC if unreadable). Pure. */
+    static boolean onRunDay(String day, String zone, Timestamp now) {
+        if (!day) return true
+        ZoneId zoneId
+        try { zoneId = ZoneId.of(zone ?: "UTC") } catch (Exception ignored) { zoneId = ZoneId.of("UTC") }
+        DayOfWeek today = now.toInstant().atZone(zoneId).dayOfWeek
+        return DAYS[today.value - 1] == day
     }
 
     /**

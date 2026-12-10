@@ -65,7 +65,8 @@ class RetiredSeedRows {
             entry("MASCOT_HINT", "settings-netsuite-auth.netsuite-endpoint-tile", WHY_RESTLET),
             entry("MASCOT_HINT", "settings-netsuite-endpoints-create.wizard-next", WHY_RESTLET),
             entry("MASCOT_HINT", "settings-netsuite-endpoints-edit.save-netsuite-endpoint", WHY_RESTLET),
-    ] + anchors("settings-netsuite", LIST_CREATE_ANCHORS, WHY_PHANTOM)
+    ] + anchors("cli-login", ["cli-login-deny", "cli-login-expires", "cli-login-started"], WHY_CLI_APPROVE)
+      + anchors("settings-netsuite", LIST_CREATE_ANCHORS, WHY_PHANTOM)
       + anchors("settings-oms", LIST_CREATE_ANCHORS, WHY_PHANTOM)
       + anchors("settings-sftp", LIST_CREATE_ANCHORS, WHY_PHANTOM)
       + anchors("settings-shopify", LIST_CREATE_ANCHORS, WHY_PHANTOM)

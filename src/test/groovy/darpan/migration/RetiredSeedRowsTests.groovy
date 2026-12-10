@@ -80,7 +80,7 @@ class RetiredSeedRowsTests {
         assertTrue(words.contains("ENUMERATION AUT_WIN_STATE: would delete (${RetiredSeedRows.WHY_STATE_WINDOW}).".toString()), "${words}")
         assertTrue(words.contains("APP_ROUTE: 3 retired row(s): 2 would delete, 0 kept, 1 not in this database."), "${words}")
         assertTrue(words.contains("ENUMERATION: 3 retired row(s): 3 would delete, 0 kept, 0 not in this database."), "${words}")
-        assertTrue(words.any { it.startsWith("APP_ROUTE_ANCHOR: 63 retired row(s): 2 would delete, 0 kept, 61 not in this database.") }, "${words}")
+        assertTrue(words.any { it.startsWith("APP_ROUTE_ANCHOR: 66 retired row(s): 2 would delete, 0 kept, 64 not in this database.") }, "${words}")
         assertEquals(4L, count("SELECT COUNT(*) FROM ENUMERATION"), "a dry run deletes nothing")
         assertEquals(3L, count("SELECT COUNT(*) FROM APP_ROUTE_ANCHOR"))
     }

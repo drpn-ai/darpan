@@ -169,7 +169,7 @@
             <parameter name="cronExpression"/>
             <parameter name="afterAuditId"><description>DAR-BE-449. One of the tenant's audits: the schedule runs once each time its run is done, instead of dailyAt or cronExpression.</description></parameter>
             <parameter name="afterAutomationId"><description>DAR-BE-452. One of the tenant's automations: the schedule runs once each time its run ends complete (a failed or cancelled run does not fire it), instead of dailyAt, cronExpression or afterAuditId.</description></parameter>
-            <parameter name="afterRunDay"><description>DAR-BE-463. With afterAuditId or afterAutomationId: MON..SUN, run only after that weekday's run (in the tenant's zone). Left out: every run; dropped with a time.</description></parameter>
+            <parameter name="afterRunDay"><description>DAR-BE-463. With afterAuditId or afterAutomationId: the weekdays to run on, e.g. "MON,SAT" (MON..SUN, in the tenant's zone); only runs that end on them fire it. Left out, or all seven: every run; dropped with a time (a time's days go in its cron, e.g. "0 0 9 ? * MON,SAT").</description></parameter>
             <parameter name="isActive" type="Boolean" default-value="false"/>
             <parameter name="emailTo"/>
             <parameter name="emailCc"/>

@@ -75,13 +75,25 @@ class QueryAfterRun {
     /** DAR-BE-463. The weekdays a schedule may name, as the routine schedule's Day writes them. */
     static final List<String> DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 
-    /** DAR-BE-463. Whether a run ending at now may fire a schedule held to day (none: every run), in its zone (UTC if unreadable). Pure. */
-    static boolean onRunDay(String day, String zone, Timestamp now) {
-        if (!day) return true
+    /**
+     * DAR-BE-463. Days as stored: "MON,SAT", in week order, once each; null for none or all seven (every day); "" when a
+     * word is not a day (the caller refuses it). Pure.
+     */
+    static String runDays(String days) {
+        List<String> words = (days ?: "").toUpperCase().split(/[\s,]+/).findAll { it } as List<String>
+        if (!words) return null
+        if (words.any { !(it in DAYS) }) return ""
+        List<String> week = DAYS.findAll { it in words }
+        return week.size() == DAYS.size() ? null : week.join(",")
+    }
+
+    /** DAR-BE-463. Whether a run ending at now may fire a schedule held to days ("MON,SAT"; none: every run), in its zone (UTC if unreadable). Pure. */
+    static boolean onRunDay(String days, String zone, Timestamp now) {
+        if (!days) return true
         ZoneId zoneId
         try { zoneId = ZoneId.of(zone ?: "UTC") } catch (Exception ignored) { zoneId = ZoneId.of("UTC") }
         DayOfWeek today = now.toInstant().atZone(zoneId).dayOfWeek
-        return DAYS[today.value - 1] == day
+        return DAYS[today.value - 1] in days.split(",")
     }
 
     /**

@@ -69,6 +69,23 @@ class QueryAfterRunUnitTests {
     }
 
     @Test
+    void severalDaysFireOnAnyOfThem() {
+        assertTrue(QueryAfterRun.onRunDay("MON,SAT", "UTC", utc("2026-12-05T12:00:00Z")))
+        assertTrue(QueryAfterRun.onRunDay("MON,SAT", "UTC", utc("2026-12-07T12:00:00Z")), "7 December 2026 is a Monday")
+        assertFalse(QueryAfterRun.onRunDay("MON,SAT", "UTC", utc("2026-12-04T12:00:00Z")))
+    }
+
+    @Test
+    void daysAreReadInWeekOrderAndAllSevenIsEveryDay() {
+        assertEquals("MON,SAT", QueryAfterRun.runDays("sat, mon"))
+        assertEquals("MON,SAT", QueryAfterRun.runDays("SAT,MON,SAT"))
+        assertNull(QueryAfterRun.runDays(null))
+        assertNull(QueryAfterRun.runDays(" "))
+        assertNull(QueryAfterRun.runDays("MON,TUE,WED,THU,FRI,SAT,SUN"), "every day")
+        assertEquals("", QueryAfterRun.runDays("MON,FUNDAY"), "a word that is not a day: refused")
+    }
+
+    @Test
     void theWeekdayIsTheSchedulesOwnZones() {
         // 02:00 UTC on Saturday is still Friday evening in Chicago, and already Saturday morning in Kolkata
         Timestamp at = utc("2026-12-05T02:00:00Z")

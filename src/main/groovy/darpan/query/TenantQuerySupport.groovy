@@ -202,9 +202,9 @@ class TenantQuerySupport {
             ec.message.addError("Run it after an audit, after a routine or at a time: choose one."); return null
         }
         // DAR-BE-463: goes with the after-run trigger it is sent beside, and is kept with a kept one
-        String afterRunDay = (p.afterRunDay as String)?.trim()?.toUpperCase() ?: null
-        if (afterRunDay && !(afterRunDay in QueryAfterRun.DAYS)) {
-            ec.message.addError("${p.afterRunDay} is not a day: one of ${QueryAfterRun.DAYS.join(', ')}."); return null
+        String afterRunDay = QueryAfterRun.runDays(p.afterRunDay as String)
+        if (afterRunDay == "") {
+            ec.message.addError("${p.afterRunDay} is not a day: name them from ${QueryAfterRun.DAYS.join(', ')}."); return null
         }
         boolean keep = existing != null && !(afterAuditId || afterAutomationId || cron || dailyAt)
         if (keep) {
@@ -357,9 +357,29 @@ class TenantQuerySupport {
             String afterRun = d.afterAuditId ? (ownAudit(ec, tenantId, d.afterAuditId as String)?.auditName ?: d.afterAuditId) :
                     d.afterAutomationId ? (ownAutomation(ec, tenantId, d.afterAutomationId as String)?.automationName ?: d.afterAutomationId) : null
             out << [sourceType: "SCRIPT", sourceId: d.scriptDeploymentId, label: queries.find { it.userScriptId == d.userScriptId }?.scriptName ?: d.userScriptId,
-                    when: afterRun ? (d.afterRunDay in QueryAfterRun.DAYS ? "${java.time.DayOfWeek.of(QueryAfterRun.DAYS.indexOf(d.afterRunDay) + 1).getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)}s after ${afterRun}" : "After ${afterRun}").toString() : (daily ? "Daily " + daily : null), paused: d.isActive != "Y", chatSpaceId: spaceOf(chat)]
+                    when: whenWords(d.cronExpression as String, daily, afterRun, d.afterRunDay as String), paused: d.isActive != "Y", chatSpaceId: spaceOf(chat)]
         }
         return out
+    }
+
+    /**
+     * "Daily 09:00", "Saturdays 09:00", "After Month close", "Mondays and Saturdays after Month close" (DAR-BE-463); null
+     * for a cron the app does not write. Pure.
+     */
+    static String whenWords(String cron, String daily, String afterRun, String afterRunDays) {
+        if (afterRun) return afterRunDays ? "${daysWords(afterRunDays)} after ${afterRun}".toString() : "After ${afterRun}".toString()
+        if (daily) return "Daily ${daily}".toString()
+        def weekly = (cron ?: "") =~ /^0 (\d{1,2}) (\d{1,2}) \? \* ([A-Z,]+)$/
+        String days = weekly.matches() ? QueryAfterRun.runDays(weekly.group(3)) : null
+        return days ? "${daysWords(days)} ${String.format('%02d:%02d', weekly.group(2) as int, weekly.group(1) as int)}".toString() : null
+    }
+
+    /** "MON,WED,FRI" -> "Mondays, Wednesdays and Fridays". */
+    private static String daysWords(String days) {
+        List<String> names = days.split(",").collect {
+            java.time.DayOfWeek.of(QueryAfterRun.DAYS.indexOf(it) + 1).getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH) + "s"
+        }
+        return names.size() == 1 ? names[0] : names[0..-2].join(", ") + " and " + names[-1]
     }
 
     /** How many of the tenant's schedules post to this chat space. */

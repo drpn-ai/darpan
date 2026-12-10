@@ -308,14 +308,23 @@ class TenantQueryFacadeSmokeTests {
         assertNull(deployment(scheduleId).nextRunDate)
         assertNull(deployment(scheduleId).lastAuditRunStamp, "another day's run is not claimed")
         Timestamp saturday = Timestamp.valueOf("2026-12-05 12:00:00")
+        assertEquals("Saturdays after Month close", TenantQuerySupport.chatRoutes(ec, KREWE).find { it.sourceId == scheduleId }?.when)
         assertEquals([scheduleId], QueryAfterRun.fire(ec, KREWE, QueryAfterRun.AUDIT, "QT_AUD_K", "2026-12-05|2026-12", saturday))
         assertEquals(saturday, deployment(scheduleId).nextRunDate)
         assertEquals([], QueryAfterRun.fire(ec, KREWE, QueryAfterRun.AUDIT, "QT_AUD_K", "2026-12-05|2026-12", saturday), "one run fires it once")
 
+        // several days: Monday's run fires it too, and the routes name both
+        Map twoDays = call("save#TenantQuerySchedule", [scheduleId: scheduleId, tenantQueryId: id, afterAuditId: "QT_AUD_K", afterRunDay: "SAT,MON",
+                isActive: true, chatSpaceId: "QT_SPACE"])
+        assertTrue(twoDays.ok as boolean, "${twoDays.errors}")
+        assertEquals("MON,SAT", twoDays.schedule.afterRunDay)
+        assertEquals("Mondays and Saturdays after Month close", TenantQuerySupport.chatRoutes(ec, KREWE).find { it.sourceId == scheduleId }?.when)
+        assertEquals([scheduleId], QueryAfterRun.fire(ec, KREWE, QueryAfterRun.AUDIT, "QT_AUD_K", "2026-12-07|2026-12", Timestamp.valueOf("2026-12-07 12:00:00")))
+
         // the popup's recipients-only save keeps the day with the trigger; a save naming the trigger without a day clears it
         Map kept = call("save#TenantQuerySchedule", [scheduleId: scheduleId, tenantQueryId: id, emailTo: "ops@example.test", isActive: true])
         assertTrue(kept.ok as boolean, "${kept.errors}")
-        assertEquals(["QT_AUD_K", "SAT"], [kept.schedule.afterAuditId, kept.schedule.afterRunDay])
+        assertEquals(["QT_AUD_K", "MON,SAT"], [kept.schedule.afterAuditId, kept.schedule.afterRunDay])
         Map everyRun = call("save#TenantQuerySchedule", [scheduleId: scheduleId, tenantQueryId: id, afterAuditId: "QT_AUD_K", isActive: true,
                 chatSpaceId: "QT_SPACE"])
         assertTrue(everyRun.ok as boolean, "${everyRun.errors}")
@@ -340,6 +349,16 @@ class TenantQueryFacadeSmokeTests {
                 isActive: true, chatSpaceId: "QT_SPACE"])
         assertTrue(nowTimed.ok as boolean, "${nowTimed.errors}")
         assertNull(nowTimed.schedule.afterRunDay, "a timed schedule keeps no day")
+        // a time held to a day is its weekly cron, and the chat routes name the day
+        Map weekly = call("save#TenantQuerySchedule", [scheduleId: saved.schedule.scheduleId, tenantQueryId: id, cronExpression: "0 0 9 ? * SAT",
+                isActive: true, chatSpaceId: "QT_SPACE"])
+        assertTrue(weekly.ok as boolean, "${weekly.errors}")
+        assertEquals("0 0 9 ? * SAT", weekly.schedule.cronExpression)
+        assertEquals("Saturdays 09:00", TenantQuerySupport.chatRoutes(ec, KREWE).find { it.sourceId == saved.schedule.scheduleId }?.when)
+        Map days = call("save#TenantQuerySchedule", [scheduleId: saved.schedule.scheduleId, tenantQueryId: id, cronExpression: "0 0 9 ? * MON,WED,FRI",
+                isActive: true, chatSpaceId: "QT_SPACE"])
+        assertTrue(days.ok as boolean, "${days.errors}")
+        assertEquals("Mondays, Wednesdays and Fridays 09:00", TenantQuerySupport.chatRoutes(ec, KREWE).find { it.sourceId == saved.schedule.scheduleId }?.when)
         assertNull(deployment(saved.schedule.scheduleId as String).afterRunDay)
     }
 

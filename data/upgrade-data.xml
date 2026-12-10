@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-Candidate release-scoped upgrade data for Darpan 3.9.3.
-Generated from backend compare range: v3.9.2..HEAD
+Candidate release-scoped upgrade data for Darpan 3.9.4.
+Generated from backend compare range: v3.9.3..HEAD
 Records must also live in generic source data files under runtime/component/darpan/data/.
 Review each record before loading into an environment.
 -->
 <entity-facade-xml type="darpan-seed">
-    <!-- Added records from data/MigrationRegistrySeedData.xml -->
-    <darpan.migration.DarpanMigration migrationId="SCRIPT_BODY_NULLABLE" componentName="darpan" serviceName="migration.MigrationServices.migrate#ScriptBodyNullable" sequenceNum="320" supportsDryRun="Y" enabled="N" description="Let a saved script have no text in its row (DAR-BE-466: an insight's script lives in its own file, every                 save a version, with no 4,095-character cap): UserScript.scriptBody becomes nullable. Schema only, no row                 changes. Idempotent: a nullable column is left alone. Until it runs, saving an insight fails; saved insights still                 run. Ships disabled (a seed load keeps it so): load the release, dry-run it, then enable and run it."/>
+    <!-- Added records from data/AuditSeedData.xml -->
+    <moqui.service.job.ServiceJob jobName="process_PendingFeedback_hourly" expireLockTime="30"
+            description="Hand recent feedback notes the agent has not read to the feedback agent."
+            serviceName="audit.FeedbackAgentServices.process#PendingFeedback"
+            defaultCronExpression="0 7 * * * ?" defaultPaused="N" minIntervalMinutes="30"/>
 </entity-facade-xml>

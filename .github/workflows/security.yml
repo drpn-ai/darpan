@@ -147,7 +147,7 @@ jobs:
           # configure darpan and the scan never runs. Same refs as ci.yml's place-components.sh.
           git clone --depth 1 --branch main https://github.com/drpn-ai/moqui-rules.git \
             darpan-backend/runtime/component/moqui-rules
-          git clone --depth 1 --branch v0.2.2 https://github.com/drpn-ai/moqui-jexl.git \
+          git clone --depth 1 --branch v0.2.3 https://github.com/drpn-ai/moqui-jexl.git \
             darpan-backend/runtime/component/moqui-jexl
           mv component-darpan darpan-backend/runtime/component/darpan
 

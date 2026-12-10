@@ -3735,7 +3735,7 @@
                     "roleId",
                     "modelId"
                 ],
-                "description": "Points a role (ROUTER, INVESTIGATOR, AUTHOR, AUTHOR_ESCALATION, EMAIL_SMILE, AUDIT_RUN_WORDS, AUDIT_READ_REVIEW, RUN_TRIAGE) at a model. Refused:\n            an unknown role, a malformed model id, a model with no price, and none for any role but AUTHOR_ESCALATION. The next turn\n            re-checks the model with the provider."
+                "description": "Points a role (ROUTER, INVESTIGATOR, AUTHOR, AUTHOR_ESCALATION, EMAIL_SMILE, AUDIT_RUN_WORDS, AUDIT_READ_REVIEW, RUN_TRIAGE, FEEDBACK_TRIAGE) at a model. Refused:\n            an unknown role, a malformed model id, a model with no price, and none for any role but AUTHOR_ESCALATION. The next turn\n            re-checks the model with the provider."
             },
             "UpdateAgentRoleModelResult": {
                 "type": "object",
@@ -6075,7 +6075,7 @@
                         "type": "integer"
                     }
                 },
-                "description": "Feedback across tenants, unanswered first then newest: [feedbackId, tenant: [id, name], statement, cause, record,\n            note, sentBy, sentAt, ageDays, answer, answeredAt]. unansweredOnly (default true) leaves out the answered ones."
+                "description": "Feedback across tenants, unanswered first then newest: [feedbackId, tenant: [id, name], statement, cause, record,\n            note, sentBy, sentAt, ageDays, answer, answeredAt, agent]. agent (DAR-BE-467) is the feedback agent's read: [sort, causeId,\n            summary, draft, ticketId, skipped, at], at empty while it has not read the note. unansweredOnly (default true) leaves\n            out the answered ones."
             },
             "GetFeedbackListResult": {
                 "type": "object",

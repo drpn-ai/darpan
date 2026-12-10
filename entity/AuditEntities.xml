@@ -543,6 +543,18 @@
         <field name="answer" type="text-long"/>
         <field name="answeredByUserId" type="id"/>
         <field name="answeredStamp" type="date-time"/>
+        <!-- DAR-BE-467. What the feedback agent (darpan-agent triage#Feedback) made of the note; never shown in the app. -->
+        <field name="agentSort" type="text-short"><description>EXISTING_CAUSE, NEW_CAUSE, PRODUCT_BUG, DISPLAY, QUESTION or
+            NOT_ACTIONABLE; empty until the agent has read the note.</description></field>
+        <field name="agentCauseId" type="id"><description>For EXISTING_CAUSE: the cause (conclusion enumId) the note describes.</description></field>
+        <field name="agentSummary" type="text-intermediate"><description>The agent's one-line read of the note.</description></field>
+        <field name="agentDraft" type="text-long"><description>An answer to the sender for Darpan staff to edit and send; never sent by the agent.</description></field>
+        <field name="agentTicketId" type="id"><description>The BrainChangeTicket the note became, when it asks for a brain or product change.</description></field>
+        <field name="agentSkipped" type="text-short"><description>Why the agent's last try did not read the note (AGENT_OFF,
+            OVER_BUDGET, NO_ANSWER, ...); with no agentStamp the hourly sweep tries again while the note is recent.</description></field>
+        <field name="agentTriedStamp" type="date-time"><description>When a try last claimed the note: another try waits out
+            an hour from it, so the hand-off at send and the sweep never read one note twice at once.</description></field>
+        <field name="agentStamp" type="date-time"><description>When the agent finished with the note; empty = not yet (the sweep retries).</description></field>
         <relationship type="one" related="moqui.security.UserGroup" short-alias="companyUserGroup" fk-name="AUDFB_COMPANY_GRP">
             <key-map field-name="companyUserGroupId" related="userGroupId"/>
         </relationship>

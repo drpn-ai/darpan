@@ -25,6 +25,7 @@ import java.time.ZoneId
  * and are listed for audit.feedback.shownDays; rows are never deleted by that window. statementId, conclusionCode,
  * recordKey and headline are snapshots taken at send, so a note reads well after its finding changes or is purged.
  * Darpan answers by email only (DARPAN_FEEDBACK_ANSWER, admin side); an answer is never shown in the app.
+ * DAR-BE-467: after the save the note is handed to the feedback agent (FeedbackAgentSupport), which reads it and drafts.
  */
 class FeedbackSupport {
     private static final Logger logger = LoggerFactory.getLogger(FeedbackSupport)
@@ -90,6 +91,8 @@ class FeedbackSupport {
                      user: byUser]
         postCard(ec, facts)
         thankSender(ec, facts)
+        // DAR-BE-467: the note goes to the feedback agent (darpan-agent, async) once it is saved and the sender thanked.
+        FeedbackAgentSupport.afterSend(ec, tenantId, saved.feedbackId as String)
         return out
     }
 
@@ -149,19 +152,27 @@ class FeedbackSupport {
     // ---------------------------------------------------------------------------------------------------------
 
     private static void postCard(def ec, Map facts) {
+        deliverCard(ec, "card", facts) { -> cardText(cardFacts(ec, facts)) }
+    }
+
+    /**
+     * One card to Darpan's feedback space, its text built only when the space is set. Unset: nothing. A failed or refused
+     * delivery is logged at ERROR (tenant and finding, never the URL) and never thrown. DAR-BE-467: the agent's card too.
+     */
+    static void deliverCard(def ec, String what, Map facts, Closure<String> text) {
         String webhookUrl = null
         try {
             webhookUrl = DarpanSettings.stringValue(WEBHOOK_SETTING)
             if (!webhookUrl) return
-            Map payload = [text: cardText(cardFacts(ec, facts))]
-            Map delivery = isolated(ec, "card", facts) {
+            Map payload = [text: text.call()]
+            Map delivery = isolated(ec, what, facts) {
                 (postHook != null ? postHook.call(webhookUrl, payload) : TenantNotificationSupport.deliverToWebhook(webhookUrl, payload)) as Map
             } as Map
             if (delivery?.ok != true) {
-                logger.error("Feedback card for {} {} was not delivered (status {})", facts.tenantId, facts.findingId, delivery?.statusCode)
+                logger.error("Feedback {} for {} {} was not delivered (status {})", what, facts?.tenantId, facts?.findingId, delivery?.statusCode)
             }
         } catch (Throwable t) {
-            logger.error("Feedback card for {} {} failed: {}", facts?.tenantId, facts?.findingId, failureNote(t, webhookUrl))
+            logger.error("Feedback {} for {} {} failed: {}", what, facts?.tenantId, facts?.findingId, failureNote(t, webhookUrl))
         }
     }
 
@@ -253,7 +264,7 @@ class FeedbackSupport {
      * characters Google Chat and Slack read as markup for mentions and links (<users/all>, <!channel>, <https://x|text>,
      * &lt; entities) become look-alikes, so nothing in a value can mention, link or start a line of its own.
      */
-    private static String neutral(Object value) {
+    static String neutral(Object value) {
         String text = (value ?: "").toString()
         // Escapes, not literals (Groovy reads source in the platform encoding): single angle quotes, broken bar, fullwidth ampersand.
         return text.replaceAll("[\\p{Cntrl}\\u2028\\u2029]+", " ").replace("<", "\u2039").replace(">", "\u203A")
@@ -264,7 +275,7 @@ class FeedbackSupport {
      * The finding in the app, on the audit route the run email links (AuditRunMessage.reportUrl): base/audits/code?finding=id,
      * naming its tenant last so the app switches into it (DAR-BE-293). With no app address configured, the path alone.
      */
-    private static String findingUrl(String base, String auditCode, String findingId, String tenantId) {
+    static String findingUrl(String base, String auditCode, String findingId, String tenantId) {
         if (!auditCode || !findingId) return null
         String url = "${base ?: ''}/audits/${enc(auditCode)}?finding=${enc(findingId)}"
         return (tenantId ? "${url}&tenantId=${enc(tenantId)}" : url).toString()
@@ -272,7 +283,7 @@ class FeedbackSupport {
 
     private static String enc(String s) { return URLEncoder.encode(s, "UTF-8") }
 
-    private static Map statementOf(def ec, String tenantId, String statementId) {
+    static Map statementOf(def ec, String tenantId, String statementId) {
         return TenantScopedFinder.findOneOwnedByTenant(ec, "darpan.audit.AuditStatement", "statementId", statementId, tenantId, WHY)?.getMap()
     }
 
@@ -280,7 +291,7 @@ class FeedbackSupport {
      * The sender: id, label (full name, else username), first name (the label's first word) and email address. A disabled
      * account has no address here (DAR-BE-397): the answer is still saved, it is just never mailed to them.
      */
-    private static Map userInfo(def ec, String userId) {
+    static Map userInfo(def ec, String userId) {
         def account = userId ? TenantScopedFinder.findGlobalUnscoped(ec, "moqui.security.UserAccount", "feedback on a finding: the sender")
                 .condition("userId", userId).useCache(false).one() : null
         String label = (account?.userFullName ?: account?.username ?: userId) as String

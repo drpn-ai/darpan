@@ -45,6 +45,8 @@ class FeedbackSupportTests {
     private String webhook = WEBHOOK
     private List<List> posts = []
     private List<Map> emails = []
+    private List<Map> handoffs = []
+    private boolean agentPresent = true
 
     @BeforeAll
     void setup() {
@@ -79,11 +81,14 @@ class FeedbackSupportTests {
         }
         ids.putAll(record(MINE, ["M201/01": "TFB_CAUSE_A", "M202/01": "TFB_CAUSE_A", "M203/01": null, "M204/01": null, "M205/01": null,
                               "M206/01": null, "M207/01": null, "M208/01": "UNEXPLAINED", "M209/01": null,
-                              "M210/01": "UNEXPLAINED", "M211/01": null]))
+                              "M210/01": "UNEXPLAINED", "M211/01": null, "M212/01": null, "M213/01": null, "M214/01": null]))
         otherFinding = record(OTHER, ["M901/01": null])["M901/01"]
 
         DarpanSettings.rowLoader = { -> webhook ? [("feedback.chat.webhookUrl".toString()): [settingValue: webhook]] : [:] }
         FeedbackSupport.postHook = { String url, Map payload -> posts << [url, payload]; [ok: true, statusCode: 200] }
+        // DAR-BE-467: the hand-off to the feedback agent is recorded, never run (no background work past the class).
+        FeedbackAgentSupport.agentPresent = { def e -> agentPresent }
+        FeedbackAgentSupport.dispatcher = { def e, Map params -> handoffs << params }
         FeedbackSupport.sendEmail = { def ectx, String to, String templateId, Map body ->
             emails << [to: to, templateId: templateId, body: body]; "MSG-1"
         }
@@ -104,6 +109,7 @@ class FeedbackSupportTests {
     @AfterAll
     void cleanup() {
         FeedbackSupport.resetForTests()
+        FeedbackAgentSupport.resetForTests()
         DarpanSettings.resetForTests()
         ReconciliationSmokeTestSupport.cleanupMoqui(ec)
     }
@@ -115,6 +121,8 @@ class FeedbackSupportTests {
         DarpanSettings.expire()
         posts.clear()
         emails.clear()
+        handoffs.clear()
+        agentPresent = true
         setEmail(EMAIL)
     }
 
@@ -423,15 +431,163 @@ class FeedbackSupportTests {
         assertEquals([], emails)
     }
 
-    private void insertFeedback(String tenant, String statementId, String code, String note, Timestamp at) {
+    private String insertFeedback(String tenant, String statementId, String code, String note, Timestamp at, Map more = [:]) {
         boolean wasDisabled = ec.artifactExecution.disableAuthz()
         try {
-            ec.entity.makeValue(ENTITY).setAll([companyUserGroupId: tenant, statementId: statementId, conclusionCode: code,
-                    recordKey: "REC-${note}".toString(), headline: "h", note: note, sentByUserId: ec.user.userId, sentStamp: at])
-                    .setSequencedIdPrimary().create()
+            def v = ec.entity.makeValue(ENTITY).setAll([companyUserGroupId: tenant, statementId: statementId, conclusionCode: code,
+                    recordKey: "REC-${note}".toString(), headline: "h", note: note, sentByUserId: ec.user.userId, sentStamp: at] + more)
+                    .setSequencedIdPrimary()
+            v.create()
+            return v.feedbackId as String
         } finally {
             if (!wasDisabled) ec.artifactExecution.enableAuthz()
         }
+    }
+
+    private Map feedbackRow(String feedbackId) {
+        boolean wasDisabled = ec.artifactExecution.disableAuthz()
+        try { return ec.entity.find(ENTITY).condition("feedbackId", feedbackId).useCache(false).one()?.getMap() }
+        finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
+    }
+
+    // ---------------------------------------------------------------- DAR-BE-467: the feedback agent's side in core
+
+    @Test
+    void sendHandsTheSavedNoteToTheAgentOnlyWhenTheAgentIsThere() {
+        Map out = call("send#AuditFindingFeedback", [findingId: ids["M212/01"], note: "Held by an unverified return"])
+        assertFalse(out.hadError as boolean, out.errorText as String)
+        String fb = (out.feedback as Map).feedbackId as String
+        assertEquals([[companyUserGroupId: MINE, feedbackId: fb]], handoffs)
+
+        agentPresent = false
+        handoffs.clear()
+        Map again = call("send#AuditFindingFeedback", [findingId: ids["M212/01"], note: "Still held"])
+        assertFalse(again.hadError as boolean, again.errorText as String)
+        assertEquals([], handoffs, "no darpan-agent: nothing handed off, the note still saved")
+        assertEquals(2, emails.size(), "the thank-you went out for both")
+
+        FeedbackAgentSupport.dispatcher = { def e, Map p -> throw new IllegalStateException("worker pool full") }
+        agentPresent = true
+        try {
+            Map third = call("send#AuditFindingFeedback", [findingId: ids["M212/01"], note: "Third note"])
+            assertFalse(third.hadError as boolean, "a failed hand-off never fails the send: " + third.errorText)
+        } finally {
+            FeedbackAgentSupport.dispatcher = { def e, Map params -> handoffs << params }
+        }
+    }
+
+    @Test
+    void agentClaimsOnceReadsTheFindingAndRecordsItsReadWithACard() {
+        Map out = call("send#AuditFindingFeedback", [findingId: ids["M213/01"], note: "Unverified return, HotWax does not sync it"])
+        String fb = (out.feedback as Map).feedbackId as String
+        posts.clear()
+
+        Map facts = FeedbackAgentSupport.claim(ec, MINE, fb)
+        assertNotNull(facts)
+        assertEquals("Unverified return, HotWax does not sync it", facts.note)
+        assertEquals("R1", facts.statementCode)
+        assertEquals(ids["M213/01"], facts.findingId)
+        assertEquals("M213/01", facts.recordKey)
+        assertEquals("Order M213/01 is not billed", facts.headline)
+        assertNull(FeedbackAgentSupport.claim(ec, MINE, fb), "held: a second try gets nothing")
+        assertNull(FeedbackAgentSupport.claim(ec, OTHER, fb), "another tenant's claim never reaches the note")
+
+        FeedbackAgentSupport.release(ec, MINE, fb, "OVER_BUDGET")
+        Map released = feedbackRow(fb)
+        assertNotNull(released.agentTriedStamp, "given back with the hour to wait")
+        assertNull(released.agentStamp)
+        assertEquals("OVER_BUDGET", released.agentSkipped)
+        assertNull(FeedbackAgentSupport.claim(ec, MINE, fb), "a given-back note waits out its hour")
+        updateFeedback(fb, [agentTriedStamp: new Timestamp(ec.user.nowTimestamp.time - FeedbackAgentSupport.CLAIM_HOLD_MS - 1000L)])
+        assertNotNull(FeedbackAgentSupport.claim(ec, MINE, fb), "the hour passed: claimable again")
+
+        FeedbackAgentSupport.record(ec, MINE, fb, [sort: "EXISTING_CAUSE", causeId: "TFB_CAUSE_A", summary: "Held by <users/all> a return.",
+                                                   draft: "Thank you.", ticketId: "T-9"])
+        Map read = feedbackRow(fb)
+        assertEquals("EXISTING_CAUSE", read.agentSort)
+        assertEquals("TFB_CAUSE_A", read.agentCauseId)
+        assertEquals("Thank you.", read.agentDraft)
+        assertEquals("T-9", read.agentTicketId)
+        assertNotNull(read.agentStamp)
+        assertNull(FeedbackAgentSupport.claim(ec, MINE, fb), "read: never claimed again")
+
+        assertEquals(1, posts.size())
+        String card = (posts[0][1] as Map).text as String
+        assertTrue(card.startsWith("Darpan read feedback ${fb} from Krewe".toString()), card)
+        assertTrue(card.contains("Statement: R1 · Record: M213/01"), card)
+        assertTrue(card.contains("Read: EXISTING_CAUSE TFB_CAUSE_A"), card)
+        assertTrue(card.contains("Ticket: T-9"), card)
+        assertTrue(card.contains("feedback reply ${fb}".toString()), card)
+        assertFalse(card.contains("<users/all>"), "the model's words cannot mention anyone: " + card)
+        assertFalse(card.contains("Thank you."), "the draft stays in the admin list, not the room")
+        assertTrue(card.contains("/audits/fb-audit?finding=${ids['M213/01']}".toString()), card)
+
+        // No usable read after the model: stamped, and the card says to answer by hand. Unset space: no card.
+        String other = (call("send#AuditFindingFeedback", [findingId: ids["M214/01"], note: "?"]).feedback as Map).feedbackId as String
+        posts.clear()
+        FeedbackAgentSupport.claim(ec, MINE, other)
+        FeedbackAgentSupport.record(ec, MINE, other, [skipped: "NO_ANSWER"])
+        assertNotNull(feedbackRow(other).agentStamp)
+        assertTrue(((posts[0][1] as Map).text as String).contains("Not read: NO_ANSWER; answer it by hand"))
+        webhook = null
+        DarpanSettings.expire()
+        posts.clear()
+        FeedbackAgentSupport.record(ec, MINE, other, [skipped: "NO_ANSWER"])
+        assertEquals([], posts)
+    }
+
+    @Test
+    void sweepHandsOffRecentUnreadUnheldNotesOfEveryTenant() {
+        long now = ec.user.nowTimestamp.time
+        Timestamp hourAgo = new Timestamp(now - 3600_000L)
+        String due = insertFeedback(MINE, statementId(MINE), null, "sweep-due", hourAgo)
+        String young = insertFeedback(MINE, statementId(MINE), null, "sweep-young", new Timestamp(now - 60_000L))
+        String old = insertFeedback(MINE, statementId(MINE), null, "sweep-old", new Timestamp(now - 20L * 86400_000L))
+        String read = insertFeedback(MINE, statementId(MINE), null, "sweep-read", hourAgo, [agentStamp: hourAgo, agentSort: "QUESTION"])
+        String held = insertFeedback(MINE, statementId(MINE), null, "sweep-held", hourAgo, [agentTriedStamp: new Timestamp(now - 60_000L)])
+        String abandoned = insertFeedback(MINE, statementId(MINE), null, "sweep-abandoned", new Timestamp(now - 3L * 3600_000L),
+                [agentTriedStamp: new Timestamp(now - 2L * 3600_000L)])
+        String others = insertFeedback(OTHER, statementId(OTHER), null, "sweep-other", hourAgo)
+        agentSwitch(MINE, "Y")
+        agentSwitch(OTHER, "Y")
+
+        int n = FeedbackAgentSupport.sweep(ec)
+        Map<String, String> byId = handoffs.collectEntries { [(it.feedbackId): it.companyUserGroupId] }
+        assertEquals(n, handoffs.size())
+        assertEquals(MINE, byId[due])
+        assertEquals(MINE, byId[abandoned])
+        assertEquals(OTHER, byId[others], "each note goes with its own tenant")
+        [young, old, read, held].each { assertFalse(byId.containsKey(it), "not handed: ${it}") }
+
+        // A tenant with many waiting notes takes at most SWEEP_PER_TENANT a sweep; one with the agent off, none.
+        handoffs.clear()
+        (1..8).each { insertFeedback(OTHER, statementId(OTHER), null, "sweep-many-${it}".toString(), new Timestamp(now - 4L * 3600_000L)) }
+        FeedbackAgentSupport.sweep(ec)
+        assertEquals(FeedbackAgentSupport.SWEEP_PER_TENANT, handoffs.count { it.companyUserGroupId == OTHER })
+        assertTrue(handoffs.any { it.feedbackId == due }, "MINE's note is still reached")
+        handoffs.clear()
+        agentSwitch(OTHER, "N")
+        FeedbackAgentSupport.sweep(ec)
+        assertFalse(handoffs.any { it.companyUserGroupId == OTHER }, "agent off: its notes are passed by")
+
+        agentPresent = false
+        handoffs.clear()
+        assertEquals(0, FeedbackAgentSupport.sweep(ec))
+        assertEquals([], handoffs)
+        agentSwitch(MINE, null)
+        agentSwitch(OTHER, null)
+    }
+
+    private void agentSwitch(String tenant, String on) {
+        boolean wasDisabled = ec.artifactExecution.disableAuthz()
+        try { ec.entity.find("darpan.auth.TenantSetting").condition("companyUserGroupId", tenant).useCache(false).one().set("agentEnabled", on).update() }
+        finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
+    }
+
+    private void updateFeedback(String feedbackId, Map fields) {
+        boolean wasDisabled = ec.artifactExecution.disableAuthz()
+        try { ec.entity.find(ENTITY).condition("feedbackId", feedbackId).useCache(false).one().setAll(fields).update() }
+        finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
     }
 
     private void insert(String entityName, Map<String, Object> fields) {

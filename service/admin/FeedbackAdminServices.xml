@@ -10,7 +10,9 @@
 
     <service verb="get" noun="FeedbackList" allow-remote="true" authenticate="true" authz-action="view">
         <description>Feedback across tenants, unanswered first then newest: [feedbackId, tenant: [id, name], statement, cause, record,
-            note, sentBy, sentAt, ageDays, answer, answeredAt]. unansweredOnly (default true) leaves out the answered ones.</description>
+            note, sentBy, sentAt, ageDays, answer, answeredAt, agent]. agent (DAR-BE-467) is the feedback agent's read: [sort, causeId,
+            summary, draft, ticketId, skipped, at], at empty while it has not read the note. unansweredOnly (default true) leaves
+            out the answered ones.</description>
         <in-parameters>
             <parameter name="unansweredOnly" type="Boolean" default="true"/>
             <parameter name="limit" type="Integer" default="50"/>
@@ -60,7 +62,9 @@
                         statement: statementCodes.get(r.statementId), cause: r.conclusionCode, record: r.recordKey, note: r.note,
                         sentBy: userNames.get(r.sentByUserId), sentAt: r.sentStamp.toInstant().toString(),
                         ageDays: Math.max(0L, (nowMillis - r.sentStamp.time).intdiv(86400000L)),
-                        answer: r.answer, answeredAt: r.answeredStamp?.toInstant()?.toString()])"/>
+                        answer: r.answer, answeredAt: r.answeredStamp?.toInstant()?.toString(),
+                        agent: [sort: r.agentSort, causeId: r.agentCauseId, summary: r.agentSummary, draft: r.agentDraft,
+                                ticketId: r.agentTicketId, skipped: r.agentSkipped, at: r.agentStamp?.toInstant()?.toString()]])"/>
             </iterate>
         </actions>
     </service>

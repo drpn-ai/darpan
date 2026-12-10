@@ -97,4 +97,9 @@
             description="Send the audit run digests that are due."
             serviceName="audit.AuditDigestServices.send#DueAuditDigests"
             defaultCronExpression="0 0/15 * * * ?" defaultPaused="N" minIntervalMinutes="5"/>
+    <!-- DAR-BE-467. Recent feedback notes the agent has not read go to it (darpan.audit.FeedbackAgentSupport.sweep). -->
+    <moqui.service.job.ServiceJob jobName="process_PendingFeedback_hourly" expireLockTime="30"
+            description="Hand recent feedback notes the agent has not read to the feedback agent."
+            serviceName="audit.FeedbackAgentServices.process#PendingFeedback"
+            defaultCronExpression="0 7 * * * ?" defaultPaused="N" minIntervalMinutes="30"/>
 </entity-facade-xml>

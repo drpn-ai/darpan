@@ -108,6 +108,16 @@ class FeedbackAdminServicesSmokeTests {
         assertEquals("Sam Sender", rows[0].sentBy)
         assertEquals(2L, rows[0].ageDays as long)
         assertNull(rows[0].answer)
+        assertNull((rows[0].agent as Map).at, "DAR-BE-467: the agent has not read FB-NEW")
+
+        // DAR-BE-467: once the feedback agent has read a note, its read shows beside it.
+        ec.entity.find("darpan.audit.AuditFindingFeedback").condition("feedbackId", "FB-OLD").disableAuthz().one()
+                .setAll([agentSort: "EXISTING_CAUSE", agentCauseId: "CONC_9", agentSummary: "An unverified return holds it.",
+                         agentDraft: "Thank you for explaining it.", agentTicketId: "T-1", agentStamp: new Timestamp(now)]).update()
+        Map read = ((callAs("fbadm.super", SERVICE_LIST, [:]).result.feedback as List<Map>).find { it.feedbackId == "FB-OLD" }).agent as Map
+        assertEquals(["EXISTING_CAUSE", "CONC_9", "An unverified return holds it.", "Thank you for explaining it.", "T-1"],
+                [read.sort, read.causeId, read.summary, read.draft, read.ticketId])
+        assertNotNull(read.at)
 
         List<Map> all = (callAs("fbadm.super", SERVICE_LIST, [unansweredOnly: false]).result.feedback as List<Map>)
         assertEquals(["FB-NEW", "FB-OLD", "FB-ANS"], all*.feedbackId, "answered ones follow the unanswered")

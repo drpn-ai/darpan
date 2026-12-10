@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/service-definition-3.xsd">
+
+    <!-- DAR-BE-467. The feedback agent's sweep (darpan.audit.FeedbackAgentSupport), run by the process_PendingFeedback_hourly
+         job; not callable from outside. The send's own hand-off covers a note at once; this catches the rest. -->
+
+    <service verb="process" noun="PendingFeedback" authenticate="false" allow-remote="false" transaction="ignore">
+        <description>Hands every recent note the feedback agent has not read (sent within audit.feedback.shownDays, at least ten
+            minutes ago, no try holding it) to darpan-agent's triage#Feedback, oldest first, at most 25 a run. With no
+            darpan-agent nothing is handed off.</description>
+        <out-parameters>
+            <parameter name="handedOff" type="Integer"/>
+        </out-parameters>
+        <actions>
+            <set field="handedOff" from="darpan.audit.FeedbackAgentSupport.sweep(ec)"/>
+        </actions>
+    </service>
+</services>

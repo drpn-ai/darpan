@@ -107,7 +107,11 @@ class DisableAuthzRatchetTest {
     // 35 since DAR-BE-444 (d): AuditHandOffSupport.write, the audit run's own hand-off rows (AuditHandOff) written by a scheduled
     // run with no user, as AuditSharedReadSupport's; its reads go through TenantScopedFinder.findGlobalUnscoped with an explicit
     // companyUserGroupId condition. Restored in finally.
-    static final int BASELINE = 35
+    // 36 since DAR-BE-035: DataDefinedExtract's connection-fields service call (a system's own component refreshes an expiring
+    // sign-in, a Darpan-app Shopify install's one-hour token, before the read signs). A service call, not an entity read; the
+    // configId it passes is the config this read already checked for the run's tenant (canTenantUseConfig), and a scheduled
+    // run has no user. The lift is that one call's (ServiceCallSync.disableAuthz). KEPT BARE.
+    static final int BASELINE = 36
 
     /**
      * Allowlisted files matched by their path <em>relative to srcRoot</em>

@@ -41,6 +41,18 @@ class AuditFindingsVerifyPlanTests {
     /** A composite record key, as the ledger stores it. */
     private static String k(String... fields) { fields.join(ReconciliationServices.COMPOSITE_KEY_DELIMITER) }
 
+    // DRP-236: a verify run asks NetSuite for its orders by id with no date window. Gorjana R1's December "Re-check all"
+    // (~490 orders, runs 104903/104905) timed out at 180s three times, while 43 orders answered in 4.6s (run 104904).
+    // So a run carries at most MAX_ORDERS_A_RUN orders, far under the 1,000 a morning re-check's windowed read takes.
+    @Test
+    void aReCheckRunCarriesFewEnoughOrdersForAnUnwindowedNetSuiteRead() {
+        assertEquals(100, AuditFindingsVerifySupport.MAX_ORDERS_A_RUN)
+        List<Map> findings = (1..250).collectMany { int order -> [f("F-${order}a", "C", k("${order}", "01")), f("F-${order}b", "C", k("${order}", "02"))] }
+        Map plan = AuditFindingsVerifySupport.plan(findings, [C: "A"], AuditFindingsVerifySupport.MAX_ORDERS_A_RUN)
+        assertEquals([200, 200, 100], (plan.runs as List<Map>).collect { (it.recordKeys as List).size() },
+                "250 orders, two lines each: 100 + 100 + 50 orders, an order's lines in one run")
+    }
+
     @Test
     void aFindingWhoseCheckHasNoAutomationIsSkippedNotDropped() {
         Map plan = AuditFindingsVerifySupport.plan([f("F-1", "C1", "9"), f("F-2", "C2", "8")], [C1: "A1"], 1000)

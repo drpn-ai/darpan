@@ -14,12 +14,19 @@ import static darpan.common.ValueSupport.normalize
  * NetSuite hours after the 02:06 check, and closing 26 findings meant 26 Resolves, each its own run and its own reads.
  * Here one verify run per automation carries all its keys: a run re-judges every check of its automation for those keys,
  * so checks sharing a saved run share the run. Each side reads the keys by their first field, at most
- * AuditRecheckSupport.MAX_KEYS of them a run. Like Resolve it writes no check run: health and the next read are unchanged.
+ * MAX_ORDERS_A_RUN of them a run (DRP-236). Like Resolve it writes no check run: health and the next read are unchanged.
  * Every read is pinned to the tenant with an explicit companyUserGroupId condition.
  */
 class AuditFindingsVerifySupport {
 
     private static final String WHY = "audit re-check all, active tenant: explicit companyUserGroupId condition applied"
+
+    /**
+     * DRP-236. At most this many orders (first keys) a run. A verify reads its records by key with no date window, so NetSuite
+     * matches every id against its whole history: gorjana R1's ~490 orders timed out at 180s three times, 43 answered in
+     * 4.6s. The morning re-check keeps its window and still reads AuditRecheckSupport.MAX_KEYS at a time.
+     */
+    static final int MAX_ORDERS_A_RUN = 100
 
     /**
      * findings: [findingId, checkId, recordKey]; automationByCheck: checkId -> automationId. Answers
@@ -65,7 +72,7 @@ class AuditFindingsVerifySupport {
         Map<String, String> automationByCheck = checkIds ? find(ec, tenantId, "darpan.audit.AuditCheck")
                 .condition("checkId", EntityCondition.IN, checkIds).list()
                 .collectEntries { [(it.checkId as String): normalize(it.automationId as String)] } : [:]
-        Map plan = plan(open, automationByCheck, AuditRecheckSupport.MAX_KEYS)
+        Map plan = plan(open, automationByCheck, MAX_ORDERS_A_RUN)
         Timestamp since = ec.user.nowTimestamp
         Closure<Map> send = submit ?: { Map params -> AutomationScheduler.submitExecuteAutomationService(ec, params, tenantId) }
         int submitted = 0

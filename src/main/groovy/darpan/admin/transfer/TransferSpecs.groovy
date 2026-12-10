@@ -227,8 +227,12 @@ class TransferSpecs {
              naturalKey: "entryKey"],
             // DAR-BE-236. After the chat spaces and runs its deployments name. A script's own isActive is its content.
             [kind: SCRIPT, entityName: "jexl.script.UserScript", pkField: "userScriptId", naturalKey: "scriptName",
-             dropFields: ["ownerUserId"], versionPlainFields: ["readSpecJson"], children: [DEPLOYMENT_CHILD]],
+             // DAR-BE-466: a script travels as its text (scriptBody, read from its file); its file's location is this instance's own
+             dropFields: ["ownerUserId", "scriptLocation"], versionPlainFields: ["readSpecJson"], children: [DEPLOYMENT_CHILD]],
     ].asImmutable()
+
+    /** DAR-BE-466: the entity whose scriptBody is read from, and written to, its file (moqui-jexl ScriptBodyStore). */
+    static final String SCRIPT_ENTITY = "jexl.script.UserScript"
 
     /** Every kind's name, for telling a ref inside JSON from a plain value. */
     static final Set<String> KIND_NAMES = ((KINDS*.kind as List<String>) + CHILD_KINDS as Set<String>).asImmutable()

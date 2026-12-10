@@ -22,6 +22,8 @@ import org.moqui.context.ExecutionContext
 import java.nio.file.Path
 import java.sql.Timestamp
 
+import org.moqui.jexl.script.ScriptBodyStore
+
 import static org.junit.jupiter.api.Assertions.*
 import static darpan.reconciliation.support.TestHelpers.upsert
 
@@ -1807,6 +1809,7 @@ class ConfigTransferSmokeTests {
             assertEquals("Y", script.fields.isActive, "a script's own switch is its content")
             assertEquals("RUN:XFER_RS", json(script.fields.readSpecJson).inputs[0].savedRunId, "the read names the run as a ref")
             assertFalse(script.fields.containsKey("ownerUserId"), "who owns it stays behind")
+            assertFalse(script.fields.containsKey("scriptLocation"), "DAR-BE-466: the file's location is this instance's own")
             Map deployment = (script.children.UserScriptDeployment as List<Map>)[0]
             assertEquals("0 0 9 * * ?", deployment.fields.cronExpression)
             ["isActive", "nextRunDate", "lastRunDate", "lastRunStatus", "lastRunMessage", "ownerUserId", "lastAuditRunStamp",
@@ -1826,6 +1829,17 @@ class ConfigTransferSmokeTests {
                     sourceInstanceLabel: "local", includeAutomations: false])
             assertNoErrors(plain)
             assertFalse((plain.result.bundle as Map).containsKey("scripts"), "scripts travel only with the tenant's automations")
+
+            // DAR-BE-466: a script saved since lives in its file, its column empty; it travels as the same text
+            def row = ec.entity.find("jexl.script.UserScript").condition("userScriptId", "XFER_SCRIPT").disableAuthz().useCache(false).one()
+            row.set("scriptLocation", ScriptBodyStore.write(ec, "XFER_SCRIPT", SCRIPT_BODY)); row.set("scriptBody", null); row.update()
+            try {
+                Map fromFile = (exportWhole().scripts as List<Map>)[0]
+                assertEquals(SCRIPT_BODY, fromFile.fields.scriptBody)
+                assertFalse(fromFile.fields.containsKey("scriptLocation"))
+            } finally {
+                ScriptBodyStore.delete(ec, row)
+            }
         }
     }
 
@@ -1844,7 +1858,9 @@ class ConfigTransferSmokeTests {
             Map idMap = applied.result.idMap as Map
 
             def script = ec.entity.find("jexl.script.UserScript").condition("userScriptId", idMap[SCRIPT_REF]).disableAuthz().useCache(false).one()
-            assertEquals([DST, "Morning digest", SCRIPT_BODY, "Y"], [script.companyUserGroupId, script.scriptName, script.scriptBody, script.isActive])
+            assertEquals([DST, "Morning digest", SCRIPT_BODY, "Y"], [script.companyUserGroupId, script.scriptName, ScriptBodyStore.read(ec, script), script.isActive])
+            assertEquals([null, ScriptBodyStore.locationFor(script.userScriptId as String)], [script.scriptBody, script.scriptLocation],
+                    "DAR-BE-466: the text lands in the target's own file, as a save puts it")
             assertEquals(idMap["RUN:XFER_RS"], json(script.readSpecJson).inputs[0].savedRunId, "the read re-pointed to the target's run")
             String importer = ec.entity.find("moqui.security.UserAccount").condition("username", SUPER_USERNAME).disableAuthz().one().userId
             assertEquals(importer, script.ownerUserId, "the admin who imports it owns it")

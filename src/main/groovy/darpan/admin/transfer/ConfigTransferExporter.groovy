@@ -14,6 +14,8 @@ import org.moqui.impl.entity.FieldInfo
 
 import javax.crypto.SecretKey
 
+import org.moqui.jexl.script.ScriptBodyStore
+
 import static darpan.admin.transfer.TransferSpecs.*
 
 /**
@@ -328,7 +330,7 @@ class ConfigTransferExporter {
         Map<String, Object> fields = [:]
         List<String> auditOwned = auditScheduleFieldsOf(ec, spec, row)
         valueFields(ec, spec).findAll { !(it in auditOwned) }.each { String f ->
-            Object value = row.get(f)
+            Object value = f == "scriptBody" && spec.entityName == SCRIPT_ENTITY ? ScriptBodyStore.read(ec, (Map) row) : row.get(f)
             if (f in JSON_REF_FIELDS) {
                 fields[f] = rewriteLookups(value) { Map item -> namer(lookupKind(ec, item.systemEnumId) ?: "UNKNOWN", item.sourceConfigId) }
             } else if (f in JSON_CONC_REF_FIELDS) {

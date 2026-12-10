@@ -122,7 +122,7 @@
             <parameter name="scriptBody" allow-html="any"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="result" type="Map"><description>{ok, summary, files: [{name, columns, rowCount, previewRows}], data, nothing, invalid, readCounts, units, elapsedMs, logs, error, readText}</description></parameter>
+            <parameter name="result" type="Map"><description>{ok, summary, files: [{name, columns, rowCount, rows}] (every row, DAR-UI-188), data, nothing, invalid, readCounts, units, elapsedMs, logs, error, readText}</description></parameter>
         </out-parameters>
         <actions>
             <set field="tenantId" from="darpan.facade.common.TenantAccessSupport.currentActiveTenantUserGroupId(ec)"/>

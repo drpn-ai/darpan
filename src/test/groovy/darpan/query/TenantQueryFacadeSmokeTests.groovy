@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.moqui.context.ExecutionContext
+import org.moqui.jexl.script.ScriptBodyStore
 
 import java.sql.Timestamp
 
@@ -93,8 +94,45 @@ class TenantQueryFacadeSmokeTests {
         Map out = call("run#TenantQuery", [tenantQueryId: id])
         assertTrue(out.ok as boolean, "${out.errors}")
         assertEquals("hi", out.result.summary)
-        assertEquals([[name: "a.csv", columns: ["x"], rowCount: 2, previewRows: [[1], [2]]]], out.result.files)
+        assertEquals([[name: "a.csv", columns: ["x"], rowCount: 2, rows: [[1], [2]]]], out.result.files)
         assertTrue(call("list#TenantQueries", [:]).queries*.tenantQueryId.contains(id))
+    }
+
+    @Test
+    void anInsightLongerThanTheOldColumnSavesListsRunsAndLeavesNoFileWhenDeleted() {
+        // DAR-BE-466: Gorjana's HotWax report (5,897 characters) was refused by SCRIPT_BODY VARCHAR(4095) on prod
+        String body = "var n = 0;\n" + ("n = n + 1; // a comment long enough to carry the insight past the old column's cap\n" * 90) +
+                "{ 'summary': 'n ' + n, 'files': [ { 'name': 'n.csv', 'columns': ['n'], 'rows': [[n]] } ] }"
+        assertTrue(body.length() > 6_000)
+        Map saved = call("save#TenantQuery", [queryName: "Long report", scriptBody: body])
+        assertTrue(saved.ok as boolean, "${saved.errors}")
+        String id = saved.query.tenantQueryId
+        assertEquals(body, saved.query.scriptBody, "the saved insight answers with its whole text")
+        def row = ec.entity.find("jexl.script.UserScript").condition("userScriptId", id).disableAuthz().useCache(false).one()
+        assertEquals([null, ScriptBodyStore.locationFor(id)], [row.scriptBody, row.scriptLocation], "the text is in its file, not the column")
+
+        assertEquals(body, (call("list#TenantQueries", [:]).queries as List<Map>).find { it.tenantQueryId == id }?.scriptBody)
+        assertFalse(TenantQuerySupport.listQueries(ec, GORJANA)*.tenantQueryId.contains(id), "another tenant never lists it")
+        Map ran = call("run#TenantQuery", [tenantQueryId: id])
+        assertTrue(ran.ok as boolean, "${ran.errors} ${ran.result?.error}")
+        assertEquals("n 90", ran.result.summary)
+
+        assertTrue(call("delete#TenantQuery", [tenantQueryId: id]).ok as boolean)
+        assertFalse(ec.resource.getLocationReference(ScriptBodyStore.locationFor(id)).exists, "its file and versions go with it")
+    }
+
+    @Test
+    void aPlayGivesEveryRowNotAPreview() {
+        // DAR-UI-188: the page shows and downloads the entire result; 20 was the old preview's cap
+        String body = 'var rows = [...]; for (var i : 1..45) { fn:push(rows, [i]); } ' +
+                '{ "summary": "45", "files": [ { "name": "all", "columns": ["n"], "rows": rows } ] }'
+        Map out = call("run#TenantQuery", [scriptBody: body])
+        assertTrue(out.ok as boolean, "${out.errors} ${out.result?.error}")
+        assertEquals(1, ((List) out.result.files).size(), "${out.result}")
+        Map file = (Map) ((List) out.result.files)[0]
+        assertEquals(45, file.rowCount)
+        assertEquals((1..45).collect { [it] }, file.rows)
+        assertFalse(file.containsKey("previewRows"))
     }
 
     @Test
@@ -196,7 +234,7 @@ class TenantQueryFacadeSmokeTests {
         assertTrue("${save.errors}".contains("tenant-admin"), "${save.errors}")
         Map delete = call("delete#TenantQuery", [tenantQueryId: id])
         assertTrue("${delete.errors}".contains("tenant-admin"), "${delete.errors}")
-        assertEquals(HELLO, ec.entity.find("jexl.script.UserScript").condition("userScriptId", id).disableAuthz().useCache(false).one().scriptBody)
+        assertEquals(HELLO, ScriptBodyStore.read(ec, ec.entity.find("jexl.script.UserScript").condition("userScriptId", id).disableAuthz().useCache(false).one()))
         // an unscheduled query stays any editor's
         Map other = call("save#TenantQuery", [queryName: "Editor's own", scriptBody: HELLO])
         assertTrue(other.ok as boolean, "${other.errors}")

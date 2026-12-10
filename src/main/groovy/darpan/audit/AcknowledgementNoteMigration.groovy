@@ -22,18 +22,7 @@ class AcknowledgementNoteMigration {
      * state"); a DDL statement commits on its own anyway, so it never belonged to the caller's transaction.
      */
     static Map run(def ec, boolean dryRun) {
-        def ed = ec.entity.getEntityDefinition(ENTITY)
-        boolean suspended = ec.transaction.isTransactionInPlace() ? ec.transaction.suspend() : false
-        try {
-            Connection conn = ec.entity.getConnection(ec.entity.getEntityGroupName(ENTITY))
-            try {
-                return allowNull(conn, ed.getFullTableName() as String, ed.getColumnName(FIELD) as String, dryRun)
-            } finally {
-                conn.close()
-            }
-        } finally {
-            if (suspended) ec.transaction.resume()
-        }
+        return darpan.migration.NullableColumn.allowNull(ec, ENTITY, FIELD, dryRun)
     }
 
     /**

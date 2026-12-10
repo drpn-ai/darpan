@@ -171,7 +171,7 @@ class TenantConfigRestoreSmokeTests {
             Map out = call("restore#TenantConfigVersion", [id: v1.id, planHash: preview.planHash])
             assertFalse(out.hadError as boolean, out.errorText as String)
             asSystem(ec) {
-                assertEquals("'version one'", ec.entity.find("jexl.script.UserScript").condition("userScriptId", "TCR_SCRIPT").useCache(false).one().scriptBody)
+                assertEquals("'version one'", org.moqui.jexl.script.ScriptBodyStore.read(ec, ec.entity.find("jexl.script.UserScript").condition("userScriptId", "TCR_SCRIPT").useCache(false).one()))
                 def deployment = ec.entity.find("jexl.script.UserScriptDeployment").condition("scriptDeploymentId", "TCR_DEPLOY").useCache(false).one()
                 def chat = ec.entity.find("jexl.script.UserScriptDeploymentDelivery").condition("scriptDeploymentId", "TCR_DEPLOY").useCache(false).one()
                 assertEquals(["0 0 9 * * ?", '{"chatSpaceId":"TCR_SPACE"}', "N"], [deployment.cronExpression, chat.parametersJson, deployment.isActive],

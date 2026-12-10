@@ -9,6 +9,7 @@ import darpan.reconciliation.notification.TenantNotificationSupport
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import org.moqui.jexl.script.ReadSpec
+import org.moqui.jexl.script.ScriptBodyStore
 
 import java.sql.Timestamp
 
@@ -35,15 +36,25 @@ class TenantQuerySupport {
 
     // ---- queries
 
-    private static Map toQueryMap(def row) {
+    private static Map toQueryMap(def ec, def row) {
         return [tenantQueryId: row.userScriptId, queryName: row.scriptName, description: row.description, readSpecJson: row.readSpecJson,
-                scriptBody: row.scriptBody, isActive: row.isActive, ownerUserId: row.ownerUserId, readText: readText(row.readSpecJson as String),
+                scriptBody: scriptText(ec, row), isActive: row.isActive, ownerUserId: row.ownerUserId, readText: readText(row.readSpecJson as String),
                 lastUpdatedStamp: row.lastUpdatedStamp]
+    }
+
+    /** DAR-BE-466: the script's text from its file; one unreadable file shows that insight empty (and is logged), not the whole list gone. */
+    private static String scriptText(def ec, def row) {
+        try {
+            return ScriptBodyStore.read(ec, (Map) row)
+        } catch (IllegalStateException e) {
+            ec.logger.error("Insight ${row.userScriptId}: ${e.message}".toString())
+            return null
+        }
     }
 
     static List<Map> listQueries(def ec, String tenantId) {
         return unscoped(ec, "jexl.script.UserScript").condition("companyUserGroupId", tenantId).orderBy("scriptName")
-                .useCache(false).list().collect { toQueryMap(it) }
+                .useCache(false).list().collect { toQueryMap(ec, it) }
     }
 
     /** The tenant's query row, or null (another tenant's reads as not found). */
@@ -78,7 +89,7 @@ class TenantQuerySupport {
                 scriptProfile: PROFILE, scriptBody: p.scriptBody, readSpecJson: p.readSpecJson ?: null, sampleInputJson: p.sampleInputJson,
                 isActive: p.isActive == false ? "N" : "Y", ownerFields: [companyUserGroupId: tenantId]]).call()
         if (ec.message.hasError()) return null
-        return [query: toQueryMap(ownQuery(ec, tenantId, out.userScriptId as String)), notes: out.notes]
+        return [query: toQueryMap(ec, ownQuery(ec, tenantId, out.userScriptId as String)), notes: out.notes]
     }
 
     /**
@@ -104,8 +115,9 @@ class TenantQuerySupport {
         Map out = runScript(ec, "run#UserScript", params)
         if (ec.message.hasError()) return null
         Map normalized = (Map) out.normalizedResult ?: [:]
+        // DAR-UI-188: a play gives the entire result, every row of every file (the sandbox's limits already bound it)
         List files = ((List<Map>) (normalized.files ?: [])).collect { Map f ->
-            [name: f.name, columns: f.columns, rowCount: ((List) f.rows)?.size() ?: 0, previewRows: ((List) f.rows)?.take(20) ?: []]
+            [name: f.name, columns: f.columns, rowCount: ((List) f.rows)?.size() ?: 0, rows: (List) f.rows ?: []]
         }
         return [ok: out.ok, summary: normalized.summary, files: files, data: normalized.data, nothing: normalized.nothing == true,
                 invalid: normalized.invalid == true ? normalized.message : null, readCounts: out.readCounts, units: out.units,
@@ -122,6 +134,7 @@ class TenantQuerySupport {
             d.delete()
         }
         row.delete()
+        ScriptBodyStore.delete(ec, (Map) row)
     }
 
     // ---- schedules

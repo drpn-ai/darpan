@@ -270,6 +270,31 @@
         </actions>
     </service>
 
+    <!-- DAR-BE-466: registered migration SCRIPT_BODY_NULLABLE (data/MigrationRegistrySeedData.xml). -->
+    <service verb="migrate" noun="ScriptBodyNullable" authenticate="false" allow-remote="false">
+        <description>One-time (DAR-BE-466): a saved script's text lives in its file, so UserScript.scriptBody is empty
+            for every script saved from now on and allows no value. Moqui never relaxes an existing column, so a database made
+            before keeps NOT NULL, and saving an insight fails, until this runs. Schema only; no row is touched. Idempotent: a
+            nullable column is left alone. Not remote.</description>
+        <in-parameters>
+            <parameter name="dryRun" type="Boolean" default="false"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="ok" type="Boolean"/>
+            <parameter name="messages" type="List"><parameter name="message"/></parameter>
+            <parameter name="errors" type="List"><parameter name="error"/></parameter>
+            <parameter name="rowsUpdated" type="Integer"/>
+        </out-parameters>
+        <actions>
+            <set field="result" from="darpan.migration.ScriptBodyNullable.run(ec, dryRun as boolean)"/>
+            <if condition="result.error"><message error="true">${result.message}</message></if>
+            <set field="rowsUpdated" from="0" type="Integer"/>
+            <set field="messages" from="[result.message]"/>
+            <set field="ok" from="!ec.message.hasError()"/>
+            <set field="errors" from="ec.message.errors ?: []"/>
+        </actions>
+    </service>
+
     <!-- DAR-OPS-029 S27 OC124': registered migration DARPAN_SETTING_VALUE_WIDE (data/MigrationRegistrySeedData.xml). -->
     <service verb="migrate" noun="DarpanSettingValueWide" authenticate="false" allow-remote="false">
         <description>One-time (DAR-OPS-029 S27, OC124'): DarpanSetting.settingValue is text-long (VARCHAR(4095)) so a STRING setting

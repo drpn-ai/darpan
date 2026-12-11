@@ -648,6 +648,7 @@ SERVICE save AuditSettings
     name : String
     reasons : List
     reasons.reason : Map
+    recheckEndedPeriods : Map
     runEmail : Map
     schedule : Map
     statements : List

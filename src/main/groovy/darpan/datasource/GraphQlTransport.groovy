@@ -34,6 +34,8 @@ class GraphQlTransport {
     final Map<String, String> headers
     final CostBucketGovernor governor
     private final Map limits
+    /** DAR-BE-308 T3: the connection record, for a shared pacer (limits.sharedPacing) to find whose share a call spends. */
+    private final Map connectionRecord
     private final Closure sender
     private final AtomicInteger calls = new AtomicInteger()
     Closure sleeper = { long ms -> Thread.sleep(ms) }
@@ -45,6 +47,7 @@ class GraphQlTransport {
     GraphQlTransport(Map definition, Map connectionRecord, Closure sender = null) {
         Map connection = (Map) definition.connection
         this.limits = (Map) (definition.limits ?: [:])
+        this.connectionRecord = connectionRecord ?: [:]
         this.url = buildUrl((String) connection.urlTemplate, connectionRecord ?: [:])
         this.headers = buildHeaders(connection, connectionRecord ?: [:])
         int timeout = ((connection.timeoutSeconds ?: 120) as Number).intValue()
@@ -77,7 +80,19 @@ class GraphQlTransport {
         long maxThrottleWait = (long) retry.maxThrottleWait
         long throttledWait = 0L
         int transientFailures = 0
+        // DAR-BE-308 T3: a definition naming a shared pacer takes its turn there first, each attempt, in addition to the
+        // bucket's wait and never instead of it. Asked once per call, as the coded reads ask their peak share.
+        PacedTurn turn = SharedPacing.turnFor((String) limits.sharedPacing, connectionRecord, url)
         for (int attempt = 0; ; attempt++) {
+            long paceWait = turn != null ? turn.waitMillis(reservation, governor.restoreRate, governor.maximum) : 0L
+            if (paceWait > 0L) {
+                try {
+                    sleeper.call(paceWait)
+                } catch (InterruptedException e) {
+                    turn.settle(reservation, null)
+                    throw e
+                }
+            }
             long wait = governor.sleepMillisFor(reservation)
             if (wait > 0L) sleepOrGiveBack(governor, reservation, sleeper, wait)
             int n = calls.incrementAndGet()
@@ -108,6 +123,7 @@ class GraphQlTransport {
                 backoff = transientBackoff(++transientFailures, maxAttempts, retryBackoff, operation, e.toString())
             } finally {
                 governor.settle(reservation, bucketOf(limits, body), (Map) limits.costBucket)
+                if (turn != null) turn.settle(reservation, body)
                 governor.releaseCall()
                 logger.info("data source call op={} n={} attempt={} outcome={} waitMs={} reserved={} ms={}",
                         operation, n, attempt, outcome, wait, reservation, System.currentTimeMillis() - started)

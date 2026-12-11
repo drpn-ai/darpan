@@ -235,6 +235,8 @@ class DataSourceDefinitionSupport {
         if (l.maxThrottleWaitSeconds != null && !inRange(l.maxThrottleWaitSeconds, 0, 3600)) errors << "maxThrottleWaitSeconds is 0 to 3600."
         if (l.maxRecordsInMemory != null && !inRange(l.maxRecordsInMemory, 1, 5_000_000)) errors << "maxRecordsInMemory is 1 to 5000000."
         if (l.get("errorCodeAt") != null && !(l.get("errorCodeAt") ==~ PATH)) errors << "errorCodeAt must be a response path."
+        // DAR-BE-308 T3: the key a system's component registers its pacer under (SharedPacing).
+        if (l.sharedPacing != null && !(l.sharedPacing ==~ /[A-Z][A-Z0-9_]{0,39}/)) errors << "sharedPacing is a key: capitals, digits and _."
         ["throttledCodes", "costRefusedCodes"].each { String k ->
             Object codes = l.get(k)
             if (codes != null && !((codes instanceof List) && ((List) codes).every { it ==~ /[A-Za-z0-9_.-]{1,60}/ })) {

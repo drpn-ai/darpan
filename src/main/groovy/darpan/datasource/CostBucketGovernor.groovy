@@ -43,6 +43,11 @@ class CostBucketGovernor {
         this.clock = clock
     }
 
+    /** The bucket's refill per second and size as last reported (50 and unbounded before the first answer). */
+    synchronized double getRestoreRate() { return restoreRate }
+
+    synchronized double getMaximum() { return maximum }
+
     void acquireCall() { inFlight.acquire() }
 
     void releaseCall() { inFlight.release() }

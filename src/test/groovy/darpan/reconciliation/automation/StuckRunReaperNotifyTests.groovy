@@ -169,6 +169,51 @@ class StuckRunReaperNotifyTests {
                 store.rows[DarpanEntityConstants.RECONCILIATION_RUN_RESULT]*.statusEnumId)
     }
 
+    /**
+     * DAR-BE-471 (Aditi 2026-12-11): a reaped execution asks for its audit's run update, as a finished one does, so the
+     * morning's client update goes out with the checks that ran (the one that did not is named in Darpan's alerts room
+     * only, AuditRunUpdateSupport.send / DAR-BE-378). A hook that throws never stops the sweep.
+     */
+    @Test
+    void aReapedExecutionAsksForItsAuditRunUpdate() {
+        FakeStore store = storeWithStaleRunResult("AUT_STAT_SUCCESS")
+        Timestamp stale = new Timestamp(System.currentTimeMillis() - (200 * 60_000L))
+        store.add("darpan.reconciliation.ReconciliationAutomation", [automationId: "AUTO_1", automationName: "Month close: R1",
+                companyUserGroupId: "TENANT_A", savedRunId: "RS_ORDER"])
+        store.add(DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION, [automationExecutionId: "EXEC_1", automationId: "AUTO_1",
+                companyUserGroupId: "TENANT_A", statusEnumId: StuckRunReaper.STATUS_RUNNING, triggerType: "scheduled",
+                reconciliationRunResultId: "RUN_1", lastUpdatedStamp: stale])
+        AutomationRunNotifier.errorCardPoster = { def ignoredEc, Map event -> true }
+        AutomationRunNotifier.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
+        List<String> asked = []
+        StuckRunReaper.afterAuditExecution = { def ignoredEc, def automation -> asked << (automation.get("automationId") as String) }
+        Map<String, Object> result
+        try {
+            result = StuckRunReaper.sweep(fakeEc(store))
+        } finally {
+            StuckRunReaper.resetForTests()
+            AutomationExecutionSupport.resetForTests()
+        }
+        assertEquals(1, result.reapedExecutionCount)
+        assertEquals(["AUTO_1"], asked, "the reaped run's audit update is asked for once")
+
+        FakeStore again = storeWithStaleRunResult("AUT_STAT_SUCCESS")
+        again.add("darpan.reconciliation.ReconciliationAutomation", [automationId: "AUTO_1", companyUserGroupId: "TENANT_A"])
+        again.add(DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION, [automationExecutionId: "EXEC_2", automationId: "AUTO_1",
+                companyUserGroupId: "TENANT_A", statusEnumId: StuckRunReaper.STATUS_RUNNING, lastUpdatedStamp: stale])
+        StuckRunReaper.afterAuditExecution = { def ignoredEc, def automation -> throw new IllegalStateException("update down") }
+        AutomationRunNotifier.errorCardPoster = { def ignoredEc, Map event -> true }
+        AutomationRunNotifier.errorNoticeCopy = { def ignoredEc -> AutomationExecutionSupportTests.opsNoticeSeedCopy() }
+        try {
+            result = StuckRunReaper.sweep(fakeEc(again))
+        } finally {
+            StuckRunReaper.resetForTests()
+            AutomationExecutionSupport.resetForTests()
+        }
+        assertEquals(1, result.reapedExecutionCount)
+        assertEquals(StuckRunReaper.STATUS_FAILED, again.rows[DarpanEntityConstants.RECONCILIATION_AUTOMATION_EXECUTION][0].statusEnumId)
+    }
+
     /** DAR-BE-381: a reaped execution whose run already finished leaves that run result as it ended. */
     @Test
     void aReapedExecutionLeavesItsFinishedRunResultAlone() {

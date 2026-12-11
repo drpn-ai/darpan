@@ -1,5 +1,6 @@
 package darpan.reconciliation.automation
 
+import darpan.audit.AuditRunUpdateSupport
 import darpan.common.DarpanEntityConstants
 import darpan.config.DarpanSettings
 import darpan.facade.common.TenantScopedFinder
@@ -37,6 +38,21 @@ class StuckRunReaper {
     static final String STATUS_FAILED  = "AUT_STAT_FAILED"
     /** DAR-BE-015: the error Darpan's card, the daily email and the run-result page show for a run the reaper stopped. */
     static final String REAPED_REASON = "The run stalled and was stopped by the stuck-run watchdog."
+
+    /**
+     * DAR-BE-471 (Aditi 2026-12-11): a reaped execution asks for its audit's run update as a finished one does, so the
+     * morning's client update goes out with the checks that ran; the reaped one is named in Darpan's alerts room only
+     * (AuditRunUpdateSupport.send, DAR-BE-378). Not an audit's check: nothing is sent. Tests set their own.
+     */
+    private static final Closure DEFAULT_AFTER_AUDIT_EXECUTION = { def ec, def automation ->
+        AuditRunUpdateSupport.afterExecution(ec, automation, [:], [:])
+    }
+    static Closure afterAuditExecution = DEFAULT_AFTER_AUDIT_EXECUTION
+
+    /** Test-only: the audit-update hook back to its default. */
+    static void resetForTests() {
+        afterAuditExecution = DEFAULT_AFTER_AUDIT_EXECUTION
+    }
 
     /** The threshold is the reaperStaleMinutes setting (DAR-BE-304), read at each sweep; RunHealth shows the same one. */
     static Map<String, Object> sweep(ExecutionContext ec) {
@@ -105,7 +121,15 @@ class StuckRunReaper {
 
     private static void afterExecutionReaped(ExecutionContext ec, EntityValue row) {
         try {
-            notifyReapedExecution(ec, row)
+            EntityValue automation = notifyReapedExecution(ec, row)
+            // DAR-BE-471: never stops the sweep or the streak below.
+            if (automation != null) {
+                try {
+                    afterAuditExecution.call(ec, automation)
+                } catch (Throwable t) {
+                    logger.warn("StuckRunReaper could not ask for the audit run update of automation {}: {}", row.get("automationId"), t.toString())
+                }
+            }
             // DAR-BE-107: a reaper-killed slot breaks the streak (decision 6, 2026-10-22).
             AutomationStreakSupport.recordSlots(ec, row.get("automationId"))
         } finally {
@@ -152,21 +176,23 @@ class StuckRunReaper {
 
     /**
      * DAR-BE-015: a reaped execution is a FAILED run error like any other. notifyRunError posts Darpan's card (with this reason),
-     * gives a client destination only the neutral line and purges the run's subscriptions.
+     * gives a client destination only the neutral line and purges the run's subscriptions. Answers the automation (null
+     * when there is none).
      */
-    private static void notifyReapedExecution(ExecutionContext ec, EntityValue row) {
+    private static EntityValue notifyReapedExecution(ExecutionContext ec, EntityValue row) {
         Object automationId = row.get("automationId")
-        if (automationId == null) return
+        if (automationId == null) return null
         EntityFind finder = (EntityFind) TenantScopedFinder.findGlobalUnscoped(ec, "darpan.reconciliation.ReconciliationAutomation",
                 "system-cron cross-tenant sweep; StuckRunReaper reads the automation of a run it reaped to report its error")
         EntityValue automation = finder.condition("automationId", automationId).one()
         if (automation == null) {
             logger.warn("StuckRunReaper: automation {} of reaped execution {} not found; no error card", automationId, row.get("automationExecutionId"))
-            return
+            return null
         }
         Map<String, Object> execution = new LinkedHashMap<String, Object>()
         for (Map.Entry<String, Object> field : ((Map<String, Object>) row).entrySet()) execution.put(field.key, field.value)
         Object runResultId = row.get("reconciliationRunResultId")
         AutomationRunNotifier.notifyRunError(ec, automation, execution, runResultId != null ? runResultId.toString() : null, REAPED_REASON)
+        return automation
     }
 }

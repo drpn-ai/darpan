@@ -60,7 +60,10 @@ class ApiContractGenerator {
     //            an open object (additionalProperties: true), no longer an object with no properties.
     // 8 (3.9.0): facade.CliAuthFacadeServices.deny#CliLogin is gone (DAR-UI-185): the CLI approve page no longer offers
     //            Deny; an unapproved code simply expires. App 4.8.0 never calls it and ships with this backend.
-    static final int CONTRACT_VERSION = 8
+    // 9 (3.10.0): admin.SystemAdminServices.get#ServerInfo drops serverInfo.sqlReadOnlyConfigured (DAR-ADMIN-017): the SQL
+    //            runner reads on the app's own connection, so there is no read-only user to report. Admin app e0fe73a no
+    //            longer reads it and deploys with this backend.
+    static final int CONTRACT_VERSION = 9
 
     static final Map<String, Map<String, Object>> SCALAR_TYPES = [
             String    : [type: "string"],

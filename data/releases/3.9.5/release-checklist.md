@@ -58,6 +58,8 @@
   - `verify_release_pins.py --version 3.9.5 --offline`: exit 0.
   - Full suites not run. Main CI also fails the job-count tests (`ScheduleAdminServicesSmokeTests`), test-only and
     unpushed in another session (be-jobcount 08bc8fe7); not in this cut.
+    Superseded (2026-12-11, 3.10.0 cut): darpan `fa5d113d` carries the job-count fix (and the changeMark one); do not
+    push be-jobcount 08bc8fe7.
 - UI checks: none (no app change).
 - Live/deployed smoke coverage noted: after deploy, `get#AuditSettings` on MALBON month-close returns
   `recheckEndedPeriods`; the next morning's Month close run shows the ended-period windows.

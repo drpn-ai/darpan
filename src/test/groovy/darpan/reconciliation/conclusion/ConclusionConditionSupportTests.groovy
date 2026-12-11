@@ -122,10 +122,34 @@ class ConclusionConditionSupportTests {
         assertEquals(["N1"], ConclusionConditionSupport.valuesAt([ident: [NS_ID: "N1"]], "ident.NS_ID"))
     }
 
+    /**
+     * DAR-BE-475. An undotted list field (NetSuite's LINE_LINKED fulfillments) reads as its items, as a dotted leaf does,
+     * and an empty one as one blank value: never its toString, "[]" or "[IF1, IF2]".
+     */
     @Test
-    void aFlatFieldKeepsTheOldToStringBehaviour() {
-        // Parity with DAR-UI-044: an undotted field is read with record.get(field).toString(), lists included.
-        assertEquals(["[a, b]"], ConclusionConditionSupport.valuesAt([tags: ["a", "b"]], "tags"))
+    void aFlatListReadsAsItsItemsAndAnEmptyOneAsBlank() {
+        assertEquals(["IF1", "IF2"], ConclusionConditionSupport.valuesAt([fulfillments: ["IF1", "IF2"]], "fulfillments"))
+        assertEquals([null], ConclusionConditionSupport.valuesAt([fulfillments: []], "fulfillments"))
+        assertEquals(["N1"], ConclusionConditionSupport.valuesAt([tranId: "N1"], "tranId"), "a plain value is read as before")
+    }
+
+    @Test
+    void blankAndNotBlankTestAListField() {
+        Map none = [presence: "PRESENT", record: [fulfillments: []]]
+        Map two = [presence: "PRESENT", record: [fulfillments: ["IF1", "IF2"]]]
+        Map hasOne = cond(fieldExpression: "fulfillments", operator: "NOT_BLANK")
+        Map hasNone = cond(fieldExpression: "fulfillments", operator: "BLANK")
+
+        assertFalse(ConclusionConditionSupport.check(hasOne, none).passed as boolean)
+        assertTrue(ConclusionConditionSupport.check(hasNone, none).passed as boolean)
+        assertNull(ConclusionConditionSupport.check(hasNone, none).value, "an empty list shows no value, never []")
+        assertTrue(ConclusionConditionSupport.check(hasOne, two).passed as boolean)
+        assertEquals("IF1, IF2", ConclusionConditionSupport.check(hasOne, two).value)
+        assertFalse(ConclusionConditionSupport.check(hasNone, two).passed as boolean)
+        // Prod's live trees read fulfillments NOT_IN "-" (Malbon RS_100516, Rails RS_100411): NOT_IN holds on a blank, so
+        // their answers do not change; only the value shown does.
+        assertTrue(ConclusionConditionSupport.check(cond(fieldExpression: "fulfillments", operator: "NOT_IN",
+                conditionValues: ["-"]), none).passed as boolean)
     }
 
     /**

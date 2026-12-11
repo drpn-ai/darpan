@@ -7,7 +7,7 @@ package darpan.reconciliation.conclusion
  * default to the old behaviour:
  *  - quantifier ALL (default) | ANY: every value, or at least one, across every record under the key.
  *  - a DOTTED fieldExpression walks nested maps and fans out across lists; a path yielding nothing
- *    reads as one blank value. An undotted field is read exactly as before (record.get(field)).
+ *    reads as one blank value. An undotted field is record.get(field); a list there reads as its items (DAR-BE-475).
  *  - DAR-BE-454: a segment may filter what it fans out to, name[field OP value] with OP = != > <, so one condition reads
  *    "every open line requires no shipping" (lineItems[unfulfilledQuantity>0].requiresShipping). = and != take
  *    alternatives (a|b) and ignore case; > and < take one number. pathSegments is the one grammar authoring checks too.
@@ -55,7 +55,12 @@ class ConclusionConditionSupport {
 
     /** The values a field expression yields on one record. Never empty: nothing found is [null]. */
     static List<String> valuesAt(Map record, String path) {
-        if (!path.contains(".") && !path.contains("[")) return [text(record?.get(path))]
+        if (!path.contains(".") && !path.contains("[")) {
+            // DAR-BE-475: a list reads as its items, as a dotted leaf does, so an empty one is blank, never "[]".
+            Object value = record?.get(path)
+            List<String> values = value instanceof Collection ? ((Collection) value).collect { text(it) } : [text(value)]
+            return values ? values : [null]
+        }
         List<Map> segments = pathSegments(path)
         if (segments == null) throw new IllegalArgumentException("Unsupported conclusion field '${path}'")
         List<Object> current = [record]

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
 import java.sql.Connection
+import java.sql.DatabaseMetaData
 import java.sql.DriverManager
 
 import static org.junit.jupiter.api.Assertions.*
@@ -20,6 +21,8 @@ class SqlReadOnlyRunnerTests {
 
     @BeforeEach
     void open() {
+        // No Moqui here, so no instance_purpose: these tests read H2 as development does.
+        SqlReadOnlyRunner.h2Allowed = { -> true }
         con = DriverManager.getConnection("jdbc:h2:mem:sqlro_${UUID.randomUUID()};DB_CLOSE_DELAY=-1".toString(), "sa", "")
         def st = con.createStatement()
         st.execute("CREATE TABLE ITEM (ID INT PRIMARY KEY, NAME VARCHAR(5000), CURRENT_PASSWORD VARCHAR(100), DATA VARBINARY(10), CREATED TIMESTAMP)")
@@ -28,7 +31,10 @@ class SqlReadOnlyRunnerTests {
     }
 
     @AfterEach
-    void close() { con?.close() }
+    void close() {
+        con?.close()
+        SqlReadOnlyRunner.resetForTests()
+    }
 
     @Test
     @DisplayName("statement check: plain reads pass, including words that only contain a forbidden word")
@@ -60,7 +66,6 @@ class SqlReadOnlyRunnerTests {
         [
             "DROP TABLE ITEM",
             "DELETE FROM ITEM",
-            "/* hi */ SELECT 1",
             "CALL x()",
         ].each { assertTrue(SqlReadOnlyRunner.statementRefusal(it).contains("must start with"), it) }
         [
@@ -73,7 +78,7 @@ class SqlReadOnlyRunnerTests {
             "SELECT LOAD_FILE('/etc/passwd')": "LOAD_FILE",
             "EXPLAIN ANALYZE UPDATE ITEM SET NAME = 'x'": "UPDATE",
             "SELECT GET_LOCK('x', 10)": "GET_LOCK",
-            "SELECT 1 /*! , (INSERT) */": "INSERT",
+            "SELECT 1 /*! , (INSERT) */": "comment",
         ].each { sql, word -> assertTrue(SqlReadOnlyRunner.statementRefusal(sql)?.contains(word), "${sql} -> ${SqlReadOnlyRunner.statementRefusal(sql)}") }
         [
             "SELECT CONCAT(current_password, '') FROM user_account",
@@ -187,12 +192,115 @@ class SqlReadOnlyRunnerTests {
     }
 
     @Test
-    @DisplayName("fail closed: no read-only datasource, or one on the app's own DB user, is refused; a separate user passes")
-    void readOnlySource() {
-        List tx = [[group: "transactional", detail: [url: "jdbc:h2:x", user: "app"]]]
-        assertTrue(SqlReadOnlyRunner.readOnlySourceProblem(tx).contains("not set up"))
-        assertTrue(SqlReadOnlyRunner.readOnlySourceProblem(tx + [[group: "darpan_sql_readonly", detail: [uri: "jdbc:h2:x", user: "APP"]]]).contains("own DB user"))
-        assertTrue(SqlReadOnlyRunner.readOnlySourceProblem(tx + [[group: "darpan_sql_readonly", detail: [uri: "jdbc:h2:x", user: ""]]]).contains("own DB user"))
-        assertNull(SqlReadOnlyRunner.readOnlySourceProblem(tx + [[group: "darpan_sql_readonly", detail: [uri: "jdbc:h2:x", user: "darpan_ro"]]]))
+    @DisplayName("schema reach: the app's connection is the DB owner, so MySQL's own schemas and server-wide SHOWs are refused")
+    void outsideTheAppSchemaIsRefused() {
+        [
+            "SELECT * FROM information_schema.TABLES",
+            "SELECT * FROM INFORMATION_SCHEMA.USER_PRIVILEGES",
+            "SELECT * FROM performance_schema.events_statements_history",
+            "SELECT * FROM sys.processlist",
+            "SELECT * FROM `sys`.`session`",
+            "SHOW TABLES FROM performance_schema",
+        ].each { assertTrue(SqlReadOnlyRunner.statementRefusal(it)?.contains("app's own schema"), "${it} -> ${SqlReadOnlyRunner.statementRefusal(it)}") }
+        assertTrue(SqlReadOnlyRunner.statementRefusal("SELECT * FROM mysql.db")?.contains("MYSQL"), "mysql is refused by name")
+        [
+            "SHOW DATABASES", "SHOW GRANTS", "SHOW PROCESSLIST", "SHOW FULL PROCESSLIST", "SHOW VARIABLES", "SHOW STATUS",
+            "SHOW ENGINE INNODB STATUS", "SHOW BINARY LOGS", "SHOW REPLICA STATUS", "show master status", "SHOW TRIGGERS",
+        ].each { assertTrue(SqlReadOnlyRunner.statementRefusal(it)?.contains("SHOW"), "${it} -> ${SqlReadOnlyRunner.statementRefusal(it)}") }
+        ["SHOW TABLES", "SHOW FULL TABLES", "show columns from ITEM", "SHOW FIELDS FROM ITEM", "SHOW INDEX FROM ITEM",
+         "SHOW FULL COLUMNS FROM ITEM", "SHOW KEYS FROM ITEM", "SHOW TABLES LIKE 'AUDIT%'"].each {
+            assertNull(SqlReadOnlyRunner.statementRefusal(it), it)
+        }
+    }
+
+    @Test
+    @DisplayName("side effects inside a read are refused: variables, sleeps, locks, files, another session's plan")
+    void sideEffectSqlIsRefused() {
+        [
+            "SELECT ID INTO @x FROM ITEM": "@",
+            "SELECT @x := ID FROM ITEM": "@",
+            "SELECT @@version": "@",
+            "SELECT SLEEP(5)": "SLEEP",
+            "SELECT BENCHMARK(1000000000, MD5('x'))": "BENCHMARK",
+            "SELECT IS_FREE_LOCK('x')": "IS_FREE_LOCK",
+            "SELECT IS_USED_LOCK('x')": "IS_USED_LOCK",
+            "SELECT RELEASE_ALL_LOCKS()": "RELEASE_ALL_LOCKS",
+            "SELECT RELEASE_LOCK('x')": "RELEASE_LOCK",
+            "SELECT * FROM ITEM INTO DUMPFILE '/tmp/x'": "INTO",
+            "SELECT LOAD_FILE('/etc/hosts')": "LOAD_FILE",
+            "EXPLAIN FOR CONNECTION 12": "CONNECTION",
+            "SELECT * FROM ITEM PROCEDURE ANALYSE()": "PROCEDURE",
+            "SELECT SOURCE_POS_WAIT('f', 4)": "SOURCE_POS_WAIT",
+            "SELECT WAIT_FOR_EXECUTED_GTID_SET('x')": "WAIT_FOR_EXECUTED_GTID_SET",
+        ].each { sql, word -> assertTrue(SqlReadOnlyRunner.statementRefusal(sql)?.contains(word), "${sql} -> ${SqlReadOnlyRunner.statementRefusal(sql)}") }
+    }
+
+    @Test
+    @DisplayName("MySQL executable comments and digit-glued words cannot hide a forbidden word")
+    void hiddenWordsAreRefused() {
+        ["SELECT /*!50000GET_LOCK*/('x', 0)", "SELECT 1 /*M!100000 SLEEP(5)*/", "SELECT 1 /* a note */ FROM ITEM", "/* hi */ SELECT 1"].each {
+            assertTrue(SqlReadOnlyRunner.statementRefusal(it)?.contains("comment"), "${it} -> ${SqlReadOnlyRunner.statementRefusal(it)}")
+        }
+        // A word glued to a number is still the word: the tail after any digit is scanned as a word of its own.
+        assertTrue(SqlReadOnlyRunner.statementRefusal("SELECT 50000SLEEP(1)")?.contains("SLEEP"))
+        assertTrue(SqlReadOnlyRunner.statementRefusal("SELECT 1e5GET_LOCK('x',0)")?.contains("GET_LOCK"))
+    }
+
+    @Test
+    @DisplayName("H2's file and link functions are refused: setReadOnly is not the server's refusal there")
+    void h2FileFunctionsAreRefused() {
+        ["SELECT FILE_READ('/etc/hosts')": "FILE_READ", "SELECT FILE_WRITE('x', '/tmp/x')": "FILE_WRITE",
+         "SELECT * FROM CSVREAD('/etc/hosts')": "CSVREAD", "SELECT CSVWRITE('/tmp/x', 'SELECT 1')": "CSVWRITE",
+         "SELECT LINK_SCHEMA('X', '', 'jdbc:h2:mem:x', 'sa', '', 'PUBLIC')": "LINK_SCHEMA"].each { sql, word ->
+            assertTrue(SqlReadOnlyRunner.statementRefusal(sql)?.contains(word), "${sql} -> ${SqlReadOnlyRunner.statementRefusal(sql)}")
+        }
+    }
+
+    @Test
+    @DisplayName("H2 outside development and tests is refused: its READ ONLY is the driver's, not the server's")
+    void h2OutsideDevelopmentIsRefused() {
+        SqlReadOnlyRunner.h2Allowed = { -> false }
+        Map out = SqlReadOnlyRunner.run(con, "SELECT ID FROM ITEM", 500, 30)
+        assertEquals("SQL_REFUSED", out.errorCode, "${out}")
+        assertTrue(con.autoCommit, "nothing was begun on the connection")
+        ["SELECT NEXT VALUE FOR S": "NEXT VALUE", "SELECT NEXTVAL('s')": "NEXTVAL", "SELECT CURRVAL('s')": "CURRVAL",
+         "SELECT CANCEL_SESSION(3)": "CANCEL_SESSION", "SELECT ABORT_SESSION(3)": "ABORT_SESSION"].each { sql, word ->
+            assertTrue(SqlReadOnlyRunner.statementRefusal(sql)?.contains(word), "${sql} -> ${SqlReadOnlyRunner.statementRefusal(sql)}")
+        }
+    }
+
+    @Test
+    @DisplayName("a database that is neither MySQL nor H2 is refused before anything is sent to it")
+    void anotherDatabaseProductIsRefused() {
+        DatabaseMetaData md = [getDatabaseProductName: { -> "PostgreSQL" }] as DatabaseMetaData
+        // Any other method on this connection throws: nothing may be sent, rolled back or reset.
+        Connection pg = [getMetaData: { -> md }] as Connection
+        Map out = SqlReadOnlyRunner.run(pg, "SELECT 1", 500, 30)
+        assertEquals("SQL_REFUSED", out.errorCode, "${out}")
+        assertTrue((out.errorMessage as String).contains("PostgreSQL"))
+    }
+
+    @Test
+    @DisplayName("statements that commit on their own (DDL, grants, table maintenance, SET) never reach the driver")
+    void implicitCommitStatementsAreRefused() {
+        ["CREATE TABLE X (A INT)", "ALTER TABLE ITEM ADD B INT", "DROP TABLE ITEM", "RENAME TABLE ITEM TO X", "TRUNCATE ITEM",
+         "GRANT SELECT ON *.* TO x", "ANALYZE TABLE ITEM", "CHECK TABLE ITEM", "OPTIMIZE TABLE ITEM", "LOCK TABLES ITEM READ",
+         "SET autocommit = 1", "START TRANSACTION", "BEGIN", "\n  DROP TABLE ITEM", "USE mysql", "FLUSH PRIVILEGES",
+         "CREATE USER x", "INSTALL PLUGIN x SONAME 'y'"].each {
+            assertNotNull(SqlReadOnlyRunner.statementRefusal(it), it)
+        }
+    }
+
+    @Test
+    @DisplayName("pool hygiene: after a run the same connection takes an ordinary write and commits it")
+    void theNextWriteOnTheSameConnectionSucceeds() {
+        Map out = SqlReadOnlyRunner.run(con, "SELECT ID FROM ITEM", 500, 30)
+        assertNull(out.errorCode, "${out}")
+        assertTrue(con.autoCommit)
+        assertFalse(con.readOnly)
+        con.createStatement().execute("INSERT INTO ITEM (ID, NAME) VALUES (77, 'after')")
+        def rs = con.createStatement().executeQuery("SELECT COUNT(*) FROM ITEM WHERE ID = 77")
+        rs.next()
+        assertEquals(1, rs.getInt(1), "an app write after the runner is kept")
     }
 }

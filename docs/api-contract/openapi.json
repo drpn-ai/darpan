@@ -10553,9 +10553,6 @@
                                         "type": "integer"
                                     }
                                 }
-                            },
-                            "sqlReadOnlyConfigured": {
-                                "type": "boolean"
                             }
                         }
                     }
@@ -10644,7 +10641,7 @@
                 "required": [
                     "sql"
                 ],
-                "description": "Run one read-only SQL statement on the read-only datasource (darpan_sql_readonly, a SELECT-only DB user)\n            and return at most maxRows rows. The statement must start with SELECT, WITH, SHOW, EXPLAIN or DESCRIBE, holds no\n            ';', no write or lock word and no secret column name; it runs read-only and is always rolled back, with a 30-second\n            timeout. Secret columns come back masked; encrypted fields stay ciphertext. A fresh two-factor proof (adminCode or\n            adminPasskeyAssertion) opens a 15-minute window for the caller (not sliding; signing out ends it); while it is open\n            no proof is needed and one given is not spent. Every call, refused or not, writes an AdminAuditLog row (in its own\n            transaction, so it survives the query's rollback). Codes: SQL_READONLY_NOT_CONFIGURED, SQL_REFUSED,\n            SQL_WINDOW_CLOSED, a TwoFactorRefusal name (CODE, PASSKEY, NOT_ENROLLED, ...), SQL_TIMEOUT, SQL_FAILED."
+                "description": "Run one read-only SQL statement on the app's own database and return at most maxRows rows. The statement\n            must start with SELECT, WITH, SHOW (tables, columns, indexes) EXPLAIN or DESCRIBE, holds no ';', '@' or block\n            comment, no write, lock, sleep or file word, no secret column or table name and no schema but the app's own (on\n            MySQL, any schema the server lists); it runs on its own pooled\n            connection in a READ ONLY transaction that is always rolled back, with a 30-second timeout. Secret columns come back masked; encrypted fields stay ciphertext. A fresh two-factor proof (adminCode or\n            adminPasskeyAssertion) opens a 15-minute window for the caller (not sliding; signing out ends it); while it is open\n            no proof is needed and one given is not spent. Every call, refused or not, writes an AdminAuditLog row (in its own\n            transaction, so it survives the query's rollback). Codes: SQL_REFUSED,\n            SQL_WINDOW_CLOSED, a TwoFactorRefusal name (CODE, PASSKEY, NOT_ENROLLED, ...), SQL_TIMEOUT, SQL_FAILED."
             },
             "GetSqlQueryResultResult": {
                 "type": "object",

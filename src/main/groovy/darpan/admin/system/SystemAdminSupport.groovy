@@ -6,32 +6,38 @@ import java.sql.Connection
 import java.util.concurrent.ThreadPoolExecutor
 
 /**
- * DAR-ADMIN-017. The Moqui side of admin.SystemAdminServices: the read-only datasource (with its test seam) and the
- * server facts the closed Moqui tools app's System dashboard used to show. The guards themselves are in
+ * DAR-ADMIN-017. The Moqui side of admin.SystemAdminServices: the connection the SQL runner reads on (with its test seam)
+ * and the server facts the closed Moqui tools app's System dashboard used to show. The guards themselves are in
  * {@link SqlReadOnlyRunner}, which needs no Moqui.
  */
 @CompileDynamic
 class SystemAdminSupport {
-    /** Test seam: a connection to use instead of the darpan_sql_readonly datasource. Null in production. */
-    static Closure<Connection> readOnlyConnection = null
+    /** The app's own entity group: the runner reads where the app's tables are. */
+    static final String APP_GROUP_ENTITY = "darpan.admin.AdminAuditLog"
 
-    static void resetForTests() { readOnlyConnection = null }
+    /** Test seam: a connection to use instead of one from the app's pool. Null in production. */
+    static Closure<Connection> sqlConnection = null
 
-    /** Null when SQL can run here, else why not. */
-    static String readOnlyProblem(def ec) {
-        if (readOnlyConnection != null) return null
-        return SqlReadOnlyRunner.readOnlySourceProblem((List<Map>) ec.entity.getDataSourcesInfo())
-    }
+    static void resetForTests() { sqlConnection = null }
 
-    /** Runs a checked statement on the read-only datasource. Refuses (throws) if it is not set up: never the app's own. */
+    /**
+     * Runs a checked statement on the app's own datasource (Aditi 2026-12-11: no separate SELECT-only DB user). The
+     * connection comes straight from the pool, never through ec.entity.getConnection, which hands back a transaction's
+     * stashed connection: the runner's READ ONLY and rollback must never touch a caller's work. A caller's transaction is
+     * suspended around it, so the pool cannot enlist the connection in it either.
+     */
     static Map query(def ec, String sql, int maxRows) {
-        String problem = readOnlyProblem(ec)
-        if (problem) throw new IllegalStateException(problem)
-        Connection con = readOnlyConnection != null ? readOnlyConnection.call() : ec.entity.getConnection(SqlReadOnlyRunner.READ_ONLY_GROUP)
+        boolean suspended = ec.transaction.isTransactionInPlace() ? ec.transaction.suspend() : false
         try {
-            return SqlReadOnlyRunner.run(con, sql, maxRows, SqlReadOnlyRunner.TIMEOUT_SECONDS)
+            Connection con = sqlConnection != null ? sqlConnection.call()
+                    : ec.entity.getDatasourceFactory(ec.entity.getEntityGroupName(APP_GROUP_ENTITY)).getDataSource().getConnection()
+            try {
+                return SqlReadOnlyRunner.run(con, sql, maxRows, SqlReadOnlyRunner.TIMEOUT_SECONDS)
+            } finally {
+                con.close()
+            }
         } finally {
-            con.close()
+            if (suspended) ec.transaction.resume()
         }
     }
 
@@ -51,7 +57,6 @@ class SystemAdminSupport {
             statusMap            : statusMap,
             workerPool           : pool(factory.workerPool),
             jobWorkerPool        : pool(ec.service.jobWorkerPool),
-            sqlReadOnlyConfigured: readOnlyProblem(ec) == null,
         ]
     }
 

@@ -8,13 +8,14 @@
          docs/superpowers/specs/2026-11-28-admin-moqui-tools-design.md. -->
 
     <service verb="get" noun="SqlQueryResult" allow-remote="true" authz-action="view" transaction="ignore">
-        <description>Run one read-only SQL statement on the read-only datasource (darpan_sql_readonly, a SELECT-only DB user)
-            and return at most maxRows rows. The statement must start with SELECT, WITH, SHOW, EXPLAIN or DESCRIBE, holds no
-            ';', no write or lock word and no secret column name; it runs read-only and is always rolled back, with a 30-second
-            timeout. Secret columns come back masked; encrypted fields stay ciphertext. A fresh two-factor proof (adminCode or
+        <description>Run one read-only SQL statement on the app's own database and return at most maxRows rows. The statement
+            must start with SELECT, WITH, SHOW (tables, columns, indexes) EXPLAIN or DESCRIBE, holds no ';', '@' or block
+            comment, no write, lock, sleep or file word, no secret column or table name and no schema but the app's own (on
+            MySQL, any schema the server lists); it runs on its own pooled
+            connection in a READ ONLY transaction that is always rolled back, with a 30-second timeout. Secret columns come back masked; encrypted fields stay ciphertext. A fresh two-factor proof (adminCode or
             adminPasskeyAssertion) opens a 15-minute window for the caller (not sliding; signing out ends it); while it is open
             no proof is needed and one given is not spent. Every call, refused or not, writes an AdminAuditLog row (in its own
-            transaction, so it survives the query's rollback). Codes: SQL_READONLY_NOT_CONFIGURED, SQL_REFUSED,
+            transaction, so it survives the query's rollback). Codes: SQL_REFUSED,
             SQL_WINDOW_CLOSED, a TwoFactorRefusal name (CODE, PASSKEY, NOT_ENROLLED, ...), SQL_TIMEOUT, SQL_FAILED.</description>
         <in-parameters>
             <parameter name="sql" required="true" allow-html="any"><description>One read-only statement.</description></parameter>
@@ -40,17 +41,13 @@
             <set field="ok" from="false"/>
             <if condition="!darpan.admin.AdminAccessSupport.requireSuperAdmin(ec)"><return/></if>
             <set field="auditBase" from="[adminUserId: ec.user.userId, serviceName: 'admin.SystemAdminServices.get#SqlQueryResult',
-                    targetType: 'SqlQuery', targetId: darpan.admin.system.SqlReadOnlyRunner.READ_ONLY_GROUP]"/>
+                    targetType: 'SqlQuery', targetId: 'app']"/>
             <set field="sqlForTrail" from="sql?.length() &gt; 4000 ? sql.substring(0, 4000) + '…' : sql"/>
 
-            <!-- Refusals that spend no code come first: not set up, then the statement itself. The trail row is written before
-                 the error, since Moqui runs no service once an error is in ec.message. -->
-            <set field="refusal" from="darpan.admin.system.SystemAdminSupport.readOnlyProblem(ec)"/>
-            <set field="refusalCode" value="SQL_READONLY_NOT_CONFIGURED"/>
-            <if condition="!refusal">
-                <set field="refusal" from="darpan.admin.system.SqlReadOnlyRunner.statementRefusal(sql)"/>
-                <set field="refusalCode" value="SQL_REFUSED"/>
-            </if>
+            <!-- The statement is checked first, so a refusal spends no code. The trail row is written before the error, since
+                 Moqui runs no service once an error is in ec.message. -->
+            <set field="refusal" from="darpan.admin.system.SqlReadOnlyRunner.statementRefusal(sql)"/>
+            <set field="refusalCode" value="SQL_REFUSED"/>
             <if condition="!refusal">
                 <entity-find-one entity-name="darpan.admin.SqlRunnerWindow" value-field="window"><field-map field-name="userId" from="ec.user.userId"/></entity-find-one>
                 <if condition="window == null || !window.thruDate.after(ec.user.nowTimestamp)">
@@ -136,7 +133,6 @@
                     <parameter name="maxPoolSize" type="Integer"/><parameter name="queueSize" type="Integer"/></parameter>
                 <parameter name="jobWorkerPool" type="Map"><parameter name="poolSize" type="Integer"/><parameter name="activeCount" type="Integer"/>
                     <parameter name="maxPoolSize" type="Integer"/><parameter name="queueSize" type="Integer"/></parameter>
-                <parameter name="sqlReadOnlyConfigured" type="Boolean"/>
             </parameter>
         </out-parameters>
         <actions>

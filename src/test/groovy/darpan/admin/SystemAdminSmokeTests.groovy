@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.*
  * the 15-minute SQL window (opened by a fresh proof, not spent on a refused statement, closed when it runs out or on
  * sign-out), the trail row for every call (written outside the query's rolled-back transaction), the row cap, masking,
  * server facts, and the cache list and clear. The read-only connection is a separate in-memory H2 through
- * SystemAdminSupport.readOnlyConnection (restored after each test).
+ * SystemAdminSupport.sqlConnection (restored after each test).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @SharedMoqui
@@ -78,7 +78,7 @@ class SystemAdminSmokeTests {
     void reset() {
         originalClock = TwoFactorSupport.codeClock
         TwoFactorSupport.codeClock = { clock }
-        SystemAdminSupport.readOnlyConnection = { DriverManager.getConnection(RO_URL, "sa", "") }
+        SystemAdminSupport.sqlConnection = { DriverManager.getConnection(RO_URL, "sa", "") }
         ec.user.logoutUser()
         [TwoFactorRecords.FACTOR, TwoFactorRecords.RECOVERY, SignInChallenges.CHALLENGE, WINDOW_ENTITY].each {
             ec.entity.find(it).disableAuthz().deleteAll()
@@ -99,7 +99,7 @@ class SystemAdminSmokeTests {
     }
 
     @Test
-    @DisplayName("refused: not a super admin; no read-only datasource; no window and no proof; a bad statement spends no code; a wrong code")
+    @DisplayName("refused: not a super admin; no window and no proof; a bad statement spends no code; a wrong code")
     void refusals() {
         Map notSuper = asUser(OTHER_USERNAME, SQL, [sql: "SELECT 1"])
         assertFalse(notSuper.errors.isEmpty(), "a non-super-admin is refused")
@@ -110,11 +110,6 @@ class SystemAdminSmokeTests {
         assertEquals(0, sqlTrail().size(), "a non-super-admin leaves no SQL trail")
 
         String secret = enrol(SUPER_ID, SUPER_USERNAME)
-        SystemAdminSupport.resetForTests()
-        Map notSetUp = asUser(SUPER_USERNAME, SQL, [sql: "SELECT 1", adminCode: code(secret)])
-        assertTrue(notSetUp.errors.any { it.startsWith("SQL_READONLY_NOT_CONFIGURED: ") }, "${notSetUp.errors}")
-        assertFalse(windowOpen(), "no window opened while not set up")
-        SystemAdminSupport.readOnlyConnection = { DriverManager.getConnection(RO_URL, "sa", "") }
 
         Map closed = asUser(SUPER_USERNAME, SQL, [sql: "SELECT ID FROM ITEM"])
         assertTrue(closed.errors.any { it.startsWith("SQL_WINDOW_CLOSED: ") }, "${closed.errors}")
@@ -137,8 +132,7 @@ class SystemAdminSmokeTests {
         assertEquals(true, good.out.ok)
 
         List details = sqlTrail()*.detailText
-        assertEquals(1 + 1 + 6 + 1, details.count { (it as String).startsWith("Refused ") }, "${details}")
-        assertTrue(details.any { (it as String).startsWith("Refused SQL_READONLY_NOT_CONFIGURED: SELECT 1") })
+        assertEquals(1 + 6 + 1, details.count { (it as String).startsWith("Refused ") }, "${details}")
         assertTrue(details.any { (it as String).startsWith("Refused SQL_REFUSED: SELECT 1; SELECT 2") })
         assertTrue(details.any { (it as String).startsWith("Refused CODE: ") })
     }
@@ -202,6 +196,40 @@ class SystemAdminSmokeTests {
     }
 
     @Test
+    @DisplayName("no seam: the query runs on the app's own datasource, a caller's open transaction is left alone, and the app keeps writing")
+    void runsOnTheAppsOwnConnection() {
+        String secret = enrol(SUPER_ID, SUPER_USERNAME)
+        SystemAdminSupport.resetForTests()
+        Map out = asUser(SUPER_USERNAME, SQL, [sql: "SELECT COUNT(*) AS N FROM ADMIN_AUDIT_LOG", adminCode: code(secret)])
+        assertEquals([], out.errors)
+        assertEquals(true, out.out.ok)
+        assertEquals(["N"], out.out.columns)
+
+        // Inside a caller's transaction the runner takes its own pooled connection (never the transaction's stashed one),
+        // so its read-only rollback cannot touch the caller's work: the caller's write still commits.
+        boolean began = ec.transaction.begin(60)
+        try {
+            ec.entity.makeValue("darpan.admin.AdminAuditLog").setAll([adminUserId: SUPER_ID, serviceName: "test.caller",
+                    targetType: "Test", targetId: "caller", detailText: "caller's write", auditTimestamp: ec.user.nowTimestamp])
+                    .setSequencedIdPrimary().create()
+            Map inside = call(SQL, [sql: "SELECT COUNT(*) AS N FROM ADMIN_AUDIT_LOG"])
+            assertEquals([], inside.errors, "the window opened above is still open")
+            assertTrue(ec.transaction.isTransactionInPlace(), "the caller's transaction is still there")
+        } finally {
+            ec.transaction.commit(began)
+        }
+        assertEquals(1L, ec.entity.find("darpan.admin.AdminAuditLog").condition("serviceName", "test.caller").disableAuthz()
+                .useCache(false).count(), "the caller's write committed")
+
+        // And an ordinary app write after the runner succeeds.
+        ec.entity.makeValue("darpan.admin.AdminAuditLog").setAll([adminUserId: SUPER_ID, serviceName: "test.after",
+                targetType: "Test", targetId: "after", detailText: "after", auditTimestamp: ec.user.nowTimestamp])
+                .setSequencedIdPrimary().create()
+        assertEquals(1L, ec.entity.find("darpan.admin.AdminAuditLog").condition("serviceName", "test.after").disableAuthz()
+                .useCache(false).count())
+    }
+
+    @Test
     @DisplayName("server facts; caches listed; one cleared by name (on the trail); an unknown name refused")
     void serverAndCaches() {
         signIn(SUPER_USERNAME)
@@ -211,9 +239,7 @@ class SystemAdminSmokeTests {
         assertTrue((server.components as List).any { it.name == "darpan" })
         assertNotNull((server.statusMap as Map).JavaStats)
         assertNotNull(server.workerPool)
-        assertEquals(true, server.sqlReadOnlyConfigured, "true through the seam")
-        SystemAdminSupport.resetForTests()
-        assertEquals(false, (call("admin.SystemAdminServices.get#ServerInfo", [:]).out.serverInfo as Map).sqlReadOnlyConfigured)
+        assertFalse(server.containsKey("sqlReadOnlyConfigured"), "no separate datasource to report on (Aditi 2026-12-11)")
 
         def cache = ec.cache.getCache(TEST_CACHE)
         cache.put("a", 1)

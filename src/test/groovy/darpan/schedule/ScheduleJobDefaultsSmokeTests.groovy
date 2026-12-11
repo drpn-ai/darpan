@@ -29,8 +29,9 @@ class ScheduleJobDefaultsSmokeTests {
     /** Every data file that seeds a ServiceJob (seedRowsNeverStateLiveColumns counts them, so a new one cannot slip past). */
     private static final List<String> JOB_SEEDS = ["AuditSeedData", "OpsSeedData", "ReconciliationJobSeedData", "TwoFactorSeedData",
             "TenantConfigSeedData"].collect { "component://darpan/data/${it}.xml".toString() }
-    /** The ServiceJob rows those files seed: 1 audit, 2 ops, 9 reconciliation, 1 two-factor, 1 tenant config. */
-    private static final int JOB_COUNT = 14
+    /** The ServiceJob rows those files seed: 2 audit (DAR-BE-467 process_PendingFeedback_hourly), 2 ops, 9 reconciliation,
+     *  1 two-factor, 1 tenant config. */
+    private static final int JOB_COUNT = 15
     private static final String EXTRACTS = "purge_ReconciliationExtractFiles_daily"
     private static final String SCAN = "scan_ReconciliationAutomations_5m"
 

@@ -115,7 +115,7 @@ class ScheduleAdminServicesSmokeTests {
         }
         List<Map> jobs = ok(svc("get#ServiceJobs", [:])).result.jobs
         List<Map> mine = jobs.findAll { it.defaultCronExpression != null }
-        assertEquals(12, mine.size(), mine*.jobName.toString())   // the 12 jobs of the four job seeds loaded here (OpsSeedData's two are not loaded)
+        assertEquals(13, mine.size(), mine*.jobName.toString())   // the 13 jobs of the four job seeds loaded here (OpsSeedData's two are not loaded; AuditSeedData's second is DAR-BE-467's process_PendingFeedback_hourly)
         mine.each { Map j ->
             assertTrue(j.editable, j.jobName)
             assertFalse(j.edited, j.jobName)

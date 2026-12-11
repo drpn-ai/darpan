@@ -895,6 +895,7 @@ class SourceSystemConnectorSupportSmokeTests {
         def extract = ec.service.getServiceDefinition("reconciliation.DataDefinedExtractionServices.extract#DataDefinedSource")
         assertEquals(["dataAvailable", "fileLocation", "fileName", "recordCount", "requestMetadata", "warnings", "errors"],
                 contract.getOutParameterNames() as List)
-        assertEquals(contract.getOutParameterNames() as List, extract.getOutParameterNames() as List)
+        // DAR-BE-308 T4: it also answers changeMark (today's change mark), as the coded HotWax order extracts do; nothing else.
+        assertEquals((contract.getOutParameterNames() as List) + ["changeMark"], extract.getOutParameterNames() as List)
     }
 }

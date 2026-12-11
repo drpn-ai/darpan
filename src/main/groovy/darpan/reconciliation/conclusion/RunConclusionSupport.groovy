@@ -4,6 +4,7 @@ import darpan.facade.reconciliation.DiffDetailClassifier
 import darpan.facade.reconciliation.DiffDocumentStreamSupport
 import darpan.conclusion.brain.BrainConclude
 import darpan.reconciliation.source.KeepArtifacts
+import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 
 /**
@@ -499,6 +500,7 @@ class RunConclusionSupport {
             }
             if (expected && !byRun && ownerByCode.get(code)) concluded.owner = ownerByCode.get(code)
             return row + otherSideIds(slurper, row, sides) + firstKeyRecords(row, index) + (lookedUp ? [lookedUp: lookedUp] : [:]) +
+                    withBrainItems(slurper, row, (List) ((Map) (brain?.orderItemsByKey ?: [:])).get(row.get("primaryId")?.toString())) +
                     [conclusion: concluded]
         }, { Map summary ->
             Map shownSummary = new LinkedHashMap(summary)
@@ -663,6 +665,16 @@ class RunConclusionSupport {
         if (bucket == "file-1") return "MISSING_FROM_FILE_1"
         if (bucket == "file-2") return "MISSING_FROM_FILE_2"
         return "RULE"
+    }
+
+    /**
+     * DAR-BE-464 (b) (Aditi 2026-12-11: no new read). An R7 row's record is the order header; the items the brain read for
+     * it (BrainConclude orderItemsByKey) join it as orderItems, so the finding lists every line. A record with its own is kept.
+     */
+    private static Map withBrainItems(JsonSlurper slurper, Map row, List items) {
+        if (!items) return [:]
+        Map data = parseData(slurper, row.get("data"))
+        return data.containsKey("orderItems") ? [:] : [data: JsonOutput.toJson(data + [orderItems: items])]
     }
 
     private static Map parseData(JsonSlurper slurper, Object data) {

@@ -124,6 +124,72 @@ class RunConclusionSupportTests {
         assertEquals(1, result.brain.questions.orderPayments.batches)
     }
 
+    // DAR-BE-464 (b) (Aditi 2026-12-11: "b", no new read): an R7 finding's HotWax record is the order header, so the finding
+    // listed no lines. The brain already asked HotWax for the order's items (DAR-BE-373); that answer rides on the row's own
+    // record as orderItems, so the finding lists every line (AuditRecordFacts.orderLines) beside the cause naming the bad one.
+    private Map r7Args(File doc) {
+        return [diffFile: doc, file1Label: FILE1, file2Label: FILE2, singleSided: false, rules: NEVER_REACHED_RULES,
+                file1   : [extractFile: extract("oms-${System.nanoTime()}.json", []), keyFields: ["orderId"], idNormalizer: null,
+                           evidence: HOTWAX_EVIDENCE],
+                file2   : [extractFile: extract("ns-${System.nanoTime()}.json", []), keyFields: ["orderId"], idNormalizer: null,
+                           evidence: NETSUITE_EVIDENCE]]
+    }
+
+    private static final List<Map> M1409181_ITEMS = [
+            [orderItemSeqId: "00101", externalId: "501", productId: "12360", sku: "HG-NECK", productTypeId: "FINISHED_GOOD",
+             quantity: 1, statusId: "ITEM_COMPLETED"],
+            [orderItemSeqId: "00102", externalId: "502", productId: "10900", sku: "Diagnostics", productTypeId: "SERVICE",
+             quantity: 1, statusId: "ITEM_COMPLETED"]]
+
+    private static Closure r7Answers(List asked) {
+        return { String q, List ids ->
+            asked << q
+            Map answers = [orderPayments    : [M1409181: [orderId: "M1409181", paymentPreferenceSlotsFull: false, paymentPreferences:
+                                    [[paymentMethodTypeId: "EXT_SHOP_CASH", statusId: "PAYMENT_SETTLED", maxAmount: "10"]]]],
+                           orderItems       : [M1409181: [orderId: "M1409181", orderItems: M1409181_ITEMS]],
+                           productNetsuiteId: ["10900": [productId: "10900", internalName: "Diagnostics", netsuiteProductId: null],
+                                               "12360": [productId: "12360", internalName: "HG-NECK", netsuiteProductId: "28792"]]]
+            ids.collectEntries { [(it): ((Map) answers.get(q))?.get(it)] }.findAll { it.value != null }
+        }
+    }
+
+    @Test
+    void anR7FindingKeepsTheItemsTheBrainReadSoItListsEveryLine() {
+        darpan.conclusion.brain.BrainAnswerStore.clear()
+        File doc = writeDiffDocument([
+                missingRow("M1409181", FILE1, FILE2, [orderId: "M1409181", orderName: "#GOR197603577", grandTotal: 10, statusId: "ORDER_COMPLETED"]),
+                missingRow("M2", FILE1, FILE2, [orderId: "M2", orderName: "#GOR2", grandTotal: 10, statusId: "ORDER_COMPLETED"])])
+        List asked = []
+        Map result = RunConclusionSupport.concludeRun(r7Args(doc) + [brain: [kind: "order", tenantId: "T_464", labelFor: { String c -> c },
+                fetchQuestion: r7Answers(asked)]])
+
+        assertTrue(asked.contains("orderItems"), "the case is not hollow: the brain asked for the items")
+        Map byId = ((List<Map>) parse(doc).differences).collectEntries { [(it.primaryId): it] }
+        Map row = (Map) byId.M1409181
+        assertEquals("CONC_PRODUCT_NOT_IN_NETSUITE", ((Map) row.conclusion).code, "asked ${asked}; brain ${result.brain}")
+        Map data = (Map) new JsonSlurper().parseText(row.data as String)
+        assertEquals("#GOR197603577", data.orderName, "the read's own fields stay")
+        assertEquals(M1409181_ITEMS, data.orderItems)
+        assertEquals([["501", "HG-NECK", "Completed"], ["502", "Diagnostics", "Completed"]],
+                darpan.audit.AuditRecordFacts.orderLines(data).collect { [it.id, it.sku, it.status] }, "every line, the fine one too")
+        assertFalse(((Map) new JsonSlurper().parseText(((Map) byId.M2).data as String)).containsKey("orderItems"),
+                "HotWax answered no items for M2: its record gains none")
+    }
+
+    @Test
+    void aRecordThatAlreadyCarriesItsItemsKeepsThem() {
+        darpan.conclusion.brain.BrainAnswerStore.clear()
+        List<Map> own = [[orderItemSeqId: "00101", productId: "12360", sku: "HG-NECK", quantity: 2, statusId: "ITEM_APPROVED"]]
+        File doc = writeDiffDocument([missingRow("M1409181", FILE1, FILE2, [orderId: "M1409181", grandTotal: 10, statusId: "ORDER_COMPLETED", orderItems: own])])
+        List asked = []
+        RunConclusionSupport.concludeRun(r7Args(doc) + [brain: [kind: "order", tenantId: "T_464_OWN", labelFor: { String c -> c },
+                fetchQuestion: r7Answers(asked)]])
+
+        assertFalse(asked.contains("orderItems"), "the record answered it (DAR-BE-227)")
+        Map row = (Map) ((List<Map>) parse(doc).differences).find { it.primaryId == "M1409181" }
+        assertEquals(own, ((Map) new JsonSlurper().parseText(row.data as String)).orderItems)
+    }
+
     // DAR-BE-151 (prod gorjana R1, Nov 1-9: 25,295 rows, 24,635 of them billed lines HotWax's read does not cover): only
     // the rows the brain's statements read count toward its cap, so rows of another bucket listed first cannot use it up
     // ("The brain concluded 20000 of 25295 findings", asked 0).

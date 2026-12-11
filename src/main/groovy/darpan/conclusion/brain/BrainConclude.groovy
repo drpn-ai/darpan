@@ -134,7 +134,16 @@ class BrainConclude {
         round.each { Map fired ->
             ((List<Conclusion>) fired.conclusions).each { Conclusion c -> byKey.put(c.finding.key, conclusion(engine, c, labelFor)) }
         }
-        return [byKey: byKey, asked: asked, reused: reused, dropped: dropped, answeredFromFacts: answeredFromFacts,
+        // DAR-BE-464 (b): the items HotWax gave for an R7 order (asked, or served from the store), by finding key, so the run
+        // keeps them on the finding's own record and the finding lists every line. A record that carried them is left alone.
+        Map<String, List> orderItemsByKey = [:]
+        if (kind == "order") findings.each { Map f ->
+            String id = orderIdOf(kind, f)
+            Object items = id && !fromFacts.get(BrainFactAdapter.ORDER_ITEMS)?.containsKey(id) ?
+                    answers.get(BrainFactAdapter.ORDER_ITEMS)?.get(id)?.get(BrainFactAdapter.ORDER_ITEMS) : null
+            if (items instanceof List && items) orderItemsByKey.put(f.key as String, (List) items)
+        }
+        return [byKey: byKey, orderItemsByKey: orderItemsByKey, asked: asked, reused: reused, dropped: dropped, answeredFromFacts: answeredFromFacts,
                 questions: ledger.findAll { String q, Map<String, Integer> c -> c.values().any { it } }, warnings: warnings]
     }
 

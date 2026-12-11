@@ -94,13 +94,19 @@ class GraphQlTransport {
                 }
             }
             long wait = governor.sleepMillisFor(reservation)
-            if (wait > 0L) sleepOrGiveBack(governor, reservation, sleeper, wait)
+            try {
+                if (wait > 0L) sleepOrGiveBack(governor, reservation, sleeper, wait)
+                acquireOrGiveBack(governor, reservation)
+            } catch (InterruptedException e) {
+                // No answer will settle this attempt: the pacer's turn comes back here, as the bucket's does.
+                if (turn != null) turn.settle(reservation, null)
+                throw e
+            }
             int n = calls.incrementAndGet()
             long started = System.currentTimeMillis()
             Map body = null
             String outcome = "error"
             long backoff = 0L
-            acquireOrGiveBack(governor, reservation)
             try {
                 Map answer = (Map) sender.call(url, headers, json)
                 int status = ((answer?.statusCode ?: 0) as Number).intValue()

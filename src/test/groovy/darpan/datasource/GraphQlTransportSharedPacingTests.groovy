@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertNull
+import static org.junit.jupiter.api.Assertions.assertThrows
 import static org.junit.jupiter.api.Assertions.assertTrue
 
 /**
@@ -129,6 +130,20 @@ class GraphQlTransportSharedPacingTests {
         assertEquals([["turn", "https://acme.example/api/graphql"], ["wait", 10, 50d], ["send"],
                       ["settle", 10, [cost: [actualQueryCost: 7]]]], calls)
         assertEquals([250L], slept)
+    }
+
+    @Test
+    @DisplayName("an interrupt while waiting for the bucket or a call slot hands the turn back once: a one-at-a-time slot is never kept")
+    void anInterruptedWaitHandsTheTurnBack() {
+        OneAtATime pacer = new OneAtATime()
+        SharedPacing.register("ACME", pacer)
+        GraphQlTransport t = new GraphQlTransport(definition(sharedPacing: "ACME"), RECORD,
+                { String url, Map headers, String body -> [statusCode: 200, body: ok()] })
+        // The bucket owes a wait (its first answer reported it empty), and that wait is interrupted.
+        t.governor.settle(10, [left: 0, max: 100, perSecond: 1], [available: "left", maximum: "max", restoreRate: "perSecond"])
+        t.sleeper = { long ms -> throw new InterruptedException("stop") }
+        assertThrows(InterruptedException) { t.execute("query Q { ok }", null, 10) }
+        assertEquals(1, pacer.slot.availablePermits(), "the turn was handed back")
     }
 
     @Test

@@ -1548,8 +1548,9 @@ class ConfigTransferImporter {
             if (row == null) return
             Map audit = row.getMap()
             Map schedule = AuditSchedule.scheduleOf(ec, audit)
+            Map<String, Map> expected = AuditSchedule.schedulesOf(ec, tenantId, audit)   // DAR-BE-478: paused when only statements off use it
             boolean off = scoped(ctx, spec(AUTOMATION).entityName as String).condition("automationId", "in", automationIds).list()
-                    .any { AuditSchedule.offSchedule(it.getMap(), schedule) }
+                    .any { AuditSchedule.offSchedule(it.getMap(), expected.get(it.automationId as String) ?: schedule) }
             if (off) AuditSchedule.applySchedule(ec, tenantId, audit, ctx.now as Timestamp)
         }
     }

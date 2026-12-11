@@ -68,6 +68,7 @@ class AuditSettingsSupport {
         List<Map> automations = automationsOf(ec, tenantId, checks)
         Map<String, String> runNames = runNames(ec, tenantId, checks*.savedRunId.findAll { it }.unique() as List<String>)
         Map schedule = AuditSchedule.scheduleOf(ec, audit)
+        Map<String, Map> expected = AuditSchedule.schedulesFrom(schedule, statements, checksByStatement)
         ZoneId zone = ZoneId.of(tenantZone(ec))
         Map levels = AuditReportAssembler.priorityLevels(ec, tenantId, statements)
         Map<String, List<Map>> reasons = reasonsOf(ec, tenantId, checksByStatement, (Map<String, Map<String, String>>) levels.overrides)
@@ -87,7 +88,8 @@ class AuditSettingsSupport {
                              time            : schedule.time,
                              timeZone        : schedule.timeZone,
                              // An automation off the audit's schedule (made before DAR-BE-199): saving puts it back on.
-                             mixed           : automations.any { AuditSchedule.offSchedule(it, schedule) },
+                             // DAR-BE-478: one only statements that are off use is on the schedule when paused.
+                             mixed           : automations.any { AuditSchedule.offSchedule(it, expected.get(it.automationId as String) ?: schedule) },
                              automations     : automations.size(),
                              checksWithoutRun: checks.count { !it.automationId } as int],
                 // DAR-BE-476: the morning also re-checks, by key, the ended periods' open findings (periodsBack null: all).
@@ -210,6 +212,10 @@ class AuditSettingsSupport {
             Map stamped = audit + stamp
             AuditCheckAutomation.ensureAutomations(ec, tenantId, stamped)   // a new check's automation is made on the schedule just saved
             AuditSchedule.applySchedule(ec, tenantId, stamped, now)
+        } else if ((statementChanges ?: []).any { it.containsKey("active") }) {
+            // DAR-BE-478: a statement turned off pauses the automations only it used; turned on, they run (or are made) again.
+            AuditCheckAutomation.ensureAutomations(ec, tenantId, audit)
+            AuditSchedule.applySchedule(ec, tenantId, audit, now)
         }
         if (runEmail != null) AuditRunUpdateSupport.saveRunEmail(ec, tenantId, audit.auditId as String, runEmail)
     }

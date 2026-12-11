@@ -46,15 +46,40 @@ class AuditSchedule {
                 (automation.isActive == "Y") != schedule.active
     }
 
-    /** Writes the audit's schedule onto every automation its checks run through. */
+    /**
+     * Writes the audit's schedule onto every automation its checks run through, each as schedulesFrom says (DAR-BE-478: one
+     * only statements that are off use is paused).
+     */
     static void applySchedule(def ec, String tenantId, Map audit, Timestamp now) {
-        Map schedule = scheduleOf(ec, audit)
-        List<Map> checks = AuditSettingsSupport.checksByStatement(ec, tenantId, AuditSettingsSupport.statementsOf(ec, tenantId, audit, true)).values().flatten() as List<Map>
-        AuditSettingsSupport.automationRows(ec, tenantId, checks*.automationId.findAll { it }.unique() as List<String>).each { automation ->
-            setSchedule(automation, schedule, now)
+        Map<String, Map> schedules = schedulesOf(ec, tenantId, audit)
+        AuditSettingsSupport.automationRows(ec, tenantId, schedules.keySet().toList()).each { automation ->
+            setSchedule(automation, schedules.get(automation.automationId as String), now)
             automation.set("lastUpdatedDate", now)
             automation.update()
         }
+    }
+
+    /** DAR-BE-478. automationId -> the schedule it carries, for every automation the audit's checks run through (schedulesFrom). */
+    static Map<String, Map> schedulesOf(def ec, String tenantId, Map audit) {
+        List<Map> statements = AuditSettingsSupport.statementsOf(ec, tenantId, audit)
+        return schedulesFrom(scheduleOf(ec, audit), statements, AuditSettingsSupport.checksByStatement(ec, tenantId, statements))
+    }
+
+    /**
+     * DAR-BE-478. automationId -> the schedule it carries: the audit's while a statement that is on uses it, else the audit's
+     * time and zone, paused. A statement turned off reported nothing yet its automation read every morning (prod 2026-12-11:
+     * RAILS 100435, MALBON 100512, DOLLS_KILL 100116 and 100117). checksByStatement: statementId -> its checks. Pure.
+     */
+    static Map<String, Map> schedulesFrom(Map schedule, List<Map> statements, Map<String, List<Map>> checksByStatement) {
+        Map<String, Map> out = [:]
+        (statements ?: []).each { Map statement ->
+            boolean on = (statement.isActive ?: "Y") != "N"
+            (checksByStatement?.get(statement.statementId as String) ?: []).each { Map check ->
+                String id = normalize(check.automationId as String)
+                if (id && (on || !out.containsKey(id))) out.put(id, on ? schedule : schedule + [active: false])
+            }
+        }
+        return out
     }
 
     @PackageScope static void setSchedule(def automation, Map schedule, Timestamp now) {

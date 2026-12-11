@@ -889,6 +889,61 @@ class AuditSettingsSmokeTests {
         }
     }
 
+    /**
+     * DAR-BE-478 (prod 2026-12-11: RAILS 100435, MALBON 100512, DOLLS_KILL 100116/100117 read every morning for statements
+     * turned off). An automation only statements that are off use is paused, on the audit's time and zone; one a statement
+     * that is on still uses runs. Turning a statement off or on is enough: no schedule save is needed.
+     */
+    @Test
+    @Order(5)
+    void anAutomationOnlyStatementsTurnedOffUseIsPausedAndResumesWithThem() {
+        boolean wasDisabled = ec.artifactExecution.disableAuthz()
+        try {
+            insert("darpan.audit.Audit", [auditId: "${MINE}_OFF".toString(), companyUserGroupId: MINE, auditCode: "turned-off",
+                    auditName: "Turned off", periodEnumId: "AUDP_MONTH", scheduleTime: "05:45", scheduleTimeZone: "America/Chicago",
+                    scheduleActive: "Y"])
+            ["R1", "R2"].eachWithIndex { String code, int i ->
+                insert("darpan.audit.AuditStatement", [statementId: "${MINE}_OFF_${code}".toString(), companyUserGroupId: MINE,
+                        auditId: "${MINE}_OFF".toString(), statementCode: code, categoryEnumId: "AUDC_ORDERS", weightEnumId: "AUDSW_FIRM",
+                        sequenceNum: (i + 1) as Long, statementText: "Statement ${code}.".toString()])
+            }
+            run("TSET_RS3", "EVALUATE", [[side: "FILE_1", system: "NETSUITE_SUITEQL", key: "tranId"]])
+            run("TSET_RS4", "EVALUATE", [[side: "FILE_1", system: "NETSUITE_SUITEQL", key: "tranId"]])
+            // R1 reads RS3; R2 reads RS4 alone and shares RS3 with R1.
+            [["TSET_OFF_A", "TSET_RS3", "R1"], ["TSET_OFF_B", "TSET_RS4", "R2"], ["TSET_OFF_C", "TSET_RS3", "R2"]].each { List<String> c ->
+                insert("darpan.audit.AuditCheck", [checkId: c[0], companyUserGroupId: MINE, checkCode: c[0].toLowerCase(),
+                        label: c[0], savedRunId: c[1]])
+                insert("darpan.audit.AuditStatementCheck", [checkId: c[0], statementId: "${MINE}_OFF_${c[2]}".toString(),
+                        companyUserGroupId: MINE, sequenceNum: 1L])
+            }
+        } finally {
+            if (!wasDisabled) ec.artifactExecution.enableAuthz()
+        }
+        Map first = facade("save#AuditSettings", [audit: "turned-off", schedule: [active: true]])
+        assertFalse(first.hadError as boolean, first.errorText as String)
+        String shared = checkRow("TSET_OFF_A").automationId as String, alone = checkRow("TSET_OFF_B").automationId as String
+        assertEquals(shared, checkRow("TSET_OFF_C").automationId)
+        Closure<List> state = { String id ->
+            ["scheduleExpr", "windowTimeZone", "isActive"].collect { row("darpan.reconciliation.ReconciliationAutomation", "automationId", id).get(it) }
+        }
+        assertEquals(["0 45 5 * * ?", "America/Chicago", "Y"], state(alone), "both statements on: both run")
+
+        Map off = facade("save#AuditSettings", [audit: "turned-off", statements: [[id: "${MINE}_OFF_R2".toString(), active: false]]])
+        assertFalse(off.hadError as boolean, off.errorText as String)
+        assertEquals(["0 45 5 * * ?", "America/Chicago", "N"], state(alone), "only R2 (off) uses it: paused, on the audit's time")
+        assertEquals(["0 45 5 * * ?", "America/Chicago", "Y"], state(shared), "R1 (on) still uses it")
+        assertEquals([active: true, time: "05:45", timeZone: "America/Chicago", mixed: false, automations: 2, checksWithoutRun: 0],
+                (off.settings as Map).schedule, "a paused automation of a statement that is off is on the audit's schedule")
+
+        Map resaved = facade("save#AuditSettings", [audit: "turned-off", schedule: [active: true, time: "05:45"]])
+        assertFalse(resaved.hadError as boolean, resaved.errorText as String)
+        assertEquals("N", state(alone)[2], "a schedule save does not wake it")
+
+        Map on = facade("save#AuditSettings", [audit: "turned-off", statements: [[id: "${MINE}_OFF_R2".toString(), active: true]]])
+        assertFalse(on.hadError as boolean, on.errorText as String)
+        assertEquals(["0 45 5 * * ?", "America/Chicago", "Y"], state(alone), "R2 back on: it runs again")
+    }
+
     private void asSystemSet(String entityName, String pkField, String pk, Map fields) {
         boolean wasDisabled = ec.artifactExecution.disableAuthz()
         try {

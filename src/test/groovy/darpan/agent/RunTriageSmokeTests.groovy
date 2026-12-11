@@ -173,6 +173,52 @@ class RunTriageSmokeTests {
         return asSystem(ec) { ec.entity.find(PROPOSAL).condition("proposalId", id).useCache(false).one() }
     }
 
+    /**
+     * DAR-OPS-034: the keys of the audit's open Unexplained findings (no cause, or Unexplained) of the checks that run this saved
+     * run, in this tenant only; null when no check of the tenant runs it.
+     */
+    @Test
+    void theAuditsOpenUnexplainedFindingsOfTheRun() {
+        String other = "RT_OTHER"
+        asSystem(ec) {
+            upsert(ec, "moqui.security.UserGroup", [userGroupId: other, description: "Other tenant"])
+            upsert(ec, "darpan.audit.Audit", [auditId: "RT_AUDIT", companyUserGroupId: MINE, auditCode: "rt-close", auditName: "Close",
+                    periodEnumId: "AUDP_MONTH"])
+            upsert(ec, "darpan.audit.Audit", [auditId: "RT_AUDIT_O", companyUserGroupId: other, auditCode: "rt-close", auditName: "Close",
+                    periodEnumId: "AUDP_MONTH"])
+            upsert(ec, "darpan.audit.AuditStatement", [statementId: "RT_R1", companyUserGroupId: MINE, auditId: "RT_AUDIT",
+                    statementCode: "R1", categoryEnumId: "AUDC_ORDERS", weightEnumId: "AUDSW_FIRM", statementText: "Memos close."])
+            upsert(ec, "darpan.audit.AuditStatement", [statementId: "RT_R1_O", companyUserGroupId: other, auditId: "RT_AUDIT_O",
+                    statementCode: "R1", categoryEnumId: "AUDC_ORDERS", weightEnumId: "AUDSW_FIRM", statementText: "Memos close."])
+            upsert(ec, "darpan.audit.AuditCheck", [checkId: "RT_CHECK", companyUserGroupId: MINE, checkCode: "memos", label: "Memos",
+                    savedRunId: runId])
+            upsert(ec, "darpan.audit.AuditCheck", [checkId: "RT_CHECK_O", companyUserGroupId: other, checkCode: "memos", label: "Memos",
+                    savedRunId: runId])
+            Closure finding = { String id, String tenant, String key, String state, String cause ->
+                upsert(ec, "darpan.audit.AuditFinding", [findingId: id, companyUserGroupId: tenant, statementId: tenant == MINE ? "RT_R1" : "RT_R1_O",
+                        checkId: tenant == MINE ? "RT_CHECK" : "RT_CHECK_O", recordKey: key, period: "2026-12", stateEnumId: state,
+                        headline: "Memo ${key}".toString(), firstFoundDate: java.sql.Date.valueOf("2026-12-01"),
+                        lastSeenDate: java.sql.Date.valueOf("2026-12-11"), conclusionEnumId: cause])
+            }
+            finding("RT_F1", MINE, "M1", "AUDFS_OPEN", null)
+            finding("RT_F2", MINE, "M2", "AUDFS_OPEN", KEPT)
+            finding("RT_F3", MINE, "M3", "AUDFS_FIXED", null)
+            finding("RT_F4", other, "M4", "AUDFS_OPEN", null)
+        }
+        try {
+            assertEquals(["M1"] as Set, RunTriageSupport.auditUnexplainedKeys(ec, MINE, runId),
+                    "open and without a cause; never a fixed one, an explained one, or another tenant's")
+            assertNull(RunTriageSupport.auditUnexplainedKeys(ec, MINE, "NO_SUCH_RUN"), "no check runs it: not an audit run")
+        } finally {
+            asSystem(ec) {
+                ec.entity.find("darpan.audit.AuditFinding").condition("findingId", "in", ["RT_F1", "RT_F2", "RT_F3", "RT_F4"]).deleteAll()
+                ec.entity.find("darpan.audit.AuditCheck").condition("checkId", "in", ["RT_CHECK", "RT_CHECK_O"]).deleteAll()
+                ec.entity.find("darpan.audit.AuditStatement").condition("statementId", "in", ["RT_R1", "RT_R1_O"]).deleteAll()
+                ec.entity.find("darpan.audit.Audit").condition("auditId", "in", ["RT_AUDIT", "RT_AUDIT_O"]).deleteAll()
+            }
+        }
+    }
+
     private void actAs() {
         asSystem(ec) {
             upsert(ec, TenantAccessSupport.TENANT_USER_PERMISSION_GROUP_MEMBER_ENTITY_NAME, [tenantUserGroupId: MINE, userId: USER,

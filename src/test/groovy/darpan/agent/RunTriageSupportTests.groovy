@@ -65,6 +65,19 @@ class RunTriageSupportTests {
         assertEquals([[recordKey: "A"]], given, "the claim made so far was offered back")
     }
 
+    /**
+     * DAR-OPS-034 (Aditi 2026-12-11, "i want to see it work in the audit"): a run that feeds an audit is triaged on the audit's
+     * own Unexplained findings, never on the rows the audit left unjudged (27,261 Dec 5-7 GORJANA orders whose HotWax twin was
+     * not re-read crowded out its 6 real ones). A run no audit check uses keeps every Unexplained row.
+     */
+    @Test
+    void anAuditRunIsTriagedOnItsUnexplainedFindingsOnly() {
+        List<Map> rows = [[recordKey: "A"], [recordKey: "B"], [recordKey: "C"]]
+        assertEquals([[recordKey: "B"]], RunTriageSupport.auditOnly(rows, ["B", "Z"] as Set<String>))
+        assertEquals([], RunTriageSupport.auditOnly(rows, [] as Set<String>), "an audit run with no Unexplained finding sends none")
+        assertEquals(rows, RunTriageSupport.auditOnly(rows, null), "no audit check uses the run: every row")
+    }
+
     @Test
     void theDataHashIsTheComparedValuesOnly() {
         Map row = [primaryId: "1001", bucket: "MISSING_FROM_FILE_2", data: '{"totalPrice":"0.00","name":"#1001"}', ids: [file1: [id: "1"]]]

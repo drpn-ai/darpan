@@ -244,8 +244,31 @@ class RunTriageSupport {
             }
             ((metrics?.borrows ?: []) as List).each { Object b -> if (b instanceof Map && normalize(b.rowKey)) borrowedKeys.add(normalize(b.rowKey)) }
         }
-        return [savedRunId: savedRunId, runResultId: runResultId, doc: doc, rows: scan(doc, null, null).unexplained,
-                borrowCounts: borrowCounts, borrowedKeys: borrowedKeys]
+        List<Map> rows = auditOnly((List<Map>) scan(doc, null, null).unexplained, auditUnexplainedKeys(ec, tenantId, savedRunId))
+        return [savedRunId: savedRunId, runResultId: runResultId, doc: doc, rows: rows, borrowCounts: borrowCounts, borrowedKeys: borrowedKeys]
+    }
+
+    /**
+     * DAR-OPS-034 (Aditi 2026-12-11, "i want to see it work in the audit"). The record keys of the audit's open findings with no
+     * cause (none, or Unexplained) from the checks that run this saved run; null when no check of the tenant runs it. The
+     * audit writes them before NOTIFY hands the run here (AutomationExecutionSupport: recordWindow, then notify), so an audit
+     * run is triaged on what the audit judged, never on the rows it left unjudged (a recent OMS read's other-side rows).
+     */
+    static Set<String> auditUnexplainedKeys(def ec, String tenantId, String savedRunId) {
+        List<String> checkIds = ec.entity.find("darpan.audit.AuditCheck").condition("companyUserGroupId", tenantId)
+                .condition("savedRunId", savedRunId).selectField("checkId").useCache(false).list().collect { it.checkId as String }
+        if (!checkIds) return null
+        String unexplained = darpan.audit.AuditAutomationSupport.conclusionEnumId(ec, ConclusionTreeSupport.UNEXPLAINED)
+        return ec.entity.find("darpan.audit.AuditFinding").condition("companyUserGroupId", tenantId)
+                .condition("checkId", "in", checkIds).condition("stateEnumId", "AUDFS_OPEN")
+                .selectField("recordKey,conclusionEnumId").useCache(false).list()
+                .findAll { !it.conclusionEnumId || (unexplained && it.conclusionEnumId == unexplained) }
+                .collect { normalize(it.recordKey) }.findAll { it } as Set<String>
+    }
+
+    /** The rows whose key is one of the audit's Unexplained findings; every row when the run is no audit's (keys null). Pure. */
+    static List<Map> auditOnly(List<Map> rows, Set<String> keys) {
+        return keys == null ? rows : (rows ?: []).findAll { keys.contains(it.recordKey as String) }
     }
 
     /**

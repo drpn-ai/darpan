@@ -6,5 +6,31 @@ Records must also live in generic source data files under runtime/component/darp
 Review each record before loading into an environment.
 -->
 <entity-facade-xml type="darpan-seed">
-    <!-- No added or modified candidate records were detected between the compared refs. -->
+    <!-- DAR-BE-481 (pending the next release cut): OMS_RETURNS_GQL keeps destinationFacilityId, the facility a return
+         comes back to (keepFieldsBase). Restated from SourceSystemConnectorSeedData.xml. -->
+    <darpan.reconciliation.SourceSystemConnector
+            systemEnumId="OMS_RETURNS_GQL"
+            extractServiceName="reconciliation.HotWaxOmsExtractionServices.extract#HotWaxOmsGqlReturns"
+            dateFromParameterName="windowStart"
+            dateToParameterName="windowEnd"
+            expectedSourceConfigType="HOTWAX_OMS_GQL_RETURNS"
+            configParameterName="omsRestSourceConfigId"
+            configEntityName="darpan.hotwax.HotWaxOmsRestSourceConfig"
+            remoteId="HOTWAX_ORDERS_API"
+            endpointLabel="Returns"
+            sendUrlTemplate="{baseUrl}/rest/s1/graphql"
+            remoteSendServiceName="reconciliation.HotWaxOmsExtractionServices.extract#HotWaxOmsGqlReturns"
+            systemAliases="OMS_RETURNS_GQL,HOTWAX_GQL_RETURNS,DAR_SYS_OMS_RETURNS_GQL"
+            preserveWindowInstants="N"
+            keepFieldsParameterName="keepRecordFields"
+            keepFieldsBase="returnId,shopifyReturnId,externalId,orderExternalId,statusId,entryDate,returnTotal,currencyUomId,returnChannelEnumId,destinationFacilityId"
+            filterParameterName="sourceFilters"
+            healthCheckServiceName="facade.HotWaxOmsFacadeServices.probe#HotWaxOmsConnection"
+            orderStateLookupServiceName="reconciliation.HotWaxOmsExtractionServices.lookup#HotWaxOmsOrdersByExternalId"
+            returnLinesLookupServiceName="reconciliation.HotWaxOmsExtractionServices.lookup#HotWaxOmsReturnLinesByOrderExternalId"
+            lookupServiceName="reconciliation.HotWaxOmsExtractionServices.lookup#HotWaxOmsReturnsByExternalId"
+            lookupIdsParameterName="externalIds"
+            extractOptionsJson='[{"name":"includeReturnsWithoutShopifyRef","label":"Include returns with no Shopify reference","type":"boolean"},{"name":"onlyCancelledReturns","label":"Only cancelled returns","type":"boolean"},{"name":"withReturnCredit","label":"Credit HotWax gave"}]'
+            evidenceFieldsJson='{"system":"HotWax","state":"statusId","stateLabels":{"RETURN_REQUESTED":"Requested","RETURN_COMPLETED":"Completed","RETURN_CANCELLED":"Cancelled"},"facts":["returnId","externalId","orderExternalId","returnTotal"]}'
+            enabled="Y"/>
 </entity-facade-xml>

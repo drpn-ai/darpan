@@ -97,6 +97,7 @@ class ConfigTransferSmokeTests {
 
     @AfterAll
     void cleanup() {
+        ConfigTransferImporter.resetForTests()
         ReconciliationSmokeTestSupport.cleanupMoqui(ec)
     }
 
@@ -1444,6 +1445,73 @@ class ConfigTransferSmokeTests {
             def space = ec.entity.find("darpan.reconciliation.TenantChatSpace").condition("chatSpaceId", applied.result.idMap[SPACE_REF])
                     .disableAuthz().useCache(false).one()
             assertNull(space.webhookUrl)
+        }
+    }
+
+    // DAR-OPS-027: UAT is a clone of prod with the client tenants on it. An import there that filled a chat space's
+    // webhook would post that tenant's runs into the client's own room, so such an instance never takes one.
+    @Test
+    void anInstanceThatTakesNoChatWebhooksCreatesTheSpaceWithout() {
+        withAutomation {
+            ConfigTransferImporter.setChatWebhooksTakenForTests(false)
+            try {
+                Map handoff = beginHandoff(DST)
+                Map bundle = exportWhole(handoff.publicKey as String)
+                Map preview = importInto(DST, bundle, [(AUTH_REF): "CREATE"], false, null, handoff.handoffToken as String)
+                assertNoErrors(preview)
+                Map plan = preview.result.plan as Map
+                assertEquals([], plan.blocking)
+                Map spaceLine = (plan.lines as List<Map>).find { it.ref == SPACE_REF }
+                assertEquals("NEEDS_CREDENTIALS", spaceLine.action)
+                assertEquals([], spaceLine.secretsFilled)
+                assertTrue((plan.warnings as List<Map>).any { it.code == "CHAT_WEBHOOK_NOT_TAKEN" && it.ref == SPACE_REF }, "${plan.warnings}")
+                assertEquals("CREATE", (plan.lines as List<Map>).find { it.ref == AUTH_REF }?.action, "connection credentials still move")
+
+                Map applied = importInto(DST, bundle, [(AUTH_REF): "CREATE"], true, preview.result.planHash as String,
+                        handoff.handoffToken as String)
+                assertNoErrors(applied)
+                def space = ec.entity.find("darpan.reconciliation.TenantChatSpace").condition("chatSpaceId", applied.result.idMap[SPACE_REF])
+                        .disableAuthz().useCache(false).one()
+                assertNull(space.webhookUrl)
+                assertNull(space.googleChatWebhookUrl)
+            } finally {
+                ConfigTransferImporter.resetForTests()
+            }
+        }
+    }
+
+    @Test
+    void anInstanceThatTakesNoChatWebhooksLeavesAnExistingSpacesEmptyWebhookEmpty() {
+        withAutomation {
+            create("darpan.reconciliation.TenantChatSpace", [chatSpaceId: "XFER_DST_SPACE", companyUserGroupId: DST, spaceName: "ops ALERTS",
+                    chatProviderEnumId: "CHAT_PROV_GOOGLE", isActive: "Y"])
+            ConfigTransferImporter.setChatWebhooksTakenForTests(false)
+            try {
+                Map handoff = beginHandoff(DST)
+                Map bundle = exportWhole(handoff.publicKey as String)
+                Map preview = importInto(DST, bundle, [(AUTH_REF): "CREATE"], false, null, handoff.handoffToken as String)
+                assertNoErrors(preview)
+                Map line = (preview.result.plan.lines as List<Map>).find { it.ref == SPACE_REF }
+                assertEquals("XFER_DST_SPACE", line.targetId)
+                assertEquals([], line.secretsFilled)
+                Map applied = importInto(DST, bundle, [(AUTH_REF): "CREATE"], true, preview.result.planHash as String,
+                        handoff.handoffToken as String)
+                assertNoErrors(applied)
+                def space = ec.entity.find("darpan.reconciliation.TenantChatSpace").condition("chatSpaceId", "XFER_DST_SPACE")
+                        .disableAuthz().useCache(false).one()
+                assertNull(space.webhookUrl, "a scrubbed space stays scrubbed")
+                assertNull(space.googleChatWebhookUrl)
+            } finally {
+                ConfigTransferImporter.resetForTests()
+            }
+        }
+    }
+
+    @Test
+    void chatWebhooksAreTakenOnlyWhenTheSettingIsUnsetOrOn() {
+        [(null): true, "": true, "on": true, "ON": true, "true": true, "Y": true,
+         "off": false, "false": false, "N": false, "of": false, "no thanks": false].each { String v, boolean taken ->
+            assertEquals(taken, ConfigTransferImporter.chatWebhooksTakenFrom(v), "DARPAN_IMPORT_CHAT_WEBHOOKS=${v}")
         }
     }
 

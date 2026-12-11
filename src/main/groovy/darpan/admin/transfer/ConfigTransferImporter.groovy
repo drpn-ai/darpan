@@ -50,6 +50,30 @@ class ConfigTransferImporter {
     static final int ID_LENGTH = 40
     static final String REMOTE_ENTITY = "moqui.service.message.SystemMessageRemote"
 
+    /**
+     * DAR-OPS-027. UAT is a clone of prod and holds the client tenants, so a chat space imported there with its webhook
+     * would post a test run into the client's own room. An instance whose DARPAN_IMPORT_CHAT_WEBHOOKS (or the
+     * darpan.import.chatWebhooks property) is set to anything but on/true/y/yes/1 never writes one from a bundle; unset
+     * means on (prod). Fails closed: a value it does not recognise counts as off.
+     */
+    static boolean chatWebhooksTaken() {
+        if (chatWebhooksTakenOverride != null) return chatWebhooksTakenOverride
+        return chatWebhooksTakenFrom(System.getenv("DARPAN_IMPORT_CHAT_WEBHOOKS") ?: System.getProperty("darpan.import.chatWebhooks"))
+    }
+
+    static boolean chatWebhooksTakenFrom(String setting) {
+        String v = setting?.trim()?.toLowerCase()
+        return !v || v in ["on", "true", "y", "yes", "1"]
+    }
+
+    private static Boolean chatWebhooksTakenOverride = null
+
+    /** Test seam: forces chatWebhooksTaken(); never called from main. */
+    static void setChatWebhooksTakenForTests(Boolean taken) { chatWebhooksTakenOverride = taken }
+
+    /** Restores every mutable static to its initial value (shared-Moqui test reset); never called from main. */
+    static void resetForTests() { chatWebhooksTakenOverride = null }
+
     /** The dry run: [lines, blocking, warnings, counts]. Writes nothing. */
     static Map<String, Object> plan(def ec, String targetTenantId, Map bundle, Map<String, String> connectionMap,
                                     String secretHandoffToken = null) {
@@ -174,7 +198,8 @@ class ConfigTransferImporter {
                                        boolean ownVersion = false) {
         Map ctx = [ec      : ec, tenantId: tenantId, bundle: bundle ?: [:], map: (connectionMap ?: [:]),
                    blocking: [], warnings: [], resolved: [:], matches: [:], actions: [:], changes: [:], ruleIdentity: [:],
-                   secretValues: [:], fills: [:], kept: [:], unreadable: [:], unlinked: new HashSet<String>()]
+                   secretValues: [:], fills: [:], kept: [:], unreadable: [:], unlinked: new HashSet<String>(),
+                   withheld: new HashSet<String>()]
         if (text(bundle?.bundleVersion) != text(BUNDLE_VERSION)) {
             block(ctx, "BUNDLE_VERSION", null,
                     "This instance reads bundle version ${BUNDLE_VERSION}, not ${bundle?.bundleVersion}. Export again from a matching source.")
@@ -290,7 +315,9 @@ class ConfigTransferImporter {
             if (action == CREATE) {
                 ctx.fills[s.ref] = ((ctx.secretValues[s.ref] ?: [:]) as Map).keySet().sort()
                 List<String> unreadable = (ctx.unreadable[s.ref] ?: []) as List<String>
-                if (!ctx.carriesSecrets || unreadable) {
+                if (s.ref in ctx.withheld) {
+                    ctx.actions[s.ref] = "NEEDS_CREDENTIALS"
+                } else if (!ctx.carriesSecrets || unreadable) {
                     ctx.actions[s.ref] = "NEEDS_CREDENTIALS"
                     warn(ctx, "NEEDS_CREDENTIALS", s.ref, "Chat space ${s.label} is created without " +
                             "${unreadable ? unreadable.join(', ') : 'its webhook'}; enter it on this instance.")
@@ -669,6 +696,12 @@ class ConfigTransferImporter {
                     block(ctx, "SECRET_UNREADABLE", c.ref, "The sealed ${field} of ${c.label} does not open: it was altered or sealed " +
                             "for another connection or field. Export again.")
                 }
+            }
+            // DAR-OPS-027: opened above so a tampered value still blocks; then dropped, so nothing fills it.
+            if (kindSpec?.kind == CHAT_SPACE && !chatWebhooksTaken() && ctx.secretValues.remove(c.ref)) {
+                ctx.withheld << (c.ref as String)
+                warn(ctx, "CHAT_WEBHOOK_NOT_TAKEN", c.ref, "This instance takes no chat webhooks from a bundle, so ${c.label} " +
+                        "arrives without one; enter this instance's own room if it should post.")
             }
         }
     }

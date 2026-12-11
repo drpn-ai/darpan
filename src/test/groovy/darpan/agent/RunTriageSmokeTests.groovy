@@ -158,6 +158,29 @@ class RunTriageSmokeTests {
         assertEquals(1L, asSystem(ec) { ec.entity.find(RunTriageSupport.ENTITY).condition("recordKey", "M-4").count() }, "one row per pair")
     }
 
+    /** 2026-12-11: a rejected proposal's rows read as TRIED and are claimed again; an open one's, and another tenant's, are not. */
+    @Test
+    void aRejectedProposalsRowsAreAskedAgain() {
+        Map run = [savedRunId: runId, runResultId: "RT_RR1"]
+        List<Map> rows = [[recordKey: "R-1", dataHash: "h1"], [recordKey: "R-2", dataHash: "h2"], [recordKey: "R-3", dataHash: "h3"]]
+        asSystem(ec) {
+            ec.entity.makeValue(PROPOSAL).setAll([proposalId: "RT_P_REJ", companyUserGroupId: MINE, kind: "CONCLUSION_ROWS", status: "REJECTED"]).create()
+            ec.entity.makeValue(PROPOSAL).setAll([proposalId: "RT_P_OPEN", companyUserGroupId: MINE, kind: "CONCLUSION_ROWS", status: "PLANNED"]).create()
+            ec.entity.makeValue(PROPOSAL).setAll([proposalId: "RT_P_ELSE", companyUserGroupId: "OTHER_TENANT", kind: "CONCLUSION_ROWS", status: "REJECTED"]).create()
+        }
+        ["RT_P_REJ", "RT_P_OPEN", "RT_P_ELSE"].eachWithIndex { String p, int i ->
+            RunTriageSupport.store(ec, MINE, [savedRunId: runId, runResultId: "RT_RR1", recordKey: rows[i].recordKey, dataHash: rows[i].dataHash,
+                                              sort: "CONC_X", evidence: "{}", proposalId: p])
+        }
+        Map states = RunTriageSupport.triaged(ec, MINE, runId, rows*.recordKey)
+        assertEquals(["TRIED", "CONC_X", "CONC_X"], rows.collect { states["${it.recordKey}\u0000${it.dataHash}".toString()]?.sort },
+                "only this tenant's rejected proposal frees its row")
+        assertEquals(["R-1"], RunTriageSupport.claim(ec, MINE, run, rows, 8)*.recordKey)
+        def claimed = asSystem(ec) { ec.entity.find(RunTriageSupport.ENTITY).condition("recordKey", "R-1").useCache(false).one() }
+        assertEquals("CLAIMED", claimed.sort)
+        assertNull(claimed.proposalId, "the turned-down proposal is no longer the row's")
+    }
+
     /** Fix round 2, item 2: a claim that fails partway (not a lost race) gives back the rows it had claimed, and is rethrown. */
     @Test
     void claimFailureReleasesEarlierClaims() {

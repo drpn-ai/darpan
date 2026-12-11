@@ -278,12 +278,32 @@ class RunTriageSupport {
     static Map<String, Map> triaged(def ec, String tenantId, String savedRunId, Collection<String> keys) {
         Map<String, Map> out = [:]
         (keys ?: []).collect { it as String }.unique().collate(IN_BATCH).each { List<String> batch ->
-            ec.entity.find(ENTITY).condition("companyUserGroupId", tenantId).condition("savedRunId", savedRunId)
-                    .condition("recordKey", "in", batch).selectField("recordKey,dataHash,sort,claimedDate").useCache(false).list().each {
-                out.put("${it.recordKey}\u0000${it.dataHash}".toString(), [sort: it.sort, at: (it.claimedDate as java.sql.Timestamp)?.time])
+            List stamps = ec.entity.find(ENTITY).condition("companyUserGroupId", tenantId).condition("savedRunId", savedRunId)
+                    .condition("recordKey", "in", batch).selectField("recordKey,dataHash,sort,claimedDate,proposalId").useCache(false).list()
+            Set<String> rejected = rejectedProposals(ec, tenantId, stamps*.proposalId)
+            stamps.each {
+                out.put("${it.recordKey}\u0000${it.dataHash}".toString(),
+                        [sort: retrySort(it.sort as String, it.proposalId as String, rejected), at: (it.claimedDate as java.sql.Timestamp)?.time])
             }
         }
         return out
+    }
+
+    /**
+     * A row whose proposal a person rejected reads as TRIED: a turned-down answer is no answer, so the row is asked again after
+     * the rows never tried (2026-12-11). A row in flight stays its claimer's; any other sort stands.
+     */
+    static String retrySort(String sort, String proposalId, Set<String> rejected) {
+        return (sort != CLAIMED && proposalId && rejected?.contains(proposalId)) ? TRIED : sort
+    }
+
+    /** The tenant's REJECTED proposals among these ids. */
+    static Set<String> rejectedProposals(def ec, String tenantId, Collection ids) {
+        List<String> wanted = (ids ?: []).findAll { it }.collect { it as String }.unique()
+        if (!wanted) return [] as Set<String>
+        return ec.entity.find("darpan.agent.AuditChangeProposal").condition("companyUserGroupId", tenantId)
+                .condition("proposalId", "in", wanted).condition("status", "REJECTED").selectField("proposalId").useCache(false).list()
+                .collect { it.proposalId as String } as Set<String>
     }
 
     /**
@@ -385,8 +405,10 @@ class RunTriageSupport {
         ec.transaction.runUseOrBegin(TX_SECONDS, "Could not claim the run triage row") {
             def row = pairRow(ec, tenantId, run.savedRunId as String, r, true)
             boolean abandoned = row?.sort == CLAIMED && ((row.claimedDate as java.sql.Timestamp)?.time ?: 0L) < now.time - CLAIM_STALE_MS
-            if (row != null && (row.sort == TRIED || abandoned)) {
-                row.setAll([sort: CLAIMED, claimedDate: now, runResultId: run.runResultId])
+            String sort = row == null ? null : retrySort(row.sort as String, row.proposalId as String,
+                    rejectedProposals(ec, tenantId, [row.proposalId]))
+            if (row != null && (sort == TRIED || abandoned)) {
+                row.setAll([sort: CLAIMED, claimedDate: now, runResultId: run.runResultId, proposalId: null])
                 row.update()
                 got = true
             }

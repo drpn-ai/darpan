@@ -188,4 +188,14 @@ class RunTriageSupportTests {
                 rows.collect { JsonOutput.toJson(it) }.join(",\n") + "\n]\n}\n", "UTF-8")
         return f
     }
+
+    /** 2026-12-11: a person rejected three triage drafts; a turned-down answer is no answer, so those rows are asked again. */
+    @Test
+    void aRowWhoseProposalWasRejectedIsAskedAgain() {
+        assertEquals("TRIED", RunTriageSupport.retrySort("CONC_1", "P1", ["P1"] as Set))
+        assertEquals("CONC_1", RunTriageSupport.retrySort("CONC_1", "P2", ["P1"] as Set), "another proposal's rejection is not this row's")
+        assertEquals("CONC_1", RunTriageSupport.retrySort("CONC_1", null, ["P1"] as Set), "a row with no proposal keeps its sort")
+        assertEquals("CLAIMED", RunTriageSupport.retrySort("CLAIMED", "P1", ["P1"] as Set), "a row in flight stays someone's")
+        assertNull(RunTriageSupport.retrySort(null, null, [] as Set))
+    }
 }

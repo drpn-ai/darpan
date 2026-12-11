@@ -17,6 +17,8 @@ import reconciliation.rule.FieldComparisonRuleLogicGenerator
 import java.nio.file.Path
 import java.sql.Connection
 import java.sql.Statement
+import org.moqui.entity.EntityCondition
+
 import java.sql.Date
 import java.sql.Timestamp
 import java.time.LocalDate
@@ -132,6 +134,42 @@ class AuditAutomationSmokeTests {
                 pinned.collect { [it.auditPeriod, it.auditReportDate, it.childWindowStartDate, it.childWindowEndDate, it.auditVerifyKeys] })
         List<Map> morning = AuditAutomationSupport.resolveWindows(ec, automation, audit, at("2026-11-03", "09:00:00"), [auditVerifyKeys: ["K1"]])
         assertEquals([Date.valueOf("2026-11-02")], morning*.auditReportDate, "no day given: the day before the fire")
+    }
+
+    // DAR-BE-476 (Malbon, DAR-CLIENT-017): an audit that re-checks its ended periods adds to the morning, after the morning's
+    // own window, a keyed re-check of each earlier period's open findings, recorded under the period's last report day so
+    // the ledger takes it months later. A period no check of the automation recorded in has nothing to record under.
+    @Test
+    void aMorningReChecksEachEndedPeriodsOpenFindingsByKeyWhenTheAuditSaysSo() {
+        Map audit = AuditAutomationSupport.auditFor(ec, TENANT, AuditAutomationSupport.checksFor(ec, automation))
+        insert("darpan.audit.AuditCheckRun", [checkRunId: "TAUTO_EP_RUN", companyUserGroupId: TENANT, checkId: CHECK,
+                reportDate: Date.valueOf("2026-05-30"), period: "2026-05", windowFromDate: Date.valueOf("2026-05-01"),
+                windowThruDate: Date.valueOf("2026-05-30"), statusEnumId: "AUDCS_RAN", runStamp: at("2026-05-31", "01:45:00")])
+        ["EP1": ["2026-05", "AUDFS_OPEN"], "EP2": ["2026-05", "AUDFS_FIXED"], "EP3": ["2026-04", "AUDFS_OPEN"]].each { String key, List v ->
+            insert("darpan.audit.AuditFinding", [findingId: "TAUTO_${key}".toString(), companyUserGroupId: TENANT, statementId: "TAUTO_R4",
+                    checkId: CHECK, recordKey: key, period: v[0], stateEnumId: v[1], headline: key,
+                    firstFoundDate: Date.valueOf("2026-04-20"), lastSeenDate: Date.valueOf("2026-05-30")])
+        }
+        try {
+            Timestamp fire = at("2026-06-14", "01:45:00")
+            List<Map> off = AuditAutomationSupport.resolveWindows(ec, automation, audit, fire)
+            assertEquals(["2026-06"], off*.auditPeriod, "off by default: the morning's own period only")
+
+            List<Map> on = AuditAutomationSupport.resolveWindows(ec, automation, audit + [recheckEndedPeriods: "Y"], fire)
+            assertEquals([["2026-06", null], ["2026-05", ["EP1"]]], on.findAll { it.auditPeriod in ["2026-06", "2026-05"] }
+                    .collect { [it.auditPeriod, it.auditVerifyKeys] }, "the morning first, then May's open finding by key; fixed ones stay closed")
+            Map may = on.find { it.auditPeriod == "2026-05" }
+            assertEquals([Date.valueOf("2026-05-30"), at("2026-05-01", "00:00:00"), at("2026-05-31", "00:00:00"), 2],
+                    [may.auditReportDate, may.childWindowStartDate, may.childWindowEndDate, may.sequenceNum],
+                    "recorded under May's last report day, May read to that day (as Re-check all reads it)")
+            assertFalse(on.any { it.auditPeriod == "2026-04" }, "April has no check run to record under")
+            assertEquals("2026-06", AuditAutomationSupport.namingWindow(on).auditPeriod, "the morning names the run")
+            assertEquals(["2026-06"], AuditAutomationSupport.resolveWindows(ec, automation, audit + [recheckEndedPeriods: "Y"], fire,
+                    [replayFromExecutionId: "X1"])*.auditPeriod, "a retry from the last read re-reads nothing")
+        } finally {
+            ec.entity.find("darpan.audit.AuditFinding").condition("findingId", EntityCondition.IN, ["TAUTO_EP1", "TAUTO_EP2", "TAUTO_EP3"]).deleteAll()
+            ec.entity.find("darpan.audit.AuditCheckRun").condition("checkRunId", "TAUTO_EP_RUN").deleteAll()
+        }
     }
 
     // DAR-BE-438 (RAILS 2026-12-01): the 1st's run closes the month just ended. It used to read the new month's first hours

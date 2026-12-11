@@ -193,7 +193,80 @@ class AuditAutomationSupport {
             windows << window(windows.size() + 1, start, end, audit, run.period as String, reportDay,
                     readBasis(ec, audit, checkIds, run.period as String, start, end, zone), verify)
         }
+        // DAR-BE-476: an audit that re-checks its ended periods reads this automation's open findings of each one again, by
+        // key, after the morning's own window: the same execution, so the run update and after-audit insights come after
+        // them, and a past period's read that fails does so after the current period recorded. A retry from the last read
+        // re-reads nothing, so it adds none.
+        if (audit.recheckEndedPeriods == "Y" && windows && !normalize(explicit?.replayFromExecutionId as String)) {
+            windows.addAll(endedPeriodWindows(ec, automation, audit, zone, windows*.auditPeriod.collect { it as String } as Set<String>,
+                    windows.size(), audit.recheckPeriodsBack as Integer))
+        }
         return windows
+    }
+
+    /**
+     * DAR-BE-476. One verify window (DAR-BE-443) per batch of this automation's open findings in each period before the
+     * morning's own: at most AuditFindingsVerifySupport.MAX_ORDERS_A_RUN orders a window (DRP-236), recorded under the
+     * period's latest report date (DAR-BE-444 c), where the period still runs, so the ledger takes it in any later month.
+     * A period none of these checks recorded in is skipped (nothing to record under); a window that cannot be built is
+     * logged and left out, never failing the morning.
+     */
+    static List<Map<String, Object>> endedPeriodWindows(def ec, def automation, Map audit, ZoneId zone, Set<String> morningPeriods,
+                                                        int numbered, Integer periodsBack = null) {
+        String tenantId = audit.companyUserGroupId as String
+        List<String> checkIds = checksFor(ec, automation)*.checkId.collect { it as String }
+        if (!checkIds) return []
+        List<Map> open = tenantRows(ec, "darpan.audit.AuditFinding", tenantId).condition("checkId", EntityCondition.IN, checkIds)
+                .condition("stateEnumId", "AUDFS_OPEN").selectField("findingId,checkId,recordKey,period")
+                .orderBy(["period", "findingId"]).list()*.getMap()
+        List<Map<String, Object>> windows = []
+        Map<String, Date> dayOf = [:]
+        endedPeriodBatches(open, morningPeriods, AuditFindingsVerifySupport.MAX_ORDERS_A_RUN, periodsBack).each { Map batch ->
+            String period = batch.period as String
+            try {
+                if (!dayOf.containsKey(period)) dayOf.put(period, AuditFindingsVerifySupport.latestReportDate(ec, tenantId, checkIds, period))
+                Date day = dayOf.get(period)
+                if (day == null) return
+                Map<String, Object> w = verifyWindow(ec, audit, zone, day.toLocalDate(), day.toLocalDate(), period,
+                        [auditVerifyKeys: batch.recordKeys])
+                w.sequenceNum = numbered + windows.size() + 1
+                windows << w
+            } catch (Exception e) {
+                logger.warn("Audit ${audit.auditCode}: ${period}'s open findings not re-checked this morning: ${sanitizeText(e.message)}")
+            }
+        }
+        if (windows) logger.info("Audit ${audit.auditCode}: automation ${readField(automation, 'automationId')} re-checks " +
+                "${windows.sum { ((List) it.auditVerifyKeys).size() }} open finding(s) of ${windows*.auditPeriod.unique()} by key")
+        return windows
+    }
+
+    /**
+     * DAR-BE-476. The window that names an execution's audit run: its last window that is not a keyed re-check, else its last
+     * (a verify's own run, all of whose windows are keyed). Null when there are none.
+     */
+    static Map<String, Object> namingWindow(List<Map<String, Object>> windows) {
+        if (!windows) return null
+        return windows.reverse().find { !it.auditVerifyKeys } ?: windows.last()
+    }
+
+    /**
+     * DAR-BE-476. The keyed batches of open findings ([period, checkId, recordKey]) in periods before every one of the
+     * morning's: oldest period first, each split as "Re-check all" splits a run (an order's lines ride together, at most max
+     * orders a batch). periodsBack (the audit's recheckPeriodsBack): only that many of the most recent such periods; null or
+     * below 1, every one. Answers [[period, recordKeys]].
+     */
+    static List<Map> endedPeriodBatches(List<Map> open, Set<String> morningPeriods, int max, Integer periodsBack = null) {
+        String earliest = (morningPeriods ?: []).findAll { it }.min()
+        if (earliest == null) return []
+        Map<String, List<Map>> byPeriod = (open ?: []).findAll { String p = it.period as String; p && p < earliest }
+                .groupBy { it.period as String }
+        List<String> periods = byPeriod.keySet().sort()
+        if (periodsBack != null && periodsBack > 0) periods = periods.takeRight(periodsBack)
+        return periods.collectMany { String period ->
+            List<Map> findings = byPeriod[period]
+            Map<String, String> one = findings.collectEntries { [(it.checkId as String): "ended"] }
+            ((List<Map>) AuditFindingsVerifySupport.plan(findings, one, max).runs).collect { Map run -> [period: period, recordKeys: run.recordKeys] }
+        } as List<Map>
     }
 
     /**

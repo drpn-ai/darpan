@@ -179,6 +179,34 @@ class AuditSettingsSmokeTests {
         facade("save#AuditSettings", [audit: "system-health", statements: [[id: "${MINE}_R1".toString(), active: true]]])
     }
 
+    // DAR-BE-476: off until saved on, every ended period unless told how far back, a field left out keeps its value, a bad
+    // number refuses the save whole, and the schedule it sits beside is untouched.
+    @Test
+    @Order(4)
+    void reCheckingEndedPeriodsIsSwitchedPerAuditAndHowFarBack() {
+        Map before = facade("get#AuditSettings", [audit: "system-health"])
+        assertEquals([active: false, periodsBack: null], ((Map) before.settings).recheckEndedPeriods, "off by default, all periods")
+        Map on = facade("save#AuditSettings", [audit: "system-health", recheckEndedPeriods: [active: true]])
+        assertFalse(on.hadError as boolean, on.errorText as String)
+        assertEquals([active: true, periodsBack: null], ((Map) on.settings).recheckEndedPeriods)
+        assertEquals(((Map) before.settings).schedule, ((Map) on.settings).schedule, "the schedule is unchanged")
+        Map back = facade("save#AuditSettings", [audit: "system-health", recheckEndedPeriods: [periodsBack: 3]])
+        assertEquals([active: true, periodsBack: 3], ((Map) back.settings).recheckEndedPeriods, "active kept")
+        Map kept = facade("save#AuditSettings", [audit: "system-health", name: "System health"])
+        assertEquals([active: true, periodsBack: 3], ((Map) kept.settings).recheckEndedPeriods, "a save without it keeps both")
+        ["0", "121", "two", "-1", "1.5"].each { String bad ->
+            Map refused = facade("save#AuditSettings", [audit: "system-health", name: "Renamed", recheckEndedPeriods: [periodsBack: bad]])
+            assertTrue(refused.hadError as boolean, "${bad} is refused")
+            assertTrue((refused.errorText as String).contains("1 to 120"), refused.errorText as String)
+            ec.message.clearErrors()
+        }
+        Map after = facade("get#AuditSettings", [audit: "system-health"])
+        assertEquals([active: true, periodsBack: 3], ((Map) after.settings).recheckEndedPeriods)
+        assertEquals("System health", ((Map) after.settings).audit.name, "a refused save writes nothing")
+        Map all = facade("save#AuditSettings", [audit: "system-health", recheckEndedPeriods: [active: false, periodsBack: ""]])
+        assertEquals([active: false, periodsBack: null], ((Map) all.settings).recheckEndedPeriods, "blank: every period again")
+    }
+
     @Test
     @Order(5)
     void playRefusesDaysItCannotRecord() {

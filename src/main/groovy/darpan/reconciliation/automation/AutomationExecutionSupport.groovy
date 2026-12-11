@@ -1124,9 +1124,11 @@ class AutomationExecutionSupport {
             }
         }
 
-        // DAR-BE-207: the morning and period the audit's run update reports (a play's last window).
-        Map<String, Object> auditRun = audit && windows ?
-                [auditId: audit.auditId, auditReportDate: windows.last().auditReportDate, auditPeriod: windows.last().auditPeriod] : [:]
+        // DAR-BE-207: the morning and period the audit's run update reports (a play's last window). DAR-BE-476: a morning's
+        // keyed re-checks of ended periods come after its own window and never name the run.
+        Map<String, Object> named = AuditAutomationSupport.namingWindow(windows)
+        Map<String, Object> auditRun = audit && named ?
+                [auditId: audit.auditId, auditReportDate: named.auditReportDate, auditPeriod: named.auditPeriod] : [:]
         return auditRun + [automationId: automationId, scheduledFireTime: scheduledFireTime] +
                 envelopeCounts(executionResults, windows.size()) + [executionResults: executionResults]
     }

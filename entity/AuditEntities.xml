@@ -42,6 +42,15 @@
         <field name="scheduleActive" type="text-indicator">
             <description>DAR-BE-199. Y: the audit runs every morning. N or blank: paused (a new audit starts paused).</description>
         </field>
+        <field name="recheckEndedPeriods" type="text-indicator">
+            <description>DAR-BE-476. Y: every morning each check also re-reads, by key, its open findings of every ended period
+                since go-live, so a past month's fixed findings close (Malbon, DAR-CLIENT-017). N or blank: the morning reads
+                the current period only.</description>
+        </field>
+        <field name="recheckPeriodsBack" type="number-integer">
+            <description>DAR-BE-476. With recheckEndedPeriods: only the N most recent ended periods before the morning's own
+                (1 = last month); blank: every ended period since go-live.</description>
+        </field>
         <relationship type="one" related="moqui.security.UserGroup" short-alias="companyUserGroup" fk-name="AUD_COMPANY_GRP">
             <key-map field-name="companyUserGroupId" related="userGroupId"/>
         </relationship>

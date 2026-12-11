@@ -90,6 +90,8 @@ class AuditSettingsSupport {
                              mixed           : automations.any { AuditSchedule.offSchedule(it, schedule) },
                              automations     : automations.size(),
                              checksWithoutRun: checks.count { !it.automationId } as int],
+                // DAR-BE-476: the morning also re-checks, by key, the ended periods' open findings (periodsBack null: all).
+                recheckEndedPeriods: [active: audit.recheckEndedPeriods == "Y", periodsBack: audit.recheckPeriodsBack as Integer],
                 statements: statements.collect { Map st ->
                     [id    : st.statementId, code: st.statementCode, text: st.statementText, active: (st.isActive ?: "Y") != "N",
                      // DAR-BE-348: a statement with no level reads P2.
@@ -110,13 +112,15 @@ class AuditSettingsSupport {
      * Applies what changed. name: blank is ignored. statements: [{id, text, active, priority, hints}], each of this audit;
      * hints (DAR-BE-349) is a list or its JSON text, checked by AuditHints.validate, and an empty one clears them. schedule:
      * {active, time HH:mm, timeZone}, written to every automation the audit's checks run through (made first if missing).
+     * recheckEndedPeriods (DAR-BE-476): {active, periodsBack}; null keeps both, a field left out keeps its value; periodsBack
+     * null or blank: every ended period since go-live, else a whole number 1 to 120.
      * runEmail (DAR-BE-207): {active, alsoSendTo, chatSpaceId}, any left out unchanged; null changes nothing.
      * reasons (DAR-BE-348): [{statement (its id), conclusion, priority}]. A priority is a level's code (P0, P1, P2, KNOWN); null
      * clears a statement's (it reads P2) or deletes a reason's (it takes the statement's). A reason that closes on every check
      * of its statement takes no level. Errors go to ec.message; nothing is written when any input is wrong.
      */
     static void save(def ec, String tenantId, Map audit, String name, List<Map> statementChanges, Map schedule, Map runEmail = null,
-                     List<Map> reasonChanges = null) {
+                     List<Map> reasonChanges = null, Map recheckEndedPeriods = null) {
         List<Map> statements = statementsOf(ec, tenantId, audit)
         Set<String> ours = statements*.statementId as Set<String>
         Map<String, String> levelIds = priorityEnumIds(ec)
@@ -152,6 +156,14 @@ class AuditSettingsSupport {
         if (zone) {
             try { ZoneId.of(zone) } catch (Exception ignored) { ec.message.addError("${zone} is not a time zone.") }
         }
+        Integer periodsBack = null
+        if (recheckEndedPeriods?.containsKey("periodsBack") && normalize(recheckEndedPeriods.periodsBack as String)) {
+            String given = normalize(recheckEndedPeriods.periodsBack as String)
+            periodsBack = given ==~ /\d{1,3}/ ? given as Integer : null
+            if (periodsBack == null || periodsBack < 1 || periodsBack > 120) {
+                ec.message.addError("How far back to re-check must be a whole number of periods from 1 to 120, or blank for all; got ${given}.".toString())
+            }
+        }
         if (runEmail != null) {
             // Who gets every run's findings and CSVs is a tenant admin's call (security review, 2026-11-10); the rest of the
             // settings keep the edit access the service checks.
@@ -167,6 +179,13 @@ class AuditSettingsSupport {
         if (normalize(name) && normalize(name) != audit.auditName) {
             def row = rows(ec, "darpan.audit.Audit", tenantId).condition("auditId", audit.auditId).list().find()
             row.set("auditName", normalize(name)); row.update()
+        }
+        // DAR-BE-476: null keeps both; a field left out keeps its value.
+        if (recheckEndedPeriods != null) {
+            def row = rows(ec, "darpan.audit.Audit", tenantId).condition("auditId", audit.auditId).list().find()
+            if (recheckEndedPeriods.containsKey("active")) row.set("recheckEndedPeriods", recheckEndedPeriods.active in [true, "true", "Y"] ? "Y" : "N")
+            if (recheckEndedPeriods.containsKey("periodsBack")) row.set("recheckPeriodsBack", periodsBack)
+            row.update()
         }
         (statementChanges ?: []).each { Map change ->
             def row = rows(ec, "darpan.audit.AuditStatement", tenantId).condition("statementId", change.id).list().find()

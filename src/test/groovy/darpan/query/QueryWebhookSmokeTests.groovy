@@ -50,6 +50,12 @@ class QueryWebhookSmokeTests {
                 description: "Krewe old OMS", baseUrl: "https://old.krewe.example.test", authType: "API_KEY", apiToken: "old", isActive: "N"])
         insert(ec, "darpan.hotwax.HotWaxOmsRestSourceConfig", [omsRestSourceConfigId: "QW_G_OMS", companyUserGroupId: GORJANA,
                 description: "Gorjana OMS", baseUrl: "https://oms.gorjana.example.test", authType: "API_KEY", apiToken: "g-secret", isActive: "Y"])
+        insert(ec, "darpan.hotwax.HotWaxOmsRestSourceConfig", [omsRestSourceConfigId: "QW_K_META", companyUserGroupId: KREWE,
+                description: "Krewe metadata", baseUrl: "http://169.254.169.254", authType: "API_KEY", apiToken: "meta-secret", isActive: "Y"])
+        insert(ec, "darpan.hotwax.HotWaxOmsRestSourceConfig", [omsRestSourceConfigId: "QW_K_PLAIN", companyUserGroupId: KREWE,
+                description: "Krewe plain OMS", baseUrl: "http://oms.krewe.example.test", authType: "API_KEY", apiToken: "plain-secret", isActive: "Y"])
+        insert(ec, "darpan.hotwax.HotWaxOmsRestSourceConfig", [omsRestSourceConfigId: "QW_K_BAD", companyUserGroupId: KREWE,
+                description: "Krewe bad OMS", baseUrl: "https://bad host^k-secret.example.test", authType: "API_KEY", apiToken: "bad-secret", isActive: "Y"])
         ["QW_K": KREWE, "QW_G": GORJANA].each { String id, String tenant ->
             insert(ec, "jexl.script.UserScript", [userScriptId: id, companyUserGroupId: tenant, scriptName: "Month report",
                     scriptProfile: "QUERY", scriptBody: "'x'", isActive: "Y", ownerUserId: EDITOR_ID])
@@ -126,6 +132,29 @@ class QueryWebhookSmokeTests {
         assertTrue((deliver("QW_K_D", [destinationId: "QW_OLD_V1", omsRestSourceConfigId: "QW_K_OMS"]).errors as String).contains("missing or retired"))
         assertTrue((deliver("QW_K_D", [destinationId: "QW_DEST_V1", omsRestSourceConfigId: "QW_K_OMS"], null).errors as String).contains("no data"))
         assertEquals(0, posts.size())
+    }
+
+    // DAR-BE-480: the webhook ran no outbound URL check, so a connection on http:// sent its sign-in in clear text and a
+    // metadata address was posted to. The built URL now passes OutboundHttpPolicy.validate (https only, no unsafe host)
+    // on every post and at save, like the GraphQL and REST reads; the sign-in never leaves.
+    @Test
+    void aWebhookPostsOnlyToAnHttpsUrlTheOutboundPolicyAllows() {
+        Map metadata = deliver("QW_K_D", [destinationId: "QW_DEST_V1", omsRestSourceConfigId: "QW_K_META"])
+        assertTrue((metadata.errors as String).contains("blocked by the outbound policy"), metadata.errors as String)
+        Map plain = deliver("QW_K_D", [destinationId: "QW_DEST_V1", omsRestSourceConfigId: "QW_K_PLAIN"])
+        assertTrue((plain.errors as String).contains("must use https"), plain.errors as String)
+        Map unparseable = deliver("QW_K_D", [destinationId: "QW_DEST_V1", omsRestSourceConfigId: "QW_K_BAD"])
+        assertTrue((unparseable.errors as String).contains("URL is not a valid URI."), unparseable.errors as String)
+        assertFalse(((metadata.errors as String) + (plain.errors as String) + (unparseable.errors as String)).contains("secret"),
+                "a refusal never quotes the URL a template filled")
+        assertEquals(0, posts.size(), "nothing is sent, so no sign-in travels in clear text")
+
+        assertNull(TenantQuerySupport.saveSchedule(ec, KREWE, [tenantQueryId: "QW_K", dailyAt: "09:00",
+                webhook: [destinationId: "QW_DEST_V1", omsRestSourceConfigId: "QW_K_PLAIN"]]))
+        assertTrue(ec.message.errorsString.contains("must use https"), ec.message.errorsString)
+        ec.message.clearErrors()
+        // the https connection still posts: postsTheStampedDataWithTheConnectionsKeyToItsOwnHost (a post here would add a
+        // second export log to the count that test asserts)
     }
 
     @Test

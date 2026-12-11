@@ -5,6 +5,7 @@ import darpan.common.SecretRedactor
 import darpan.datasource.DataSourceDefinitionSupport
 import darpan.datasource.GraphQlTransport
 import darpan.facade.common.OutboundHttpClient
+import darpan.facade.common.OutboundHttpPolicy
 import darpan.facade.common.SharedConfigAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import darpan.reconciliation.notification.TenantNotificationSupport
@@ -195,9 +196,18 @@ class QueryDelivery {
         try {
             Map conn = (Map) DataSourceDefinitionSupport.parse(DataSourceDefinitionSupport.DESTINATION, row.definitionJson as String,
                     configDefinition.getAllFieldNames()).connection
+            String url = GraphQlTransport.buildUrl(conn.urlTemplate as String, record)
+            // DAR-BE-480: https only and no unsafe host, like the GraphQL and REST reads: an http:// connection would send its
+            // sign-in in clear text. Runs at save and on every post, since both build the target here.
+            def check = OutboundHttpPolicy.validate(url)
+            if (!check.ok) {
+                // an unparseable URL's reason quotes the URL, which a template can fill with sign-in fields: say only that
+                String why = (check.error ?: "").startsWith("URL is not a valid URI") ? "URL is not a valid URI." : SecretRedactor.redact(check.error)
+                return [error: "Destination ${destinationId} with ${label} is blocked by the outbound policy: ${why}".toString()]
+            }
             Map<String, String> headers = GraphQlTransport.buildHeaders(conn, record)
             headers.put("Content-Type", "application/json")
-            return [url: GraphQlTransport.buildUrl(conn.urlTemplate as String, record), headers: headers, destinationName: row.definitionName,
+            return [url: url, headers: headers, destinationName: row.definitionName,
                     connectionLabel: label, timeoutSeconds: ((conn.timeoutSeconds ?: WEBHOOK_TIMEOUT_SECONDS) as Number).intValue()]
         } catch (IllegalArgumentException e) {
             return [error: "Destination ${destinationId} cannot post with ${label}: ${e.message}".toString()]

@@ -113,7 +113,7 @@ class AuditRecheckSupport {
 
     /**
      * DAR-BE-356. For each recent-only side of `plan`, readChanged(side) answers the file of the window's records that
-     * changed since its recent read started (null: the side's extractor cannot say). The keys of those its extract lacks are
+     * changed since its recent read started (null, or a refusal (CHANGED_READ_REFUSED): the side's extractor cannot say). The keys of those its extract lacks are
      * answered, so every other side reads them by key as it reads an open finding's: an older order a recent read never held
      * is compared on both sides, never as missing from the side read by date. The side keeps the file (changedFile) and
      * counts those keys as held (held), so readAndAppend does not ask it for them again. Nothing is appended here. A side
@@ -133,6 +133,9 @@ class AuditRecheckSupport {
                 p.held = lacking
                 keys.addAll(fileKeys.findAll { lacking.contains(it) })
             } catch (Exception e) {
+                // DAR-BE-308 T4: an extractor that refuses a read by change cannot say what changed, as one that never
+                // declared changedSince: the side is left as it is, and the check is not partial for it.
+                if (AuditRecentReadSupport.refused(e)) continue
                 String reason = "Records changed since the last read were not re-read: ${e.message}".toString()
                 ((Map) ((Map) p.side).result).recheckFailure = reason
                 return [keys: [], failure: reason]

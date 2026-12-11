@@ -14,8 +14,8 @@
     <service verb="extract" noun="DataDefinedSource" type="inline" transaction="ignore" allow-remote="false"
             authenticate="true" validate="false">
         <description>Reads a data-defined endpoint into one extract file ({records, metadata}), by the run's window or by
-            lookup keys, with the run's exclusion rules applied and the excluded records written beside it. Same output
-            contract as every coded extract.</description>
+            lookup keys, or (a definition with a change reader) by what changed in the window, with the run's exclusion
+            rules applied and the excluded records written beside it. Same output contract as every coded extract.</description>
         <implements service="reconciliation.SourceConnectorContractServices.define#SourceExtractOutputs"/>
         <in-parameters>
             <parameter name="systemEnumId" required="true"><description>The endpoint read: its connector row names the
@@ -44,7 +44,23 @@
             <parameter name="reconciliationRunResultId"/>
             <parameter name="progressStageCode"/>
             <parameter name="expectedRecordCount" type="Integer"/>
+            <!-- DAR-BE-308 T4: read by change, for a definition with a changeRead (its system's change reader). Any other
+                 definition refuses changedSince with "Not read by what changed" (the caller reads the whole window) and
+                 takes no mark. -->
+            <parameter name="changedSince" type="Timestamp"><description>Read instead of the window: the window's records
+                that changed since the basis read (changeMarkSince), as the definition's change reader tells them. Refused,
+                never narrowed, when the definition has no change reader.</description></parameter>
+            <parameter name="changeMarkSince"><description>Comma-separated change marks of the basis read(s), for
+                changedSince.</description></parameter>
+            <parameter name="takeChangeMark" type="Boolean" default="false"><description>Take (or reuse) today's change
+                mark before the read and answer it as changeMark; ignored by a definition with no change reader.</description></parameter>
+            <parameter name="changeMarkFromDate" type="Timestamp"><description>The audit window's first instant, the mark's
+                start. Sent with takeChangeMark; absent, windowStart.</description></parameter>
         </in-parameters>
+        <out-parameters>
+            <parameter name="changeMark"><description>DAR-BE-308 T4. Today's change mark (takeChangeMark or a read by change),
+                which the next read of this window sends back as changeMarkSince.</description></parameter>
+        </out-parameters>
         <actions>
             <script>darpan.datasource.DataDefinedExtract.run(ec, context)</script>
         </actions>

@@ -16,7 +16,9 @@ import groovy.json.JsonSlurperClassic
  *    bind: {window: {variables, field, sliceHours, instantFormat, parallel},
  *           ids: {variables, from (LOOKUP_KEYS or <earlier step>.<field>), when (only those records' ids), chunk, parallel,
  *                 keyFields, idPattern, separator},
- *           all: {variables}: every record, fixed variables (no placeholders); on a later step, read once per batch},
+ *           all: {variables}: every record, fixed variables (no placeholders); on a later step, read once per batch,
+ *           changed (DAR-BE-308 T4, the first step only, with a top-level changeRead): {variables using {ids} {from} {thru},
+ *                 chunk, parallel, idPattern, separator, instantFormat}: the keys the change reader named, placed in the window},
  *    paging: {firstVariable, afterVariable, pageSize | {budget, costPerRecord, max}, maxPages}, reservation,
  *    selections: [{at, when, text, cost, set}]}
  * Window templates may use {from} {thru}; ids templates {ids} {keyField}. A document may hold slots ({{name}}), each
@@ -43,7 +45,8 @@ import groovy.json.JsonSlurperClassic
  *          one's fields (DeriveRules values) are written beside the extract, up to max, saying when it stopped
  * record: {fields, optionalFields, keepRecordFields (true: a run's keepRecordFields trims each record, and a field the
  * record cannot carry is refused), keepWith {field: [fields kept with it]}}.
- * Top level: options ([{name, type: BOOLEAN, default, field, text {true, false}}]: a caller's switches; a template may
+ * Top level: changeRead (DAR-BE-308 T4): {reader: KEY}, the change reader a system's component registers (ChangeReaders);
+ * without it a read by change is refused and the caller reads the whole window. options ([{name, type: BOOLEAN, default, field, text {true, false}}]: a caller's switches; a template may
  * name an option with text as {name}, filled with the definition's text for the value, and an option with a field puts
  * its value on every first-step record, so conditions read it; the values must equal the connector's extractOptionsJson),
  * wholeSet (true: every step sees the whole read as one batch; the first query reads with bind.all only, and
@@ -72,6 +75,7 @@ class DataSourceDefinitionSupport {
     private static final java.util.regex.Pattern PLACEHOLDER = ~/\{([A-Za-z][A-Za-z0-9_]*)\}/
     private static final Set<String> WINDOW_PLACEHOLDERS = ["from", "thru"] as Set<String>
     private static final Set<String> IDS_PLACEHOLDERS = ["ids", "keyField"] as Set<String>
+    private static final Set<String> CHANGED_PLACEHOLDERS = ["ids", "from", "thru"] as Set<String>
     static final java.util.regex.Pattern SLOT = ~/\{\{([A-Za-z][A-Za-z0-9_]*)\}\}/
 
     /** The definition as a Map, or IllegalArgumentException naming every problem. */
@@ -131,6 +135,31 @@ class DataSourceDefinitionSupport {
         }
         errors.addAll(checkRecord(d.record))
         errors.addAll(checkCounts(d.counts))
+        errors.addAll(checkChangeRead(d))
+        return errors
+    }
+
+    /**
+     * DAR-BE-308 T4. changeRead and the first step's bind.changed come together: a reader with no way to read what it names,
+     * or a bind no reader fills, is refused. Only the first step reads by change.
+     */
+    private static List<String> checkChangeRead(Map d) {
+        List<String> errors = []
+        List steps = d.steps instanceof List ? (List) d.steps : []
+        Map firstBind = steps && steps[0] instanceof Map && ((Map) steps[0]).bind instanceof Map ? (Map) ((Map) steps[0]).bind : [:]
+        if (d.changeRead != null) {
+            Map c = d.changeRead instanceof Map ? (Map) d.changeRead : [:]
+            if (!(c.reader ==~ /[A-Z][A-Z0-9_]{0,39}/)) errors << "changeRead needs reader, a key: capitals, digits and _."
+            if (!firstBind.changed) errors << "changeRead needs the first step's bind.changed: how the changed keys are read."
+            if (d.wholeSet == true) errors << "A wholeSet is read whole: it has no changeRead."
+        } else if (firstBind.changed) {
+            errors << "The first step's bind.changed needs a top-level changeRead naming its reader."
+        }
+        steps.drop(1).each { Object o ->
+            if (o instanceof Map && ((Map) o).bind instanceof Map && ((Map) ((Map) o).bind).changed) {
+                errors << "Step '${((Map) o).id}': only the first step reads by change.".toString()
+            }
+        }
         return errors
     }
 
@@ -315,6 +344,7 @@ class DataSourceDefinitionSupport {
         Map bind = s.bind instanceof Map ? (Map) s.bind : [:]
         Map paging = s.paging instanceof Map ? (Map) s.paging : [:]
         if (!bind.window && !bind.ids && !bind.all) errors << "${where} needs bind.window, bind.ids or bind.all: how a run fills it.".toString()
+        if (bind.changed && !bind.window) errors << "${where}: bind.changed reads within a window, so it needs bind.window too.".toString()
         List<String> pagingVariables = [paging.firstVariable, paging.afterVariable].findAll { it != null }.collect { it.toString() }
         if (!(paging.firstVariable ==~ NAME) || !(paging.afterVariable ==~ NAME)) {
             errors << "${where} needs paging.firstVariable and paging.afterVariable.".toString()
@@ -332,7 +362,7 @@ class DataSourceDefinitionSupport {
             errors << "${where}: its reservation ${s.reservation} is above maxCostPerCall ${limits.maxCostPerCall}.".toString()
         }
         Map<String, Map> declared = (Map<String, Map>) (doc.variables ?: [:])
-        ["window", "ids", "all"].each { String mode ->
+        ["window", "ids", "all", "changed"].each { String mode ->
             Object bound = bind.get(mode)
             if (!bound) return
             if (!(bound instanceof Map)) { errors << "${where}: bind.${mode} must be an object.".toString(); return }
@@ -340,7 +370,8 @@ class DataSourceDefinitionSupport {
             Map vars = b.variables instanceof Map ? (Map) b.variables : [:]
             // bind.all may fill nothing: an optional variable left out is null, as a sweep of everything sends it.
             if (!vars && mode != "all") errors << "${where}: bind.${mode} needs variables.".toString()
-            Set<String> allowed = (mode == "window" ? WINDOW_PLACEHOLDERS : mode == "ids" ? IDS_PLACEHOLDERS : ([] as Set<String>)) + optionPlaceholders
+            Set<String> allowed = (mode == "window" ? WINDOW_PLACEHOLDERS : mode == "ids" ? IDS_PLACEHOLDERS
+                    : mode == "changed" ? CHANGED_PLACEHOLDERS : ([] as Set<String>)) + optionPlaceholders
             vars.each { Object name, Object template ->
                 if (protocol == "GRAPHQL" && !declared.containsKey(name)) {
                     errors << "${where}: bind.${mode} fills \$${name}, which the query does not declare.".toString()
@@ -377,6 +408,20 @@ class DataSourceDefinitionSupport {
                 if (b.defaultKeyField != null && !(b.defaultKeyField ==~ NAME)) errors << "${where}: bind.ids.defaultKeyField is a field name.".toString()
                 if (b.keyFields != null && !((b.keyFields instanceof Map) && ((Map) b.keyFields).every { k, v -> k ==~ NAME && v ==~ NAME })) {
                     errors << "${where}: bind.ids.keyFields maps each key field a run may ask by to the field the query filters on.".toString()
+                }
+            }
+            if (mode == "changed") {
+                // A change read names its keys AND stays in the window: a query without all three would read too much or too little.
+                Set<String> used = vars.values().collectMany { placeholders(it?.toString()) } as Set<String>
+                List<String> missing = CHANGED_PLACEHOLDERS.findAll { !used.contains(it) }.sort()
+                if (missing) errors << "${where}: bind.changed must use {ids}, {from} and {thru}; it lacks ${missing.collect { '{' + it + '}' }.join(' ')}.".toString()
+                if (!inRange(b.chunk, 1, 1000)) errors << "${where}: bind.changed.chunk is 1 to 1000.".toString()
+                if (b.idPattern != null) {
+                    try { java.util.regex.Pattern.compile(b.idPattern.toString()) }
+                    catch (Exception ignored) { errors << "${where}: bind.changed.idPattern is not a pattern.".toString() }
+                }
+                if (b.instantFormat != null && !(b.instantFormat in INSTANT_FORMATS)) {
+                    errors << "${where}: bind.changed.instantFormat is ${INSTANT_FORMATS.join(' or ')}.".toString()
                 }
             }
             if (b.parallel != null && !inRange(b.parallel, 1, 8)) errors << "${where}: bind.${mode}.parallel is 1 to 8.".toString()
@@ -432,7 +477,7 @@ class DataSourceDefinitionSupport {
         }
         Set<String> filled = [paging.firstVariable, paging.afterVariable].findAll { it != null }.collect { it.toString() } as Set<String>
         Map bind = s.bind instanceof Map ? (Map) s.bind : [:]
-        ["window", "ids", "all"].each { String m ->
+        ["window", "ids", "all", "changed"].each { String m ->
             Object bound = bind.get(m)
             if (bound instanceof Map && ((Map) bound).variables instanceof Map) filled.addAll(((Map) ((Map) bound).variables).keySet().collect { it.toString() })
         }

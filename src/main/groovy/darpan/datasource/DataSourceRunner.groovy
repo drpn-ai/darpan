@@ -75,7 +75,9 @@ class DataSourceRunner {
     }
 
     /**
-     * request: [mode: "ids", keys: [..], keyField] or [mode: "window", from: epoch millis, thru: epoch millis (excluded)].
+     * request: [mode: "ids", keys: [..], keyField] or [mode: "window", from: epoch millis, thru: epoch millis (excluded)], or
+     * (DAR-BE-308 T4) [mode: "changed", keys: [..], from, thru]: the keys a change read named, only where they fall in the
+     * window, through the first step's bind.changed.
      * sink: called with each batch's finished records. progress (optional): called with the root records read so
      * far, always on the calling thread (a Moqui context is bound to its thread), at most every PROGRESS_EVERY_MS
      * while parallel readers run. Answers what the run did.
@@ -85,7 +87,7 @@ class DataSourceRunner {
         filterRules = (List<Map<String, Object>>) (request.filters ?: [])
         checkFilterFields()
         keepFields = keepFieldsOf(request.keep)
-        referenceMillis = request.mode == "window" && request.thru instanceof Number ? ((Number) request.thru).longValue() : null
+        referenceMillis = request.mode in ["window", "changed"] && request.thru instanceof Number ? ((Number) request.thru).longValue() : null
         resolveOptions((Map) request.options)
         List<String> wanted = (((request.keep ?: []) as List) + filterRules.collect { it.fieldExpression })
                 .collect { it?.toString()?.trim() }.findAll { it }.unique()
@@ -97,8 +99,9 @@ class DataSourceRunner {
         int parallel
         if (request.mode == "ids") { pieces = keyPieces(first, request); parallel = parallelOf((Map) ((Map) first.bind).ids) }
         else if (request.mode == "window") { pieces = windowPieces(first, request); parallel = parallelOf((Map) ((Map) first.bind).window) }
+        else if (request.mode == "changed") { pieces = changedPieces(first, request); parallel = parallelOf((Map) ((Map) first.bind).changed) }
         else if (request.mode == "all") { pieces = allPieces(first); parallel = 1 }
-        else throw new IllegalArgumentException("A run reads by ids, by window or all, not '${request.mode}'.")
+        else throw new IllegalArgumentException("A run reads by ids, by window, by change or all, not '${request.mode}'.")
         Closure safeSink = { List<Map> batch -> synchronized (sink) { sink.call(batch) } }
         try {
             readPieces(first, pieces, Math.max(1, Math.min(parallel, pieces.size())), batchSize, safeSink, progress)
@@ -209,14 +212,33 @@ class DataSourceRunner {
         if (keyFields && filterField == null) {
             throw new IllegalArgumentException("Step '${step.id}' is asked by ${keyFields.keySet().join(', ')}, not '${asked}'.")
         }
-        List<String> keys = cleanIds((List) request.keys)
+        return checkedKeys(step, b, (List) request.keys).collate(((b.chunk ?: 100) as Number).intValue()).collect { List<String> chunk ->
+            fill((Map) b.variables, [ids: chunk.join((b.separator ?: ",") as String), keyField: filterField ?: ""] + optionTexts)
+        }
+    }
+
+    /** The caller's keys, cleaned, each checked against the bind's idPattern and the length cap. */
+    private static List<String> checkedKeys(Map step, Map b, List raw) {
+        List<String> keys = cleanIds(raw)
         java.util.regex.Pattern pattern = b.idPattern ? java.util.regex.Pattern.compile((String) b.idPattern) : null
         // OC176: a key comes from a caller (an agent's or a CLI's lookup). One over MAX_LOOKUP_KEY_LENGTH, or one the pattern
         // cannot decide within ID_PATTERN_MILLIS, is refused like a key the pattern rejects.
         List<String> bad = keys.findAll { it.length() > MAX_LOOKUP_KEY_LENGTH || (pattern && !RecordConditions.matchesWithin(pattern, it, ID_PATTERN_MILLIS)) }
         if (bad) throw new IllegalArgumentException("Step '${step.id}' refuses the key(s) ${bad.take(5).join(', ')}.")
-        return keys.collate(((b.chunk ?: 100) as Number).intValue()).collect { List<String> chunk ->
-            fill((Map) b.variables, [ids: chunk.join((b.separator ?: ",") as String), keyField: filterField ?: ""] + optionTexts)
+        return keys
+    }
+
+    /**
+     * DAR-BE-308 T4. A change read's chunks: the keys the system's change reader named (by the bind's own keyField), each
+     * chunk's query also holding the window, so only records placed in it come back, as the coded change reads ask.
+     */
+    private List<Map> changedPieces(Map step, Map request) {
+        Map b = (Map) ((Map) step.bind).changed
+        if (b == null) throw new IllegalArgumentException("Step '${step.id}' cannot be read by change.")
+        String from = instant((request.from as Number).longValue(), (String) b.instantFormat)
+        String thru = instant((request.thru as Number).longValue(), (String) b.instantFormat)
+        return checkedKeys(step, b, (List) request.keys).collate(((b.chunk ?: 100) as Number).intValue()).collect { List<String> chunk ->
+            fill((Map) b.variables, [ids: chunk.join((b.separator ?: ",") as String), from: from, thru: thru] + optionTexts)
         }
     }
 

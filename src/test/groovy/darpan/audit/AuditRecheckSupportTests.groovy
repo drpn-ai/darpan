@@ -205,6 +205,22 @@ class AuditRecheckSupportTests {
     }
 
     @Test
+    void aSideWhoseExtractorRefusesAReadByChangeIsLeftAsItIs() {
+        // DAR-BE-308 T4: every data-defined extract declares changedSince; one whose definition cannot say what changed
+        // refuses, which is "cannot say" (as an extract that never declared it), never a partial check.
+        File oms = extract("oms.json", [[omsOrderId: "M9"]])
+        List<Map> plan = [[side: [result: [:]], fileSide: "FILE_1", keyField: "omsOrderId", file: oms, recentOnly: true]]
+        Map changed = AuditRecheckSupport.readChangedFiles(plan) { Map side ->
+            throw new IllegalStateException("OMS_RETURNS_GQL read failed",
+                    new RuntimeException("${AuditRecentReadSupport.CHANGED_READ_REFUSED}: OMS_RETURNS_GQL_V1 cannot say which records changed; read its whole window."))
+        }
+        assertEquals([], changed.keys)
+        assertEquals(null, changed.failure)
+        assertEquals(null, plan[0].side.result.recheckFailure)
+        assertEquals(["M9"], records(oms)*.omsOrderId)
+    }
+
+    @Test
     void aSideWhoseExtractorCannotSayWhatChangedIsLeftAsItIs() {
         File oms = extract("oms.json", [[omsOrderId: "M9"]])
         List<Map> plan = [[side: [result: [:]], fileSide: "FILE_1", keyField: "omsOrderId", file: oms, recentOnly: true]]

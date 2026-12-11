@@ -1,5 +1,6 @@
 package darpan.datasource
 
+import darpan.audit.AuditRecentReadSupport
 import darpan.facade.common.DataManagerSupport
 import darpan.facade.common.SharedConfigAccessSupport
 import darpan.facade.common.TenantScopedFinder
@@ -67,6 +68,10 @@ class DataDefinedExtract {
         Map definition = (Map) prepared.definition
         String configId = (String) prepared.configId
         if (context.get("returnRecords") == true) { runInMemory(context, prepared); return }
+        Map change = readChanges(ec, context, prepared)
+        if (change.errors) { context.put("errors", change.errors); return }
+        if (change.changeMark) context.put("changeMark", change.changeMark)
+        List<String> changeWarnings = (List<String>) (change.warnings ?: [])
         String timestamp = DataManagerSupport.formatRunTimestamp(ec)
         String outputBaseLocation = context.get("outputLocation") ?: DataManagerSupport.resolveReconciliationRunLocation(
                 ec, context.get("automationExecutionId") ?: configId, timestamp)
@@ -96,7 +101,7 @@ class DataDefinedExtract {
             }
             context.put("recordCount", written)
             context.put("dataAvailable", true)
-            context.put("warnings", warningsOf(definition, (Map) result.counts))
+            context.put("warnings", changeWarnings + warningsOf(definition, (Map) result.counts))
             String fileName = safeFileName(context.get("fileName"),
                     ((Map) prepared.request).mode == "all" ? "${(connector.systemEnumId as String).toLowerCase()}.json".toString() :
                     "${(connector.systemEnumId as String).toLowerCase()}-${prepared.fromMillis ?: 'keys'}-${prepared.thruMillis ?: 'keys'}.json")
@@ -251,6 +256,14 @@ class DataDefinedExtract {
 
         String windowFieldProblem = windowFieldProblem(systemEnumId, definition, context.get("windowFieldName"))
         if (windowFieldProblem) return [errors: [windowFieldProblem]]
+        // DAR-BE-308 T4: a read by change this definition cannot serve is refused before any call, never answered as a
+        // narrower read; the caller (AuditRecentReadSupport.readByChangeFirst) then reads the whole window.
+        boolean byChange = context.get("changedSince")?.toString()?.trim() as boolean
+        String changeReaderKey = ((Map) definition.changeRead)?.reader as String
+        if (byChange) {
+            String refusal = changeReadRefusal(definitionId, changeReaderKey, context.get("lookupKeys"))
+            if (refusal) return [errors: [refusal]]
+        }
 
         List<String> errors = []
         Map request
@@ -271,6 +284,7 @@ class DataDefinedExtract {
         }
         String mode = modeFor(definition, keys instanceof Collection && !((Collection) keys).isEmpty(),
                 context.get((connector.dateFromParameterName ?: "windowStart") as String) != null)
+        if (byChange && mode != "window") return [errors: ["A read by change of ${definitionId} needs its window.".toString()]]
         if (mode == "all") {
             // A whole read: no window, no keys (the coded whole-catalogue reads ignore both too; requestMetadata says so).
             request = [mode: "all", filters: filters, keep: keepList, options: options]
@@ -281,7 +295,8 @@ class DataDefinedExtract {
             thruMillis = windowMillis(context.get((connector.dateToParameterName ?: "windowEnd") as String), "The window end", errors)
             if (errors) return [errors: errors]
             if (thruMillis <= fromMillis) return [errors: ["The window ends before it starts."]]
-            request = [mode: "window", from: fromMillis, thru: thruMillis, filters: filters, keep: keepList, options: options]
+            // A read by change reads the window's changed keys; the reader names them at run time (run()).
+            request = [mode: byChange ? "changed" : "window", from: fromMillis, thru: thruMillis, filters: filters, keep: keepList, options: options]
         }
         Map record = [:]
         configDefinition.getAllFieldNames().each { String f -> record.put(f, config.get(f)) }
@@ -299,7 +314,7 @@ class DataDefinedExtract {
         }
         return [connector: connector, definitionRow: [id: definitionId, version: row.definitionVersion, protocol: row.protocol],
                 definition: definition, configId: configId, connectionRecord: record, request: request,
-                fromMillis: fromMillis, thruMillis: thruMillis]
+                fromMillis: fromMillis, thruMillis: thruMillis, changeReaderKey: changeReaderKey]
     }
 
     /**
@@ -338,6 +353,56 @@ class DataDefinedExtract {
     }
 
     /**
+     * DAR-BE-308 T4. Why a read by change is refused, or null: the definition names no change reader (it cannot say what
+     * changed), or the call also names keys (the coded reads refuse both at once too). The CHANGED_READ_REFUSED start is
+     * what the audit reads as "read the whole window instead".
+     */
+    static String changeReadRefusal(String definitionId, String readerKey, Object lookupKeys) {
+        if (lookupKeys instanceof Collection && !((Collection) lookupKeys).isEmpty()) {
+            return "A read of ${definitionId} is by key or by change, not both.".toString()
+        }
+        if (!readerKey) {
+            return "${AuditRecentReadSupport.CHANGED_READ_REFUSED}: ${definitionId} cannot say which records changed; read its whole window.".toString()
+        }
+        if (ChangeReaders.forKey(readerKey) == null) {
+            return "${AuditRecentReadSupport.CHANGED_READ_REFUSED}: no change reader ${readerKey} is loaded; read the whole window.".toString()
+        }
+        return null
+    }
+
+    /**
+     * DAR-BE-308 T4. The change reader's half, before the read: for a read by change, the keys it names become the request's
+     * (an empty list reads nothing and writes an empty file); for takeChangeMark, today's mark. A definition without a reader,
+     * or a reader not loaded, takes no mark and reads as before (the next read of the window reads it whole). Answers
+     * [errors, warnings, changeMark].
+     */
+    static Map readChanges(def ec, Map context, Map prepared) {
+        Map request = (Map) prepared.request
+        boolean byChange = request.mode == "changed"
+        boolean take = context.get("takeChangeMark") == true || context.get("takeChangeMark")?.toString()?.trim()?.toLowerCase() in ["true", "y"]
+        ChangeReader reader = ChangeReaders.forKey((String) prepared.changeReaderKey)
+        if (!byChange && (!take || reader == null)) return [errors: [], warnings: [], changeMark: null]
+        if (reader == null) {
+            return [errors: ["${AuditRecentReadSupport.CHANGED_READ_REFUSED}: no change reader ${prepared.changeReaderKey} is loaded; read the whole window.".toString()],
+                    warnings: [], changeMark: null]
+        }
+        Map answer
+        try {
+            answer = reader.read(ec, context, (Map) prepared.connectionRecord, (String) prepared.configId) ?: [:]
+        } catch (Exception e) {
+            return [errors: ["The change reader ${prepared.changeReaderKey} failed: ${e.message ?: e.getClass().simpleName}".toString()], warnings: [], changeMark: null]
+        }
+        if (answer.errors) return [errors: new ArrayList((Collection) answer.errors), warnings: [], changeMark: null]
+        if (byChange) {
+            if (!(answer.changedKeys instanceof Collection)) {
+                return [errors: ["The change reader ${prepared.changeReaderKey} named no changed keys.".toString()], warnings: [], changeMark: null]
+            }
+            request.put("keys", new ArrayList((Collection) answer.changedKeys))
+        }
+        return [errors: [], warnings: new ArrayList((Collection) (answer.warnings ?: [])), changeMark: answer.changeMark]
+    }
+
+    /**
      * How a run reads, from what the first step allows: by ids when keys are given and it reads by ids; by window when it
      * reads by window (the window check then asks for one); else whole when it reads with bind.all; else by ids.
      */
@@ -366,6 +431,7 @@ class DataDefinedExtract {
                 windowStartEpochMillis : prepared.fromMillis,
                 windowEndEpochMillis   : prepared.thruMillis,
                 lookupKeyCount         : request.mode == "ids" ? ((List) request.keys).size() : null,
+                changedKeyCount        : request.mode == "changed" ? ((List) request.keys).size() : null,
                 extractedRecordCount   : written,
                 pagination             : [strategy: "DATA_DEFINED", rootRecords: result.rootRecords, batches: result.batches,
                                           pages: result.pages, pageSizes: result.pageSizes],

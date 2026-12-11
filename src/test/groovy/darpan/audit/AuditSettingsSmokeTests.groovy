@@ -41,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue
 @SharedMoqui
 class AuditSettingsSmokeTests {
 
+    private static final String BACKFILL = "migration.MigrationServices.migrate#OffStatementAutomations"
     private static final String FACADE = "facade.AuditFacadeServices"
     private static final String MINE = "KREWE"
     private static final String OTHER = "TSET_OTHER"
@@ -942,6 +943,48 @@ class AuditSettingsSmokeTests {
         Map on = facade("save#AuditSettings", [audit: "turned-off", statements: [[id: "${MINE}_OFF_R2".toString(), active: true]]])
         assertFalse(on.hadError as boolean, on.errorText as String)
         assertEquals(["0 45 5 * * ?", "America/Chicago", "Y"], state(alone), "R2 back on: it runs again")
+    }
+
+    // DAR-BE-478 backfill (Aditi 2026-12-11: a migration). A statement switched off before 478 left its automation running
+    // until the audit's next save (prod: GORJANA month-close R3's 100110 and 100111 ran every night). OFF_STATEMENT_PAUSE
+    // pauses each automation only switched-off statements use, in an audit whose schedule is on, and nothing else.
+    @Test
+    @Order(6)
+    void theBackfillPausesAnAutomationOnlyAStatementSwitchedOffBefore478Uses() {
+        String alone = checkRow("TSET_OFF_B").automationId as String, shared = checkRow("TSET_OFF_A").automationId as String
+        Closure<List> state = { String id ->
+            ["scheduleExpr", "windowTimeZone", "isActive"].collect { row("darpan.reconciliation.ReconciliationAutomation", "automationId", id).get(it) }
+        }
+        // switched off the old way: the statement row alone, so its automation still runs
+        asSystemSet("darpan.audit.AuditStatement", "statementId", "${MINE}_OFF_R2".toString(), [isActive: "N"])
+        asSystemSet("darpan.reconciliation.ReconciliationAutomation", "automationId", alone, [scheduleExpr: "0 0 9 * * ?"])
+        assertEquals(["0 0 9 * * ?", "America/Chicago", "Y"], state(alone))
+
+        Map dry = call(BACKFILL, [dryRun: true])
+        assertFalse(dry.hadError as boolean, dry.errorText as String)
+        String words = (dry.messages as List).join(" ")
+        assertTrue(words.contains("Would pause") && words.contains("${MINE} turned-off 1".toString()), words)
+        assertEquals("Y", state(alone)[2], "a dry run writes nothing")
+
+        Map real = call(BACKFILL, [:])
+        assertFalse(real.hadError as boolean, real.errorText as String)
+        assertTrue((real.messages as List).join(" ").contains("${MINE} turned-off 1".toString()), real.messages as String)
+        assertEquals(["0 45 5 * * ?", "America/Chicago", "N"], state(alone), "paused, on the audit's time and zone")
+        assertEquals(["0 45 5 * * ?", "America/Chicago", "Y"], state(shared), "R1 (on) still uses it: untouched")
+        assertEquals(false, (facade("get#AuditSettings", [audit: "turned-off"]).settings as Map).schedule.mixed)
+
+        Map again = call(BACKFILL, [:])
+        assertFalse(again.hadError as boolean, again.errorText as String)
+        assertEquals(0, again.rowsUpdated as Integer, "a second run changes nothing")
+        assertFalse((again.messages as List).join(" ").contains("${MINE} turned-off".toString()), again.messages as String)
+
+        String seed = new File(ReconciliationSmokeTestSupport.resolveBackendRoot().toFile(),
+                "runtime/component/darpan/data/MigrationRegistrySeedData.xml").text
+        int at = seed.indexOf('migrationId="OFF_STATEMENT_PAUSE"')
+        assertTrue(at >= 0, "registered as OFF_STATEMENT_PAUSE")
+        String registered = seed.substring(at, seed.indexOf('/>', at))
+        assertTrue(registered.contains('serviceName="' + BACKFILL + '"') && registered.contains('enabled="N"')
+                && registered.contains('supportsDryRun="Y"'), registered)
     }
 
     private void asSystemSet(String entityName, String pkField, String pk, Map fields) {

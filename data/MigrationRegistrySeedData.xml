@@ -248,4 +248,15 @@
                 changes. Idempotent: a nullable column is left alone. Until it runs, saving an insight fails; saved insights still
                 run. Ships disabled (a seed load keeps it so): load the release, dry-run it, then enable and run it."/>
 
+    <darpan.migration.DarpanMigration migrationId="OFF_STATEMENT_PAUSE" componentName="darpan"
+            serviceName="migration.MigrationServices.migrate#OffStatementAutomations"
+            sequenceNum="330" supportsDryRun="Y" enabled="N"
+            description="DAR-BE-478 backfill: pause each automation that only switched-off statements use, in every audit whose
+                schedule is on, on the audit's time and zone. A statement switched off before the release with 478 left its
+                automation reading every night until the audit's next save (prod 2026-12-11: GORJANA month-close R3's 100110 and
+                100111; RAILS 100435, MALBON 100512, DOLLS_KILL 100116 and 100117). Nothing else changes: an automation a
+                switched-on statement uses, a paused one and an audit switched off are left alone. The dry run counts per tenant
+                and audit. Idempotent. Ships disabled (a seed load keeps it so): load the release, dry-run it, then enable and
+                run it, UAT first."/>
+
 </entity-facade-xml>

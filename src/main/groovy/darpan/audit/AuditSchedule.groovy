@@ -82,6 +82,44 @@ class AuditSchedule {
         return out
     }
 
+    /**
+     * DAR-BE-478 backfill, registered as OFF_STATEMENT_PAUSE (Aditi 2026-12-11). applySchedule pauses an automation only
+     * switched-off statements use, but only at the audit's next save, so a statement switched off before 478 left its
+     * automation reading every night (prod: GORJANA month-close R3's 100110 and 100111). For every audit whose schedule is
+     * on, this pauses each such automation still running, on the audit's time and zone, and touches nothing else: an
+     * automation a switched-on statement uses, an already paused one, an audit switched off. Every tenant (internal only).
+     * The dry run counts per tenant and audit and writes nothing. Idempotent: what it pauses is no longer running.
+     */
+    static Map pauseOffStatementAutomations(def ec, boolean dryRun) {
+        Timestamp now = ec.user.nowTimestamp
+        Map<String, Integer> byAudit = new TreeMap<>()
+        int paused = 0
+        darpan.facade.common.TenantScopedFinder.findGlobalUnscoped(ec, "darpan.audit.Audit", BACKFILL_WHY).useCache(false)
+                .orderBy(["companyUserGroupId", "auditCode"]).list().each { def row ->
+            Map audit = row.getMap()
+            String tenantId = normalize(audit.companyUserGroupId as String)
+            if (!tenantId || audit.scheduleActive != "Y") return
+            Map<String, Map> expected = schedulesOf(ec, tenantId, audit)
+            List<String> off = expected.findAll { String id, Map schedule -> !schedule.active }.keySet().toList()
+            AuditSettingsSupport.automationRows(ec, tenantId, off).findAll { it.isActive == "Y" }.each { automation ->
+                if (!dryRun) {
+                    setSchedule(automation, expected.get(automation.automationId as String), now)
+                    automation.set("lastUpdatedDate", now)
+                    automation.update()
+                }
+                paused++
+                String key = "${tenantId} ${audit.auditCode}".toString()
+                byAudit.put(key, (byAudit.get(key) ?: 0) + 1)
+            }
+        }
+        String line = byAudit.collect { String key, Integer n -> "${key} ${n}" }.join(", ")
+        String message = paused == 0 ? "Every automation that only switched-off statements use is already paused." :
+                "${dryRun ? 'Would pause' : 'Paused'} ${paused} automation(s) that only switched-off statements use (${line}).".toString()
+        return [paused: paused, messages: [message]]
+    }
+
+    private static final String BACKFILL_WHY = "DAR-BE-478 OFF_STATEMENT_PAUSE: an internal migration reads every tenant's audits"
+
     @PackageScope static void setSchedule(def automation, Map schedule, Timestamp now) {
         automation.set("scheduleExpr", cronOf(schedule.time as String))
         automation.set("windowTimeZone", schedule.timeZone)

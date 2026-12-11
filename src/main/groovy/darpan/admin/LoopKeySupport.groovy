@@ -29,6 +29,11 @@ class LoopKeySupport {
     static String refusal(def ec, String userId) {
         def account = TenantScopedFinder.findGlobalUnscoped(ec, "moqui.security.UserAccount", WHY).condition("userId", userId).useCache(false).one()
         if (account == null || account.disabled == "Y") return "No active user ${userId}.".toString()
+        // The key signs in through the same realm as a password, which refuses an account whose password must change
+        // ([PWDCHG]): such a key could never work. Refuse it and name the fix; the forced change itself stays.
+        if (account.requirePasswordChange == "Y") {
+            return "${account.username ?: userId} must change their temporary password first: sign in once as them and set a password, then issue the loop key.".toString()
+        }
         if (TenantAccessSupport.adminFlagsFor(ec, userId).darpanAdmin == true) return "A Darpan admin cannot hold a loop key."
         long now = System.currentTimeMillis()
         List roles = TenantScopedFinder.findGlobalUnscoped(ec, TenantAccessSupport.TENANT_USER_PERMISSION_GROUP_MEMBER_ENTITY_NAME, WHY)

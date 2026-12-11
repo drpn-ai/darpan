@@ -32,6 +32,7 @@ class LoopKeyAdminSmokeTests {
     private static final String BETA = "LKA_BETA"
     private static final String LOOPER = "LKA_LOOPER"
     private static final String MIXED = "LKA_MIXED"
+    private static final String FRESH = "LKA_FRESH"
     private static final String SUPER_ID = "LKA_SUPER"
     private static final Timestamp FROM = Timestamp.valueOf("2026-04-21 00:00:00")
 
@@ -45,13 +46,16 @@ class LoopKeyAdminSmokeTests {
         ReconciliationSmokeTestSupport.seedCompanyScope(ec)
         asSystem(ec) {
             [ALPHA, BETA].each { upsert(ec, "moqui.security.UserGroup", [userGroupId: it, description: it, groupTypeEnumId: TenantAccessSupport.DARPAN_COMPANY_GROUP_TYPE_ENUM_ID]) }
-            [LOOPER, MIXED, SUPER_ID].each { String u ->
+            [LOOPER, MIXED, SUPER_ID, FRESH].each { String u ->
                 upsert(ec, "moqui.security.UserAccount", [userId: u, username: u.toLowerCase(), userFullName: u,
-                        emailAddress: "${u.toLowerCase()}@example.com".toString(), disabled: "N", requirePasswordChange: "N"])
+                        emailAddress: "${u.toLowerCase()}@example.com".toString(), disabled: "N",
+                        requirePasswordChange: u == FRESH ? "Y" : "N"])
             }
             upsert(ec, "moqui.security.UserGroupMember", [userGroupId: "DARPAN_SUPER_ADMIN", userId: SUPER_ID, fromDate: FROM])
-            // LOOPER: editor in ALPHA only. MIXED: editor in ALPHA, tenant admin in BETA.
+            // LOOPER: editor in ALPHA only. MIXED: editor in ALPHA, tenant admin in BETA. FRESH: editor in ALPHA, still on its
+            // temporary password (user create forces a change at first sign-in).
             [[LOOPER, ALPHA, TenantAccessSupport.DARPAN_COMPANY_EDITOR_GROUP_ID], [MIXED, ALPHA, TenantAccessSupport.DARPAN_COMPANY_EDITOR_GROUP_ID],
+             [FRESH, ALPHA, TenantAccessSupport.DARPAN_COMPANY_EDITOR_GROUP_ID],
              [MIXED, BETA, TenantAccessSupport.DARPAN_TENANT_ADMIN_GROUP_ID]].each { List m ->
                 upsert(ec, "moqui.security.UserGroupMember", [userGroupId: "DARPAN_USER", userId: m[0], fromDate: FROM])
                 upsert(ec, "moqui.security.UserGroupMember", [userGroupId: m[1], userId: m[0], fromDate: FROM])
@@ -67,8 +71,8 @@ class LoopKeyAdminSmokeTests {
     @BeforeEach
     void reset() {
         asSystem(ec) {
-            ec.entity.find("darpan.auth.CliSession").condition("userId", "in", [LOOPER, MIXED, SUPER_ID]).deleteAll()
-            ec.entity.find("moqui.security.UserLoginKey").condition("userId", "in", [LOOPER, MIXED, SUPER_ID]).deleteAll()
+            ec.entity.find("darpan.auth.CliSession").condition("userId", "in", [LOOPER, MIXED, SUPER_ID, FRESH]).deleteAll()
+            ec.entity.find("moqui.security.UserLoginKey").condition("userId", "in", [LOOPER, MIXED, SUPER_ID, FRESH]).deleteAll()
         }
     }
 
@@ -102,6 +106,20 @@ class LoopKeyAdminSmokeTests {
         Map admin = onThread(SUPER_ID.toLowerCase(), [userId: SUPER_ID], false)
         assertTrue(admin.hasError as boolean, "a Darpan admin")
         assertEquals(0L, sessionCount(MIXED) + sessionCount(SUPER_ID))
+    }
+
+    // Part D, 2026-12-11: prod refused every call from a key issued to an account still on its temporary password
+    // ([PWDCHG] at key sign-in), so the loop saw only "CLI not turned on". The key is refused up front, with the fix named;
+    // the forced change itself is a security control and stays: nothing here clears it.
+    @Test
+    void "a user who must still change their password is refused, with the fix named"() {
+        Map fresh = onThread(SUPER_ID.toLowerCase(), [userId: FRESH], false)
+        assertTrue(fresh.hasError as boolean, "a key that could never sign in")
+        String why = (fresh.errors as List).join(" ")
+        assertTrue(why.contains("sign in once") && why.contains("set a password"), why)
+        assertEquals(0L, sessionCount(FRESH))
+        assertEquals("Y", asSystem(ec) { ec.entity.find("moqui.security.UserAccount").condition("userId", FRESH).useCache(false).one().requirePasswordChange },
+                "the forced change is left alone")
     }
 
     private long sessionCount(String userId) {

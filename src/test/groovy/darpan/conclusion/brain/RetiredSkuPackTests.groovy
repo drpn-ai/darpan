@@ -10,6 +10,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 
 import static org.junit.jupiter.api.Assertions.assertEquals
+import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertTrue
 
@@ -225,6 +226,38 @@ class RetiredSkuPackTests {
     void anR7OrderWhoseProductHasNoNetsuiteIdIsProductNotInNetsuite() {
         assertEquals(["CONC_PRODUCT_NOT_IN_NETSUITE"], codes(fireR7(r7("M1"), [M1: paidInFull(10)],
                 ["12360": product("12360", "HG-NECK", null)], items("M1", [[productId: "12360", sku: "HG-NECK"]]))))
+    }
+
+    // DAR-BE-464 (forum request, Aditi set it to Planned 2026-12-10): gorjana F-217858, M1409181 (#GOR197603577), said
+    // "The item's product has no NetSuite id in HotWax: Diagnostics" and nothing more, so the reader took "Diagnostics" for a
+    // label and checked every line by hand. It was the line's SKU (HotWax's internalName for the product). The evidence names
+    // each product of the order that has no NetSuite id, by SKU and HotWax product id, in SKU order, and no other product.
+    private static List<String> productLines(Map fired) {
+        Cause c = ((List<Conclusion>) fired.conclusions).find { it.cause.code == "CONC_PRODUCT_NOT_IN_NETSUITE" }?.cause
+        assertNotNull(c, "the case is not hollow: ${codes(fired)}")
+        BrainEngine engine = BrainEngine.forPacks(["oms-netsuite"])
+        return c.because.findAll { it.getClass().simpleName == "ProductNotInNetsuite" }.collect {
+            BrainConclude.fill(engine.factMetadata(it).value, it)
+        }
+    }
+
+    @Test
+    void theEvidenceNamesTheProductWithNoNetsuiteIdBySkuAndHotwaxProduct() {
+        Map fired = fireR7(r7("M1409181"), [M1409181: paidInFull(10)],
+                ["10900": product("10900", "Diagnostics", null), "12360": product("12360", "HG-NECK", "28792")],
+                items("M1409181", [[productId: "12360", sku: "HG-NECK"], [productId: "10900", sku: "Diagnostics"]]))
+        assertEquals(["SKU Diagnostics, HotWax product 10900"], productLines(fired), "the product with a NetSuite id is not named")
+    }
+
+    @Test
+    void everyProductWithNoNetsuiteIdIsNamedInSkuOrderWhateverTheLineOrder() {
+        Map products = ["20002": product("20002", "BBB-1", null), "20001": product("20001", "AAA-1", null),
+                        "20003": product("20003", "CCC-1", "555")]
+        List<Map> lines = [[productId: "20002", sku: "BBB-1"], [productId: "20003", sku: "CCC-1"], [productId: "20001", sku: "AAA-1"]]
+        List<String> forward = productLines(fireR7(r7("M2"), [M2: paidInFull(10)], products, items("M2", lines)))
+        List<String> backward = productLines(fireR7(r7("M2"), [M2: paidInFull(10)], products, items("M2", lines.reverse())))
+        assertEquals(["SKU AAA-1, HotWax product 20001", "SKU BBB-1, HotWax product 20002"], forward)
+        assertEquals(forward, backward)
     }
 
     @Test

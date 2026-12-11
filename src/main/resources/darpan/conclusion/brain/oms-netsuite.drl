@@ -18,6 +18,7 @@ import darpan.conclusion.brain.fact.BestCause
 import darpan.conclusion.brain.fact.Conclusion
 import darpan.conclusion.brain.fact.GraphParam
 import java.math.BigDecimal
+import java.util.ArrayList
 import java.util.List
 
 // @label / @value: how a fact reads in a finding's "how Darpan concluded" ({path} is a field path on the fact).
@@ -45,8 +46,9 @@ declare PartialPaymentGivenBack
     taken : BigDecimal
 end
 
+// DAR-BE-464: the value says it is a SKU and names the HotWax product (gorjana F-217858's bare "Diagnostics" read as a label).
 declare ProductNotInNetsuite
-    @label("The item's product has no NetSuite id in HotWax") @value("{product.sku}")
+    @label("The item's product has no NetSuite id in HotWax") @value("SKU {product.sku}, HotWax product {product.productId}")
     product : Product @key
 end
 
@@ -716,14 +718,21 @@ then
     insertLogical( Cause.fix( $o, "CONC_RETIRED_SKU", 66, $n, $r ) );
 end
 
+// DAR-BE-464: the cause names every product of the order with no NetSuite id, in SKU order, so the reader need not check each
+// line. Cause is equal on subject and code, so one cause holds them all; salience -1 lets it fire once, after every
+// ProductNotInNetsuite (derived from input facts only) is in, rather than keep the first product it saw.
 rule "Order cause · product not in NetSuite"
     @reads("OrderNotInNetsuite, Item, ProductNotInNetsuite") @concludes("CONC_PRODUCT_NOT_IN_NETSUITE") @rank(65)
+    salience -1
 when
     $n : OrderNotInNetsuite( $o : order )
-    Item( order == $o, $p : product )
-    $q : ProductNotInNetsuite( product == $p )
+    $q : List( size > 0 ) from accumulate( Item( order == $o, $p : product ) and $u : ProductNotInNetsuite( product == $p ),
+                                           collectList( $u ) )
 then
-    insertLogical( Cause.fix( $o, "CONC_PRODUCT_NOT_IN_NETSUITE", 65, $n, $q ) );
+    List because = new ArrayList();
+    because.add( $n );
+    because.addAll( Product.bySku( $q ) );
+    insertLogical( Cause.fix( $o, "CONC_PRODUCT_NOT_IN_NETSUITE", 65, because.toArray() ) );
 end
 
 // DAR-BE-192 causes, about the replacement order: what its return lacks, most specific first.

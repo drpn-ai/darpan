@@ -15,4 +15,16 @@ class Product {
     String productId
     String sku
     String netsuiteProductId
+
+    /**
+     * DAR-BE-464. Facts that each hold a product (ProductNotInNetsuite), in SKU order, then product id, so a cause naming
+     * several reads the same whatever order the lines came in. Dynamic: the facts are types the pack declares.
+     */
+    @groovy.transform.CompileDynamic
+    static List bySku(Collection facts) {
+        return (facts ?: []).sort(false) { Object a, Object b ->
+            Product x = a.product as Product, y = b.product as Product
+            (x?.sku ?: "") <=> (y?.sku ?: "") ?: (x?.productId ?: "") <=> (y?.productId ?: "")
+        }
+    }
 }

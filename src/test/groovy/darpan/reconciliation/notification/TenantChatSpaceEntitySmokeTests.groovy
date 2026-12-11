@@ -54,7 +54,7 @@ class TenantChatSpaceEntitySmokeTests {
 
         def created = ec.service.sync().name("create#darpan.reconciliation.TenantChatSpace")
                 .parameters([companyUserGroupId: "TEN_TEST", spaceName: "Ops space",
-                             googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/AAA111/messages?key=k&token=t",
+                             webhookUrl: "https://chat.googleapis.com/v1/spaces/AAA111/messages?key=k&token=t",
                              isActive: "Y"]).call()
         assertNotNull(created.chatSpaceId)
         def row = ec.entity.find("darpan.reconciliation.TenantChatSpace")

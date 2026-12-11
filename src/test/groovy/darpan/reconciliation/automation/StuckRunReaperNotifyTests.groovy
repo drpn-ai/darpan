@@ -252,7 +252,7 @@ class StuckRunReaperNotifyTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/AAA/messages?key=test-key&token=test-token",
+                webhookUrl: "https://chat.googleapis.com/v1/spaces/AAA/messages?key=test-key&token=test-token",
                 isActive            : "Y",
         ])
         store.add(DarpanEntityConstants.RUN_NOTIFY_SUBSCRIPTION, [
@@ -297,7 +297,7 @@ class StuckRunReaperNotifyTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/AAA/messages?key=test-key&token=test-token",
+                webhookUrl: "https://chat.googleapis.com/v1/spaces/AAA/messages?key=test-key&token=test-token",
                 isActive            : "Y",
         ])
         store.add(DarpanEntityConstants.RUN_NOTIFY_SUBSCRIPTION, [

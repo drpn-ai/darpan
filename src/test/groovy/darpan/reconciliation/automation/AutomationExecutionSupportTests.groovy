@@ -642,7 +642,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"]
@@ -710,7 +710,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"]
@@ -776,7 +776,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_ME",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Mine",
-                googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/ME_SPACE/messages?key=test-key&token=test-token",
+                webhookUrl: "https://chat.googleapis.com/v1/spaces/ME_SPACE/messages?key=test-key&token=test-token",
                 isActive            : "Y",
         ])
         ec.service.responder = { FakeServiceCall call ->
@@ -831,7 +831,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_ME",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Mine",
-                googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/ME_SPACE/messages?key=test-key&token=test-token",
+                webhookUrl: "https://chat.googleapis.com/v1/spaces/ME_SPACE/messages?key=test-key&token=test-token",
                 isActive            : "Y",
         ])
         ec.service.responder = { FakeServiceCall call ->
@@ -884,7 +884,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_ME",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Mine",
-                googleChatWebhookUrl: meWebhookUrl,
+                webhookUrl: meWebhookUrl,
                 isActive            : "Y",
         ])
         int attemptCount = 0
@@ -968,7 +968,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_ME",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Mine",
-                googleChatWebhookUrl: meWebhookUrl,
+                webhookUrl: meWebhookUrl,
                 isActive            : "Y",
         ])
         boolean firstAttempt = true
@@ -1087,7 +1087,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"]
@@ -1232,7 +1232,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"]
@@ -1281,7 +1281,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_ME",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Mine",
-                googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/ME_SPACE/messages?key=test-key&token=test-token",
+                webhookUrl: "https://chat.googleapis.com/v1/spaces/ME_SPACE/messages?key=test-key&token=test-token",
                 isActive            : "Y",
         ])
         ec.service.responder = { FakeServiceCall call ->
@@ -1336,7 +1336,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"]
@@ -1561,7 +1561,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         FakeValue notifyAutomation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find {
@@ -1641,7 +1641,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         FakeValue notifyAutomation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find {
@@ -1727,7 +1727,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/TENANT_A_SPACE/messages?key=test-key&token=test-token",
+                webhookUrl: "https://chat.googleapis.com/v1/spaces/TENANT_A_SPACE/messages?key=test-key&token=test-token",
                 isActive            : "Y",
         ])
         FakeValue notifyAutomation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find {
@@ -1780,14 +1780,14 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: opsWebhookUrl,
+                webhookUrl: opsWebhookUrl,
                 isActive            : "Y",
         ])
         ec.entity.add("darpan.reconciliation.TenantChatSpace", [
                 chatSpaceId         : "CS_ME",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Me",
-                googleChatWebhookUrl: meWebhookUrl,
+                webhookUrl: meWebhookUrl,
                 isActive            : "Y",
         ])
         ec.entity.add("darpan.reconciliation.ReconciliationRunResult", [
@@ -1876,14 +1876,14 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_INACTIVE",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Inactive",
-                googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/INACTIVE_SPACE/messages?key=test-key&token=test-token",
+                webhookUrl: "https://chat.googleapis.com/v1/spaces/INACTIVE_SPACE/messages?key=test-key&token=test-token",
                 isActive            : "N",
         ])
         ec.entity.add("darpan.reconciliation.TenantChatSpace", [
                 chatSpaceId         : "CS_FOREIGN",
                 companyUserGroupId  : "TENANT_B",
                 spaceName           : "Foreign",
-                googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/FOREIGN_SPACE/messages?key=test-key&token=test-token",
+                webhookUrl: "https://chat.googleapis.com/v1/spaces/FOREIGN_SPACE/messages?key=test-key&token=test-token",
                 isActive            : "Y",
         ])
         ec.entity.add("darpan.reconciliation.ReconciliationRunResult", [
@@ -1940,7 +1940,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         ec.entity.add("darpan.reconciliation.ReconciliationRunResult", [
@@ -1997,14 +1997,14 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/OPS_SPACE/messages?key=test-key&token=test-token",
+                webhookUrl: "https://chat.googleapis.com/v1/spaces/OPS_SPACE/messages?key=test-key&token=test-token",
                 isActive            : "N",
         ])
         ec.entity.add("darpan.reconciliation.TenantChatSpace", [
                 chatSpaceId         : "CS_ME",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Me",
-                googleChatWebhookUrl: meWebhookUrl,
+                webhookUrl: meWebhookUrl,
                 isActive            : "Y",
         ])
         ec.entity.add("darpan.reconciliation.ReconciliationRunResult", [
@@ -2141,7 +2141,7 @@ class AutomationExecutionSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         ec.entity.add("darpan.reconciliation.ReconciliationRunResult", [
@@ -5118,7 +5118,7 @@ class AutomationExecutionSupportTests {
 
     private static void addChatSpace(FakeEc ec, String chatSpaceId, String webhookUrl) {
         ec.entity.add("darpan.reconciliation.TenantChatSpace", [chatSpaceId: chatSpaceId, companyUserGroupId: "TENANT_A",
-                spaceName: chatSpaceId, googleChatWebhookUrl: webhookUrl, isActive: "Y"])
+                spaceName: chatSpaceId, webhookUrl: webhookUrl, isActive: "Y"])
     }
 
     /** Month close: R1 tested by completed-not-billed and shipped-not-billed, R2 by shipped-not-billed; both run by AUTO_API. */

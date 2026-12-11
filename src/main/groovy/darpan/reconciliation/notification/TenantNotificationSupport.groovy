@@ -68,17 +68,14 @@ class TenantNotificationSupport {
     }
 
     /**
-     * The webhook URL for a chat-space row, whichever column currently holds it.
-     *
-     * <p>webhookUrl is the field going forward; googleChatWebhookUrl is the pre-Slack column kept one
-     * release. Reading the new column first and falling back means a deployment whose
-     * migrate#ChatSpaceWebhookUrls has not run yet keeps delivering normally instead of resolving
-     * every space to "not configured" and going silent.</p>
+     * The webhook URL for a chat-space row: its webhookUrl. DAR-BE-479: the pre-Slack googleChatWebhookUrl column is no
+     * longer read. CHAT_WEBHOOK_URLS (prod 2026-11-30) copied every webhook found only there into webhookUrl, and the
+     * column is blanked (CHAT_WEBHOOK_OLD_COLUMN_BLANK) and then dropped, so a clear-text copy of a live webhook does not
+     * stay at rest.
      */
     static String resolveWebhookUrl(def spaceRow) {
         if (spaceRow == null) return null
-        return ((spaceRow.webhookUrl)?.toString()?.trim()) ?:
-                ((spaceRow.googleChatWebhookUrl)?.toString()?.trim())
+        return ((spaceRow.webhookUrl)?.toString()?.trim()) ?: null
     }
 
     /**

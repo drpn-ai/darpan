@@ -258,7 +258,7 @@ class AutomationFailureNotificationTests {
                 chatSpaceId         : CHAT_SPACE_ID,
                 companyUserGroupId  : TENANT,
                 spaceName           : "Ops",
-                googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/AAA/messages?key=k&token=t",
+                webhookUrl: "https://chat.googleapis.com/v1/spaces/AAA/messages?key=k&token=t",
                 isActive            : "Y",
                 createdByUserId     : TEST_USER_ID,
                 createdDate         : ec.user.nowTimestamp,

@@ -92,7 +92,7 @@ class SftpAutomationSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         FakeValue notifyAutomation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find {
@@ -203,7 +203,7 @@ class SftpAutomationSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         FakeValue notifyAutomation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find {
@@ -276,7 +276,7 @@ class SftpAutomationSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/AAA/messages?key=test-key&token=test-token",
+                webhookUrl: "https://chat.googleapis.com/v1/spaces/AAA/messages?key=test-key&token=test-token",
                 isActive            : "Y",
         ])
         FakeValue notifyAutomation = ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"].find {
@@ -1053,7 +1053,7 @@ class SftpAutomationSupportTests {
                 chatSpaceId         : "CS_ME",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Mine",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         return webhookUrl
@@ -1066,7 +1066,7 @@ class SftpAutomationSupportTests {
                 chatSpaceId         : "CS_OPS",
                 companyUserGroupId  : "TENANT_A",
                 spaceName           : "Ops",
-                googleChatWebhookUrl: webhookUrl,
+                webhookUrl: webhookUrl,
                 isActive            : "Y",
         ])
         ec.entity.rows["darpan.reconciliation.ReconciliationAutomation"]

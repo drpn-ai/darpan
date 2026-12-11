@@ -22,10 +22,10 @@ import darpan.reconciliation.support.SharedMoqui
  * space's legacy googleChatWebhookUrl into the provider-agnostic webhookUrl column and stamps the
  * space as CHAT_PROV_GOOGLE. Internal-only (authenticate="false", not allow-remote).
  *
- * The migration is deliberately OPTIONAL for delivery — resolveWebhookUrl falls back to the legacy
- * column — so the property that actually matters is that it never damages a row: it must not touch
- * an already-migrated space, must not overwrite a Slack space's provider, and must be safe to run
- * twice.
+ * Since DAR-BE-479 resolveWebhookUrl reads webhookUrl alone, so the copy is what keeps an old space
+ * delivering; it must never damage a row: it must not touch an already-migrated space, must not
+ * overwrite a Slack space's provider, and must be safe to run twice. blank#OldChatSpaceWebhookColumn
+ * then empties the old column where webhookUrl holds the webhook.
  */
 @SharedMoqui
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -37,6 +37,8 @@ class ChatSpaceWebhookMigrationSmokeTests {
             "https://chat.googleapis.com/v1/spaces/LEGACY/messages?key=k&token=t"
     private static final String SLACK_URL =
             "https://hooks.slack.com/services/T-EXAMPLE/B-EXAMPLE/placeholder-not-a-real-secret"
+    private static final String BLANK_SERVICE =
+            "reconciliation.ReconciliationNotificationServices.blank#OldChatSpaceWebhookColumn"
     private static final String CLEAR_SERVICE =
             "reconciliation.ReconciliationNotificationServices.clear#UndecryptableChatSpaceWebhooks"
     // Shaped like what Moqui hands back for a row encrypted under the old entity_ds_crypt_pass once
@@ -203,6 +205,51 @@ class ChatSpaceWebhookMigrationSmokeTests {
         assertTrue(row.contains('enabled="N"'), "ships disabled: " + row)
         assertTrue(row.contains('supportsDryRun="Y"'), row)
         // A sweep in sequence copies the webhooks before ORPHAN_SCHEMA_DROPS looks at the old column.
+        assertTrue(sequenceOf(row) < sequenceOf(registryRow(seed, "ORPHAN_SCHEMA_DROPS")), row)
+    }
+
+    // DAR-BE-479: CHAT_WEBHOOK_URLS copied, it did not move, and every Google Chat save wrote both columns, so the old
+    // column kept a clear-text copy of live webhooks. The blank empties it only where webhookUrl holds the webhook; a
+    // space whose only webhook is still in the old column is left for CHAT_WEBHOOK_URLS (and counted, never named).
+    @Test
+    void theBlankEmptiesTheOldColumnOnlyWhereWebhookUrlHoldsTheWebhook() {
+        String copiedId = createSpace("Copied", [webhookUrl: LEGACY_URL, googleChatWebhookUrl: LEGACY_URL])
+        String onlyOldId = createSpace("Only old", [googleChatWebhookUrl: LEGACY_URL])
+        String newOnlyId = createSpace("New only", [webhookUrl: SLACK_URL, chatProviderEnumId: "CHAT_PROV_SLACK"])
+        try {
+            Map dry = (Map) ec.service.sync().name(BLANK_SERVICE).parameters([dryRun: true]).call()
+            assertFalse(ec.message.hasError(), ec.message.errors?.toString())
+            assertEquals([1, 1], [dry.blankedSpaceCount, dry.onlyOldSpaceCount].collect { it as Integer })
+            String words = (dry.messages as List).join(" ")
+            assertTrue(words.contains("Would blank") && words.contains(TENANT_ID + " 1"), words)
+            assertFalse(words.contains("https://") || words.contains("LEGACY"), "a URL never reaches the ledger: " + words)
+            assertEquals(LEGACY_URL, findSpace(copiedId).googleChatWebhookUrl, "a dry run writes nothing")
+
+            Map real = (Map) ec.service.sync().name(BLANK_SERVICE).parameters([:]).call()
+            assertFalse(ec.message.hasError(), ec.message.errors?.toString())
+            assertEquals(1, real.blankedSpaceCount as Integer)
+            assertNull(findSpace(copiedId).googleChatWebhookUrl)
+            assertEquals(LEGACY_URL, findSpace(copiedId).webhookUrl, "the webhook it sends to is untouched")
+            assertEquals(LEGACY_URL, findSpace(onlyOldId).googleChatWebhookUrl, "its only copy is kept until CHAT_WEBHOOK_URLS moves it")
+            assertEquals(SLACK_URL, findSpace(newOnlyId).webhookUrl)
+
+            Map again = (Map) ec.service.sync().name(BLANK_SERVICE).parameters([:]).call()
+            assertFalse(ec.message.hasError(), ec.message.errors?.toString())
+            assertEquals(0, again.blankedSpaceCount as Integer, "a second run changes nothing")
+        } finally {
+            [copiedId, onlyOldId, newOnlyId].each { findSpace(it)?.delete() }
+            ec.message.clearErrors()
+        }
+    }
+
+    @Test
+    void theBlankShipsDisabledAfterTheCopyAndBeforeTheColumnDrop() {
+        String seed = new File(ReconciliationSmokeTestSupport.resolveBackendRoot().toFile(),
+                "runtime/component/darpan/data/MigrationRegistrySeedData.xml").text
+        String row = registryRow(seed, "CHAT_WEBHOOK_OLD_COLUMN_BLANK")
+        assertTrue(row.contains('serviceName="' + BLANK_SERVICE + '"'), row)
+        assertTrue(row.contains('enabled="N"') && row.contains('supportsDryRun="Y"'), row)
+        assertTrue(sequenceOf(registryRow(seed, "CHAT_WEBHOOK_URLS")) < sequenceOf(row), row)
         assertTrue(sequenceOf(row) < sequenceOf(registryRow(seed, "ORPHAN_SCHEMA_DROPS")), row)
     }
 

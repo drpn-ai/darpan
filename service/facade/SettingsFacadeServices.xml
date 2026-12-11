@@ -215,21 +215,14 @@
             </if>
             <if condition="!ec.message.hasError()">
                 <set field="nowTs" from="ec.user.nowTimestamp"/>
-                <!-- The legacy column is written in lockstep ONLY for Google Chat spaces. That keeps a
-                     rollback to the pre-Slack release working for every space that release could have
-                     handled, while a Slack space correctly reads as unconfigured there instead of
-                     handing a hooks.slack.com URL to the Google Chat sender. Nulling the legacy column
-                     outright would have made a rollback lose the webhook for every edited space. -->
-                <set field="legacyWebhookToSave" from="chatProviderToSave == darpan.reconciliation.notification.TenantNotificationSupport.PROVIDER_GOOGLE ? webhookUrlToSave : null"/>
                 <!-- Persisted provider, not the resolved one: a Google Chat space on a deployment
                      whose provider catalog has not loaded must still save, and writing the id there
                      would hit the TCSPACE_PROVIDER foreign key. Null reads back as Google Chat. -->
                 <set field="chatProviderToPersist" from="darpan.facade.settings.ChatSpaceFacadeSupport.resolvePersistableProvider(ec, chatProviderToSave)"/>
                 <set field="chatSpaceMap" from="[chatSpaceId: chatSpaceIdValue ?: null, companyUserGroupId: tenantId, spaceName: spaceNameValue, chatProviderEnumId: chatProviderToPersist, webhookUrl: offWithoutWebhook ? null : webhookUrlToSave, isActive: isActiveValue, createdByUserId: ((existingSpace?.createdByUserId)?.toString()?.trim()) ?: darpan.facade.common.TenantAccessSupport.currentUserId(ec), createdDate: existingSpace?.createdDate ?: nowTs, lastUpdatedDate: nowTs].findAll { it.value != null }"/>
-                <!-- Set separately, not via the findAll map above: null is the intended value for a
-                     Slack space and findAll strips nulls, which would leave a stale Google webhook
-                     behind when a space is switched from Google Chat to Slack. -->
-                <if condition="!offWithoutWebhook"><set field="ignoreLegacy" from="chatSpaceMap.put('googleChatWebhookUrl', legacyWebhookToSave)"/></if>
+                <!-- DAR-BE-479: the old googleChatWebhookUrl column is no longer read or written; a save blanks it, so no
+                     second clear-text copy of the webhook stays at rest. Set separately: the map literal strips nulls. -->
+                <set field="ignoreLegacy" from="chatSpaceMap.put('googleChatWebhookUrl', null)"/>
                 <!-- Set explicitly, not through the null-stripping map literal: null is the intended
                      value when a space moves off Slack, and stripping it would strand the old channel. -->
                 <set field="ignoreInstall" from="chatSpaceMap.put('slackInstallId', slackInstallIdToSave)"/>

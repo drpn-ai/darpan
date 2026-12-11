@@ -143,15 +143,13 @@ class TenantNotificationSupportTests {
     }
 
     @Test
-    void webhookUrlResolutionFallsBackToTheLegacyColumn() {
-        // A deployment that has not run migrate#ChatSpaceWebhookUrls must keep delivering rather than
-        // resolving every space to "not configured" and going silent.
-        assertEquals(VALID_GOOGLE_URL, TenantNotificationSupport.resolveWebhookUrl(
+    void anOldColumnWebhookAloneSendsNothing() {
+        // DAR-BE-479: CHAT_WEBHOOK_URLS (prod 2026-11-30) copied every old-column webhook into webhookUrl, so the old
+        // column is no longer read: a space with a webhook only there resolves to "not configured" and sends nothing.
+        assertNull(TenantNotificationSupport.resolveWebhookUrl(
                 [webhookUrl: null, googleChatWebhookUrl: VALID_GOOGLE_URL]))
         assertEquals(VALID_SLACK_URL, TenantNotificationSupport.resolveWebhookUrl(
                 [webhookUrl: VALID_SLACK_URL, googleChatWebhookUrl: null]))
-        // New column wins when both are populated — that is the post-migration steady state for a
-        // Google space, where both columns are written in lockstep.
         assertEquals(VALID_SLACK_URL, TenantNotificationSupport.resolveWebhookUrl(
                 [webhookUrl: VALID_SLACK_URL, googleChatWebhookUrl: VALID_GOOGLE_URL]))
         assertNull(TenantNotificationSupport.resolveWebhookUrl(null))

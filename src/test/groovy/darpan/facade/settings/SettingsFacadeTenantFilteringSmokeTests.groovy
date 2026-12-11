@@ -155,7 +155,7 @@ class SettingsFacadeTenantFilteringSmokeTests {
         // The blocked payload carried a different (attacker) webhook URL — prove it never landed,
         // not just that the display name is untouched.
         assertEquals("https://chat.googleapis.com/v1/spaces/KREWE_SPACE/messages?key=krewe-key&token=krewe-token",
-                findOne("darpan.reconciliation.TenantChatSpace", [chatSpaceId: "KREWE_SPACE"]).googleChatWebhookUrl)
+                findOne("darpan.reconciliation.TenantChatSpace", [chatSpaceId: "KREWE_SPACE"]).webhookUrl)
 
         ec.message.clearErrors()
         Map<String, Object> tenantSettingsResult = saveFacade("facade.SettingsFacadeServices.save#TenantSettings", [
@@ -245,7 +245,9 @@ class SettingsFacadeTenantFilteringSmokeTests {
         String chatSpaceId = chatSpace.chatSpaceId as String
         assertTenantOwnership("darpan.reconciliation.TenantChatSpace", [chatSpaceId: chatSpaceId])
         assertEquals("https://chat.googleapis.com/v1/spaces/GORJANA_NEW/messages?key=new-key&token=new-token",
-                findOne("darpan.reconciliation.TenantChatSpace", [chatSpaceId: chatSpaceId]).googleChatWebhookUrl)
+                findOne("darpan.reconciliation.TenantChatSpace", [chatSpaceId: chatSpaceId]).webhookUrl)
+        // DAR-BE-479: a save keeps the webhook in webhookUrl only; the old column is blanked, never a second copy at rest.
+        assertNull(findOne("darpan.reconciliation.TenantChatSpace", [chatSpaceId: chatSpaceId]).googleChatWebhookUrl)
 
         // Clean up: this class shares one ec/DB across all @Test methods in the class (PER_CLASS,
         // JUnit method order is name-hash-based, not declaration order), and other tests assert an
@@ -259,7 +261,7 @@ class SettingsFacadeTenantFilteringSmokeTests {
     @Test
     void tenantChatSpaceRejectsInvalidWebhookWithoutOverwritingExistingSpace() {
         ec.user.setPreference(TenantAccessSupport.ACTIVE_TENANT_PREFERENCE_KEY, GORJANA)
-        String existingWebhookUrl = findOne("darpan.reconciliation.TenantChatSpace", [chatSpaceId: "GORJANA_SPACE"]).googleChatWebhookUrl
+        String existingWebhookUrl = findOne("darpan.reconciliation.TenantChatSpace", [chatSpaceId: "GORJANA_SPACE"]).webhookUrl
 
         Map<String, Object> saveResult = saveFacade("facade.SettingsFacadeServices.save#TenantChatSpace", [
                 chatSpaceId         : "GORJANA_SPACE",
@@ -271,7 +273,7 @@ class SettingsFacadeTenantFilteringSmokeTests {
         assertFalse((Boolean) saveResult.ok)
         assertTrue((saveResult.errors ?: []).join(" ").contains("Google Chat webhook URL must use https."))
         assertEquals(existingWebhookUrl,
-                findOne("darpan.reconciliation.TenantChatSpace", [chatSpaceId: "GORJANA_SPACE"]).googleChatWebhookUrl)
+                findOne("darpan.reconciliation.TenantChatSpace", [chatSpaceId: "GORJANA_SPACE"]).webhookUrl)
     }
 
     private void assertTenantVisibleRows(String tenantId, String expectedSftpId, String expectedAuthId) {
@@ -463,7 +465,7 @@ class SettingsFacadeTenantFilteringSmokeTests {
                 companyUserGroupId   : KREWE,
                 spaceName            : "Krewe space",
                 createdByUserId      : TEST_USER_ID,
-                googleChatWebhookUrl : "https://chat.googleapis.com/v1/spaces/KREWE_SPACE/messages?key=krewe-key&token=krewe-token",
+                webhookUrl           : "https://chat.googleapis.com/v1/spaces/KREWE_SPACE/messages?key=krewe-key&token=krewe-token",
                 isActive             : "Y",
                 createdDate          : TEST_FROM_DATE,
                 lastUpdatedDate      : TEST_FROM_DATE,
@@ -473,7 +475,7 @@ class SettingsFacadeTenantFilteringSmokeTests {
                 companyUserGroupId   : GORJANA,
                 spaceName            : "Gorjana space",
                 createdByUserId      : TEST_USER_ID,
-                googleChatWebhookUrl : "https://chat.googleapis.com/v1/spaces/GORJANA_SPACE/messages?key=gorjana-key&token=gorjana-token",
+                webhookUrl           : "https://chat.googleapis.com/v1/spaces/GORJANA_SPACE/messages?key=gorjana-key&token=gorjana-token",
                 isActive             : "Y",
                 createdDate          : TEST_FROM_DATE,
                 lastUpdatedDate      : TEST_FROM_DATE,

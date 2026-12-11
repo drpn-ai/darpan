@@ -100,7 +100,8 @@ class TenantNotificationMigrationSmokeTests {
         assertEquals(1, tenASpaces.size())
         Map tenASpace = tenASpaces.first()
         assertEquals("Default space", tenASpace.spaceName)
-        assertEquals("https://chat.googleapis.com/v1/spaces/AAA111/messages?key=ka&token=ta", tenASpace.googleChatWebhookUrl)
+        assertEquals("https://chat.googleapis.com/v1/spaces/AAA111/messages?key=ka&token=ta", tenASpace.webhookUrl)
+        assertNull(tenASpace.googleChatWebhookUrl, "DAR-BE-479: the old column is never written")
         assertEquals("Y", tenASpace.isActive)
         assertEquals("USER_A", tenASpace.createdByUserId)
 

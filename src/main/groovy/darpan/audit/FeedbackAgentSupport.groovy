@@ -17,8 +17,8 @@ import java.sql.Timestamp
  * <p>Hand-offs: async right after the send, and an hourly sweep (process#PendingFeedback) for any recent note the agent has
  * not read (the agent was off, the tenant's day was spent, a note sent before this release). A try first claims the note
  * (its row read for update, agentTriedStamp set), so the two never read one note at once; a claim is given up after CLAIM_HOLD_MS.
- * With no darpan-agent nothing is handed off. Every read and write names the tenant. Nothing here uses runRequireNew: the
- * agent runs as the system tenant on its thread, which a new thread would lose (DRP-220).</p>
+ * With no darpan-agent nothing is handed off. Every read and write names the tenant. The agent runs as the system tenant
+ * on its thread; a new transaction carries it (TenantAccessSupport.runRequireNew, DAR-BE-470).</p>
  */
 class FeedbackAgentSupport {
     private static final Logger logger = LoggerFactory.getLogger(FeedbackAgentSupport.class)

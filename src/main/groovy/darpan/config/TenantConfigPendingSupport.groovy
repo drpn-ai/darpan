@@ -1,5 +1,6 @@
 package darpan.config
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.common.ThrowableSupport
 import groovy.transform.CompileDynamic
 import org.slf4j.Logger
@@ -36,7 +37,7 @@ class TenantConfigPendingSupport {
         Timestamp now = at ?: ec.user.nowTimestamp
         Object lock = MARK_LOCKS.computeIfAbsent(tenantId) { new Object() }
         synchronized (lock) {
-            ec.transaction.runRequireNew(null, "Could not mark tenant ${tenantId}'s config pending") {
+            TenantAccessSupport.runRequireNew(ec, null, "Could not mark tenant ${tenantId}'s config pending") {
                 def row = ec.entity.find(ENTITY).condition("companyUserGroupId", tenantId).useCache(false).one()
                 if (row == null) {
                     ec.entity.makeValue(ENTITY).setAll([companyUserGroupId: tenantId, firstChangeDate: now, lastChangeDate: now,
@@ -82,7 +83,7 @@ class TenantConfigPendingSupport {
     /** One tenant, in its own transaction: keep a version, then clear the row unless a newer save came in meanwhile. */
     private static Map versionOne(def ec, String tenantId, Timestamp seen, String userId, Timestamp now) {
         try {
-            Map result = (Map) ec.transaction.runRequireNew(VERSION_TIMEOUT_SECONDS, "Could not keep tenant ${tenantId}'s config version") {
+            Map result = (Map) TenantAccessSupport.runRequireNew(ec, VERSION_TIMEOUT_SECONDS, "Could not keep tenant ${tenantId}'s config version") {
                 Map snap = TenantConfigVersionSupport.snapshot(ec, tenantId, REASON, SETTINGS_SAVE, userId)
                 if (snap == null || ec.message.hasError()) {
                     String why = ec.message.errorsString ?: "the config could not be read"
@@ -99,7 +100,7 @@ class TenantConfigPendingSupport {
             logger.warn("Tenant ${tenantId}: no config version kept: ${why}")
             ec.message.clearErrors()
             try {
-                ec.transaction.runRequireNew(30, "Could not record tenant ${tenantId}'s config version failure") {
+                TenantAccessSupport.runRequireNew(ec, 30, "Could not record tenant ${tenantId}'s config version failure") {
                     def row = ec.entity.find(ENTITY).condition("companyUserGroupId", tenantId).useCache(false).one()
                     if (row != null) {
                         row.setAll([lastAttemptDate: now, lastErrorText: why])

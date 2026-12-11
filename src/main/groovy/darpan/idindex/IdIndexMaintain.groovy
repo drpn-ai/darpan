@@ -1,5 +1,6 @@
 package darpan.idindex
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.config.DarpanSettings
 import darpan.dataset.DatasetRefreshSupport
 import darpan.dataset.KeptCopyStore
@@ -82,7 +83,7 @@ class IdIndexMaintain {
                     .selectField("rowKey").limit(10_000).useCache(false).disableAuthz().list()*.rowKey as List<String>
             if (!keys) break
             if (beforeSweepDeleteHook != null) beforeSweepDeleteHook.call(keys)
-            ec.transaction.runRequireNew(null, "ID index sweep failed") {
+            TenantAccessSupport.runRequireNew(ec, null, "ID index sweep failed") {
                 // OC187: the age again, in the delete itself: a row an index pass saw again after the select above stays
                 ec.entity.find(IdIndexer.ENTITY).condition("rowKey", EntityCondition.IN, keys)
                         .condition("lastSeenAt", EntityCondition.LESS_THAN, cutoff).disableAuthz().deleteAll()

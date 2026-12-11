@@ -1,5 +1,6 @@
 package darpan.agent
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.datasource.GraphQlDocumentCheck
 import groovy.json.JsonOutput
 
@@ -396,6 +397,6 @@ class AgentQuerySupport {
             value.setSequencedIdPrimary()
             value.create()
         }
-        ec.transaction.runRequireNew(30, "Write agent query log", write)
+        TenantAccessSupport.runRequireNew(ec, 30, "Write agent query log", write)
     }
 }

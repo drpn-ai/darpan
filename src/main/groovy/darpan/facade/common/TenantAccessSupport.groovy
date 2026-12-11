@@ -529,6 +529,28 @@ class TenantAccessSupport {
         return SYSTEM_TENANT_USER_GROUP_ID.get()
     }
 
+    /** The requested tenant set by an enclosing {@link #withRequestedTenant}, or null. */
+    static String activeRequestedTenantUserGroupId() {
+        return REQUESTED_TENANT_USER_GROUP_ID.get()
+    }
+
+    /**
+     * DAR-BE-470: Moqui's {@code runRequireNew} with this thread's tenant carried over. Moqui runs the work on a NEW thread
+     * (TransactionFacadeImpl requireNewThread is a final true); it reuses the ec, so a signed-in user survives, but the
+     * system and requested tenants here are plain ThreadLocals and would be gone: a scheduled job's reads inside would scope
+     * to no tenant and find nothing. Both are captured here and set again inside, then dropped with the thread. Every new
+     * transaction in darpan core goes through this (RequireNewCarriesTenantGuardTests).
+     */
+    static Object runRequireNew(def ec, Integer timeout, Object message, Closure work) {
+        String system = SYSTEM_TENANT_USER_GROUP_ID.get()
+        String requested = REQUESTED_TENANT_USER_GROUP_ID.get()
+        Closure carried = { ->
+            if (system == null && requested == null) return work.call()
+            return withSystemTenant(system) { -> requested == null ? work.call() : withRequestedTenant(requested) { -> work.call() } }
+        }
+        return ec.transaction.runRequireNew(timeout, message?.toString(), carried)
+    }
+
     /** Read gate: the scope's answer (a display flag, a list). A write path uses hasActiveTenantWriteAccessLive. */
     static boolean canEditActiveTenantData(def ec) {
         return tenantScope(ec).canEdit

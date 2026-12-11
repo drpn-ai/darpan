@@ -105,7 +105,7 @@ class AutomationRuntimeSupport {
      * a FRESH THREAD with an empty transaction stack; it does not suspend and resume the caller's
      * transaction on the calling thread (the suspend/resume branch is dead code). The isolation
      * guarantee is the same either way — the distinction matters only when reasoning about thread
-     * affinity, e.g. that {@code work} must not assume thread-local caller state.
+     * affinity: TenantAccessSupport.runRequireNew carries the tenant ThreadLocals across (DAR-BE-470); others are lost.
      *
      * A sweep that commits per unit (one tenant, one claim) needs this, not {@code runInTransaction}: invoked inside an
      * already-open ambient transaction, {@code runInTransaction} would join it instead of starting its own, so one unit's
@@ -113,7 +113,7 @@ class AutomationRuntimeSupport {
      * unconditionally, not just when there is no ambient transaction.
      */
     static Object runInNewTransaction(def ec, String message, Closure work) {
-        return ec.transaction.runRequireNew(30, message, work)
+        return TenantAccessSupport.runRequireNew(ec, 30, message, work)
     }
 
     static String safeMetadataJson(Map<String, Object> metadata) {

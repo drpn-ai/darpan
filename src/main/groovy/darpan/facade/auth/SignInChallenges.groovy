@@ -1,5 +1,6 @@
 package darpan.facade.auth
 
+import darpan.facade.common.TenantAccessSupport
 import org.moqui.entity.EntityCondition
 
 import java.sql.Timestamp
@@ -69,7 +70,7 @@ class SignInChallenges {
      * row's userId, or [ok: false, challengeEnded] (true when the row was already spent or this miss spent it).
      */
     static Map<String, Object> claim(def ec, Object token, String purpose, Closure<Map> check) {
-        return (Map<String, Object>) ec.transaction.runRequireNew(null, "Could not check a sign-in challenge", {
+        return (Map<String, Object>) TenantAccessSupport.runRequireNew(ec, null, "Could not check a sign-in challenge", {
             def row = live(ec, token, true)
             if (row == null || row.purposeEnumId != purpose) return [ok: false, challengeEnded: true]
             Map checked = check.call(row)
@@ -83,7 +84,7 @@ class SignInChallenges {
     /** One wrong answer against a live row, in a transaction of its own (a wrong code confirming a new app, a refused
      *  passkey registration). True when the row is spent. */
     static boolean countFailure(def ec, Object token) {
-        return (boolean) ec.transaction.runRequireNew(null, "Could not count a sign-in challenge failure", {
+        return (boolean) TenantAccessSupport.runRequireNew(ec, null, "Could not count a sign-in challenge failure", {
             def row = live(ec, token, true)
             return row == null || countFailureOn(row)
         })

@@ -1,5 +1,6 @@
 package darpan.agent
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.common.Digests
 import darpan.facade.common.TenantScopedFinder
 import groovy.json.JsonOutput
@@ -39,7 +40,7 @@ class BrainTicketSupport {
     /** Creates the row in its own transaction; on a lost race (unique index) answers the winner's id. Null with an error otherwise. */
     static String insertOnce(def ec, Map fields) {
         try {
-            ec.transaction.runRequireNew(null, "Could not create the ticket.", { ec.entity.makeValue("darpan.agent.BrainChangeTicket").setAll(fields).create() })
+            TenantAccessSupport.runRequireNew(ec, null, "Could not create the ticket.", { ec.entity.makeValue("darpan.agent.BrainChangeTicket").setAll(fields).create() })
         } catch (Exception e) {
             String winner = existingId(ec, fields.companyUserGroupId as String, fields.conversationId as String, fields.textHash as String)
             if (winner != null) return winner

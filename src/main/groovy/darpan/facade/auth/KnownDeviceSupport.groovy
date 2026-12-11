@@ -1,5 +1,6 @@
 package darpan.facade.auth
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -69,7 +70,7 @@ class KnownDeviceSupport {
         try {
             String userAgent = requestUserAgent(ec)
             String ip = AuthPrimitives.recordedIp(ec.user.clientIp as String)
-            boolean send = (boolean) ec.transaction.runRequireNew(null, "Could not record a sign-in device", {
+            boolean send = (boolean) TenantAccessSupport.runRequireNew(ec, null, "Could not record a sign-in device", {
                 record(ec, userId, AuthPrimitives.sha256Hex(token), userAgent, ip)
             })
             if (send) {

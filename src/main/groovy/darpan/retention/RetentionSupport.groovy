@@ -278,7 +278,7 @@ class RetentionSupport {
                             .condition(pk, EntityCondition.IN, ids).deleteAll()
                 }
             }
-            if (dryRun) work.call() else ec.transaction.runRequireNew(300, "Retention batch of ${entity} for ${tenantId}".toString(), work)
+            if (dryRun) work.call() else TenantAccessSupport.runRequireNew(ec, 300, "Retention batch of ${entity} for ${tenantId}".toString(), work)
             counts._rows = (counts._rows as long) + ids.size()
             if (ids.size() < batch) break
         }
@@ -300,7 +300,7 @@ class RetentionSupport {
         while (true) {
             List rows = find.call().limit(batch).list()
             if (!rows) break
-            ec.transaction.runRequireNew(300, "Retention batch of SyncPulsePresentKey for ${tenantId}".toString()) { rows.each { it.delete() } }
+            TenantAccessSupport.runRequireNew(ec, 300, "Retention batch of SyncPulsePresentKey for ${tenantId}".toString()) { rows.each { it.delete() } }
             deleted += rows.size()
             if (rows.size() < batch) break
         }
@@ -348,7 +348,7 @@ class RetentionSupport {
                         List<String> ids = messages.call().selectField("messageId").orderBy("messageId").limit(batch).useCache(false).list()
                                 .collect { it.messageId as String }
                         if (!ids) break
-                        ec.transaction.runRequireNew(300, "Retention batch of darpan.agent.AgentMessage for ${tenantId}".toString()) {
+                        TenantAccessSupport.runRequireNew(ec, 300, "Retention batch of darpan.agent.AgentMessage for ${tenantId}".toString()) {
                             TenantScopedFinder.findGlobalUnscoped(ec, "darpan.agent.AgentMessage", REASON)
                                     .condition("companyUserGroupId", tenantId).condition("messageId", EntityCondition.IN, ids).deleteAll()
                         }

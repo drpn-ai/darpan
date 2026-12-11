@@ -260,7 +260,7 @@ class DatasetRefreshSupport {
      */
     private static Closure ownerGuard(def ec, String datasetId, String tenantId, Timestamp token) {
         return { Closure action ->
-            return ec.transaction.runRequireNew(null, "Dataset ${datasetId} lock check failed".toString()) {
+            return TenantAccessSupport.runRequireNew(ec, null, "Dataset ${datasetId} lock check failed".toString()) {
                 // list(), not one(): one() drops a non-PK condition beside the full PK, and with it the tenant pin
                 def row = ec.entity.find("darpan.dataset.Dataset").condition("datasetId", datasetId)
                         .condition("companyUserGroupId", tenantId).forUpdate(true).useCache(false).list().find()

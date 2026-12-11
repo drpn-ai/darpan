@@ -1,5 +1,6 @@
 package darpan.facade.auth
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.FacadeSupport
 import darpan.facade.common.TenantScopedFinder
 import org.moqui.entity.EntityCondition
@@ -286,7 +287,7 @@ class PasswordResetSupport {
      *  caller is about to fail with an error, which rolls its own transaction back, so a counter written there
      *  would roll back with it and give unlimited guesses. */
     private static String checkCodeLocked(def ec, String userId, String codeValue) {
-        return (String) ec.transaction.runRequireNew(null, "Could not check a password reset code", {
+        return (String) TenantAccessSupport.runRequireNew(ec, null, "Could not check a password reset code", {
             Timestamp now = ec.user.nowTimestamp
             def row = codes(ec, "self-scoped auth: lock the live reset code to check a guess").condition("userId", userId)
                     .condition("purposeEnumId", PURPOSE_PASSWORD_RESET).condition("usedDate", null)

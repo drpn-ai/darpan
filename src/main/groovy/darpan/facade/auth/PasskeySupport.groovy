@@ -1,5 +1,6 @@
 package darpan.facade.auth
 
+import darpan.facade.common.TenantAccessSupport
 import com.webauthn4j.WebAuthnManager
 import com.webauthn4j.converter.AttestedCredentialDataConverter
 import com.webauthn4j.converter.util.ObjectConverter
@@ -186,7 +187,7 @@ class PasskeySupport {
     static Map<String, Object> signInOptions(def ec, Object challengeToken) {
         RelyingParty rp = relyingParty(ec)
         if (rp == null) return [refusal: TwoFactorRefusal.PASSKEYS_UNAVAILABLE]
-        return (Map<String, Object>) ec.transaction.runRequireNew(null, "Could not start a passkey sign-in", {
+        return (Map<String, Object>) TenantAccessSupport.runRequireNew(ec, null, "Could not start a passkey sign-in", {
             def row = SignInChallenges.live(ec, challengeToken, true)
             if (row == null || row.purposeEnumId != SignInChallenges.PURPOSE_CODE) return [challengeEnded: true]
             List<Map> passkeys = activePasskeys(ec, (String) row.userId)
@@ -398,7 +399,7 @@ class PasskeySupport {
                 .condition("createdDate", EntityCondition.ComparisonOperator.GREATER_THAN_EQUAL_TO, new Timestamp(now.time - 60_000L))
                 .useCache(false).count()
         if (recent >= FIRST_SIGN_IN_BEGINS_PER_MINUTE) return [refusal: TwoFactorRefusal.TOO_MANY_ATTEMPTS]
-        ec.transaction.runRequireNew(null, "Could not sweep passkey sign-in challenges", {
+        TenantAccessSupport.runRequireNew(ec, null, "Could not sweep passkey sign-in challenges", {
             TwoFactorRecords.find(ec, FIRST_SIGN_IN_CHALLENGE, "housekeeping: passkey-first sign-in challenges a day past their end")
                     .condition("expiresDate", EntityCondition.ComparisonOperator.LESS_THAN, new Timestamp(now.time - SignInChallenges.EXPIRED_KEEP_MILLIS))
                     .deleteAll()
@@ -406,7 +407,7 @@ class PasskeySupport {
 
         String token = AuthPrimitives.newToken()
         String challenge = AuthPrimitives.newToken()
-        ec.transaction.runRequireNew(null, "Could not start a passkey sign-in", {
+        TenantAccessSupport.runRequireNew(ec, null, "Could not start a passkey sign-in", {
             ec.entity.makeValue(FIRST_SIGN_IN_CHALLENGE).setAll([tokenHash: AuthPrimitives.sha256Hex(token), webauthnChallenge: challenge,
                     createdDate: now, expiresDate: new Timestamp(now.time + SignInChallenges.LIFETIME_SECONDS * 1000L),
                     requestIp: address]).setSequencedIdPrimary().create()
@@ -425,7 +426,7 @@ class PasskeySupport {
     static String claimFirstSignIn(def ec, Object token, Object assertionJson) {
         String value = normalize(token)
         if (!value || relyingParty(ec) == null) return null
-        String challenge = (String) ec.transaction.runRequireNew(null, "Could not claim a passkey sign-in", {
+        String challenge = (String) TenantAccessSupport.runRequireNew(ec, null, "Could not claim a passkey sign-in", {
             def row = TwoFactorRecords.find(ec, FIRST_SIGN_IN_CHALLENGE, "pre-auth: passkey-first sign-in challenge by token hash, no session yet")
                     .condition("tokenHash", AuthPrimitives.sha256Hex(value)).forUpdate(true).useCache(false).one()
             if (row == null || row.usedDate != null || !((Timestamp) row.expiresDate)?.after(ec.user.nowTimestamp)) return null
@@ -434,7 +435,7 @@ class PasskeySupport {
             return row.webauthnChallenge
         })
         if (!challenge) return null
-        return (String) ec.transaction.runRequireNew(null, "Could not check a passkey sign-in", {
+        return (String) TenantAccessSupport.runRequireNew(ec, null, "Could not check a passkey sign-in", {
             String ownerId = firstSignInOwner(ec, assertionJson)
             return ownerId != null && verifyAssertion(ec, ownerId, assertionJson, challenge) ? ownerId : null
         })

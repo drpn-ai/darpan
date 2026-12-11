@@ -1,5 +1,6 @@
 package darpan.pulse
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 
 import static darpan.common.ValueSupport.normalize
@@ -39,7 +40,7 @@ class SyncPulseCascade {
         while (true) {
             List page = rows(ec, "darpan.pulse.SyncPulsePresentKey", tenant).condition("syncPairId", pairId).limit(2000).list()
             if (!page) break
-            ec.transaction.runRequireNew(120, "Deleting present keys of sync pair ${pairId}".toString()) { page.each { it.delete() } }
+            TenantAccessSupport.runRequireNew(ec, 120, "Deleting present keys of sync pair ${pairId}".toString()) { page.each { it.delete() } }
             if (page.size() < 2000) break
         }
     }

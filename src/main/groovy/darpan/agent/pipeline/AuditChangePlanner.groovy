@@ -221,7 +221,7 @@ class AuditChangePlanner {
     private static String validateBySave(def ec, String kind, Map merged) {
         String refused = null
         try {
-            ec.transaction.runRequireNew(VALIDATE_TIMEOUT_SECONDS, "Agent proposal check") {
+            TenantAccessSupport.runRequireNew(ec, VALIDATE_TIMEOUT_SECONDS, "Agent proposal check") {
                 try {
                     AuditChangeLevers.save(ec, kind, merged)
                     if (ec.message.hasError()) refused = ec.message.errorsString?.trim()

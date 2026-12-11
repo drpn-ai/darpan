@@ -1,5 +1,6 @@
 package darpan.audit
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.common.Digests
 import darpan.facade.reconciliation.RunVerificationSupport
 import darpan.reconciliation.conclusion.ExcludedRecordsSidecar
@@ -263,7 +264,7 @@ class AuditSharedReadSupport {
         // the row is the run's own bookkeeping, written whoever the run runs as (a scheduled run has no user)
         boolean wasDisabled = ec.artifactExecution.disableAuthz()
         try {
-            return ec.transaction.runRequireNew(null, "AuditSharedRead failed", body)
+            return TenantAccessSupport.runRequireNew(ec, null, "AuditSharedRead failed", body)
         } finally {
             if (!wasDisabled) ec.artifactExecution.enableAuthz()
         }

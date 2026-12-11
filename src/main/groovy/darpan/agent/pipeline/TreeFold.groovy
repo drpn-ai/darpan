@@ -258,8 +258,8 @@ class TreeFold {
 
     /**
      * The work in a transaction of its own, on this thread: the caller's is suspended and resumed after. Not Moqui's
-     * runRequireNew, which runs its closure on another thread, where the tenant a scheduled run publishes
-     * (TenantAccessSupport.withSystemTenant, a ThreadLocal) is not set and every tenant read finds nothing. When the caller's
+     * runRequireNew, which runs its closure on another thread (written when it lost the scheduled run's tenant there;
+     * TenantAccessSupport.runRequireNew carries it since DAR-BE-470). When the caller's
      * transaction cannot be suspended the work does not run ([ran: false, why]): a revert that throws must never mark the
      * conclude step's transaction rollback-only.
      */

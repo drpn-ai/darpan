@@ -1,5 +1,6 @@
 package darpan.email
 
+import darpan.facade.common.TenantAccessSupport
 import groovy.xml.XmlSlurper
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -229,7 +230,7 @@ class EmailCopy {
                 return
             }
             // Its own transaction: the send's is not held (row lock across SMTP) and a failed write cannot abort it.
-            ec.transaction.runRequireNew(null, "Applying the subject edit failed", {
+            TenantAccessSupport.runRequireNew(ec, null, "Applying the subject edit failed", {
                 unguarded(ec) {
                     def template = ec.entity.find("moqui.basic.email.EmailTemplate").condition("emailTemplateId", emailTemplateId).useCache(false).one()
                     if (template != null && template.getString("subject") != edit) {

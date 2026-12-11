@@ -1,5 +1,6 @@
 package darpan.admin
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.audit.AuditDigestSupport
 import darpan.audit.AuditRunUpdateSupport
 import darpan.config.DarpanSettings
@@ -77,7 +78,7 @@ class SettingAdminSupport {
     static void save(def ec, String settingKey, String text, String cleanNote, String serviceName) {
         String before = DarpanSettings.describe(settingKey).effectiveValue
         String audit = "${settingKey}: ${before} -> ${DarpanSettings.masked(settingKey, text)}${cleanNote ? " (${cleanNote})" : ""}".toString()
-        ec.transaction.runRequireNew(null, "Could not save setting ${settingKey}", {
+        TenantAccessSupport.runRequireNew(ec, null, "Could not save setting ${settingKey}", {
             ec.service.sync().name("store#" + ENTITY).parameters([settingKey: settingKey, settingValue: text, note: cleanNote,
                     lastChangedByUserId: ec.user.userId, lastChangedDate: ec.user.nowTimestamp]).requireNewTransaction(false).call()
             record(ec, serviceName, settingKey, audit)
@@ -99,7 +100,7 @@ class SettingAdminSupport {
         boolean byProperty = prop != null && DarpanSettings.parse(sd, prop) != null
         String after = byProperty ? prop : d.defaultValue
         String audit = "${settingKey}: ${DarpanSettings.masked(settingKey, d.effectiveValue)} -> ${byProperty ? "property" : "default"} ${DarpanSettings.masked(settingKey, after)}".toString()
-        ec.transaction.runRequireNew(null, "Could not reset setting ${settingKey}", {
+        TenantAccessSupport.runRequireNew(ec, null, "Could not reset setting ${settingKey}", {
             ec.entity.find(ENTITY).condition("settingKey", settingKey).useCache(false).forUpdate(true).one()?.delete()
             record(ec, serviceName, settingKey, audit)
         })

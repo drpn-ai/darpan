@@ -29,8 +29,8 @@ import static darpan.common.ValueSupport.normalize
  * Unexplained rows with their data hashes, the rows already triaged, the run's tree, the tenant's causes, look-alikes and the
  * rows that borrowed a code) and the writes (a RunTriage row, an AGENT proposal through AuditChangePlanner.create, the fold
  * handed to apply#TreeFold). Every read names the tenant. Runs where no one is signed in, as the run's tenant
- * (TenantAccessSupport.withSystemTenant around the service), so nothing here uses runRequireNew: Moqui runs that on a new
- * thread, where the system tenant is gone (DRP-220).</p>
+ * (TenantAccessSupport.withSystemTenant around the service); a new transaction carries it (TenantAccessSupport.runRequireNew,
+ * DAR-BE-470).</p>
  */
 class RunTriageSupport {
     private static final Logger logger = LoggerFactory.getLogger(RunTriageSupport.class)

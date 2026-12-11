@@ -142,7 +142,7 @@ class SyncPulseSupport {
     /** Runs a present-key write in its own transaction. It never throws: one WARN, and the in-memory set stays. */
     private static boolean writePresent(def ec, String what, Closure write) {
         try {
-            ec.transaction.runRequireNew(60, "Sync pulse present keys (${what}) could not be written".toString(), write)
+            TenantAccessSupport.runRequireNew(ec, 60, "Sync pulse present keys (${what}) could not be written".toString(), write)
             return true
         } catch (Throwable t) {
             logger.warn("Sync pulse present keys ({}) not written: {}", what, t.message ?: t.toString())
@@ -870,7 +870,7 @@ class SyncPulseSupport {
      * roll the stamp back and leave the pair due on every tick. A missing pair is not claimed.
      */
     private static boolean claimPulse(def ec, Map pair, Instant now) {
-        return (boolean) ec.transaction.runRequireNew(30, "Sync pulse ${pair.syncPairId} could not claim its pulse".toString()) {
+        return (boolean) TenantAccessSupport.runRequireNew(ec, 30, "Sync pulse ${pair.syncPairId} could not claim its pulse".toString()) {
             def row = pairRow(ec, pair, true)
             if (row == null || row.get("lastPulseStamp") != pair.get("lastPulseStamp")) return false
             row.set("lastPulseStamp", Timestamp.from(now))

@@ -94,7 +94,7 @@ class ConnectionBinPurge {
         Map out = [:]
         boolean anonymous = ec.user.loginAnonymousIfNoUser()
         try {
-            ec.transaction.runRequireNew(300, "Retention CONNECTION_BIN purge of ${entity} ${id} for ${tenant}".toString()) {
+            TenantAccessSupport.runRequireNew(ec, 300, "Retention CONNECTION_BIN purge of ${entity} ${id} for ${tenant}".toString()) {
                 def row = TenantScopedFinder.findGlobalUnscoped(ec, entity, REASON).condition(pk, id).condition("companyUserGroupId", tenant)
                         .forUpdate(true).useCache(false).one()
                 Timestamp binnedAt = row == null ? null : (row.get(ConnectionBin.ARCHIVED_DATE_FIELD) as Timestamp)

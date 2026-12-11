@@ -1,5 +1,6 @@
 package darpan.idindex
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.facade.common.TenantScopedFinder
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -81,7 +82,7 @@ class IdIndexRunHook {
                     .condition("companyUserGroupId", tenantId).condition("connectionId", connectionId).useCache(false).one()
         }
         try {
-            ec.transaction.runRequireNew(null, "ID index drop marker") {
+            TenantAccessSupport.runRequireNew(ec, null, "ID index drop marker") {
                 if (existing.call() == null) ec.entity.makeValue(DROP).setAll([companyUserGroupId: tenantId, connectionId: connectionId]).create()
             }
         } catch (Exception e) {

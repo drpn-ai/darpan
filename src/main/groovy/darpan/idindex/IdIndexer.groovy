@@ -1,5 +1,6 @@
 package darpan.idindex
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.dataset.DatasetRefreshSupport
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
@@ -147,7 +148,7 @@ class IdIndexer {
         int written = 0
         boolean stopped = false
         for (List<String> keys : byKey.keySet().toList().collate(BATCH_ROWS)) {
-            ec.transaction.runRequireNew(null, "ID index write failed") {
+            TenantAccessSupport.runRequireNew(ec, null, "ID index write failed") {
                 if (beforeBatchHook != null) beforeBatchHook.call(tenantId, connectionId)
                 boolean was = ec.artifactExecution.disableAuthz()
                 try {

@@ -1,5 +1,6 @@
 package darpan.idindex
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.common.SecretRedactor
 import darpan.facade.common.TenantScopedFinder
 import org.slf4j.Logger
@@ -63,7 +64,7 @@ class IdIndexDatasetHook {
      * cursor written back.
      */
     static boolean writeCursor(def ec, Map dataset, Map fields) {
-        return (boolean) ec.transaction.runRequireNew(null, "ID index cursor write failed") {
+        return (boolean) TenantAccessSupport.runRequireNew(ec, null, "ID index cursor write failed") {
             boolean was = ec.artifactExecution.disableAuthz()
             try {
                 if (!datasetStillThere(ec, dataset)) return false

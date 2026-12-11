@@ -1,5 +1,6 @@
 package darpan.audit
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.common.MessageScope
 import darpan.config.DarpanSettings
 import darpan.facade.common.TenantScopedFinder
@@ -76,7 +77,7 @@ class FeedbackSupport {
 
         // Saved and counted in one new transaction: committed before anything is delivered, and the count sees this note
         // whatever the caller's isolation.
-        Map saved = (Map) ec.transaction.runRequireNew(30, "Error saving feedback on finding ${findingId}".toString(), {
+        Map saved = (Map) TenantAccessSupport.runRequireNew(ec, 30, "Error saving feedback on finding ${findingId}".toString(), {
             def value = ec.entity.makeValue(ENTITY).setAll(row)
             value.setSequencedIdPrimary()
             value.create()

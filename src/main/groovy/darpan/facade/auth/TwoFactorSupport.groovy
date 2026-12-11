@@ -1,5 +1,6 @@
 package darpan.facade.auth
 
+import darpan.facade.common.TenantAccessSupport
 import darpan.admin.AdminAuditSupport
 import org.moqui.entity.EntityCondition
 import org.slf4j.Logger
@@ -284,7 +285,7 @@ class TwoFactorSupport {
         long started = System.nanoTime()
         boolean hasApp = factors.any { it.factorTypeEnumId == TwoFactorRecords.TYPE_TOTP }
         if (normalize(passkeyAssertion)) {
-            boolean ok = (boolean) ec.transaction.runRequireNew(null, "Could not check a passkey", {
+            boolean ok = (boolean) TenantAccessSupport.runRequireNew(ec, null, "Could not check a passkey", {
                 PasskeySupport.verifyAssertion(ec, userId, passkeyAssertion, null)
             })
             if (ok) return null
@@ -293,7 +294,7 @@ class TwoFactorSupport {
         }
         if (!normalizeTotp(code)) return hasApp && factors.size() == 1 ? TwoFactorRefusal.CODE_NEEDED : TwoFactorRefusal.PROOF_NEEDED
         if (!hasApp) return TwoFactorRefusal.PROOF_NEEDED
-        boolean ok = (boolean) ec.transaction.runRequireNew(null, "Could not check a two-factor code", {
+        boolean ok = (boolean) TenantAccessSupport.runRequireNew(ec, null, "Could not check a two-factor code", {
             consumeTotp(ec, userId, code)
         })
         if (ok) return null

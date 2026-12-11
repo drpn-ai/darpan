@@ -32,7 +32,7 @@ class OrphanSchemaDrops {
             [table: "PASSKEY_SIGN_IN_CHALLENGE", column: "USERNAME_HINT",
              why: "PasskeySignInChallenge.usernameHint, deleted in DAR-OPS-029 S23"],
             [table: "TENANT_CHAT_SPACE", column: "GOOGLE_CHAT_WEBHOOK_URL",
-             why: "TenantChatSpace.googleChatWebhookUrl, superseded by webhookUrl in 1.5.0 (DAR-OPS-029 S09a)",
+             why: "TenantChatSpace.googleChatWebhookUrl, superseded by webhookUrl in 1.5.0 and deleted in DAR-BE-479",
              gate: "SELECT COUNT(*) FROM TENANT_CHAT_SPACE WHERE GOOGLE_CHAT_WEBHOOK_URL IS NOT NULL AND GOOGLE_CHAT_WEBHOOK_URL <> '' " +
                      "AND (WEBHOOK_URL IS NULL OR WEBHOOK_URL = '')",
              gateWords: "chat space(s) whose only webhook is still in GOOGLE_CHAT_WEBHOOK_URL (copy each into webhookUrl first)"],

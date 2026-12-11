@@ -68,10 +68,8 @@ class TenantNotificationSupport {
     }
 
     /**
-     * The webhook URL for a chat-space row: its webhookUrl. DAR-BE-479: the pre-Slack googleChatWebhookUrl column is no
-     * longer read. CHAT_WEBHOOK_URLS (prod 2026-11-30) copied every webhook found only there into webhookUrl, and the
-     * column is blanked (CHAT_WEBHOOK_OLD_COLUMN_BLANK) and then dropped, so a clear-text copy of a live webhook does not
-     * stay at rest.
+     * The webhook URL for a chat-space row: its webhookUrl, the only webhook column since DAR-BE-479 removed the pre-Slack
+     * googleChatWebhookUrl.
      */
     static String resolveWebhookUrl(def spaceRow) {
         if (spaceRow == null) return null

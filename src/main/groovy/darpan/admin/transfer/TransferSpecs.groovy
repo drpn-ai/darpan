@@ -199,12 +199,13 @@ class TransferSpecs {
                     [kind: QUESTION, entityName: "darpan.reconciliation.ReconciliationRun", pkField: "reconciliationRunId",
                      parentFields: ["reconciliationId"], orderBy: ["runSequence", "reconciliationRunId"], activeOnly: "isActive",
                      selfRef: "parentReconciliationRunId", refFields: [ruleSetId: RUN, parentReconciliationRunId: QUESTION]]]],
-            // DAR-BE-188. Matched by spaceName, unique per tenant whatever its case. The webhooks are sealed secrets; the
+            // DAR-BE-188. Matched by spaceName, unique per tenant whatever its case. The webhook is a sealed secret; the
             // Slack workspace install it posts through, and when it last sent a badge GIF, are this instance's. Transfer
-            // only (notInVersion): a version's automations name their space by id, so a version holds no space.
+            // only (notInVersion): a version's automations name their space by id, so a version holds no space. DAR-BE-479:
+            // a bundle from an instance that still has googleChatWebhookUrl carries it (sealed); the import drops it.
             [kind: CHAT_SPACE, entityName: "darpan.reconciliation.TenantChatSpace", pkField: "chatSpaceId", naturalKey: "spaceName",
-             notInVersion: true,
-             extraSecretFields: ["webhookUrl", "googleChatWebhookUrl"], dropFields: ["slackInstallId", "lastBadgeGifDate"]],
+             notInVersion: true, retiredFields: ["googleChatWebhookUrl"],
+             extraSecretFields: ["webhookUrl"], dropFields: ["slackInstallId", "lastBadgeGifDate"]],
             // savedRunId names a run, or a lifecycle when savedRunType is "reconciliation" (polymorphicKind). In a transfer
             // its run, compare scope and chat space travel as refs; the legacy question and mapping ids stay behind (a
             // mapping's automation is never carried). A version keeps all of these as the plain ids they are

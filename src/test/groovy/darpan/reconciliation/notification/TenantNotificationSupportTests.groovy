@@ -143,15 +143,11 @@ class TenantNotificationSupportTests {
     }
 
     @Test
-    void anOldColumnWebhookAloneSendsNothing() {
-        // DAR-BE-479: CHAT_WEBHOOK_URLS (prod 2026-11-30) copied every old-column webhook into webhookUrl, so the old
-        // column is no longer read: a space with a webhook only there resolves to "not configured" and sends nothing.
-        assertNull(TenantNotificationSupport.resolveWebhookUrl(
-                [webhookUrl: null, googleChatWebhookUrl: VALID_GOOGLE_URL]))
-        assertEquals(VALID_SLACK_URL, TenantNotificationSupport.resolveWebhookUrl(
-                [webhookUrl: VALID_SLACK_URL, googleChatWebhookUrl: null]))
-        assertEquals(VALID_SLACK_URL, TenantNotificationSupport.resolveWebhookUrl(
-                [webhookUrl: VALID_SLACK_URL, googleChatWebhookUrl: VALID_GOOGLE_URL]))
+    void aSpacesWebhookIsItsWebhookUrl() {
+        // DAR-BE-479: the old googleChatWebhookUrl column is gone from the model; webhookUrl is the only place a webhook lives.
+        assertNull(TenantNotificationSupport.resolveWebhookUrl([webhookUrl: null]))
+        assertNull(TenantNotificationSupport.resolveWebhookUrl([webhookUrl: "  "]))
+        assertEquals(VALID_SLACK_URL, TenantNotificationSupport.resolveWebhookUrl([webhookUrl: " ${VALID_SLACK_URL} ".toString()]))
         assertNull(TenantNotificationSupport.resolveWebhookUrl(null))
     }
 

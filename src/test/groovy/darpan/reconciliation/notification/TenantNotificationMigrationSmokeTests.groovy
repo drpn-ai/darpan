@@ -74,7 +74,7 @@ class TenantNotificationMigrationSmokeTests {
                 "https://chat.googleapis.com/v1/spaces/BBB222/messages?key=kb&token=tb")
         Map createdBSpace = (Map) ec.service.sync().name("create#darpan.reconciliation.TenantChatSpace")
                 .parameters([companyUserGroupId: TEN_B, spaceName: "Existing space",
-                             googleChatWebhookUrl: "https://chat.googleapis.com/v1/spaces/BBB999/messages?key=kb2&token=tb2",
+                             webhookUrl: "https://chat.googleapis.com/v1/spaces/BBB999/messages?key=kb2&token=tb2",
                              isActive: "Y"])
                 .disableAuthz().call()
         String tenBSpaceId = createdBSpace.chatSpaceId as String
@@ -101,7 +101,6 @@ class TenantNotificationMigrationSmokeTests {
         Map tenASpace = tenASpaces.first()
         assertEquals("Default space", tenASpace.spaceName)
         assertEquals("https://chat.googleapis.com/v1/spaces/AAA111/messages?key=ka&token=ta", tenASpace.webhookUrl)
-        assertNull(tenASpace.googleChatWebhookUrl, "DAR-BE-479: the old column is never written")
         assertEquals("Y", tenASpace.isActive)
         assertEquals("USER_A", tenASpace.createdByUserId)
 

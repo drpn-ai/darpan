@@ -449,20 +449,30 @@ class ConfigTransferImporter {
     /**
      * DAR-BE-206. A column this instance has retired (a kind's retiredFields) is dropped from every record still carrying
      * it, so a bundle or config version exported before the retirement imports as before. Only those: a column this
-     * instance never had still blocks as UNKNOWN_FIELD. The plan hash still covers the bundle as sent.
+     * instance never had still blocks as UNKNOWN_FIELD. The plan hash still covers the bundle as sent. DAR-BE-479: a retired
+     * credential goes too, from secretFields, sealedSecrets and unreadableSecrets, unopened.
      */
     private static void dropRetiredFields(Map ctx) {
         KINDS.findAll { it.retiredFields }.each { Map kindSpec ->
             String list = BUNDLE_LISTS[kindSpec.kind as String]
             Set<String> retired = (kindSpec.retiredFields as List<String>) as Set<String>
             List carried = (((Map) ctx.bundle).get(list) ?: []) as List
-            Closure<Boolean> carries = { Object rec -> rec instanceof Map && rec.fields instanceof Map && ((Map) rec.fields).keySet().any { it in retired } }
+            Closure<Collection> names = { Object part -> part instanceof Map ? ((Map) part).keySet() : part instanceof List ? (List) part : [] }
+            Closure<Boolean> carries = { Object rec ->
+                rec instanceof Map && ["fields", "secretFields", "sealedSecrets", "unreadableSecrets"].any { String part ->
+                    names(((Map) rec).get(part)).any { it in retired }
+                }
+            }
             if (!carried.any(carries)) return
             ctx.bundle = new LinkedHashMap((Map) ctx.bundle)
             ((Map) ctx.bundle).put(list, carried.collect { Object rec ->
                 if (!carries(rec)) return rec
                 Map copy = new LinkedHashMap((Map) rec)
-                copy.fields = ((Map) ((Map) rec).fields).findAll { k, v -> !(k in retired) }
+                ["fields", "secretFields", "sealedSecrets", "unreadableSecrets"].each { String part ->
+                    Object value = ((Map) rec).get(part)
+                    if (value instanceof Map) copy.put(part, ((Map) value).findAll { k, v -> !(k in retired) })
+                    else if (value instanceof List) copy.put(part, ((List) value).findAll { !(it in retired) })
+                }
                 return copy
             })
         }

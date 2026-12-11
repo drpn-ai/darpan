@@ -68,7 +68,6 @@ class ChatSpaceCrossTenantSmokeTests {
                 chatSpaceId         : VICTIM_SPACE,
                 companyUserGroupId  : VICTIM,
                 spaceName           : "Victim Ops",
-                googleChatWebhookUrl: VICTIM_WEBHOOK,
                 webhookUrl          : VICTIM_WEBHOOK,
                 isActive            : "Y",
         ]).createOrUpdate()

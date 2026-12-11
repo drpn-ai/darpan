@@ -1299,7 +1299,7 @@ class ConfigTransferSmokeTests {
             Map handoff = beginHandoff(DST)
             Map bundle = exportWhole(handoff.publicKey as String)
             String json = JsonOutput.toJson(bundle)
-            [WEBHOOK, OLD_WEBHOOK, "hook-secret-xfer"].each { assertFalse(json.contains(it), "no webhook in clear: ${it}") }
+            [WEBHOOK, "hook-secret-xfer"].each { assertFalse(json.contains(it), "no webhook in clear: ${it}") }
 
             Map automation = (bundle.automations as List<Map>).find { it.ref == AUTO_REF }
             assertNotNull(automation, "the run's automation travels: ${bundle.automations}")
@@ -1316,8 +1316,8 @@ class ConfigTransferSmokeTests {
             assertEquals("Ops alerts", space.label)
             assertEquals(["chatProviderEnumId", "isActive", "slackChannelId", "slackChannelName", "spaceName"],
                     (space.fields as Map).keySet().collect { it as String }.sort())
-            assertEquals(["googleChatWebhookUrl", "webhookUrl"], space.secretFields)
-            assertEquals(["googleChatWebhookUrl", "webhookUrl"], (space.sealedSecrets as Map).keySet().collect { it as String }.sort())
+            assertEquals(["webhookUrl"], space.secretFields)
+            assertEquals(["webhookUrl"], (space.sealedSecrets as Map).keySet().collect { it as String }.sort())
             assertFalse(JsonOutput.toJson(bundle.chatSpaces).contains("XFER_OTHER_SPACE"), "another tenant's space never travels")
 
             String detail = ec.entity.find("darpan.admin.AdminAuditLog").condition("serviceName", "admin.TransferAdminServices.export#ConfigBundle")
@@ -1344,7 +1344,7 @@ class ConfigTransferSmokeTests {
             Map spaceLine = (plan.lines as List<Map>).find { it.ref == SPACE_REF }
             assertEquals("CHAT_SPACE", spaceLine?.kind, "${plan.lines}")
             assertEquals("CREATE", spaceLine.action)
-            assertEquals(["googleChatWebhookUrl", "webhookUrl"], spaceLine.secretsFilled)
+            assertEquals(["webhookUrl"], spaceLine.secretsFilled)
             assertEquals("CREATE", (plan.lines as List<Map>).find { it.ref == AUTO_REF }?.action)
             assertTrue((plan.lines as List<Map>)*.kind.indexOf("CHAT_SPACE") < (plan.lines as List<Map>)*.kind.indexOf("AUTOMATION"))
 
@@ -1357,7 +1357,6 @@ class ConfigTransferSmokeTests {
             assertEquals(DST, space.companyUserGroupId)
             assertEquals("Ops alerts", space.spaceName)
             assertEquals(WEBHOOK, space.webhookUrl, "the webhook is filled from its sealed value")
-            assertEquals(OLD_WEBHOOK, space.googleChatWebhookUrl)
             assertNull(space.lastBadgeGifDate, "instance-local columns stay behind")
 
             def automation = ec.entity.find("darpan.reconciliation.ReconciliationAutomation").condition("automationId", idMap[AUTO_REF])
@@ -1399,15 +1398,41 @@ class ConfigTransferSmokeTests {
             }
             Map spaceLine = (plan.lines as List<Map>).find { it.ref == SPACE_REF }
             assertEquals([], spaceLine.secretsFilled)
-            assertEquals(["googleChatWebhookUrl", "webhookUrl"], spaceLine.secretsKept)
+            assertEquals(["webhookUrl"], spaceLine.secretsKept)
             assertEquals(0, plan.counts.CREDENTIALS_FILLED)
+        }
+    }
+
+    // DAR-BE-479: an instance that still has TenantChatSpace.googleChatWebhookUrl exports it as a sealed secret. Here the field
+    // is retired, so the import drops it (field, sealed value and unreadable mark) instead of refusing the bundle as edited.
+    @Test
+    void anOldBundlesRetiredChatWebhookFieldIsDroppedNotRefused() {
+        withAutomation {
+            Map handoff = beginHandoff(DST)
+            Map bundle = exportWhole(handoff.publicKey as String)
+            Map space = (bundle.chatSpaces as List<Map>).find { it.ref == SPACE_REF }
+            // shaped like an older instance's export: the old column sealed beside webhookUrl (its seal is never opened)
+            space.secretFields = ["googleChatWebhookUrl", "webhookUrl"]
+            space.sealedSecrets = new LinkedHashMap((Map) space.sealedSecrets) + [googleChatWebhookUrl: (space.sealedSecrets as Map).webhookUrl]
+            space.unreadableSecrets = ["googleChatWebhookUrl"]
+            Map preview = importInto(DST, bundle, [(AUTH_REF): "CREATE"], false, null, handoff.handoffToken as String)
+            assertNoErrors(preview)
+            Map plan = preview.result.plan as Map
+            assertEquals([], plan.blocking)
+            Map spaceLine = (plan.lines as List<Map>).find { it.ref == SPACE_REF }
+            assertEquals(["webhookUrl"], spaceLine.secretsFilled)
+            assertFalse((plan.warnings as List<Map>).any { it.code == "SECRET_UNREADABLE_AT_SOURCE" }, "${plan.warnings}")
+            Map applied = importInto(DST, bundle, [(AUTH_REF): "CREATE"], true, preview.result.planHash as String, handoff.handoffToken as String)
+            assertNoErrors(applied)
+            assertEquals(WEBHOOK, ec.entity.find("darpan.reconciliation.TenantChatSpace").condition("chatSpaceId", applied.result.idMap[SPACE_REF])
+                    .disableAuthz().useCache(false).one().webhookUrl)
         }
     }
 
     @Test
     void anExistingSpacesWebhookIsKept() {
         withAutomation {
-            // Matched by name whatever its case (spaceName is unique per tenant, case-insensitive); only its empty webhook is filled.
+            // Matched by name whatever its case (spaceName is unique per tenant, case-insensitive); its own webhook is kept.
             create("darpan.reconciliation.TenantChatSpace", [chatSpaceId: "XFER_DST_SPACE", companyUserGroupId: DST, spaceName: "ops ALERTS",
                     chatProviderEnumId: "CHAT_PROV_GOOGLE", webhookUrl: "https://chat.example/dst-own", isActive: "Y"])
             Map handoff = beginHandoff(DST)
@@ -1417,13 +1442,12 @@ class ConfigTransferSmokeTests {
             assertEquals([], preview.result.plan.blocking)
             Map line = (preview.result.plan.lines as List<Map>).find { it.ref == SPACE_REF }
             assertEquals("XFER_DST_SPACE", line.targetId)
-            assertEquals(["googleChatWebhookUrl"], line.secretsFilled)
+            assertEquals([], line.secretsFilled)
             assertEquals(["webhookUrl"], line.secretsKept)
             Map applied = importInto(DST, bundle, [(AUTH_REF): "CREATE"], true, preview.result.planHash as String, handoff.handoffToken as String)
             assertNoErrors(applied)
             def space = ec.entity.find("darpan.reconciliation.TenantChatSpace").condition("chatSpaceId", "XFER_DST_SPACE").disableAuthz().useCache(false).one()
             assertEquals("https://chat.example/dst-own", space.webhookUrl, "a set webhook is never overwritten")
-            assertEquals(OLD_WEBHOOK, space.googleChatWebhookUrl, "an empty one is filled")
             assertEquals(1L, ec.entity.find("darpan.reconciliation.TenantChatSpace").condition("companyUserGroupId", DST).disableAuthz().useCache(false).count())
             assertEquals("XFER_DST_SPACE", ec.entity.find("darpan.reconciliation.ReconciliationAutomation").condition("automationId", applied.result.idMap[AUTO_REF])
                     .disableAuthz().useCache(false).one().chatSpaceId)
@@ -1473,7 +1497,6 @@ class ConfigTransferSmokeTests {
                 def space = ec.entity.find("darpan.reconciliation.TenantChatSpace").condition("chatSpaceId", applied.result.idMap[SPACE_REF])
                         .disableAuthz().useCache(false).one()
                 assertNull(space.webhookUrl)
-                assertNull(space.googleChatWebhookUrl)
             } finally {
                 ConfigTransferImporter.resetForTests()
             }
@@ -1500,7 +1523,6 @@ class ConfigTransferSmokeTests {
                 def space = ec.entity.find("darpan.reconciliation.TenantChatSpace").condition("chatSpaceId", "XFER_DST_SPACE")
                         .disableAuthz().useCache(false).one()
                 assertNull(space.webhookUrl, "a scrubbed space stays scrubbed")
-                assertNull(space.googleChatWebhookUrl)
             } finally {
                 ConfigTransferImporter.resetForTests()
             }
@@ -1827,7 +1849,6 @@ class ConfigTransferSmokeTests {
     }
 
     private static final String WEBHOOK = "https://chat.googleapis.com/v1/spaces/XFER/messages?key=hook-secret-xfer"
-    private static final String OLD_WEBHOOK = "https://chat.googleapis.com/v1/spaces/XFER/messages?key=old-hook-secret-xfer"
     private static final String SPACE_REF = "CHAT_SPACE:XFER_SPACE"
     // ------------------------------------------------- DAR-BE-236, DAR-BE-334 queries, their schedules and deliveries
 
@@ -2120,7 +2141,7 @@ class ConfigTransferSmokeTests {
     /** SRC's run gets a morning automation posting to its Google Chat space (and OTHER a space of the same name). */
     private void withAutomation(Closure body) {
         create("darpan.reconciliation.TenantChatSpace", [chatSpaceId: "XFER_SPACE", companyUserGroupId: SRC, spaceName: "Ops alerts",
-                chatProviderEnumId: "CHAT_PROV_GOOGLE", webhookUrl: WEBHOOK, googleChatWebhookUrl: OLD_WEBHOOK, isActive: "Y",
+                chatProviderEnumId: "CHAT_PROV_GOOGLE", webhookUrl: WEBHOOK, isActive: "Y",
                 lastBadgeGifDate: T0, createdByUserId: "XFER_SUPER"])
         create("darpan.reconciliation.TenantChatSpace", [chatSpaceId: "XFER_OTHER_SPACE", companyUserGroupId: OTHER, spaceName: "Ops alerts",
                 chatProviderEnumId: "CHAT_PROV_GOOGLE", webhookUrl: "https://chat.example/other-hook", isActive: "Y"])

@@ -202,8 +202,8 @@ best-effort failure alert ("gave up after N retries") through the same path.
    - Slack bot delivery through a connected workspace (`SlackApiClient.postMessage` to the space's
      `slackChannelId`, using the `SlackWorkspaceInstall` bot token).
 
-Webhook URLs are stored in clear text on `TenantChatSpace.webhookUrl` (the legacy
-`googleChatWebhookUrl` column is read as a fallback). `list#TenantChatSpaces` returns a space's
+Webhook URLs are stored in clear text on `TenantChatSpace.webhookUrl`, the only webhook column (the
+pre-Slack `googleChatWebhookUrl` was removed in DAR-BE-479). `list#TenantChatSpaces` returns a space's
 `webhookUrl` only to callers with edit access (tenant admin, editor, super admin); everyone else
 gets it null, with `webhookConfigured` saying whether one is set.
 

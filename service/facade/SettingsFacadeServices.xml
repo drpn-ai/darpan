@@ -220,9 +220,6 @@
                      would hit the TCSPACE_PROVIDER foreign key. Null reads back as Google Chat. -->
                 <set field="chatProviderToPersist" from="darpan.facade.settings.ChatSpaceFacadeSupport.resolvePersistableProvider(ec, chatProviderToSave)"/>
                 <set field="chatSpaceMap" from="[chatSpaceId: chatSpaceIdValue ?: null, companyUserGroupId: tenantId, spaceName: spaceNameValue, chatProviderEnumId: chatProviderToPersist, webhookUrl: offWithoutWebhook ? null : webhookUrlToSave, isActive: isActiveValue, createdByUserId: ((existingSpace?.createdByUserId)?.toString()?.trim()) ?: darpan.facade.common.TenantAccessSupport.currentUserId(ec), createdDate: existingSpace?.createdDate ?: nowTs, lastUpdatedDate: nowTs].findAll { it.value != null }"/>
-                <!-- DAR-BE-479: the old googleChatWebhookUrl column is no longer read or written; a save blanks it, so no
-                     second clear-text copy of the webhook stays at rest. Set separately: the map literal strips nulls. -->
-                <set field="ignoreLegacy" from="chatSpaceMap.put('googleChatWebhookUrl', null)"/>
                 <!-- Set explicitly, not through the null-stripping map literal: null is the intended
                      value when a space moves off Slack, and stripping it would strand the old channel. -->
                 <set field="ignoreInstall" from="chatSpaceMap.put('slackInstallId', slackInstallIdToSave)"/>

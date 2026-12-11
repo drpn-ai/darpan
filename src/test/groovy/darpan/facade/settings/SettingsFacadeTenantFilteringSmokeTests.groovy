@@ -246,8 +246,6 @@ class SettingsFacadeTenantFilteringSmokeTests {
         assertTenantOwnership("darpan.reconciliation.TenantChatSpace", [chatSpaceId: chatSpaceId])
         assertEquals("https://chat.googleapis.com/v1/spaces/GORJANA_NEW/messages?key=new-key&token=new-token",
                 findOne("darpan.reconciliation.TenantChatSpace", [chatSpaceId: chatSpaceId]).webhookUrl)
-        // DAR-BE-479: a save keeps the webhook in webhookUrl only; the old column is blanked, never a second copy at rest.
-        assertNull(findOne("darpan.reconciliation.TenantChatSpace", [chatSpaceId: chatSpaceId]).googleChatWebhookUrl)
 
         // Clean up: this class shares one ec/DB across all @Test methods in the class (PER_CLASS,
         // JUnit method order is name-hash-based, not declaration order), and other tests assert an

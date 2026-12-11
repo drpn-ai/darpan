@@ -147,117 +147,34 @@
     </service>
 
     <service verb="migrate" noun="ChatSpaceWebhookUrls" authenticate="false">
-        <description>One-time upgrade for Slack support: copy each chat space's legacy
-            googleChatWebhookUrl into the provider-agnostic webhookUrl column and stamp its provider as
-            CHAT_PROV_GOOGLE. Idempotent — a row that already has webhookUrl is left untouched.
+        <description>One-time upgrade for Slack support, registered as CHAT_WEBHOOK_URLS (DRP-161): copy each chat space's webhook
+            from the old googleChatWebhookUrl column into webhookUrl and stamp its provider CHAT_PROV_GOOGLE. A space with its own
+            webhookUrl is left alone. Sends read webhookUrl alone, so an old-only space posts nothing until this has run (prod ran
+            it 2026-11-30, run 100666).
 
-            Required for delivery since DAR-BE-479: TenantNotificationSupport.resolveWebhookUrl no longer
-            falls back to the legacy column, so a space whose webhook is only there sends nothing until this
-            copies it (prod ran it 2026-11-30, run 100666).
-            Internal only, not remote: it reads and writes across every tenant with no per-request
-            authorization check.
-
-            DRP-161: registered as migration CHAT_WEBHOOK_URLS (it never was, despite the 1.5.0 notes), so
-            ORPHAN_SCHEMA_DROPS can drop TENANT_CHAT_SPACE.GOOGLE_CHAT_WEBHOOK_URL once no space's only webhook
-            is in it. The dry run counts what it would copy and changes nothing. Its message names a count per
-            tenant and never a URL (the ledger stores it).</description>
+            DAR-BE-479: the field left the entity model, so LegacyChatWebhookCopy reads the column by SQL wherever it still
+            exists (an instance that skipped releases) and does nothing where it does not. An unreadable old value (ciphertext
+            from before 2026-08-14) is emptied, never copied. It runs before ORPHAN_SCHEMA_DROPS, which drops the column once no
+            space's only webhook is in it. The dry run counts what it would do and changes nothing; its message names a count
+            per tenant and never a URL (the ledger stores it). Idempotent. Internal only, not remote: it reads and writes across
+            every tenant with no per-request authorization check.</description>
         <in-parameters>
             <parameter name="dryRun" type="Boolean" default="false"/>
         </in-parameters>
         <out-parameters>
             <parameter name="migratedSpaceCount" type="Integer"><description>Copied, or on a dry run would be copied.</description></parameter>
-            <parameter name="skippedSpaceCount" type="Integer"/>
+            <parameter name="emptiedSpaceCount" type="Integer"><description>Unreadable old values emptied, or on a dry run would be.</description></parameter>
+            <parameter name="skippedSpaceCount" type="Integer"><description>An old value beside a webhookUrl: left for the column drop.</description></parameter>
             <parameter name="ok" type="Boolean"/>
             <parameter name="messages" type="List"><parameter name="message"/></parameter>
             <parameter name="errors" type="List"><parameter name="error"/></parameter>
         </out-parameters>
         <actions>
-            <set field="migratedSpaceCount" from="0"/>
-            <set field="skippedSpaceCount" from="0"/>
-            <set field="spacesByTenant" from="new TreeMap()"/>
-            <set field="spaceRows" from="ec.entity.find('darpan.reconciliation.TenantChatSpace').disableAuthz().useCache(false).list() ?: []"/>
-            <iterate list="spaceRows" entry="spaceRow">
-                <set field="existingWebhookUrl" from="((spaceRow.webhookUrl)?.toString()?.trim())"/>
-                <set field="legacyWebhookUrl" from="((spaceRow.googleChatWebhookUrl)?.toString()?.trim())"/>
-                <if condition="!existingWebhookUrl &amp;&amp; legacyWebhookUrl">
-                    <set field="spaceTenantId" from="(spaceRow.companyUserGroupId)?.toString()"/>
-                    <set field="ignoreTenantCount" from="spacesByTenant.put(spaceTenantId, ((spacesByTenant.get(spaceTenantId) ?: 0) as int) + 1)"/>
-                    <if condition="!dryRun">
-                        <set field="ignoreWebhook" from="spaceRow.set('webhookUrl', legacyWebhookUrl)"/>
-                        <!-- Every row predating this release is a Google Chat space by construction: the
-                             product could not create any other kind. Stamping it explicitly means the
-                             provider column stops relying on the null-reads-as-Google rule. -->
-                        <if condition="!((spaceRow.chatProviderEnumId)?.toString()?.trim())">
-                            <set field="ignoreProvider" from="spaceRow.set('chatProviderEnumId', 'CHAT_PROV_GOOGLE')"/>
-                        </if>
-                        <set field="ignoreUpdate" from="spaceRow.update()"/>
-                    </if>
-                    <set field="migratedSpaceCount" from="migratedSpaceCount + 1"/>
-                <else>
-                    <set field="skippedSpaceCount" from="skippedSpaceCount + 1"/>
-                </else>
-                </if>
-            </iterate>
-            <!-- Counts and tenant ids only: the ledger stores this message, and a webhook URL is a secret. -->
-            <set field="tenantLine" from="spacesByTenant.collect { String tenant, Object count -> tenant + ' ' + count }.join(', ')"/>
-            <if condition="migratedSpaceCount == 0">
-                <set field="summary" from="'No chat space has its webhook only in the old column; ' + skippedSpaceCount + ' left as they are.'"/>
-            <else>
-                <set field="summary" from="(dryRun ? 'Would copy' : 'Copied') + ' the old-column webhook of ' + migratedSpaceCount + ' chat space(s) into webhookUrl (' + tenantLine + '); ' + skippedSpaceCount + ' left as they are.'"/>
-            </else>
-            </if>
-            <set field="messages" from="[summary]"/>
-            <set field="ok" from="!ec.message.hasError()"/>
-            <set field="errors" from="ec.message.errors ?: []"/>
-        </actions>
-    </service>
-
-    <service verb="blank" noun="OldChatSpaceWebhookColumn" authenticate="false">
-        <description>DAR-BE-479. Empties the old googleChatWebhookUrl column of every chat space whose webhookUrl holds its
-            webhook. CHAT_WEBHOOK_URLS copied (never moved) and every Google Chat save wrote both columns, so the old column
-            kept a clear-text copy of live webhooks that nothing reads any more. A space whose only webhook is still in the
-            old column is left as it is and counted: run CHAT_WEBHOOK_URLS first. Registered as CHAT_WEBHOOK_OLD_COLUMN_BLANK,
-            between the copy and ORPHAN_SCHEMA_DROPS, which drops the column. The dry run counts the spaces per tenant and
-            changes nothing; no message ever names a URL (the ledger stores them). Idempotent. Internal only: it reads and
-            writes across every tenant.</description>
-        <in-parameters>
-            <parameter name="dryRun" type="Boolean" default="false"/>
-        </in-parameters>
-        <out-parameters>
-            <parameter name="blankedSpaceCount" type="Integer"><description>Blanked, or on a dry run would be.</description></parameter>
-            <parameter name="onlyOldSpaceCount" type="Integer"><description>Webhook only in the old column: left for CHAT_WEBHOOK_URLS.</description></parameter>
-            <parameter name="ok" type="Boolean"/>
-            <parameter name="messages" type="List"><parameter name="message"/></parameter>
-            <parameter name="errors" type="List"><parameter name="error"/></parameter>
-        </out-parameters>
-        <actions>
-            <set field="blankedSpaceCount" from="0"/>
-            <set field="onlyOldSpaceCount" from="0"/>
-            <set field="blankedByTenant" from="new TreeMap()"/>
-            <entity-find entity-name="darpan.reconciliation.TenantChatSpace" list="spaceRows" for-update="true">
-                <econdition field-name="googleChatWebhookUrl" operator="is-not-null"/>
-            </entity-find>
-            <iterate list="spaceRows" entry="spaceRow">
-                <if condition="((spaceRow.googleChatWebhookUrl)?.toString()?.trim())">
-                    <if condition="((spaceRow.webhookUrl)?.toString()?.trim())">
-                        <set field="spaceTenantId" from="(spaceRow.companyUserGroupId)?.toString()"/>
-                        <set field="ignoreTenantCount" from="blankedByTenant.put(spaceTenantId, ((blankedByTenant.get(spaceTenantId) ?: 0) as int) + 1)"/>
-                        <if condition="!dryRun">
-                            <set field="ignoreBlank" from="spaceRow.set('googleChatWebhookUrl', null)"/>
-                            <set field="ignoreUpdate" from="spaceRow.update()"/>
-                        </if>
-                        <set field="blankedSpaceCount" from="blankedSpaceCount + 1"/>
-                    <else>
-                        <set field="onlyOldSpaceCount" from="onlyOldSpaceCount + 1"/>
-                    </else>
-                    </if>
-                </if>
-            </iterate>
-            <!-- Counts and tenant ids only: the ledger stores this message, and a webhook URL is a secret. -->
-            <set field="tenantLine" from="blankedByTenant.collect { String tenant, Object count -> tenant + ' ' + count }.join(', ')"/>
-            <set field="summary" from="blankedSpaceCount == 0 ? 'No chat space keeps a second copy of its webhook in the old column.' : ((dryRun ? 'Would blank' : 'Blanked') + ' the old webhook column of ' + blankedSpaceCount + ' chat space(s) (' + tenantLine + ').')"/>
-            <if condition="onlyOldSpaceCount"><set field="summary" from="summary + ' ' + onlyOldSpaceCount + ' chat space(s) have their webhook only there: left as they are; run CHAT_WEBHOOK_URLS first.'"/></if>
-            <set field="messages" from="[summary]"/>
+            <set field="copyResult" from="darpan.reconciliation.notification.LegacyChatWebhookCopy.run(ec, dryRun as boolean)"/>
+            <set field="migratedSpaceCount" from="copyResult.copied as Integer"/>
+            <set field="emptiedSpaceCount" from="copyResult.emptied as Integer"/>
+            <set field="skippedSpaceCount" from="copyResult.left as Integer"/>
+            <set field="messages" from="copyResult.messages"/>
             <set field="ok" from="!ec.message.hasError()"/>
             <set field="errors" from="ec.message.errors ?: []"/>
         </actions>
@@ -271,16 +188,9 @@
             as not-configured and an admin re-pastes the URL once.
             Idempotent, and a no-op on an installation that never stored a webhook. Internal only.
 
-            BOTH webhook columns are checked. migrate#ChatSpaceWebhookUrls copies the legacy column into
-            webhookUrl WITHOUT validating it, and resolveWebhookUrl reads webhookUrl FIRST, so on a
-            deployment that ran the migration before this cleanup the ciphertext moved into the new column
-            where the legacy-only pass could never reach it (reported live 2026-08-29). Nothing orders two
-            one-time services, so this has to be safe run either way round.
-
-            The columns validate DIFFERENTLY and must not be merged: googleChatWebhookUrl is a Google Chat
-            URL by definition, while webhookUrl is provider-agnostic. Validating webhookUrl against the
-            Google Chat host pin would null every working Slack webhook and turn this cleanup into an
-            outage, so it goes through validateWebhookUrl with the row's own provider.</description>
+            DAR-BE-479: only webhookUrl is checked; the old googleChatWebhookUrl column left the model (CHAT_WEBHOOK_URLS
+            empties an unreadable old value and never copies it). webhookUrl is provider-agnostic, so it goes through
+            validateWebhookUrl with the row's own provider: the Google Chat host pin would null every working Slack webhook.</description>
         <out-parameters>
             <parameter name="clearedSpaceCount" type="Integer"/>
             <parameter name="keptSpaceCount" type="Integer"/>
@@ -290,27 +200,20 @@
             <set field="keptSpaceCount" from="0"/>
             <set field="spaceRows" from="ec.entity.find('darpan.reconciliation.TenantChatSpace').disableAuthz().useCache(false).list() ?: []"/>
             <iterate list="spaceRows" entry="spaceRow">
-                <set field="legacyValue" from="((spaceRow.googleChatWebhookUrl)?.toString()?.trim())"/>
                 <set field="newColumnValue" from="((spaceRow.webhookUrl)?.toString()?.trim())"/>
                 <set field="rowCleared" from="false"/>
-                <if condition="legacyValue &amp;&amp; darpan.reconciliation.notification.TenantNotificationSupport.validateGoogleChatWebhookUrl(legacyValue)">
-                    <set field="ignoreLegacy" from="spaceRow.set('googleChatWebhookUrl', null)"/>
-                    <set field="rowCleared" from="true"/>
-                </if>
                 <if condition="newColumnValue &amp;&amp; darpan.reconciliation.notification.TenantNotificationSupport.validateWebhookUrl(spaceRow.chatProviderEnumId, newColumnValue)">
                     <set field="ignoreNewColumn" from="spaceRow.set('webhookUrl', null)"/>
                     <set field="rowCleared" from="true"/>
                 </if>
                 <if condition="rowCleared">
-                    <!-- ONE update per row, so a space with ciphertext in both columns is a single write
-                         and is counted once rather than twice. -->
                     <set field="ignoreUpdate" from="spaceRow.update()"/>
                     <set field="clearedSpaceCount" from="clearedSpaceCount + 1"/>
                 <else>
                     <!-- Counted as kept only if it actually had something to keep: a space that never
                          stored a webhook is neither cleared nor kept, which is what makes a second pass
                          over already-cleared rows report zero. -->
-                    <if condition="legacyValue || newColumnValue">
+                    <if condition="newColumnValue">
                         <set field="keptSpaceCount" from="keptSpaceCount + 1"/>
                     </if>
                 </else>

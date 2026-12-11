@@ -486,8 +486,7 @@ Replaces the single-webhook `TenantNotificationSetting`.
 - `companyUserGroupId`
 - `spaceName` (unique per tenant, case-insensitive, service-validated)
 - `chatProviderEnumId` (Google Chat or Slack; resolve through `TenantNotificationSupport.resolveChatProvider`)
-- `webhookUrl` (clear text; supersedes `googleChatWebhookUrl`)
-- `googleChatWebhookUrl` (deprecated column; read as a fallback until migrated, written in lockstep, no longer in any facade response)
+- `webhookUrl` (clear text; the only webhook column since DAR-BE-479 removed `googleChatWebhookUrl`: CHAT_WEBHOOK_URLS copies an old-only webhook in by SQL, ORPHAN_SCHEMA_DROPS drops the column)
 - `slackInstallId`, `slackChannelId`, `slackChannelName` (Slack bot delivery)
 - `isActive`
 - `createdByUserId`

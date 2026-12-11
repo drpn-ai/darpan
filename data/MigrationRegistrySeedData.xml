@@ -119,17 +119,9 @@
                 alone; a space with webhookUrl is left as it is. Sequenced before ORPHAN_SCHEMA_DROPS (180), whose drop of
                 TENANT_CHAT_SPACE.GOOGLE_CHAT_WEBHOOK_URL waits while any space's only webhook is still there: where that has
                 already run, run it again with --force after this. The dry run counts the spaces per tenant (never a URL) and
-                changes nothing. Idempotent. Ships disabled (a seed load keeps it so): enable, dry run, run."/>
-
-    <darpan.migration.DarpanMigration migrationId="CHAT_WEBHOOK_OLD_COLUMN_BLANK" componentName="darpan"
-            serviceName="reconciliation.ReconciliationNotificationServices.blank#OldChatSpaceWebhookColumn"
-            sequenceNum="179" supportsDryRun="Y" enabled="N"
-            description="DAR-BE-479: empty the old googleChatWebhookUrl column of every chat space whose webhookUrl holds its webhook.
-                CHAT_WEBHOOK_URLS copied and never moved, and every Google Chat save wrote both columns, so the old column kept
-                a clear-text copy of live webhooks; since this release nothing reads or writes it. A space whose webhook is only
-                in the old column is left and counted (run CHAT_WEBHOOK_URLS first). After the copy (178) and before
-                ORPHAN_SCHEMA_DROPS (180), which drops the column. The dry run counts the spaces per tenant (never a URL) and
-                changes nothing. Idempotent. Ships disabled (a seed load keeps it so): enable, dry run, run."/>
+                changes nothing. Idempotent. Ships disabled (a seed load keeps it so): enable, dry run, run. DAR-BE-479: the field
+                left the entity model, so the column is read by SQL where it still exists (nothing to do where it does not), and an
+                unreadable old value is emptied, never copied."/>
 
     <darpan.migration.DarpanMigration migrationId="ORPHAN_SCHEMA_DROPS" componentName="darpan"
             serviceName="migration.MigrationServices.migrate#OrphanSchemaDrops"

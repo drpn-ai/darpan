@@ -342,19 +342,12 @@
         </field>
         <field name="webhookUrl" type="text-very-long">
             <description>Incoming webhook URL for this destination, whichever provider it belongs to.
-                Supersedes googleChatWebhookUrl; migrate#ChatSpaceWebhookUrls copies the old column
-                into this one. Reads must go through TenantNotificationSupport.resolveWebhookUrl, which
-                reads this column alone since DAR-BE-479. Clear text by the same 2026-08-14 decision
-                recorded below.</description>
-        </field>
-        <field name="googleChatWebhookUrl" type="text-very-long">
-            <description>DEPRECATED — superseded by webhookUrl. DAR-BE-479: nothing reads or writes it;
-                CHAT_WEBHOOK_OLD_COLUMN_BLANK empties it and ORPHAN_SCHEMA_DROPS drops it once this field
-                is removed (the next step of DAR-BE-479). Google Chat incoming webhook URL. Stored
-                and returned in clear text by decision 2026-08-14: at-rest encryption here shared
-                entity_ds_crypt_pass with the API credential fields, so a key problem silently broke
-                notification delivery for a value that is re-pastable from Google Chat in seconds.
-                Reads are no longer masked either.</description>
+                Supersedes the pre-Slack googleChatWebhookUrl, which DAR-BE-479 removed from the model
+                (CHAT_WEBHOOK_URLS copies an old-only webhook in by SQL; ORPHAN_SCHEMA_DROPS drops the
+                column). Reads go through TenantNotificationSupport.resolveWebhookUrl. Stored and returned
+                in clear text by decision 2026-08-14: at-rest encryption shared entity_ds_crypt_pass with
+                the API credential fields, so a key problem silently broke notification delivery for a
+                value that is re-pastable in seconds.</description>
         </field>
         <field name="slackInstallId" type="id">
             <description>The workspace install this destination posts through, when the provider is

@@ -120,9 +120,9 @@ class TenantChatSpaceFacadeSmokeTests {
     }
 
     // clear#UndecryptableChatSpaceWebhooks exists for the 2026-08-14 removal of encrypt="true": rows
-    // written while the field was encrypted now read back as ciphertext, and deliverGoogleChat feeds
-    // the value straight into URI.create(). A ciphertext-shaped value is simulated here by writing a
-    // non-URL directly to the entity, bypassing save#TenantChatSpace's validation.
+    // written while the field was encrypted read back as ciphertext, and a send feeds the value straight
+    // into URI.create(). A ciphertext-shaped value is simulated here by writing a non-URL directly to the
+    // entity's webhookUrl (the only webhook column since DAR-BE-479), bypassing save#TenantChatSpace's validation.
     @Test
     void clearUndecryptableWebhooksNullsUnreadableValuesAndKeepsValidOnes() {
         def good = callFacade("facade.SettingsFacadeServices.save#TenantChatSpace",
@@ -133,18 +133,16 @@ class TenantChatSpaceFacadeSmokeTests {
         String badId = "CIPHERTEXT_SPACE"
         ReconciliationSmokeTestSupport.insertEntityDirect(ec, "darpan.reconciliation.TenantChatSpace",
                 [chatSpaceId: badId, companyUserGroupId: TENANT_ID, spaceName: "Ciphertext space",
-                 googleChatWebhookUrl: "j8Fq1nZk3xQ==ciphertext-not-a-url", isActive: "Y"])
+                 webhookUrl: "j8Fq1nZk3xQ==ciphertext-not-a-url", isActive: "Y"])
 
         def result = callFacade("reconciliation.ReconciliationNotificationServices.clear#UndecryptableChatSpaceWebhooks", [:])
         assertEquals(1, result.clearedSpaceCount as Integer)
         assertEquals(1, result.keptSpaceCount as Integer)
 
         assertNull(ec.entity.find("darpan.reconciliation.TenantChatSpace")
-                .condition("chatSpaceId", badId).disableAuthz().useCache(false).one().get("googleChatWebhookUrl"))
-        def goodRow = ec.entity.find("darpan.reconciliation.TenantChatSpace")
-                .condition("chatSpaceId", goodId).disableAuthz().useCache(false).one()
-        assertEquals(WEBHOOK, goodRow.get("webhookUrl"))
-        assertNull(goodRow.get("googleChatWebhookUrl"), "DAR-BE-479: a save keeps no second copy in the old column")
+                .condition("chatSpaceId", badId).disableAuthz().useCache(false).one().get("webhookUrl"))
+        assertEquals(WEBHOOK, ec.entity.find("darpan.reconciliation.TenantChatSpace")
+                .condition("chatSpaceId", goodId).disableAuthz().useCache(false).one().get("webhookUrl"))
 
         // Idempotent: the cleared row no longer has a value, so a second pass clears nothing.
         def again = callFacade("reconciliation.ReconciliationNotificationServices.clear#UndecryptableChatSpaceWebhooks", [:])
@@ -251,7 +249,7 @@ class TenantChatSpaceFacadeSmokeTests {
                 [chatSpaceId: noneId, companyUserGroupId: TENANT_ID, spaceName: "No webhook space", isActive: "Y"])
         ReconciliationSmokeTestSupport.insertEntityDirect(ec, "darpan.reconciliation.TenantChatSpace",
                 [chatSpaceId: unreadableId, companyUserGroupId: TENANT_ID, spaceName: "Unreadable webhook space",
-                 googleChatWebhookUrl: unreadable, isActive: "Y"])
+                 webhookUrl: unreadable, isActive: "Y"])
         try {
             def off = callFacade("facade.SettingsFacadeServices.save#TenantChatSpace",
                     [chatSpaceId: noneId, spaceName: "No webhook space", isActive: false])
@@ -264,9 +262,7 @@ class TenantChatSpaceFacadeSmokeTests {
             assertEquals("N", none.getString("isActive"))
             def kept = ec.entity.find("darpan.reconciliation.TenantChatSpace").condition("chatSpaceId", unreadableId).disableAuthz().useCache(false).one()
             assertEquals("N", kept.getString("isActive"))
-            // DAR-BE-479: nothing reads the old column, so any save (switching off too) blanks it rather than keep it at rest.
-            assertNull(kept.getString("googleChatWebhookUrl"), "switching off blanks the old column")
-            assertNull(kept.get("webhookUrl"), "and does not copy it into the new column")
+            assertEquals(unreadable, kept.getString("webhookUrl"), "switching off leaves the stored webhook as it was")
 
             def backOn = callFacade("facade.SettingsFacadeServices.save#TenantChatSpace",
                     [chatSpaceId: noneId, spaceName: "No webhook space", isActive: true])

@@ -607,6 +607,47 @@ class CliLoginSmokeTests {
         assertEquals(0, account(APPROVER_ID).successiveFailedLogins as int)
     }
 
+    @Test
+    @DisplayName("DAR-BE-487: a sign-in compares the password with the account row as it is now, never the realm's cached read of it (an old password, or none yet)")
+    void theRightPasswordIsComparedWithTheRowNotTheCachedRead() {
+        // The cached read by username is shared with every thread that signs in as the person (the history write after a
+        // sign-in, async work), and a put that lands after a write's cache clear stays: CI's red OC39 and OC208b control
+        // compared a right password with a cached row whose password was still the one before, or none at all.
+        String now = "Be487-now-Aa1!"
+        setPassword(APPROVER_ID, now)
+        def row = account(APPROVER_ID)
+        List<Object> nowHash = [row.currentPassword, row.passwordSalt, row.passwordHashType, row.passwordBase64]
+        Closure cachedPassword = { ec.entity.find("moqui.security.UserAccount").condition("username", APPROVER_USERNAME)
+                .useCache(true).disableAuthz().one().currentPassword }
+
+        ["an old password": "Be487-before-Bb2!", "no password yet": null].each { String stale, String before ->
+            if (before != null) setPassword(APPROVER_ID, before)
+            else ec.entity.find("moqui.security.UserAccount").condition("userId", APPROVER_ID).disableAuthz().updateAll([currentPassword: null])
+            assertEquals(account(APPROVER_ID).currentPassword, cachedPassword(), "${stale}: precondition: the cached read holds it")
+            // The password the person set lands behind the cache, as a write whose clear a worker's late put came after.
+            ec.transaction.runRequireNew(30, "DAR-BE-487 test: the password changes behind the cache", {
+                def statement = ec.entity.getConnection("transactional").prepareStatement(
+                        "UPDATE USER_ACCOUNT SET CURRENT_PASSWORD = ?, PASSWORD_SALT = ?, PASSWORD_HASH_TYPE = ?, PASSWORD_BASE64 = ? WHERE USER_ID = ?")
+                try {
+                    nowHash.eachWithIndex { Object value, int i -> statement.setObject(i + 1, value) }
+                    statement.setString(5, APPROVER_ID)
+                    assertEquals(1, statement.executeUpdate())
+                } finally {
+                    statement.close()
+                }
+            })
+            assertTrue(cachedPassword() != nowHash[0], "${stale}: precondition: the cached read is stale")
+
+            Map signedIn = anonAuth("login#Session", [username: APPROVER_USERNAME, password: now])
+            assertTrue(signedIn.out.authenticated as boolean, "${stale}: the right password signs in: ${signedIn}")
+            assertEquals(0, account(APPROVER_ID).successiveFailedLogins as int, "${stale}: and counts no failure")
+            if (before != null) assertFalse(anonAuth("login#Session", [username: APPROVER_USERNAME, password: before]).out.authenticated as boolean,
+                    "${stale}: the old password no longer signs in")
+            ec.user.logoutUser()
+            ec.message.clearAll()
+        }
+    }
+
     /** The account as a burst leaves it once its temporary lockout has run out: still disabled=Y with an old date and a
      *  count past max-failures (nothing clears them but a sign-in). Returns the old date. */
     private Timestamp lockoutThatRanOut() {

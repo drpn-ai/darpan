@@ -374,9 +374,37 @@ class GeneratedOutputsListTests {
         assertEquals(["RS_G_1_result.json", "RS_G_3_result.json", "RS_G_orphan_result.json"], files.sort())
     }
 
+    /**
+     * DRP-246: the tenant's legacy flat outputs (one output folder, no run folder) go with a saved run only when their own
+     * header names that run. Every one of them was listed, so deleting any run deleted all of the tenant's legacy results.
+     */
+    @Test
+    void deletingASavedRunTakesOnlyTheLegacyOutputsThatNameIt() {
+        myRuns()
+        File legacyDir = legacyOutputDir()
+        legacyDir.mkdirs()
+        new File(legacyDir, "rs-g-legacy-result.json").text = '{"metadata":{"savedRunId":"RS_G"},"summary":{},"differences":[]}'
+        new File(legacyDir, "another-run-legacy-result.json").text = '{"metadata":{"savedRunId":"RS_OTHER"},"summary":{},"differences":[]}'
+        new File(legacyDir, "no-header-legacy-result.json").text = '{"differences":[]}'
+
+        List<String> files = ReconciliationOutputSupport.savedRunResultFileNames(ec(), "RS_G").collect { it.tokenize("/").last() }
+
+        assertEquals(["RS_G_1_result.json", "RS_G_3_result.json", "RS_G_orphan_result.json", "rs-g-legacy-result.json"], files.sort(),
+                "another run's legacy output, or one that names no run, is not this run's to delete")
+        assertEquals(3, ReconciliationOutputSupport.listGeneratedOutputFiles(ec()).count { it.file?.parentFile == legacyDir },
+                "the tenant-wide list still shows every legacy output")
+    }
+
+    /** The active tenant's legacy flat output folder (TenantAccessSupport.resolveGenericOutputLocation), under the temp root. */
+    File legacyOutputDir() {
+        def ec = ec()
+        return ec.resource.getLocationReference(TenantAccessSupport.resolveGenericOutputLocation(ec)).getFile() as File
+    }
+
     /** ec.resource over a temp data-manager root: runtime://datamanager and every location under it. */
     static class DataManagerResource {
-        Map<String, Object> properties = [:]
+        // the legacy flat outputs' temp root, under the data-manager root so the test owns it
+        Map<String, Object> properties = ["reconciliation.temp.location": "runtime://datamanager/tmp/reconciliation/generic"]
         final File root
 
         DataManagerResource(File root) { this.root = root }

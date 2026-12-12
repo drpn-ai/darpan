@@ -305,7 +305,10 @@ class ReconciliationOutputSupport {
             }
         }
 
+        // DRP-246: for one run, a legacy flat output is its only when the file's own header names it (it has no run folder);
+        // listing all of them sent every legacy result of the tenant to delete#SavedRun of any run.
         ownLegacyOutputFiles(ec).each { Map<String, Object> outputFile ->
+            if (savedRunIdFilter && !OutputDescriptorSupport.matchesGeneratedOutputDescriptor(describeListedOutput(ec, outputFile), savedRunIdFilter, null)) return
             if (seenFileNames.add(outputFile.fileName as String)) outputFiles.add(outputFile)
         }
 

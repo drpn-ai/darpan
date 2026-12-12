@@ -372,6 +372,36 @@ class AutomationFacadeSmokeTests {
     }
 
     @Test
+    void saveAutomationKeepsDatabaseSourceQueryId() {
+        ec.entity.makeValue("darpan.database.DatabaseSourceConfig")
+                .setAll([databaseSourceConfigId: "AUTO_DB_CFG", companyUserGroupId: KREWE, description: "Smoke config",
+                         dialect: "MYSQL", host: "unresolvable-db.invalid", port: 3306, databaseName: "ofbiz",
+                         username: "reader", isActive: "Y"])
+                .createOrUpdate()
+        ec.entity.makeValue("darpan.database.DatabaseSourceQuery")
+                .setAll([databaseSourceQueryId: "AUTO_DB_QUERY", databaseSourceConfigId: "AUTO_DB_CFG",
+                         companyUserGroupId: KREWE, description: "Smoke query",
+                         sqlSelect: "SELECT order_id FROM order_header", isActive: "Y"])
+                .createOrUpdate()
+
+        Map<String, Object> saveResult = saveSftpAutomation("Database Source Automation", [
+                inputModeEnumId: "AUT_IN_API_RANGE",
+                sources        : [
+                        [fileSide: "FILE_1", sourceTypeEnumId: "AUT_SRC_DB", systemEnumId: "OMS",
+                         fileTypeEnumId: "DftCsv", databaseSourceQueryId: "AUTO_DB_QUERY"],
+                        [fileSide: "FILE_2", sourceTypeEnumId: "AUT_SRC_DB", systemEnumId: "SHOPIFY",
+                         fileTypeEnumId: "DftCsv", databaseSourceQueryId: "AUTO_DB_QUERY"],
+                ],
+        ])
+        assertTrue((Boolean) saveResult.ok, saveResult.errors?.toString())
+        String automationId = ((Map) saveResult.automation).automationId as String
+        def rows = ec.entity.find("darpan.reconciliation.ReconciliationAutomationSource")
+                .condition("automationId", automationId).disableAuthz().useCache(false).list()
+        assertEquals(2, rows.size())
+        assertEquals(["AUTO_DB_QUERY", "AUTO_DB_QUERY"], rows*.databaseSourceQueryId)
+    }
+
+    @Test
     void saveAutomationWithoutChatSpaceClearsIt() {
         Map<String, Object> chatSpaceSave = callFacade("facade.SettingsFacadeServices.save#TenantChatSpace", [
                 spaceName           : "Clearable Space",

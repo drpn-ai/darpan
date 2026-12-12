@@ -3412,6 +3412,7 @@ SERVICE save Automation
     sources : List
     sources.apiRequestTemplateJson : String
     sources.apiResponsePathExpression : String
+    sources.databaseSourceQueryId : String
     sources.dateFromParameterName : String
     sources.dateToParameterName : String
     sources.excludeFilters : List

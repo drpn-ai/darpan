@@ -2518,6 +2518,7 @@
                 <parameter name="systemMessageRemoteId"/>
                 <parameter name="nsRestletConfigId"><description>Retired (DAR-BE-424): any value is refused.</description></parameter>
                 <parameter name="sftpServerId"/>
+                <parameter name="databaseSourceQueryId"/>
                 <parameter name="remotePathTemplate"/>
                 <parameter name="fileNamePattern"/>
                 <parameter name="apiRequestTemplateJson" allow-html="true"/>
@@ -2573,6 +2574,7 @@
                         systemMessageRemoteId: ((source.systemMessageRemoteId)?.toString()?.trim()),
                         nsRestletConfigId: ((source.nsRestletConfigId)?.toString()?.trim()),
                         sftpServerId: ((source.sftpServerId)?.toString()?.trim()),
+                        databaseSourceQueryId: ((source.databaseSourceQueryId)?.toString()?.trim()),
                         remotePathTemplate: ((source.remotePathTemplate)?.toString()?.trim()),
                         fileNamePattern: ((source.fileNamePattern)?.toString()?.trim()),
                         apiRequestTemplateJson: darpan.facade.reconciliation.AutomationFacadeSupport.canonicalJsonText(ec, source.apiRequestTemplateJson, 'apiRequestTemplateJson'),
@@ -2710,6 +2712,7 @@
                             idValueNormalizer: sourceEntry.idValueNormalizer,
                             systemMessageRemoteId: sourceEntry.systemMessageRemoteId,
                             sftpServerId: sourceEntry.sftpServerId,
+                            databaseSourceQueryId: sourceEntry.databaseSourceQueryId,
                             remotePathTemplate: sourceEntry.remotePathTemplate,
                             fileNamePattern: sourceEntry.fileNamePattern,
                             apiRequestTemplateJson: sourceEntry.apiRequestTemplateJson,

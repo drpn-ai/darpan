@@ -35019,6 +35019,9 @@
                                 "sftpServerId": {
                                     "type": "string"
                                 },
+                                "databaseSourceQueryId": {
+                                    "type": "string"
+                                },
                                 "remotePathTemplate": {
                                     "type": "string"
                                 },

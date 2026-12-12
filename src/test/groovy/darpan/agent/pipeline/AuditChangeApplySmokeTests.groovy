@@ -189,7 +189,8 @@ class AuditChangeApplySmokeTests {
         assertFalse(ec.message.hasError(), ec.message.errorsString)
         assertNotNull(tree)
         // DAR-BE-198: the save keeps a rule's outcome, so an EXPECTED a test set would outlive it; every test starts with none.
-        asSystem(ec) { ruleRows().each { if (it.outcome != null) { it.set("outcome", null); it.update() } } }
+        // DAR-BE-489: the same for engine (a BRAIN a test set).
+        asSystem(ec) { ruleRows().each { if (it.outcome != null || it.engine != null) { it.setAll([outcome: null, engine: null]); it.update() } } }
         // Each automation starts exactly in sync with its run, as Sync leaves it.
         [AUTO, AUTO2].each { sync(it) }
         assertEquals(filterRows(), automationFilterRows())
@@ -1057,37 +1058,41 @@ class AuditChangeApplySmokeTests {
 
     // ------------------------------------------------------------------ Task 5 fix round 1
 
-    private static final String UNSAFE = "This run's conclusions include hidden or brain rows that cannot be saved safely yet; raise a ticket."
-
-    /** R29: the tree save drops HIDE and BRAIN, so a tree change is refused while the run holds either. */
+    /**
+     * DAR-BE-489 (was R29, which refused these): since DAR-BE-198 the tree save keeps what a node does not name from the rule
+     * with the same key and conclusion, and a change keeps every existing key, so a tree change on a run with hidden or brain
+     * rows is planned and applied, and those rows stay hidden and brain.
+     */
     @Test
-    void "a tree change is refused while the run has hidden or brain rows"() {
-        setRule(10L, [outcome: "HIDE"])
-        ["FIX_TEXT": [savedRunId: runId, conclusionCode: "CONC_TAC_A"], "CONCLUSION_ROWS": [savedRunId: runId]].each { String kind, Map target ->
-            Map after = kind == "FIX_TEXT" ? [fixActionTemplate: "Re-import the memo"] :
-                    [rows: [[conclusionCode: "CONC_TAC_A", fixActionTemplate: "Re-import the memo"]]]
-            Map p = propose(kind, target, after)
-            assertFalse(p.hadError as boolean, p.errorText as String)
-            assertEquals("INVALID", p.status, kind)
-            assertEquals(UNSAFE, p.statusMessage)
-            assertNull(proposal(p.proposalId).planHash)
+    void "a tree change on a run with hidden and brain rows keeps them hidden and brain"() {
+        ["FIX_TEXT"       : [[savedRunId: runId, conclusionCode: "CONC_TAC_A"], [fixActionTemplate: "Re-import the memo"]],
+         "CONCLUSION_ROWS": [[savedRunId: runId], [rows: [[conclusionCode: "CONC_TAC_A", fixActionTemplate: "Re-import the memo"],
+                                                          [conclusionCode: "CONC_TAC_C", bucket: "FINDING",
+                                                           conditions: [[fieldExpression: "status", operator: "IN", checkValue: "Pending"]]]]]]
+        ].each { String kind, List targetAndAfter ->
+            setRule(10L, [outcome: "HIDE"])
+            setRule(20L, [engine: "BRAIN"])
+            try {
+                Map p = propose(kind, (Map) targetAndAfter[0], (Map) targetAndAfter[1])
+                assertFalse(p.hadError as boolean, p.errorText as String)
+                assertEquals("PLANNED", p.status, kind)
+                Map out = this.call("apply#AuditChange", [proposalId: p.proposalId, planHash: proposal(p.proposalId).planHash])
+                assertFalse(out.hadError as boolean, out.errorText as String)
+                assertEquals("APPLIED", proposal(p.proposalId).status, kind)
+                assertEquals("Re-import the memo", node(tree(), "CONC_TAC_A").fix, kind)
+                Map byCode = ruleRows().collectEntries { [(it.conclusionEnumId as String): it] }
+                assertEquals("HIDE", byCode.CONC_TAC_A.outcome, "${kind}: the hidden row stays hidden".toString())
+                assertEquals("BRAIN", byCode.CONC_TAC_B.engine, "${kind}: the brain row stays brain".toString())
+                assertNull(byCode.CONC_TAC_B.outcome, kind)
+                if (kind == "CONCLUSION_ROWS") {
+                    assertNotNull(byCode.CONC_TAC_C, "the new row is saved")
+                    assertNull(byCode.CONC_TAC_C.outcome, "a new row shows its findings")
+                    assertNull(byCode.CONC_TAC_C.engine)
+                }
+            } finally {
+                reset()  // the next kind starts from the two-node tree, neither hidden nor brain
+            }
         }
-        assertEquals("Re-sync the memo", node(tree(), "CONC_TAC_A").fix, "nothing saved")
-    }
-
-    @Test
-    void "apply refuses a tree change planned before a brain row appeared"() {
-        Map p = propose("FIX_TEXT", [savedRunId: runId, conclusionCode: "CONC_TAC_A"], [fixActionTemplate: "Re-import the memo"])
-        assertEquals("PLANNED", p.status)
-        String hash = proposal(p.proposalId).planHash as String
-        setRule(20L, [engine: "BRAIN"])
-        Map out = call("apply#AuditChange", [proposalId: p.proposalId, planHash: hash])
-        assertFalse(out.hadError as boolean, out.errorText as String)
-        assertEquals("INVALID", out.status)
-        assertEquals(UNSAFE, out.statusMessage)
-        assertEquals("INVALID", proposal(p.proposalId).status)
-        assertEquals(0L, versionCount(), "no version kept, nothing saved")
-        assertEquals("Re-sync the memo", node(tree(), "CONC_TAC_A").fix)
     }
 
     @Test

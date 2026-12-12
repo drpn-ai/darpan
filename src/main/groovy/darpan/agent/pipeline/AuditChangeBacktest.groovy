@@ -271,7 +271,7 @@ class AuditChangeBacktest {
         boolean evaluate = "EVALUATE".equalsIgnoreCase(scope.scopeMode as String)
         List<Map> candidate = candidateRules(ec, compareScopeId, (List<Map>) (merged.conclusions ?: []), evaluate)
         if (candidate == null) return unsupported("INVALID_TREE")
-        // A hidden row left the result document, so its new conclusion cannot be seen (and R29 refuses the change).
+        // A hidden row left the result document, so its new conclusion cannot be seen: unsupported, so the loop asks, never applies alone.
         if (hiddenRowsMayMove(saved, candidate)) return unsupported("HIDDEN_ROWS")
 
         List<String> sides = evaluate ? [ExtractReplaySupport.SIDE_1] : [ExtractReplaySupport.SIDE_1, ExtractReplaySupport.SIDE_2]

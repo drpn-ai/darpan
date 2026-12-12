@@ -381,7 +381,7 @@ class TreeFoldSmokeTests {
         assertEquals("APPLIED", fold(candidate()).status)
         settings((LoopApplyPolicy.ENABLED): "true", (LoopApplyPolicy.TENANTS): MINE, (LoopApplyPolicy.DAILY_CAP): "1")
         loopOn()
-        // On the other run: this run's tree holds a HIDE row, which R29 refuses any FIX_TEXT on. The cap is the tenant's.
+        // On the other run (its own tree, not the folded one). The cap is the tenant's.
         Map p = call("propose#AuditChange", [kind: "FIX_TEXT", target: [savedRunId: otherRunId, conclusionCode: FOLDED],
                 after: [fixActionTemplate: "Close the memo today"], personWords: "loop: close the memo today", reasonText: "test"])
         assertFalse(p.hadError as boolean, p.errorText as String)
